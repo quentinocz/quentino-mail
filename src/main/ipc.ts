@@ -888,6 +888,7 @@ export function registerIpc() {
     zkusebna.schvalProdukt(String(kod ?? ''), co === 'zamitnout' ? 'zamitnout' : co === 'zrusit' ? 'zrusit' : 'schvalit'));
   handle('zk:soubezne', (n?: number) => zkusebna.vykresleni.soubezne(typeof n === 'number' ? n : undefined));
   handle('zk:produkt-detail', (kod: string) => zkusebna.produktDetail(String(kod ?? '')));
+  handle('zk:poznamka', (kod: string, text: string) => zkusebna.ulozPoznamku(String(kod ?? ''), String(text ?? '')));
   handle('zk:jen-schvalene', (hodnota?: boolean) => zkusebna.jenSchvalene(typeof hodnota === 'boolean' ? hodnota : undefined));
   // Produkt na modelu pro schvalování — složený v aplikaci, nic nestojí
   handle('zk:nahled-produktu', (kod: string, postava?: string, vyska?: number) =>

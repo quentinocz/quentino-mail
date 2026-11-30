@@ -109,6 +109,15 @@ CREATE TABLE IF NOT EXISTS zk_vykresleni (
   PRIMARY KEY (kod, dil, postava)
 );
 
+-- Poznámka k výrobku pro AI kreslení: co z fotek není jasné („jeden
+-- pruh ve třetině délky, neopakuje se", „lem je zlatý, látka bílá").
+-- Zvlášť, aby ji projití katalogu (zápis celého řádku produktu) nesmazalo.
+CREATE TABLE IF NOT EXISTS zk_poznamky (
+  kod TEXT PRIMARY KEY,
+  text TEXT NOT NULL DEFAULT '',
+  kdy TEXT NOT NULL DEFAULT ''
+);
+
 -- Uložené vzhledy. V aplikaci kvůli ukázkám a zkoušení; zákazníkovy vzhledy
 -- zůstávají v jeho prohlížeči, do aplikace neputují.
 CREATE TABLE IF NOT EXISTS zk_vzhledy (

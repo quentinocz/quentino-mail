@@ -193,6 +193,7 @@
   'zk:k-priprave': 1,
   'zk:soubezne': 4,
   'zk:schval-produkt': null,
+  'zk:poznamka': 'jeden vodorovný pruh ve třetině délky',
   'zk:realisticke-odhad': { kusu: 13, usd: 2.6 },
   'zk:realisticka': { ok: true, potiz: '', nahled: 'data:image/gif;base64,R0lGODlhAQABAIAAAMLCwgAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==' },
   'zk:realisticke-vse': { hotovo: 12, navrhu: 1, chyb: 0, posledniChyba: '' },

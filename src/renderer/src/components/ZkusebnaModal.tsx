@@ -636,22 +636,28 @@ export default function ZkusebnaModal({ onClose }: { onClose: () => void }) {
 
         {zalozka === 'produkty' && (
           <div className="modal-body zk-produkty">
+            {/* Hlavička na jeden řádek: dlouhé vysvětlení je v nápovědě (?), ne nad mřížkou */}
             <header className="zk-produkty-hlava">
-              <div>
-                <h3>Naše doplňky na modelu</h3>
-                <p className="desc">
-                  Zařazeno {prehled?.produkty.zarazenych ?? 0} doplňků, barvu a vzor z fotky má{' '}
-                  {prehled?.produkty.sBarvou ?? 0}. Obleky a košile tu nejsou schválně — ty se
-                  neprodávají a v kabině jsou jen kulisa, kterou si zákazník nastaví barvou.
-                  Varianta určuje šablonu na modelu — šířku kravaty a kšand, velikost motýlka; bere
-                  se z parametru „Šířka" nebo z popisu. Špatně zařazený kus obleče zákazníkovi
-                  motýlka místo kravaty, proto to nakonec potvrzuje člověk.
-                </p>
+              <h3>Doplňky na modelu</h3>
+              <div className="pk-seg zk-produkty-pohled" role="group" aria-label="Pohled">
+                <button className={`pk-seg-btn ${produktyPohled === 'schvaleni' ? 'on' : ''}`}
+                  onClick={() => setProduktyPohled('schvaleni')}>Na modelu</button>
+                <button className={`pk-seg-btn ${produktyPohled === 'zarazeni' ? 'on' : ''}`}
+                  onClick={() => setProduktyPohled('zarazeni')}>Zařazení</button>
               </div>
-              <div className="zk-akce">
+              <span className="desc zk-produkty-souhrn"
+                data-tip={'Obleky a košile tu nejsou schválně — neprodávají se a v kabině jsou jen kulisa, kterou si zákazník nastaví barvou. '
+                  + 'Varianta určuje šablonu na modelu (šířku kravaty a kšand, velikost motýlka); bere se z parametru „Šířka" nebo z popisu. '
+                  + 'Špatně zařazený kus obleče zákazníkovi motýlka místo kravaty, proto to nakonec potvrzuje člověk.'}>
+                zařazeno {prehled?.produkty.zarazenych ?? 0} · s barvou z fotky {prehled?.produkty.sBarvou ?? 0} <Icon name="help" size={12} />
+              </span>
+              <span className="zk-lista-mezera" />
+              {produktyPohled === 'zarazeni' && (
                 <input className="zk-hledani" placeholder="Hledat v produktech"
                   value={filtr} onChange={e => setFiltr(e.target.value)} />
-                <button className="btn primary" disabled={!!pracuje} onClick={async () => {
+              )}
+              <button className="btn ghost" disabled={!!pracuje} data-tip="Znovu načte katalog z e-shopu: zařazení, barvy, nové produkty"
+                onClick={async () => {
                   setPracuje('Procházím katalog…');
                   try {
                     const vysledek = await api.zk.katalog(true, true);
@@ -663,16 +669,8 @@ export default function ZkusebnaModal({ onClose }: { onClose: () => void }) {
                     await nactiPrehled();
                   } catch (e: any) { toast(e.message, 'error'); }
                   setPracuje('');
-                }}>Projít katalog</button>
-              </div>
+                }}><Icon name="refresh" size={13} /> Projít katalog</button>
             </header>
-
-            <div className="pk-seg zk-produkty-pohled" role="group" aria-label="Pohled">
-              <button className={`pk-seg-btn ${produktyPohled === 'schvaleni' ? 'on' : ''}`}
-                onClick={() => setProduktyPohled('schvaleni')}>Na modelu</button>
-              <button className={`pk-seg-btn ${produktyPohled === 'zarazeni' ? 'on' : ''}`}
-                onClick={() => setProduktyPohled('zarazeni')}>Zařazení</button>
-            </div>
 
             {produktyPohled === 'schvaleni' && (
               <SchvalovaniPanel pracuje={pracuje} setPracuje={setPracuje} />
@@ -1089,6 +1087,8 @@ const KRESBA: Record<ZkFrontaRadek['kresba'], { nazev: string; trida: string }> 
 
 type FiltrFronty = 'kontrola' | 'nesedi' | 'nevykresleno' | 'schvalene' | 'vse';
 
+const bezDiakritiky = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 /** Kolik uplynulo od začátku kreslení — ať je vidět, že se něco děje. */
 function Odpocet({ od }: { od: string }) {
   const [, setTik] = useState(0);
@@ -1179,6 +1179,8 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   const [naraz, setNaraz] = useState(4);
   const [behu, setBehu] = useState(0);
   const [prubeh, setPrubeh] = useState<{ hotovo: number; celkem: number } | null>(null);
+  const [hledat, setHledat] = useState('');
+  const [poznamka, setPoznamka] = useState('');
 
   const nactiFrontu = useCallback(async () => {
     try {
@@ -1210,12 +1212,16 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
     if (krok.faze === 'hotovo' || krok.faze === 'nesedi') zahodNahled(krok.kod);
   }), []);
 
-  const videt = useMemo(() => fronta.filter(one =>
-    filtr === 'vse' ? true
-      : filtr === 'kontrola' ? one.kresba === 'hotovo'
-        : filtr === 'nesedi' ? one.kresba === 'nesedi'
-          : filtr === 'nevykresleno' ? one.kresba === 'zadne'
-            : one.kresba === 'schvaleno' || one.schvaleno), [fronta, filtr]);
+  const videt = useMemo(() => {
+    const q = bezDiakritiky(hledat.trim());
+    return fronta.filter(one =>
+      (!q || bezDiakritiky(`${one.nazev} ${one.kod}`).includes(q)) && (
+        filtr === 'vse' ? true
+          : filtr === 'kontrola' ? one.kresba === 'hotovo'
+            : filtr === 'nesedi' ? one.kresba === 'nesedi'
+              : filtr === 'nevykresleno' ? one.kresba === 'zadne'
+                : one.kresba === 'schvaleno' || one.schvaleno));
+  }, [fronta, filtr, hledat]);
   const index = Math.max(0, videt.findIndex(one => one.kod === kod));
   const ted = videt.length ? videt[Math.min(index, videt.length - 1)] : null;
   const aktivni = pohled === 'jeden' || otevreno;
@@ -1233,7 +1239,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   useEffect(() => {
     if (!ted || !aktivni) { setDetail(null); return; }
     let platne = true;
-    api.zk.produktDetail(ted.kod).then(d => { if (platne) setDetail(d); }).catch(() => undefined);
+    api.zk.produktDetail(ted.kod).then(d => { if (platne) { setDetail(d); setPoznamka(d?.poznamka ?? ''); } }).catch(() => undefined);
     void nactiNahled(ted.kod);
     for (const dalsi of videt.slice(index + 1, index + 3)) void nactiNahled(dalsi.kod);
     if (!velke[ted.kod]) {
@@ -1319,6 +1325,21 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   const nahled = ted ? nahledy[ted.kod] : undefined;
   const def = ted?.typ ? vrstvaDef(ted.typ) : null;
 
+  const ulozPoznamku = async (text: string) => {
+    if (!ted || text === (detail?.poznamka ?? '')) return;
+    try {
+      const ulozena = await api.zk.poznamka(ted.kod, text);
+      setDetail(prev => (prev ? { ...prev, poznamka: ulozena } : prev));
+      toast('Poznámka pro AI uložená — použije se při příštím vykreslení.', 'info');
+    } catch (e: any) { toast(e.message, 'error'); }
+  };
+
+  /*
+   * Patrik (26. 11.): „tlačítka ke spuštění by měla být ukotvena nahoře,
+   * ať nemusím scrollovat sem a tam… je to chaotické, nepřehledné".
+   * Detail: nahoře název a stav, hned pod ním akce — pak to, co se dá
+   * upravit (poznamka pro AI, zařazení), a nakonec fotky jako podklad.
+   */
   const teloDetailu = !ted ? null : (
     <div className="zk-schvaleni-telo">
       <figure className="zk-schvaleni-model">
@@ -1331,103 +1352,134 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
       </figure>
 
       <div className="zk-schvaleni-info">
-        <div className="zk-schvaleni-nazev">
-          <h3>{ted.nazev}</h3>
-          <span className="desc">{ted.kod}{ted.sada ? ' · sada' : ''}{!ted.skladem ? ' · není skladem' : ''}</span>
-          <em className={`zk-odznak ${KRESBA[ted.kresba].trida}`}>{ted.kresliSe ? 'kreslí se…' : KRESBA[ted.kresba].nazev}</em>
-        </div>
-        {ted.potiz && <p className="zk-potiz">{ted.potiz}</p>}
-        {ted.kresba === 'zadne' && !ted.kresliSe && (
-          <p className="desc">Zatím je na modelu šablona v barvě výrobku. „Vykreslit AI" nakreslí skutečný kus podle fotek.</p>
-        )}
-
-        <div className="zk-schvaleni-zarazeni">
-          <select value={ted.typ} onChange={e => {
-            const typ = e.target.value as ZkVrstvaTyp | '';
-            void zmenZarazeni({ typ, varianta: typ ? vrstvaDef(typ).varianty[0].id : '' });
-          }} aria-label="Kam na model">
-            <option value="">— nepatří na model —</option>
-            {ZK_VRSTVY.filter(one => one.zbozi).map(one => <option key={one.typ} value={one.typ}>{one.nazev}</option>)}
-          </select>
-          {def && def.varianty.length > 1 && (
-            <select value={ted.varianta} onChange={e => void zmenZarazeni({ varianta: e.target.value })} aria-label="Varianta">
-              {def.varianty.map(one => <option key={one.id} value={one.id}>{one.nazev}</option>)}
-            </select>
+        <div className="zk-detail-hlava">
+          <div className="zk-schvaleni-nazev">
+            <h3>{ted.nazev}</h3>
+            <span className="desc">{ted.kod}{ted.sada ? ' · sada' : ''}{!ted.skladem ? ' · není skladem' : ''}</span>
+            <em className={`zk-odznak ${KRESBA[ted.kresba].trida}`}>{ted.kresliSe ? 'kreslí se…' : KRESBA[ted.kresba].nazev}</em>
+          </div>
+          <div className="zk-schvaleni-tlacitka">
+            {ted.kresba !== 'zadne' && (
+              <button className="btn primary" onClick={() => void schval('schvalit')} disabled={!!ted.kresliSe}>
+                <Icon name="check" size={13} /> {ted.kresba === 'nesedi' ? 'Přesto použít' : ted.kresba === 'schvaleno' ? 'Schváleno — další' : 'Schválit a další'} <kbd>Enter</kbd>
+              </button>
+            )}
+            <button className={`btn ${ted.kresba === 'zadne' ? 'primary' : 'ghost'}`} disabled={!!ted.kresliSe} onClick={() => void vykresli('vse', [ted.kod])}
+              data-tip={`AI nakreslí kus podle fotek výrobku (jeden obrázek${cena(1)}); ostatní postavy dostanou kresbu zadarmo`}>
+              {ted.kresliSe ? <span className="spin" /> : <Icon name="image" size={13} />} {ted.kresba === 'zadne' ? 'Vykreslit AI' : 'Vykreslit znovu'} <kbd>R</kbd>
+            </button>
+            {ted.kresba !== 'zadne' && ted.kresba !== 'zamitnuto' && (
+              <button className="btn ghost" onClick={() => void schval('zamitnout')}>Zamítnout</button>
+            )}
+            {ted.kresba === 'schvaleno' && <button className="btn ghost" onClick={() => void schval('zrusit')}>Zrušit schválení</button>}
+          </div>
+          {ted.potiz && <p className="zk-potiz">{ted.potiz}</p>}
+          {ted.kresba === 'zadne' && !ted.kresliSe && !ted.potiz && (
+            <p className="desc">Zatím je na modelu šablona v barvě výrobku. „Vykreslit AI" nakreslí skutečný kus podle fotek.</p>
           )}
         </div>
 
-        {(detail?.fotky?.length ?? 0) > 0 && (
-          <div className="zk-schvaleni-fotky">
-            {detail!.fotky!.map((url, i) => (
-              <figure key={i}><img src={url} alt="" loading="lazy" /><figcaption>fotka {i + 1}</figcaption></figure>
-            ))}
+        <div className="zk-detail-obsah">
+          {/* Patrik (26. 11.): „možnost pro AI upřesnit i vzor… bavlněné kravaty mají jen jeden pruh" */}
+          <label className="zk-poznamka">
+            <span>Poznámka pro AI <small className="desc">— co z fotek není poznat; použije se při dalším vykreslení</small></span>
+            <textarea rows={2} value={poznamka} onChange={e => setPoznamka(e.target.value)} onBlur={e => void ulozPoznamku(e.target.value)}
+              placeholder="např. jeden vodorovný pruh ve třetině délky od špičky, neopakuje se · bílý kapesníček se zlatým lemem po obvodu · buldočci jsou malí, asi 1,5 cm" />
+          </label>
+
+          <div className="zk-schvaleni-zarazeni">
+            <select value={ted.typ} onChange={e => {
+              const typ = e.target.value as ZkVrstvaTyp | '';
+              void zmenZarazeni({ typ, varianta: typ ? vrstvaDef(typ).varianty[0].id : '' });
+            }} aria-label="Kam na model">
+              <option value="">— nepatří na model —</option>
+              {ZK_VRSTVY.filter(one => one.zbozi).map(one => <option key={one.typ} value={one.typ}>{one.nazev}</option>)}
+            </select>
+            {def && def.varianty.length > 1 && (
+              <select value={ted.varianta} onChange={e => void zmenZarazeni({ varianta: e.target.value })} aria-label="Varianta">
+                {def.varianty.map(one => <option key={one.id} value={one.id}>{one.nazev}</option>)}
+              </select>
+            )}
+          </div>
+
+          {(detail?.fotky?.length ?? 0) > 0 && (
+            <div className="zk-schvaleni-fotky">
+              {detail!.fotky!.map((url, i) => (
+                <figure key={i}><img src={url} alt="" loading="lazy" /><figcaption>fotka {i + 1}</figcaption></figure>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {!otevreno && (
+          <div className="zk-schvaleni-listovani">
+            <button className="icon-btn" onClick={() => posun(-1)} disabled={index <= 0} data-tip="Předchozí (←)"><Icon name="chevron-left" size={14} /></button>
+            <span className="desc">{index + 1} z {videt.length}</span>
+            <button className="icon-btn" onClick={() => posun(1)} disabled={index >= videt.length - 1} data-tip="Další (→)"><Icon name="chevron-right" size={14} /></button>
           </div>
         )}
-
-        <div className="zk-schvaleni-tlacitka">
-          {ted.kresba !== 'zadne' && (
-            <button className="btn primary" onClick={() => void schval('schvalit')} disabled={!!ted.kresliSe}>
-              <Icon name="check" size={13} /> {ted.kresba === 'nesedi' ? 'Přesto použít' : ted.kresba === 'schvaleno' ? 'Schváleno — další' : 'Schválit a další'} <kbd>Enter</kbd>
-            </button>
-          )}
-          <button className={`btn ${ted.kresba === 'zadne' ? 'primary' : 'ghost'}`} disabled={!!ted.kresliSe} onClick={() => void vykresli('vse', [ted.kod])}
-            data-tip={`AI nakreslí kus podle fotek výrobku (jeden obrázek${cena(1)}); ostatní postavy dostanou kresbu zadarmo`}>
-            {ted.kresliSe ? <span className="spin" /> : <Icon name="image" size={13} />} {ted.kresba === 'zadne' ? 'Vykreslit AI' : 'Vykreslit znovu'} <kbd>R</kbd>
-          </button>
-          {ted.kresba !== 'zadne' && ted.kresba !== 'zamitnuto' && (
-            <button className="btn ghost" onClick={() => void schval('zamitnout')}>Zamítnout</button>
-          )}
-          {ted.kresba === 'schvaleno' && <button className="btn ghost" onClick={() => void schval('zrusit')}>Zrušit schválení</button>}
-        </div>
-        <div className="zk-schvaleni-listovani">
-          <button className="icon-btn" onClick={() => posun(-1)} disabled={index <= 0} data-tip="Předchozí (←)"><Icon name="chevron-left" size={14} /></button>
-          <span className="desc">{index + 1} z {videt.length}</span>
-          <button className="icon-btn" onClick={() => posun(1)} disabled={index >= videt.length - 1} data-tip="Další (→)"><Icon name="chevron-right" size={14} /></button>
-        </div>
       </div>
     </div>
   );
 
   return (
     <div className="zk-schvaleni">
-      <div className="zk-schvaleni-hlava">
-        <div className="zk-schvaleni-stav">
-          <b>Schváleno {pocty.schvaleno} z {pocty.vse}</b>
-          <span className="desc">
-            ke kontrole {pocty.kontrola} · nesedí {pocty.nesedi} · nevykresleno {pocty.nevykresleno}
-          </span>
-          <span className="zk-pruh zk-pruh-dvojity">
-            <i className="pripraveno" style={{ width: `${((pocty.vse - pocty.nevykresleno) / Math.max(1, pocty.vse)) * 100}%` }} />
-            <i style={{ width: `${(pocty.schvaleno / Math.max(1, pocty.vse)) * 100}%` }} />
-          </span>
+      {/* Ukotvená lišta: filtr, hledání a všechno, co se spouští — nahoře, i když se mřížka posune */}
+      <div className="zk-lista">
+        <div className="zk-lista-radek">
+          <div className="pk-seg zk-filtry" role="group" aria-label="Které produkty">
+            {([['vse', 'Vše', pocty.vse], ['nevykresleno', 'Nevykreslené', pocty.nevykresleno], ['kontrola', 'Ke kontrole', pocty.kontrola],
+              ['nesedi', 'Nesedí', pocty.nesedi], ['schvalene', 'Schválené', pocty.schvaleno]] as [FiltrFronty, string, number][]).map(([id, nazev, n]) => (
+              <button key={id} className={`pk-seg-btn ${filtr === id ? 'on' : ''}`} onClick={() => { setFiltr(id); setKod(''); }}>
+                {nazev} <span className="zk-pocet">{n}</span>
+              </button>
+            ))}
+          </div>
+          <input className="zk-hledani" type="search" placeholder="Hledat název nebo kód" value={hledat}
+            onChange={e => { setHledat(e.target.value); setKod(''); }} aria-label="Hledat v produktech" />
+          <span className="zk-lista-mezera" />
+          <div className="pk-seg" role="group" aria-label="Zobrazení">
+            <button className={`pk-seg-btn ${pohled === 'mrizka' ? 'on' : ''}`} onClick={() => setPohled('mrizka')}>Mřížka</button>
+            <button className={`pk-seg-btn ${pohled === 'jeden' ? 'on' : ''}`} onClick={() => { setPohled('jeden'); setOtevreno(false); }}>Po jednom</button>
+          </div>
         </div>
-        <div className="zk-akce">
-          {(behu > 0 || pocty.kresli > 0) && (
-            <span className="zk-schvaleni-bezi">
-              <span className="spin" /> AI kreslí {pocty.kresli || ''}{prubeh ? ` · hotovo ${prubeh.hotovo} z ${prubeh.celkem}` : ''}
-            </span>
+        <div className="zk-lista-radek">
+          {pohled === 'mrizka' && (
+            <label className="zk-zaskrt" data-tip="Vybrat všechny v tomhle výběru">
+              <input type="checkbox" checked={videt.length > 0 && videt.every(one => vybrane.has(one.kod))}
+                onChange={e => setVybrane(e.target.checked ? new Set(videt.map(one => one.kod)) : new Set())} aria-label="Vybrat vše" />
+            </label>
           )}
-          <button className="btn primary" disabled={!odhad?.kusu} onClick={() => void vykresli('chybi')}
-            data-tip="AI nakreslí na model každý produkt, který kresbu ještě nemá — několik naráz, ostatní postavy zadarmo">
-            <Icon name="sparkles" size={13} /> Vykreslit nevykreslené ({odhad?.kusu ?? 0}){odhad?.kusu ? ` · ~${odhad.usd.toLocaleString('cs-CZ')} $` : ''}
-          </button>
+          {vybrane.size > 0 && pohled === 'mrizka' ? (
+            <>
+              <b className="zk-vybrano">Vybráno {vybrane.size}</b>
+              <button className="btn primary" onClick={() => void vykresli('vse', [...vybrane])}
+                data-tip={`AI nakreslí vybrané kusy (${naraz} naráz), ostatní postavy zadarmo`}>
+                <Icon name="image" size={13} /> Vykreslit AI{cena(vybrane.size)}
+              </button>
+              <button className="btn ghost" onClick={() => void schval('schvalit', [...vybrane])}><Icon name="check" size={13} /> Schválit</button>
+              <button className="btn ghost" onClick={() => void schval('zamitnout', [...vybrane])}>Zamítnout</button>
+              <button className="btn ghost" onClick={() => setVybrane(new Set())}>Zrušit výběr</button>
+            </>
+          ) : (
+            <button className="btn primary" disabled={!odhad?.kusu} onClick={() => void vykresli('chybi')}
+              data-tip="AI nakreslí na model každý produkt, který kresbu ještě nemá — několik naráz, ostatní postavy zadarmo">
+              <Icon name="sparkles" size={13} /> Vykreslit nevykreslené ({odhad?.kusu ?? 0}){odhad?.kusu ? ` · ~${odhad.usd.toLocaleString('cs-CZ')} $` : ''}
+            </button>
+          )}
           <label className="zk-naraz" data-tip="Kolik kusů kreslí AI současně. Při hlášce o limitu (rate limit) uber.">
             naráz
             <select value={naraz} onChange={async e => setNaraz(await api.zk.soubezne(Number(e.target.value)))} aria-label="Kolik naráz">
               {[1, 2, 3, 4, 6, 8].map(n => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>
-          <select value={filtr} onChange={e => { setFiltr(e.target.value as FiltrFronty); setKod(''); }} aria-label="Které produkty">
-            <option value="vse">Všechny ({pocty.vse})</option>
-            <option value="kontrola">Ke kontrole ({pocty.kontrola})</option>
-            <option value="nesedi">Nesedí ({pocty.nesedi})</option>
-            <option value="nevykresleno">Nevykreslené ({pocty.nevykresleno})</option>
-            <option value="schvalene">Schválené ({pocty.schvaleno})</option>
-          </select>
-          <div className="pk-seg" role="group" aria-label="Zobrazení">
-            <button className={`pk-seg-btn ${pohled === 'mrizka' ? 'on' : ''}`} onClick={() => setPohled('mrizka')}>Mřížka</button>
-            <button className={`pk-seg-btn ${pohled === 'jeden' ? 'on' : ''}`} onClick={() => { setPohled('jeden'); setOtevreno(false); }}>Po jednom</button>
-          </div>
+          {(behu > 0 || pocty.kresli > 0) && (
+            <span className="zk-schvaleni-bezi">
+              <span className="spin" /> AI kreslí {pocty.kresli || ''}{prubeh ? ` · hotovo ${prubeh.hotovo} z ${prubeh.celkem}` : ''}
+            </span>
+          )}
+          <span className="zk-lista-mezera" />
+          <span className="zk-lista-stav desc">Schváleno <b>{pocty.schvaleno}</b> z {pocty.vse}</span>
           <label className="zk-zaskrt" data-tip="Zákazník uvidí jen produkty, které jsi tady schválil">
             <input type="checkbox" checked={jenSchvalene} onChange={async e => {
               setJenSchvalene(await api.zk.jenSchvalene(e.target.checked));
@@ -1435,6 +1487,10 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             do kabiny jen schválené
           </label>
         </div>
+        <span className="zk-pruh zk-pruh-dvojity zk-lista-pruh">
+          <i className="pripraveno" style={{ width: `${((pocty.vse - pocty.nevykresleno) / Math.max(1, pocty.vse)) * 100}%` }} />
+          <i style={{ width: `${(pocty.schvaleno / Math.max(1, pocty.vse)) * 100}%` }} />
+        </span>
       </div>
 
       {pohled === 'jeden' && (!ted
@@ -1443,25 +1499,6 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
 
       {pohled === 'mrizka' && (
         <>
-          <div className="zk-mrizka-lista">
-            <label className="zk-zaskrt">
-              <input type="checkbox" checked={videt.length > 0 && videt.every(one => vybrane.has(one.kod))}
-                onChange={e => setVybrane(e.target.checked ? new Set(videt.map(one => one.kod)) : new Set())} />
-              vybrat vše ({videt.length})
-            </label>
-            {vybrane.size > 0 && (
-              <>
-                <span className="desc">vybráno {vybrane.size}</span>
-                <button className="btn primary" onClick={() => void vykresli('vse', [...vybrane])}
-                  data-tip={`AI nakreslí vybrané kusy (${naraz} naráz), ostatní postavy zadarmo`}>
-                  <Icon name="image" size={13} /> Vykreslit AI ({vybrane.size}){cena(vybrane.size)}
-                </button>
-                <button className="btn ghost" onClick={() => void schval('schvalit', [...vybrane])}><Icon name="check" size={13} /> Schválit</button>
-                <button className="btn ghost" onClick={() => void schval('zamitnout', [...vybrane])}>Zamítnout</button>
-                <button className="btn ghost" onClick={() => setVybrane(new Set())}>Zrušit výběr</button>
-              </>
-            )}
-          </div>
           {!videt.length ? (
             <p className="desc zk-schvaleni-prazdno">V tomhle výběru nic není.</p>
           ) : (

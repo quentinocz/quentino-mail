@@ -1,7 +1,9 @@
-import { nativeImage } from 'electron';
+import { nativeImage, type NativeImage } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import os from 'os';
+import { execFileSync } from 'child_process';
 import { ask } from '../ai';
 import { getSetting, setSetting } from '../db';
 import { listProducts } from '../products';
@@ -277,7 +279,8 @@ export function sjednotVariantu(typ: ZkVrstvaTyp, varianta: string): string {
  */
 export function dekoduj(data: Buffer): Obraz {
   try { return nacti(data); } catch { /* není PNG, zkusí se JPEG */ }
-  const img = nativeImage.createFromBuffer(data);
+  let img = nativeImage.createFromBuffer(data);
+  if (!img.getSize().width) img = jinyFormat(data);
   const velikost = img.getSize();
   if (!velikost.width || !velikost.height) throw new Error('Obrázek se nepodařilo přečíst.');
   const bgra = Buffer.from(img.getBitmap() as unknown as Uint8Array);
@@ -289,6 +292,39 @@ export function dekoduj(data: Buffer): Obraz {
     body[i + 3] = bgra[i + 3];
   }
   return { sirka: velikost.width, vyska: velikost.height, body };
+}
+
+/**
+ * WebP (a jiné formáty), které `createFromBuffer` neumí — jen PNG a JPEG.
+ *
+ * Patrik (26. 11.): kravatu s buldočky (PKT23) „to nechce vykreslit
+ * vůbec" — „Produkt nemá fotku". Fotky má, ale novější jsou na CDN jako
+ * .webp. Na Macu je přečte NSImage přes soubor (createFromPath), jinde
+ * se převedou přes `sips` (Mac) nebo ffmpeg, když v počítači je.
+ */
+function jinyFormat(data: Buffer): NativeImage {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qkb-'));
+  const vstup = path.join(dir, 'fotka.webp');
+  const vystup = path.join(dir, 'fotka.png');
+  try {
+    fs.writeFileSync(vstup, data);
+    let img = nativeImage.createFromPath(vstup);
+    if (!img.isEmpty()) return img;
+    const prevod: [string, string[]][] = process.platform === 'darwin'
+      ? [['/usr/bin/sips', ['-s', 'format', 'png', vstup, '--out', vystup]]]
+      : [];
+    for (const cesta of ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg', 'ffmpeg']) prevod.push([cesta, ['-y', '-loglevel', 'error', '-i', vstup, vystup]]);
+    for (const [prikaz, argy] of prevod) {
+      try {
+        execFileSync(prikaz, argy, { timeout: 15000, stdio: 'ignore' });
+        img = nativeImage.createFromPath(vystup);
+        if (!img.isEmpty()) return img;
+      } catch { /* další způsob */ }
+    }
+    return nativeImage.createEmpty();
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* dočasná složka */ }
+  }
 }
 
 /**

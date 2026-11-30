@@ -10667,9 +10667,10 @@ html[data-form-factor="phone"] .kat-preview { --kat-zoom: 0.38; }
 
 /* ---- produkty ---- */
 .zk-produkty { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 18px; min-height: 0; }
-.zk-produkty-hlava { display: flex; align-items: flex-start; gap: 14px; }
+.zk-produkty-hlava { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .zk-produkty-hlava h3 { margin: 0; font-size: 15px; }
-.zk-produkty-hlava .desc { margin-top: 2px; font-size: 12.5px; max-width: 70ch; }
+.zk-produkty-souhrn { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: help; }
+.zk-lista-mezera { flex: 1 1 0; }
 .zk-hledani { width: 200px; }
 .zk-tabulka { display: flex; flex-direction: column; gap: 4px; overflow: auto; min-height: 0; }
 .zk-radek {
@@ -10715,7 +10716,7 @@ html[data-form-factor="phone"] .kat-preview { --kat-zoom: 0.38; }
 .zk-ai-kus figcaption .desc { font-size: 11px; }
 .zk-ai-kus.mimo { opacity: .6; }
 .zk-ai-poznamky { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text-2); }
-.zk-produkty-pohled { align-self: flex-start; margin: 2px 0 8px; }
+.zk-produkty-pohled { margin: 0; }
 .zk-vykresleni { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
 .zk-vykresleni-hlava { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
 .zk-vykresleni-hlava .desc { flex: 1 1 360px; margin: 0; font-size: 12.5px; }
@@ -11670,3 +11671,29 @@ button.ad-seg.on { border-color: currentColor; }
 @media (max-width: 900px) { .zk-body.velky { grid-template-columns: 1fr; } .zk-body.velky .zk-body-obr { height: auto; width: 100%; } }
 
 .zdr-klic-ok { display: flex; align-items: center; gap: 6px; color: var(--ok, #2f8f5b); margin: 6px 0 0; }
+
+/*
+ * Ukotvená lišta mřížky „Na modelu". Patrik (26. 11.): „tlačítka ke
+ * spuštění by měla být ukotvena nahoře, ať nemusím scrollovat sem a tam".
+ * Lepí se k hornímu okraji posuvné části okna (padding .zk-produkty 12 px).
+ */
+.zk-lista { position: sticky; top: -12px; z-index: 5; margin: 0 -16px; padding: 10px 16px 0;
+  background: var(--panel); border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.zk-lista-radek { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 32px; }
+.zk-filtry .pk-seg-btn { display: inline-flex; align-items: center; gap: 5px; }
+.zk-pocet { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.zk-filtry .pk-seg-btn.on .zk-pocet { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.zk-vybrano { font-size: 13px; }
+.zk-lista-stav { font-size: 12.5px; }
+.zk-lista-pruh { margin: 0 -16px; height: 3px; border-radius: 0; }
+.zk-lista .zk-zaskrt input { margin: 0; }
+/* Detail: hlavička s akcemi drží nahoře, obsah pod ní se posouvá */
+.zk-detail-hlava { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; z-index: 2; background: var(--panel);
+  padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.zk-detail-obsah { display: flex; flex-direction: column; gap: 12px; }
+.zk-detail-hlava .zk-potiz { margin: 0; font-size: 12.5px; }
+.zk-poznamka { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.zk-poznamka small { font-weight: 400; }
+.zk-poznamka textarea { font: inherit; font-weight: 400; font-size: 13px; resize: vertical; min-height: 44px; padding: 7px 9px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg, transparent); color: var(--text); }
+.zk-popup .zk-schvaleni-info { max-height: min(78vh, 760px); overflow: auto; }

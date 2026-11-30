@@ -524,7 +524,17 @@ export function fronta(): ZkFrontaRadek[] {
 export function produktDetail(kod: string): ZkProduktRadek | null {
   const row = store.produktyRows().find(one => one.kod === kod);
   if (!row) return null;
-  return { ...radekProduktu(row, produkty.proKabinu(5000, true).find(one => one.kod === kod)), fotky: produkty.fotkyProduktu(kod, 6) };
+  return {
+    ...radekProduktu(row, produkty.proKabinu(5000, true).find(one => one.kod === kod)),
+    fotky: produkty.fotkyProduktu(kod, 6),
+    poznamka: store.poznamka(kod)
+  };
+}
+
+/** Poznámka pro AI k výrobku — co z fotek není poznat. */
+export function ulozPoznamku(kod: string, text: string): string {
+  store.ulozPoznamku(kod, text);
+  return store.poznamka(kod);
 }
 
 /**

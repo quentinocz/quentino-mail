@@ -267,6 +267,9 @@ export const ZKUSEBNA: HelpTopic = {
       + 'produkty naráz. U jedné šablony tlačítko [Realisticky]; zpět na kreslenou [Vrátit kreslenou].',
     'Tvar kusu (motýlek, kravata) se bere z toho, co AI nakreslila — šablona dává jen místo a velikost. '
       + 'Nesedí-li barvy s fotkou, karta je „nesedí" a obrázek jde přesto [Přesto použít].',
+    'V detailu produktu je Poznámka pro AI — napiš, co z fotek není poznat (jeden pruh ve třetině délky, '
+      + 'zlatý lem kapesníčku, velikost motivu). Použije se při dalším vykreslení.',
+    'Motýlek a kapesníček se po nakreslení dorovnají na rozměr z popisu na e-shopu — AI je ráda kreslí větší.',
     'Body pro šablony doladíš přes [Upravit ve velkém]: model přes celé okno, bod chytíš myší nebo ho po '
       + 'kliknutí posouváš šipkami. Uloží se jen bod, se kterým jsi hýbal; [Vrátit poslední změnu] ho vrátí.'
   ]

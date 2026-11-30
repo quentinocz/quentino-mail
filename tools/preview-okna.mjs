@@ -2746,19 +2746,27 @@ for (const okno of OKNA) {
     model: !!document.querySelector('.zk-karta-produktu .zk-karta-model img'),
     kresli: (document.querySelector('.zk-karta-produktu.kresli .zk-karta-kresli')?.textContent ?? '').replace(/\s+/g, ' '),
     nesedi: (document.querySelector('.zk-karta-produktu.kresba-nesedi .zk-karta-potiz')?.textContent ?? ''),
-    hlava: (document.querySelector('.zk-schvaleni-hlava')?.textContent ?? '').replace(/\s+/g, ' '),
+    hlava: (document.querySelector('.zk-lista')?.textContent ?? '').replace(/\s+/g, ' '),
+    ukotvena: getComputedStyle(document.querySelector('.zk-lista')).position === 'sticky',
     priprava: /Připravit AI/.test(document.querySelector('.zk-schvaleni')?.textContent ?? '')
   }));
-  await page.locator('.zk-mrizka-lista input[type="checkbox"]').check();
-  const lista = (await page.locator('.zk-mrizka-lista').textContent() ?? '').replace(/\s+/g, ' ');
+  await page.locator('.zk-lista input[aria-label="Vybrat vše"]').check();
+  const lista = (await page.locator('.zk-lista').textContent() ?? '').replace(/\s+/g, ' ');
   say('na modelu: mřížka produktů, na čem AI kreslí (s časem), nesedící s důvodem, bez přípravy AI',
     mrizka.karet === 4 && mrizka.model && /AI kreslí/.test(mrizka.kresli) && /\d:\d\d/.test(mrizka.kresli)
-      && /Barvy/.test(mrizka.nesedi) && /Vykreslit nevykreslené \(12\)/.test(mrizka.hlava) && /naráz/.test(mrizka.hlava) && !mrizka.priprava,
+      && /Barvy/.test(mrizka.nesedi) && /Vykreslit nevykreslené \(12\)/.test(mrizka.hlava) && /naráz/.test(mrizka.hlava) && !mrizka.priprava
+      && mrizka.ukotvena && /Nesedí\s*1/.test(mrizka.hlava),
     `${mrizka.karet} karet · ${mrizka.kresli} · ${mrizka.hlava.slice(0, 120)}`);
   say('  výběr: vykreslit, schválit, zamítnout najednou',
-    /Vykreslit AI \(4\)/.test(lista) && /Schválit/.test(lista) && /Zamítnout/.test(lista), lista.slice(0, 100));
+    /Vybráno 4/.test(lista) && /Vykreslit AI/.test(lista) && /Schválit/.test(lista) && /Zamítnout/.test(lista), lista.slice(0, 100));
   await page.screenshot({ path: path.join(SHOTS, 'okno-kabina-mrizka.png') });
-  await page.locator('.zk-mrizka-lista input[type="checkbox"]').uncheck();
+  await page.locator('.zk-lista input[aria-label="Vybrat vše"]').uncheck();
+  /* Hledání v liště zúží mřížku; lišta zůstane nahoře i po posunu */
+  await page.locator('.zk-lista input[type="search"]').fill('kapes');
+  await page.waitForTimeout(200);
+  const hledani = await page.evaluate(() => document.querySelectorAll('.zk-karta-produktu').length);
+  await page.locator('.zk-lista input[type="search"]').fill('');
+  say('  hledání v ukotvené liště zúží mřížku', hledani === 1, `${hledani} karet`);
   await page.locator('.zk-karta-produktu', { hasText: 'květy' }).first().click();
   await page.waitForTimeout(500);
   const schvaleni = await page.evaluate(() => {
@@ -2767,12 +2775,21 @@ for (const okno of OKNA) {
       nazev: el?.querySelector('.zk-schvaleni-nazev h3')?.textContent ?? '',
       model: !!el?.querySelector('.zk-schvaleni-model img'),
       fotek: el?.querySelectorAll('.zk-schvaleni-fotky figure').length ?? 0,
-      tlacitka: [...(el?.querySelectorAll('.zk-schvaleni-tlacitka .btn') ?? [])].map(one => one.textContent.replace(/\s+/g, ' ').trim()).join(' | ')
+      tlacitka: [...(el?.querySelectorAll('.zk-schvaleni-tlacitka .btn') ?? [])].map(one => one.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
+      /* Akce hned pod názvem, nad poznámkou a fotkami */
+      nahore: !!el?.querySelector('.zk-detail-hlava .zk-schvaleni-tlacitka'),
+      poznamka: el?.querySelector('.zk-poznamka textarea')?.placeholder ?? ''
     };
   });
   say('  klik na kartu: velký náhled na modelu, fotky výrobku, schválit / znovu / zamítnout',
     /květy/.test(schvaleni.nazev) && schvaleni.model && schvaleni.fotek === 3 && /Schválit a další/.test(schvaleni.tlacitka)
-      && /Vykreslit znovu/.test(schvaleni.tlacitka) && /Zamítnout/.test(schvaleni.tlacitka), schvaleni.tlacitka);
+      && /Vykreslit znovu/.test(schvaleni.tlacitka) && /Zamítnout/.test(schvaleni.tlacitka) && schvaleni.nahore, schvaleni.tlacitka);
+  await page.locator('.zk-poznamka textarea').fill('jeden vodorovný pruh ve třetině délky');
+  await page.locator('.zk-schvaleni-nazev h3').click();
+  await page.waitForTimeout(300);
+  const poznamka = await page.evaluate(() => (window.__calls || []).filter(one => one[0] === 'zk:poznamka').pop() || null);
+  say('  poznámka pro AI (jeden pruh, lem…) se uloží k výrobku', !!poznamka && poznamka[1] === 'KRA1' && /pruh/.test(poznamka[2]),
+    poznamka ? JSON.stringify(poznamka.slice(1)) : 'nic se neposlalo');
   await page.screenshot({ path: path.join(SHOTS, 'okno-kabina-schvaleni.png') });
   await page.locator('.zk-schvaleni-nazev h3').click();
   await page.keyboard.press('Enter');

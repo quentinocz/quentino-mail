@@ -1758,6 +1758,8 @@ export interface ZkProduktRadek {
   ai: ZkRozpoznani | null;
   /** Fotky výrobku z katalogu (detail ve schvalování). */
   fotky?: string[];
+  /** Poznámka pro AI kreslení (jeden pruh, lem…) */
+  poznamka?: string;
 }
 
 /** Řádek fronty ke schválení — jen to, co je potřeba na seznam. */

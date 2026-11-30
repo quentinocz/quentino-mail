@@ -1019,6 +1019,7 @@ export const api = {
     /** Kolik kusů kreslit naráz (bez hodnoty jen přečte). */
     soubezne: (n?: number) => call<number>('zk:soubezne', n),
     produktDetail: (kod: string) => call<ZkProduktRadek | null>('zk:produkt-detail', kod),
+    poznamka: (kod: string, text: string) => call<string>('zk:poznamka', kod, text),
     /** Do kabiny jen schválené produkty (bez hodnoty jen přečte). */
     jenSchvalene: (hodnota?: boolean) => call<boolean>('zk:jen-schvalene', hodnota),
     /** Produkt na modelu, jak ho uvidí zákazník — pro schvalování. */

@@ -252,6 +252,17 @@ export interface ZkProduktRow {
   schvaleno: boolean;
 }
 
+/** Poznámka pro AI k výrobku (prázdná = žádná). */
+export function poznamka(kod: string): string {
+  const row = getDb().prepare('SELECT text FROM zk_poznamky WHERE kod = ?').get(kod) as { text?: string } | undefined;
+  return row?.text ?? '';
+}
+export function ulozPoznamku(kod: string, text: string): void {
+  const t = text.trim().slice(0, 600);
+  if (!t) { getDb().prepare('DELETE FROM zk_poznamky WHERE kod = ?').run(kod); return; }
+  getDb().prepare('INSERT OR REPLACE INTO zk_poznamky (kod, text, kdy) VALUES (?, ?, ?)').run(kod, t, new Date().toISOString());
+}
+
 export function produktyRows(): ZkProduktRow[] {
   const rows = getDb().prepare('SELECT * FROM zk_produkty').all() as any[];
   return rows.map(row => ({

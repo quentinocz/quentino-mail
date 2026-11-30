@@ -100,7 +100,9 @@ export function zadaniVykresleni(
   druhyFotek: string[] = [],
   mira?: { cm: number; motivu: number | null; co: string } | null,
   /** Rozměr konkrétního výrobku (motýlek z popisu na e-shopu), jinak varianty */
-  rozmer?: { sirkaCm: number; vyskaCm?: number } | null
+  rozmer?: { sirkaCm: number; vyskaCm?: number } | null,
+  /** Poznámka člověka k výrobku — co z fotek není poznat */
+  poznamka = ''
 ): string {
   const kus = NAZVY_PRO_MODEL[druhKusu(typ, varianta)] ?? 'accessory';
   const predlohy = druhyFotek.map((d, i) => `Image ${i + 2} shows ${DRUH_PRO_MODEL[d] ?? 'the product'}.`).join(' ');
@@ -124,6 +126,14 @@ export function zadaniVykresleni(
           + 'keep the pattern motifs at the same real size as on the product photos, relative to that size.'
         : '',
     'The pattern follows the folds and the direction of the ' + kus + '.',
+    /*
+     * Patrik (26. 11.): „bavlněné kravaty mají jen jeden pruh, ne v celé
+     * délce opakující se… nebo ho dá AI na špatné místo" a kapesníček
+     * s lemem nezvládá. Co se neopakuje, má zůstat jednou a na svém místě.
+     */
+    'Elements that appear only once on the product — a single stripe or band, a logo, a border or hem along the edge —'
+      + ' stay single and in the same place relative to the ' + kus + ' as on the product photos; never turn them into a repeating pattern.',
+    poznamka ? 'IMPORTANT note from the shop about this exact product (follow it): ' + poznamka.replace(/\s+/g, ' ').slice(0, 600) : '',
     popis ? 'Product description: ' + popis.replace(/\s+/g, ' ').slice(0, 300) + '.' : '',
     sada ? 'The product photo shows a set — use only the ' + kus + ' from it.' : '',
     /*
@@ -635,7 +645,11 @@ export async function vykresliKus(
     const k = Math.min(1, 1024 / Math.max(o.sirka, o.vyska));
     return { druh: one.druh, obraz: k < 1 ? px.prevzorkuj(o, Math.round(o.sirka * k), Math.round(o.vyska * k)) : o };
   });
-  if (!fotky.length) throw new Error('Produkt nemá fotku, podle které by se dal nakreslit.');
+  if (!fotky.length) {
+    throw new Error(vybrane.length || fotkyProduktu(row.kod, 1).length
+      ? 'Fotky výrobku se nepodařilo načíst (stažení nebo formát obrázku) — zkus to znovu, případně nahraj fotku ručně.'
+      : 'Produkt nemá fotku, podle které by se dal nakreslit.');
+  }
 
   /*
    * Vstup: postava s kulisou a na místě kusu šablona — tvar a světlo,
@@ -676,15 +690,20 @@ export async function vykresliKus(
   const mer = cast < 0 ? meritkoKusu(kod, kus.typ, kus.varianta) : null;
   const sab = sablonaPro(kus.typ, kus.varianta);
   const rozmer = mer && sab ? { sirkaCm: sab.sirkaCm * mer.sx, vyskaCm: (sab.vyskaCm ?? 0) * mer.sy } : null;
-  const zadani = zadaniVykresleni(kus.typ, kus.varianta, sada, rozpoznany?.popis ?? '', fotky.map(one => one.druh), rozpoznany?.mira, rozmer);
+  const zadani = zadaniVykresleni(kus.typ, kus.varianta, sada, rozpoznany?.popis ?? '', fotky.map(one => one.druh), rozpoznany?.mira, rozmer,
+    store.poznamka(kod));
   const vysledek = px.prevzorkuj(await kreslir(zadani, vstup, maska, fotky.map(one => one.obraz)), r.W, r.H);
   /* Tvar kusu z kresby: co se liší od čisté scény (bez šablony), a není to jen stín na košili */
   const scenaVyrez = px.prevzorkuj(px.vyrizniObdelnik(scena, r), r.W, r.H);
   const vlastni = tvarZKresby(vysledek, scenaVyrez, dovolenoVyrez, tvarVyrezu, kus.typ === 'ksandy');
-  const tvarKusu = vlastni.tvar ?? tvarVyrezu;
+  const druh = druhKusu(kus.typ, kus.varianta);
+  const dorovnat = druh === 'motylek' || druh === 'kapesnicek';
+  /* Motýlek a kapesníček: i tvar mimo meze se vezme — dorovná se na velikost a místo šablony */
+  const prijaty = vlastni.tvar ?? (dorovnat ? vlastni.surovy : null);
+  const tvarKusu = prijaty ?? tvarVyrezu;
   const k = zkontroluj(vstup, vysledek, tvarKusu, paletaFotek(fotky.filter(one => one.druh !== 'na_modelu').map(one => one.obraz)), sada);
   /* Nepoznaný tvar je k opravě, ne hotový: šablona přes kresbu ukáže košili místo látky */
-  const potiz = [k.potiz, vlastni.tvar ? '' : vlastni.proc].filter(Boolean).join(' ');
+  const potiz = [k.potiz, prijaty ? '' : vlastni.proc].filter(Boolean).join(' ');
 
   const soubor = store.cestaVykresleni(postavaId, kod, cast);
   const nahled = store.cestaVykresleni(postavaId, kod, cast, true);
@@ -697,9 +716,13 @@ export async function vykresliKus(
 
   /* Vrstva ve dvojnásobném rozlišení; průhlednost z tvaru, který model namaloval */
   const W2 = r.w * MERITKO; const H2 = r.h * MERITKO;
-  const obraz = px.prevzorkuj(vysledek, W2, H2);
-  const tvar = px.prevzorkuj(tvarKusu, W2, H2);
-  for (let i = 0; i < obraz.body.length; i += 4) obraz.body[i + 3] = tvar.body[i + 3];
+  let kusSAlfou = novyObraz(r.W, r.H);
+  for (let i = 0; i < kusSAlfou.body.length; i += 4) {
+    kusSAlfou.body[i] = vysledek.body[i]; kusSAlfou.body[i + 1] = vysledek.body[i + 1]; kusSAlfou.body[i + 2] = vysledek.body[i + 2];
+    kusSAlfou.body[i + 3] = tvarKusu.body[i + 3];
+  }
+  if (dorovnat && prijaty) kusSAlfou = dorovnejVelikost(kusSAlfou, tvarVyrezu, druh).obraz;
+  const obraz = px.prevzorkuj(kusSAlfou, W2, H2);
   fs.writeFileSync(soubor, uloz(obraz));
   /* Šablona, podle které se kreslilo — kresba se pak umí přizpůsobit nové šabloně i jiné postavě */
   ulozTvarSablony(soubor, sablona, r);
@@ -736,7 +759,7 @@ export function tvarZKresby(
   dovoleno: Obraz,
   sablona: Obraz,
   vicDilu: boolean
-): { tvar: Obraz | null; proc: string } {
+): { tvar: Obraz | null; proc: string; surovy: Obraz | null } {
   const { sirka: w, vyska: h } = kresba;
   const m = new Uint8Array(w * h);
   let plochaSablony = 0;
@@ -780,17 +803,69 @@ export function tvarZKresby(
     plocha += 1;
     if (sablona.body[i * 4 + 3] > 128) spolecne += 1;
   }
-  if (!plochaSablony) return { tvar: null, proc: '' };
-  if (plocha < plochaSablony * 0.4 || plocha > plochaSablony * 1.8 || spolecne < plochaSablony * 0.45) {
-    return { tvar: null, proc: 'Tvar z kresby se nepovedlo rozpoznat — použitý tvar šablony.' };
-  }
+  if (!plochaSablony) return { tvar: null, proc: '', surovy: null };
   const out = novyObraz(w, h);
   for (let i = 0; i < tvar.length; i++) {
     const k = i * 4;
     out.body[k] = kresba.body[k]; out.body[k + 1] = kresba.body[k + 1]; out.body[k + 2] = kresba.body[k + 2];
     out.body[k + 3] = tvar[i];
   }
-  return { tvar: px.vyhladObrys(out, 1.5), proc: '' };
+  const hladky = px.vyhladObrys(out, 1.5);
+  /* Aspoň kus něčeho: motýlek a kapesníček se pak dorovnají na velikost šablony (dorovnejVelikost) */
+  const surovy = plocha >= plochaSablony * 0.12 ? hladky : null;
+  if (plocha < plochaSablony * 0.4 || plocha > plochaSablony * 1.8 || spolecne < plochaSablony * 0.45) {
+    return { tvar: null, proc: 'Tvar z kresby se nepovedlo rozpoznat — použitý tvar šablony.', surovy };
+  }
+  return { tvar: hladky, proc: '', surovy };
+}
+
+/**
+ * Kus dorovnaný na skutečnou velikost (šířku šablony) a na její místo.
+ *
+ * Patrik (26. 11.): „motýlky stále zlobí velikostí". Model se drží
+ * místa, ale velikost si občas „vylepší" — motýlek o čtvrtinu širší,
+ * kapesníček nafouklý přes celou kapsu. Šablona má rozměr výrobku
+ * z e-shopu, tak se nakreslený kus zvětší nebo zmenší na její šířku
+ * (výšku nejvýš o čtvrtinu přes) a posune na její střed; kapesníček
+ * dosedne spodkem do kapsy. Tvar zůstává ten, který model nakreslil.
+ */
+export function dorovnejVelikost(kus: Obraz, sablona: Obraz, druh: string): { obraz: Obraz; meritko: number } {
+  const { sirka: w, vyska: h } = kus;
+  const okr = (o: Obraz) => {
+    const m = new Uint8Array(w * h);
+    for (let i = 0; i < m.length; i++) m[i] = o.body[i * 4 + 3] > 128 ? 255 : 0;
+    return px.okraje(m, w, h);
+  };
+  const a = okr(kus); const b = okr(sablona);
+  if (!a.w || !b.w) return { obraz: kus, meritko: 1 };
+  let s = Math.min(b.w / a.w, (b.h * 1.25) / a.h);
+  s = Math.max(0.5, Math.min(1.6, s));
+  /* Kotva: střed (motýlek), střed spodní hrany (kapesníček v kapse) */
+  const dole = druh === 'kapesnicek';
+  const zX = a.x + a.w / 2; const zY = dole ? a.y + a.h : a.y + a.h / 2;
+  const doX = b.x + b.w / 2; const doY = dole ? b.y + b.h : b.y + b.h / 2;
+  if (Math.abs(s - 1) < 0.06 && Math.abs(zX - doX) < b.w * 0.06 && Math.abs(zY - doY) < b.h * 0.08) return { obraz: kus, meritko: 1 };
+  const out = novyObraz(w, h);
+  for (let y = 0; y < h; y++) {
+    const sy = zY + (y + 0.5 - doY) / s - 0.5;
+    const y0 = Math.floor(sy); const ty = sy - y0;
+    for (let x = 0; x < w; x++) {
+      const sx = zX + (x + 0.5 - doX) / s - 0.5;
+      const x0 = Math.floor(sx); const tx = sx - x0;
+      let al = 0; let r = 0; let g = 0; let bb = 0;
+      for (const [dx, dy, v] of [[0, 0, (1 - tx) * (1 - ty)], [1, 0, tx * (1 - ty)], [0, 1, (1 - tx) * ty], [1, 1, tx * ty]] as const) {
+        const xx = x0 + dx; const yy = y0 + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h || v <= 0) continue;
+        const j = (yy * w + xx) * 4; const av = kus.body[j + 3] * v;
+        al += av; r += kus.body[j] * av; g += kus.body[j + 1] * av; bb += kus.body[j + 2] * av;
+      }
+      if (al <= 0) continue;
+      const k = (y * w + x) * 4;
+      out.body[k] = Math.round(r / al); out.body[k + 1] = Math.round(g / al); out.body[k + 2] = Math.round(bb / al);
+      out.body[k + 3] = Math.round(al);
+    }
+  }
+  return { obraz: out, meritko: s };
 }
 
 /**
@@ -1315,4 +1390,4 @@ export function doKabiny(): Map<string, VykresleniDoKabiny[]> {
   return out;
 }
 
-export const __test = { vyrez, zkontroluj, paleta, shodaPalet, oblecVzorkem, prizpusobKresbu, tvarZKresby, kosileProKresbu, zvetsiKolemStredu, vyplnUseky };
+export const __test = { vyrez, zkontroluj, paleta, shodaPalet, oblecVzorkem, prizpusobKresbu, tvarZKresby, kosileProKresbu, zvetsiKolemStredu, vyplnUseky, dorovnejVelikost };

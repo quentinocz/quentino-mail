@@ -1361,6 +1361,13 @@ const vykresleniZkouska = async () => {
     /* Šablona v rozměru výrobku */
     const mensi = T.zvetsiKolemStredu(sab, 0.5, 0.5);
     let sirka = 0; for (let x = 0; x < W; x++) if (mensi.body[(40 * W + x) * 4 + 3] > 128) sirka += 1;
+    /* Patrik (26. 11.): „motýlky stále zlobí velikostí" — nakreslený o 15 % širší se srovná na šířku šablony */
+    const velky = T.zvetsiKolemStredu(sab, 1.15, 1.1);
+    const dor = T.dorovnejVelikost(velky, sab, 'motylek');
+    let sirkaD = 0; for (let x = 0; x < W; x++) if (dor.obraz.body[(40 * W + x) * 4 + 3] > 128) sirkaD += 1;
+    let sirkaS = 0; for (let x = 0; x < W; x++) if (sab.body[(40 * W + x) * 4 + 3] > 128) sirkaS += 1;
+    ok('  přerostlý motýlek se dorovná na šířku šablony (rozměr z e-shopu)', Math.abs(sirkaD - sirkaS) <= 3 && dor.meritko < 0.92,
+      `${sirkaD} / ${sirkaS} bodů, měřítko ${dor.meritko.toFixed(2)}`);
     ok('  šablona motýlka se zmenší na rozměr výrobku kolem uzlíku', Math.abs(sirka - 50) <= 3 && mensi.body[(40 * W + 60) * 4 + 3] > 128, `${sirka} bodů`);
   }
 
