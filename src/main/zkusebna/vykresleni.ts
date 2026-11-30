@@ -741,14 +741,14 @@ export async function vykresliKus(
   const vstup = px.slozeni([{ obraz: pozadi }, { obraz: tvarVyrezu, hex: kus.hex || '#8a8a8a' }, ...(kovVyrezu ? [{ obraz: kovVyrezu }] : [])],
     r.W, r.H);
   /*
-   * Maska: kde smí model kreslit. Ne přesně tvar šablony, ale kus kolem
-   * něj — Patrik (25. 11.): „nesedí tvar motýlku dost výrazně". Šablona
-   * je jeden obecný motýlek, výrobky mají křídla kulatá, rovná, špičatá.
+   * Maska: kde smí model kreslit — přesně tvar šablony a pár bodů kolem
+   * na vyhlazený okraj. Patrik (30. 11.): kus s volným tvarem dopadl jako
+   * obdélník s tmavými klíny — model pozadí kolem nedodržel. Tvar proto
+   * nerozhoduje model: kravata, regata, kšandy a kapesníček mají tvar
+   * šablony, motýlek tvar ze své fotky (motylekZFotky).
    */
   const druh = druhKusu(kus.typ, kus.varianta);
-  /* Motýlek a kapesníček mají tvar podle výrobku; kravata, regata a kšandy přesně podle šablony (límec, pas, spony) */
-  const vlastniTvar = druh === 'motylek' || druh === 'kapesnicek';
-  const rozsahCm = DOSAH_CM[druh] ?? 0.8;
+  const rozsahCm = 0.2;
   const zaklad = new Uint8Array(p.sirka * p.vyska);
   for (let i = 0; i < zaklad.length; i++) zaklad[i] = maska0[i] || (kov && kov.body[i * 4 + 3] > 64) ? 255 : 0;
   const dovoleno = px.rozsir(zaklad, p.sirka, p.vyska, Math.max(2, Math.round(rozsahCm * naCm)));
@@ -764,11 +764,21 @@ export async function vykresliKus(
   const sab = sablonaPro(kus.typ, kus.varianta);
   const rozmer = mer && sab ? { sirkaCm: sab.sirkaCm * mer.sx, vyskaCm: (sab.vyskaCm ?? 0) * mer.sy } : null;
   const zadani = zadaniVykresleni(kus.typ, kus.varianta, sada, rozpoznany?.popis ?? '', fotky.map(one => one.druh), rozpoznany?.mira, rozmer,
-    store.poznamka(kod), { klic, pevnyTvar: !vlastniTvar });
-  const vysledek = px.prevzorkuj(await kreslir(zadani, vstup, maska, fotky.map(one => one.obraz)), r.W, r.H);
-  /* Kus z kresby: vyříznutý podle klíčovací barvy */
-  let kusSAlfou = vyklicuj(vysledek, klic, dovolenoVyrez);
+    store.poznamka(kod), { klic, pevnyTvar: true });
   const W = r.W; const H = r.H;
+  /*
+   * Motýlek: skutečná fotka výrobku, vyříznutá a srovnaná na velikost
+   * šablony — bez AI. Patrik (30. 11.): „musí to být spolehlivé, přesné…
+   * nemůžeme každý produkt zkoušet několikrát generovat". Produktové
+   * fotky motýlků jsou zepředu na bílém pozadí — přesně pohled, jaký je
+   * na modelu; tvar, vzor i barvy jsou pak ty skutečné a nic to nestojí.
+   * Jen když žádná fotka tak nevypadá (krabička, šikmo, sada), kreslí AI.
+   */
+  const zFotky = druh === 'motylek' && !sada
+    ? motylekZFotky(fotky.filter(one => one.druh !== 'na_modelu').map(one => one.obraz), tvarVyrezu) : null;
+  const vysledek = zFotky ?? px.prevzorkuj(await kreslir(zadani, vstup, maska, fotky.map(one => one.obraz)), r.W, r.H);
+  /* Kus z kresby: vyříznutý podle klíčovací barvy */
+  let kusSAlfou = zFotky ?? vyklicuj(vysledek, klic, dovolenoVyrez);
   let plochaSablony = 0; let nakresleno = 0;
   const vSablone = new Uint8Array(W * H);
   for (let i = 0; i < vSablone.length; i++) {
@@ -776,24 +786,7 @@ export async function vykresliKus(
     if (a > 128) { vSablone[i] = 255; plochaSablony += 1; if (kusSAlfou.body[i * 4 + 3] > 128) nakresleno += 1; }
   }
   let potizTvaru = '';
-  if (vlastniTvar) {
-    /* Tvar podle modelu: jen souvislý kus, bez děr, dorovnaný na velikost a místo šablony */
-    const m = new Uint8Array(W * H);
-    for (let i = 0; i < m.length; i++) m[i] = kusSAlfou.body[i * 4 + 3] > 128 ? 255 : 0;
-    const velky = px.jenVelke(m, W, H, 0.2);
-    const plny = px.vyplnDiry(velky, W, H, W * H);
-    /* Měkký okraj (poloprůhledný lem) zůstává, jen u hlavního kusu; drobné skvrny pryč */
-    const blizko = px.rozsir(velky, W, H, 2);
-    let plocha = 0;
-    for (let i = 0; i < plny.length; i++) {
-      if (plny[i]) plocha += 1;
-      if (!plny[i] && !blizko[i]) kusSAlfou.body[i * 4 + 3] = 0;
-      else if (plny[i] && !m[i]) kusSAlfou.body[i * 4 + 3] = 0;
-    }
-    doplnBarvu(kusSAlfou, plny);
-    if (plocha < plochaSablony * 0.3) potizTvaru = 'Model kus skoro nenakreslil (zůstalo pozadí).';
-    else kusSAlfou = dorovnejVelikost(kusSAlfou, tvarVyrezu, druh).obraz;
-  } else {
+  if (!zFotky) {
     /* Tvar přesně podle šablony (límec, pas, spony); barva z kresby, mezery doplněné od sousedů */
     if (nakresleno < plochaSablony * 0.85) {
       potizTvaru = `Model nevyplnil celý tvar (${Math.round((nakresleno / Math.max(1, plochaSablony)) * 100)} %).`;
@@ -805,7 +798,8 @@ export async function vykresliKus(
       kusSAlfou.body[i * 4 + 3] = Math.max(tvarVyrezu.body[i * 4 + 3], kovVyrezu ? kovVyrezu.body[i * 4 + 3] : 0);
     }
   }
-  const k = zkontroluj(vstup, vysledek, kusSAlfou, paletaFotek(fotky.filter(one => one.druh !== 'na_modelu').map(one => one.obraz)), sada);
+  const k = zFotky ? { potiz: '' }
+    : zkontroluj(vstup, vysledek, kusSAlfou, paletaFotek(fotky.filter(one => one.druh !== 'na_modelu').map(one => one.obraz)), sada);
   const potiz = [k.potiz, potizTvaru].filter(Boolean).join(' ');
 
   const soubor = store.cestaVykresleni(postavaId, kod, cast);
@@ -831,7 +825,7 @@ export async function vykresliKus(
   store.zapisVykresleni({
     kod, cast, postava: postavaId, typ: kus.typ, varianta: kus.varianta, soubor, nahled,
     x: r.x, y: r.y, w: r.w, h: r.h, stav: potiz ? 'nesedi' : 'hotovo', potiz,
-    model: obrazky.model().id, kdy: new Date().toISOString()
+    model: zFotky ? 'fotka' : obrazky.model().id, kdy: new Date().toISOString()
   });
   /* Ostatní postavy stejného věku dostanou kresbu přetvarovanou bez AI */
   if (!moznosti.bezPrenosu) prenesNaDalsi(kod, cast, postavaId);
@@ -839,7 +833,91 @@ export async function vykresliKus(
 }
 
 /** Kolik centimetrů kolem šablony smí model kreslit — dost na jiný tvar, málo na cizí věci. */
-const DOSAH_CM: Record<string, number> = { motylek: 1.6, kravata: 0.8, pletena: 0.8, regata: 1.2, ksandy: 0.5, kapesnicek: 0.8 };
+
+/**
+ * Motýlek vyříznutý z produktové fotky a posazený do šablony.
+ *
+ * Fotka se bere, jen když vypadá jako motýlek zepředu na čistém pozadí:
+ * jeden souvislý kus, který se nedotýká okraje fotky, poměr stran blízko
+ * šablony (0,65–1,5×) a plní 40–95 % svého obdélníku. Okraj se o bod
+ * zúží (lem bílého pozadí by svítil) a změkčí. Šířka podle šablony (tedy
+ * rozměru z e-shopu), výška nejvýš o čtvrtinu větší, střed na uzlíku.
+ */
+export function motylekZFotky(fotky: Obraz[], sablona: Obraz): Obraz | null {
+  const { sirka: W, vyska: H } = sablona;
+  const ms = new Uint8Array(W * H);
+  for (let i = 0; i < ms.length; i++) ms[i] = sablona.body[i * 4 + 3] > 128 ? 255 : 0;
+  const t = px.okraje(ms, W, H);
+  if (!t.w || !t.h) return null;
+  let nej: { f: Obraz; m: Uint8Array; o: px.Okraje; skore: number } | null = null;
+  for (const f of fotky) {
+    if (f.sirka < 120 || f.vyska < 80) continue;
+    let m = maskaVyrobku(f, px.pozadiOdKraje(f));
+    m = px.jenVelke(m, f.sirka, f.vyska, 0.99);
+    m = px.vyplnDiry(m, f.sirka, f.vyska, f.sirka * f.vyska);
+    const o = px.okraje(m, f.sirka, f.vyska);
+    if (!o.w || !o.h) continue;
+    if (o.x <= 1 || o.y <= 1 || o.x + o.w >= f.sirka - 1 || o.y + o.h >= f.vyska - 1) continue;
+    let plocha = 0;
+    for (let i = 0; i < m.length; i++) if (m[i]) plocha += 1;
+    const plni = plocha / (o.w * o.h);
+    const pomer = (o.w / o.h) / (t.w / t.h);
+    if (plni < 0.4 || plni > 0.95 || pomer < 0.65 || pomer > 1.5) continue;
+    /*
+     * Tvar musí motýlek připomínat: po srovnání na obdélník šablony se
+     * aspoň ze 60 % kryje se šablonou. Bílý motýlek na bílém pozadí, který
+     * se vyřízne jen napůl, nebo motýlek s kapesníčkem přes sebe neprojdou.
+     */
+    let spolu = 0; let obe = 0;
+    for (let y = 0; y < t.h; y += 2) for (let x = 0; x < t.w; x += 2) {
+      const vS = ms[(t.y + y) * W + t.x + x] > 0;
+      const fx = o.x + Math.floor((x / t.w) * o.w); const fy = o.y + Math.floor((y / t.h) * o.h);
+      const vF = m[fy * f.sirka + fx] > 0;
+      if (vS && vF) spolu += 1;
+      if (vS || vF) obe += 1;
+    }
+    if (!obe || spolu / obe < 0.6) continue;
+    const skore = Math.abs(Math.log(pomer)) + Math.abs(plni - 0.75) * 0.3 + (1 - spolu / obe);
+    if (!nej || skore < nej.skore) nej = { f, m, o, skore };
+  }
+  if (!nej) return null;
+  const { f, o } = nej;
+  const m = px.zuz(nej.m, f.sirka, f.vyska, Math.max(1, Math.round(o.w / 300)));
+  const kus = novyObraz(o.w, o.h);
+  for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) {
+    const zi = ((o.y + y) * f.sirka + o.x + x) * 4; const ci = (y * o.w + x) * 4;
+    kus.body[ci] = f.body[zi]; kus.body[ci + 1] = f.body[zi + 1]; kus.body[ci + 2] = f.body[zi + 2];
+    kus.body[ci + 3] = m[(o.y + y) * f.sirka + o.x + x];
+  }
+  /* Pod průhledný lem barva látky, ne bílé pozadí fotky — jinak by okraj po zmenšení světlal */
+  let platna = new Uint8Array(o.w * o.h);
+  for (let i = 0; i < platna.length; i++) platna[i] = kus.body[i * 4 + 3] > 0 ? 1 : 0;
+  for (let kolo = 0; kolo < 3; kolo++) {
+    const dalsi = Uint8Array.from(platna);
+    for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) {
+      const p = y * o.w + x;
+      if (platna[p]) continue;
+      let n = 0; let r = 0; let g = 0; let b = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const xx = x + dx; const yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= o.w || yy >= o.h || !platna[yy * o.w + xx]) continue;
+        const j = (yy * o.w + xx) * 4;
+        n += 1; r += kus.body[j]; g += kus.body[j + 1]; b += kus.body[j + 2];
+      }
+      if (n) { kus.body[p * 4] = r / n; kus.body[p * 4 + 1] = g / n; kus.body[p * 4 + 2] = b / n; dalsi[p] = 1; }
+    }
+    platna = dalsi;
+  }
+  let hladky = px.vyhladObrys(kus, 1.2);
+  const s = Math.min(t.w / o.w, (t.h * 1.25) / o.h);
+  const dw = Math.max(1, Math.round(o.w * s)); const dh = Math.max(1, Math.round(o.h * s));
+  /* Zmenšuje se po polovinách s průměrem — rovnou z 700 na 200 bodů by se vzor rozzubatěl */
+  while (hladky.sirka > dw * 2 && hladky.vyska > dh * 2) hladky = px.zmensi(hladky, 2);
+  const mensi = px.prevzorkuj(hladky, dw, dh);
+  return px.vlozObdelnik(novyObraz(W, H), mensi, {
+    x: Math.round(t.x + t.w / 2 - dw / 2), y: Math.round(t.y + t.h / 2 - dh / 2), w: dw, h: dh
+  });
+}
 
 /**
  * Kus dorovnaný na skutečnou velikost (šířku šablony) a na její místo.

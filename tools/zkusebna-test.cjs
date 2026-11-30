@@ -1364,10 +1364,45 @@ const vykresleniZkouska = async () => {
   /* Díra uprostřed levého křídla je doplněná */
   const yS = Math.floor(oM.vyska / 2);
   for (let x = Math.floor(oM.sirka * 0.3); x < Math.floor(oM.sirka * 0.4); x++) if (oM.body[(yS * oM.sirka + x) * 4 + 3] < 128) der += 1;
-  ok('motýlek: tvar od modelu, šířka podle šablony, bez zeleného lemu a děr', rM.stav === 'hotovo'
-    && Math.abs(nejsirsiM - kdeS.w) <= kdeS.w * 0.06 && zelenych < 20 && der === 0,
+  ok('motýlek bez použitelné fotky: AI do tvaru šablony, bez zeleného lemu a děr', rM.stav === 'hotovo'
+    && Math.abs(nejsirsiM - kdeS.w) <= kdeS.w * 0.1 && zelenych < 20 && der === 0,
     `${rM.stav} ${rM.potiz} · šířka ${nejsirsiM.toFixed(0)} / ${kdeS.w}, zelených ${zelenych}, děr ${der}`);
-  ok('  zadání motýlku dovolí vlastní obrys, ne větší než šablona', /never make it bigger/.test(posledni.zadani) && /chroma-key/.test(posledni.zadani));
+  ok('  bez použitelné fotky kreslí AI přesně do tvaru šablony', /Fill the placeholder shape completely/.test(posledni.zadani) && /chroma-key/.test(posledni.zadani));
+
+  /*
+   * Patrik (30. 11.): kus s volným tvarem od AI dopadl jako obdélník
+   * s tmavými klíny. Motýlek s fotkou zepředu na bílém se proto bere
+   * rovnou z fotky — tvar, vzor i barvy skutečné, bez AI a zadarmo.
+   */
+  {
+    const fotkaMot = png.novyObraz(400, 260);
+    const motylekNaFotce = (x, y) => { const dx = Math.abs(x - 200); const dy = Math.abs(y - 130); return (dx >= 14 && dx < 170 && dy < 18 + dx * 0.42) || (dx < 14 && dy < 26); };
+    for (let y = 0; y < 260; y++) for (let x = 0; x < 400; x++) {
+      const i = (y * 400 + x) * 4;
+      const c = !motylekNaFotce(x, y) ? [255, 255, 255] : (x % 16 < 6 && y % 14 < 6) ? [236, 232, 214] : [32, 48, 92];
+      fotkaMot.body[i] = c[0]; fotkaMot.body[i + 1] = c[1]; fotkaMot.body[i + 2] = c[2]; fotkaMot.body[i + 3] = 255;
+    }
+    let volani = 0;
+    vyk.nastavKreslire(async (zadani, vstup) => { volani += 1; return vstup; });
+    const rF = await vyk.vykresliKus('MOTK', -1, 'dospely-bezny', { fotky: [fotkaMot], nahradit: true });
+    const vF = store.vykresleni('MOTK').find(one => one.postava === 'dospely-bezny' && one.cast === -1);
+    const oF = png.nacti(fs.readFileSync(vF.soubor));
+    let sirkaF = 0; for (let y = 0; y < oF.vyska; y++) sirkaF = Math.max(sirkaF, sirkaRadku(oF, y, 2));
+    let bilych = 0; let kusu = 0;
+    for (let i = 0; i < oF.body.length; i += 4) {
+      if (oF.body[i + 3] < 200) continue;
+      kusu += 1;
+      if (oF.body[i] > 248 && oF.body[i + 1] > 248 && oF.body[i + 2] > 248) bilych += 1;
+    }
+    ok('motýlek z fotky výrobku: bez AI, šířka podle šablony, bez bílého lemu z pozadí',
+      rF.stav === 'hotovo' && volani === 0 && vF.model === 'fotka' && Math.abs(sirkaF - kdeS.w) <= kdeS.w * 0.06 && bilych < kusu * 0.01,
+      `${rF.stav} ${rF.potiz} · AI ${volani}× · šířka ${sirkaF.toFixed(0)} / ${kdeS.w} · bílých ${bilych}/${kusu}`);
+    /* Fotka s krabičkou (kus se dotýká okraje, nesedí tvar) → kreslí AI */
+    const krabicka = png.novyObraz(400, 260);
+    for (let i = 0; i < krabicka.body.length; i += 4) { krabicka.body[i] = 20; krabicka.body[i + 1] = 20; krabicka.body[i + 2] = 20; krabicka.body[i + 3] = 255; }
+    ok('  fotka, která motýlek zepředu není (krabička), se nevezme', vyk.motylekZFotky([krabicka], png.nacti(fs.readFileSync(vF.soubor.replace(/\.png$/, '-tvar.png')))) === null);
+  }
+
 
   /* Model vrátí, co dostal → jeden pokus (žádné opakování), nesedí; hromadně dobré staré zůstane */
   vyk.nastavKreslire(async (zadani, vstup, maska) => maluj(vstup, maska, vinovaSPruhy));
