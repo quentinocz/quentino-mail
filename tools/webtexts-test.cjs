@@ -156,7 +156,24 @@ check('mimo okno se nic nehlásí',
 
 console.log('\nskript na e-shopu:\n');
 
-const script = headScript({ url: 'https://xyz.supabase.co/storage/v1/object/public/web/t.json', ttl: 300 });
+const script = headScript({ url: 'https://xyz.supabase.co/storage/v1/object/public/web/t.json', ttl: 300 }, { citelny: true });
+
+/*
+ * Do e-shopu jde zmenšená podoba (Patrik, 1. 12.: „Upgates to už nechce
+ * uložit… asi moc znaků"). Musí patřit k tomuhle zdroji, mít dosazené
+ * značky a dát se přeložit.
+ */
+{
+  const ws = require(path.join(DIST, 'webscript.js'));
+  ok('zmenšený skript textů patří k tomuhle zdroji (jinak: node scripts/texty-min.mjs)', ws.zmensenyPlati());
+  const maly = headScript({ url: 'https://xyz.supabase.co/storage/v1/object/public/web/t.json', ttl: 300 });
+  const teloMale = maly.replace(/^<script>/, '').replace(/<\/script>$/, '');
+  let preklad = true;
+  try { new Function(teloMale); } catch { preklad = false; }
+  ok('  do e-shopu jde zmenšený: o polovinu menší, s adresou, platností i CSS akčního boxu, dá se přeložit',
+    maly.length < script.length * 0.6 && maly.includes('xyz.supabase.co') && /300\s*\*\s*1e3|1e3\s*\*\s*300|300\*1e3/.test(maly)
+      && maly.includes('.q-promo--kompakt') && !maly.includes('__QUENTINO_') && preklad, `${script.length} → ${maly.length}`);
+}
 const body = script.replace(/^<script>/, '').replace(/<\/script>$/, '');
 
 /*

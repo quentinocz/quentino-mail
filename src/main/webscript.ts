@@ -28,7 +28,9 @@
  * má náhrada začít nebo skončit — stačí, že plán někdy dřív vydala.
  */
 
+import crypto from 'crypto';
 import { PROMO_CSS } from '../shared/webpromo';
+import { MIN, MIN_OF } from './webscript.min';
 
 /** Kde se ve skriptu nahrazuje adresa plánu a jak dlouho stačí uložená kopie. */
 const SOURCE_MARK = '__QUENTINO_PLAN_URL__';
@@ -1352,9 +1354,28 @@ export interface ScriptConfig {
  * Adresa plánu se dosazuje až tady, aby na webu nemohla zůstat stará —
  * kdo změní úložiště, zkopíruje skript znovu a je hotovo.
  */
-export function headScript(cfg: ScriptConfig): string {
+/** Otisk zdroje — zmenšená podoba se použije, jen když patří k tomuhle zdroji. */
+export function otiskSkriptu(text: string = TEMPLATE): string {
+  return crypto.createHash('sha1').update(text, 'utf8').digest('hex');
+}
+
+/** Je zmenšená podoba aktuální? Když ne, odchází do e-shopu čitelný skript. */
+export function zmensenyPlati(): boolean {
+  return !!MIN && MIN_OF === otiskSkriptu();
+}
+
+/*
+ * Patrik (1. 12.): „Upgates to už nechce uložit… asi moc znaků". Čitelný
+ * skript má přes 56 000 znaků (z toho většina komentáře) a s ostatními
+ * vlastními kódy pole v administraci přetekl. Do e-shopu proto jde
+ * zmenšená podoba (přes 30 000 znaků méně), vyrobená předem stejně jako
+ * u bannerů: `node scripts/texty-min.mjs`. Když k zdroji nepatří (někdo
+ * upravil skript a nepřegeneroval ji), jde ven čitelný — větší, ale správný.
+ */
+export function headScript(cfg: ScriptConfig, jak: { citelny?: boolean } = {}): string {
   const ttl = Number.isFinite(cfg.ttl) && cfg.ttl > 0 ? Math.round(cfg.ttl) : 300;
-  return TEMPLATE
+  const sablona = !jak.citelny && zmensenyPlati() ? MIN : TEMPLATE;
+  return sablona
     .split(SOURCE_MARK).join(cfg.url.replace(/"/g, ''))
     .split(TTL_MARK).join(String(ttl))
     .split(PROMO_CSS_MARK).join(JSON.stringify(PROMO_CSS))
