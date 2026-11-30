@@ -1101,6 +1101,16 @@ const TEMPLATE = String.raw`
     } catch (e) { fallback(); }
   }
 
+  function odpocetText(vals) {
+    var dva = function (n) { return (n < 10 ? "0" : "") + n; };
+    var out = [];
+    if (vals[0] > 0) out.push(vals[0] + "d");
+    if (vals[0] > 0 || vals[1] > 0) out.push((out.length ? dva(vals[1]) : vals[1]) + "h");
+    out.push((out.length ? dva(vals[2]) : vals[2]) + "m");
+    out.push(dva(vals[3]) + "s");
+    return out.join(" ");
+  }
+
   function promoCountdown(el, toMs) {
     var units = PROMO_UNITS[LANG] || PROMO_UNITS.cz;
     var left = Math.max(0, toMs - Date.now());
@@ -1111,11 +1121,62 @@ const TEMPLATE = String.raw`
     /* Dny se nezobrazí, když zbývá míň než den */
     var first = el.querySelector("i");
     if (first) first.style.display = vals[0] > 0 ? "" : "none";
-    /* Úsporné rozložení a pruh: odpočet jedním řádkem „2 d 04:13:22" */
+    /*
+     * Úsporné rozložení a pruh: odpočet jedním řádkem „22d 10h 20m 26s".
+     * Patrik (1. 12.): „hh:mm:ss působí jako čas, ne odpočet". Vyšší jednotky
+     * se vynechají, když jsou nula; minuty a sekundy mají dvě číslice, ať
+     * text při odpočítávání neposkakuje.
+     */
     var cas = el.querySelector(".q-promo-cas");
-    var dva = function (n) { return (n < 10 ? "0" : "") + n; };
-    if (cas) cas.textContent = (vals[0] > 0 ? vals[0] + " d " : "") + dva(vals[1]) + ":" + dva(vals[2]) + ":" + dva(vals[3]);
+    if (cas) cas.textContent = odpocetText(vals);
     return left > 0 && units;
+  }
+
+  /*
+   * Dekorace v pozadí: rozházené nebo padající emoji (vločky, hvězdičky).
+   * Pozice jsou ze semínka podle textu dekorace, takže se při každém
+   * překreslení neskládají jinak. Kdo má v systému omezený pohyb,
+   * dostane vločky stát (CSS prefers-reduced-motion).
+   */
+  function promoDeco(box, p) {
+    var text = String(p.deco || "").trim();
+    if (!text) return;
+    var kusy = [];
+    try {
+      if (window.Intl && Intl.Segmenter) {
+        var it = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)[Symbol.iterator]();
+        var x = it.next();
+        while (!x.done) { if (x.value.segment.trim()) kusy.push(x.value.segment); x = it.next(); }
+      }
+    } catch (e) { kusy = []; }
+    if (!kusy.length) kusy = [text];
+    var pada = p.decoMotion === "fall";
+    var vrstva = document.createElement("div");
+    vrstva.className = "q-promo-deco" + (pada ? " q-promo-deco--fall" : "");
+    vrstva.setAttribute("aria-hidden", "true");
+    var o = Number(p.decoOpacity);
+    vrstva.style.setProperty("--qp-deco-o", String(o >= 0.05 && o <= 0.8 ? o : 0.25));
+    var seme = 7;
+    for (var i = 0; i < text.length; i++) seme = (seme * 31 + text.charCodeAt(i)) % 2147483647;
+    var nahoda = function () { seme = (seme * 16807) % 2147483647; return seme / 2147483647; };
+    var pocet = pada ? 16 : 12;
+    for (var k = 0; k < pocet; k++) {
+      var e = document.createElement("span");
+      e.textContent = kusy[k % kusy.length];
+      e.style.left = (((k + nahoda() * 0.8) / pocet) * 100).toFixed(1) + "%";
+      e.style.top = (nahoda() * 92).toFixed(1) + "%";
+      e.style.fontSize = Math.round(12 + nahoda() * 16) + "px";
+      if (pada) {
+        e.style.setProperty("--d", (7 + nahoda() * 7).toFixed(1) + "s");
+        e.style.setProperty("--z", (-nahoda() * 14).toFixed(1) + "s");
+        e.style.setProperty("--s", Math.round((nahoda() - 0.5) * 30) + "px");
+        e.style.setProperty("--r", Math.round((nahoda() - 0.5) * 240) + "deg");
+      } else {
+        e.style.transform = "rotate(" + Math.round((nahoda() - 0.5) * 40) + "deg)";
+      }
+      vrstva.appendChild(e);
+    }
+    box.insertBefore(vrstva, box.firstChild);
   }
 
   function applyPromo(ov) {
@@ -1144,7 +1205,7 @@ const TEMPLATE = String.raw`
     box.id = "q-promo";
     /* Rozložení: plné, úsporné (kód a odpočet v řádku), nebo jen pruh */
     var layout = p.layout === "kompakt" || p.layout === "pruh" ? p.layout : "plne";
-    box.className = "q-promo q-promo--" + layout;
+    box.className = "q-promo q-promo--" + layout + (p.align === "left" ? "" : " q-promo--stred");
     box.setAttribute("aria-label", pick(p.title) || pick(p.badge) || "Akce");
     box.style.setProperty("--qp-bg", promoColor(p.bg, "#fff4e5"));
     box.style.setProperty("--qp-fg", promoColor(p.fg, "#1f1f1f"));
@@ -1215,6 +1276,7 @@ const TEMPLATE = String.raw`
     }
 
     if (radek.firstChild) box.appendChild(radek);
+    promoDeco(box, p);
 
     var linkText = pick(p.linkText);
     var href = p.linkHref ? (p.linkHref[LANG] || p.linkHref.cz || "") : "";

@@ -695,7 +695,8 @@ for (const okno of OKNA) {
       badge: { cz: 'Black Friday', sk: '', en: '' }, title: { cz: 'Sleva 20 % na všechny kšandy', sk: 'Zľava 20 %', en: '' },
       text: { cz: 'Zadej kód v košíku, **doprava zdarma**.', sk: '', en: '' }, code: { cz: 'BLACK20', sk: 'BLACK20SK', en: '' },
       countdown: 'end', countToMs: ted + 2 * 86400000 + 3600000, countLabel: { cz: 'Akce končí za', sk: '', en: '' },
-      linkText: { cz: 'Všechny slevy', sk: '', en: '' }, linkHref: { cz: '/black-friday', sk: '', en: '' } } }] };
+      linkText: { cz: 'Všechny slevy', sk: '', en: '' }, linkHref: { cz: '/black-friday', sk: '', en: '' },
+      align: 'center', deco: '❄️⭐', decoOpacity: 0.3, decoMotion: 'fall' } }] };
     const stranka = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
       <script>localStorage.setItem("quentino-texty-1", JSON.stringify({ at: Date.now(), data: ${JSON.stringify(planWeb)} }));</script>
       ${skript}</head><body style="margin:0;padding:16px;font-family:sans-serif">
@@ -744,7 +745,14 @@ for (const okno of OKNA) {
             const b = document.getElementById('q-promo');
             const kod = b?.querySelector('.q-promo-code')?.getBoundingClientRect();
             const cas = b?.querySelector('.q-promo-cas');
+            const nadpis = b?.querySelector('.q-promo-title')?.getBoundingClientRect();
+            const box = b?.getBoundingClientRect();
+            const deco = b?.querySelector('.q-promo-deco');
             return {
+              stred: !!nadpis && !!box && Math.abs((nadpis.left + nadpis.right) / 2 - (box.left + box.right) / 2) < 30,
+              vlocek: deco ? deco.querySelectorAll('span').length : 0,
+              pada: !!deco && getComputedStyle(deco.querySelector('span')).animationName === 'qpPad',
+              pruhlednost: deco ? getComputedStyle(deco).opacity : '',
               v: Math.round(b?.getBoundingClientRect().height ?? 0),
               kodV: Math.round(kod?.height ?? 0),
               cas: cas && getComputedStyle(cas).display !== 'none' ? cas.textContent : '',
@@ -754,9 +762,12 @@ for (const okno of OKNA) {
           await web.locator('#q-promo').screenshot({ path: path.join(SHOTS, `texty-akcni-box-${layout}.png`) });
         }
         say('  rozložení: úsporné a pruh jsou nižší, čas jedním řádkem, kód pořád jde trefit (≥ 40 bodů)',
-          vysky.kompakt.v < vysky.plne.v * 0.75 && vysky.pruh.v < vysky.kompakt.v && /\d d \d\d:\d\d:\d\d/.test(vysky.kompakt.cas)
+          vysky.kompakt.v < vysky.plne.v * 0.75 && vysky.pruh.v < vysky.kompakt.v && /^\d+d \d\dh \d\dm \d\ds$/.test(vysky.kompakt.cas)
             && !vysky.pruh.text && vysky.pruh.kodV >= 40 && vysky.kompakt.kodV >= 40,
           JSON.stringify(vysky));
+        say('  na střed, padající emoji v pozadí s nastavenou průhledností',
+          vysky.kompakt.stred && vysky.plne.stred && vysky.kompakt.vlocek === 16 && vysky.kompakt.pada && vysky.kompakt.pruhlednost === '0.3',
+          JSON.stringify(vysky.kompakt));
         planWeb.plans[0].promo.layout = 'plne';
       } else {
         say('  slovenský web: slovenský nadpis i kód, chybějící text padá na češtinu',

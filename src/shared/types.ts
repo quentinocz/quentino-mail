@@ -3093,6 +3093,16 @@ export interface WebPromoArea {
    * vedle sebe, odpočet jedním řádkem; pruh = jen nadpis, kód a čas v pruhu.
    */
   layout: 'plne' | 'kompakt' | 'pruh';
+  /** Zarovnání obsahu. Patrik (1. 12.): „vše je vlevo" — cena a košík pod boxem jsou na střed */
+  align: 'left' | 'center';
+  /**
+   * Dekorace v pozadí: emoji (jedno i víc), průhlednost 0,05–0,8 a pohyb.
+   * Patrik (1. 12.): „emoji do pozadí s možností nastavit průhlednost,
+   * aby tam mohly být padající vločky".
+   */
+  deco: string;
+  decoOpacity: number;
+  decoMotion: 'static' | 'fall';
   bg: string;
   fg: string;
   accent: string;

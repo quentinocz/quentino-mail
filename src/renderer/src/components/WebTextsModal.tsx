@@ -129,7 +129,7 @@ function localNow(offsetMinutes = 0): string {
 function blankPromo(): WebPromoArea {
   const l = PROMO_LOOKS.sleva;
   return {
-    on: false, look: 'sleva', layout: 'kompakt', bg: l.bg, fg: l.fg, accent: l.accent, border: l.border, icon: l.icon,
+    on: false, look: 'sleva', layout: 'kompakt', align: 'center', deco: '', decoOpacity: 0.25, decoMotion: 'static', bg: l.bg, fg: l.fg, accent: l.accent, border: l.border, icon: l.icon,
     badge: emptyText(), title: emptyText(), text: emptyText(), code: emptyText(),
     countdown: 'end', countTo: '', countToMs: 0, countLabel: { cz: 'Akce končí za', sk: 'Akcia končí o', en: 'Ends in' },
     linkText: emptyText(), linkHref: emptyText()
@@ -325,7 +325,7 @@ function PromoArea({ promo, lang, konecMs, onChange }: {
     badge: pick(promo.badge), title: pick(promo.title), text: pick(promo.text), code: pick(promo.code),
     countLabel: pick(promo.countLabel), linkText: pick(promo.linkText),
     odpocet: Number.isFinite(cil) ? Math.max(0, cil - Date.now()) : null,
-    layout: promo.layout
+    layout: promo.layout, align: promo.align, deco: promo.deco, decoOpacity: promo.decoOpacity, decoMotion: promo.decoMotion
   }, lang);
   const doc = `<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:12px;background:#fff;font:15px/1.4 system-ui,sans-serif}`
     + `.ukazka{background:#ececec;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#333}${PROMO_CSS}</style>`
@@ -347,8 +347,15 @@ function PromoArea({ promo, lang, konecMs, onChange }: {
                 const l = PROMO_LOOKS[k];
                 return (
                   <button key={k} type="button" className={`pk-seg-btn ${promo.look === k ? 'on' : ''}`}
-                    onClick={() => put({ look: k, bg: l.bg, fg: l.fg, accent: l.accent, border: l.border,
-                      icon: !promo.icon || Object.values(PROMO_LOOKS).some(one => one.icon === promo.icon) ? l.icon : promo.icon })}>
+                    onClick={() => {
+                      /* Ikonu a dekoraci předvolba přepíše, jen když jsou prázdné nebo z jiné předvolby — vlastní zůstane */
+                      const zPredvolby = (v: string, pole: 'icon' | 'deco') => !v || Object.values(PROMO_LOOKS).some(one => one[pole] === v);
+                      put({
+                        look: k, bg: l.bg, fg: l.fg, accent: l.accent, border: l.border,
+                        icon: zPredvolby(promo.icon, 'icon') ? l.icon : promo.icon,
+                        ...(zPredvolby(promo.deco ?? '', 'deco') ? { deco: l.deco, decoMotion: l.decoMotion } : {})
+                      });
+                    }}>
                     <i className="wt-promo-vzor" style={{ background: l.bg, borderColor: l.border, color: l.accent }}>●</i> {l.nazev}
                   </button>
                 );
@@ -367,6 +374,40 @@ function PromoArea({ promo, lang, konecMs, onChange }: {
                   onClick={() => put({ layout: id })}>{nazev}</button>
               ))}
             </div>
+          </div>
+          <div className="wt-promo-dvoje">
+            <div className="field">
+              <label>Zarovnání</label>
+              <div className="pk-seg" role="group" aria-label="Zarovnání">
+                <button type="button" className={`pk-seg-btn ${promo.align !== 'left' ? 'on' : ''}`} onClick={() => put({ align: 'center' })}>Na střed</button>
+                <button type="button" className={`pk-seg-btn ${promo.align === 'left' ? 'on' : ''}`} onClick={() => put({ align: 'left' })}>Vlevo</button>
+              </div>
+            </div>
+          </div>
+          {/* Patrik (1. 12.): „emoji do pozadí s možností nastavit průhlednost… padající vločky" */}
+          <div className="field wt-promo-deco">
+            <label>Dekorace v pozadí <small className="desc">— emoji, jedno i víc; prázdné = bez dekorace</small></label>
+            <div className="wt-promo-deco-radek">
+              <input value={promo.deco ?? ''} maxLength={24} placeholder="❄️" aria-label="Emoji v pozadí"
+                onChange={e => put({ deco: e.target.value })} />
+              {['❄️', '❄️⭐', '🎄🎁', '⭐', '🖤', '💸', '❤️', '🍂'].map(v => (
+                <button key={v} type="button" className={`wt-promo-emoji ${promo.deco === v ? 'on' : ''}`} onClick={() => put({ deco: v })}>{v}</button>
+              ))}
+            </div>
+            {(promo.deco ?? '').trim() && (
+              <div className="wt-promo-deco-radek">
+                <div className="pk-seg" role="group" aria-label="Pohyb dekorace">
+                  <button type="button" className={`pk-seg-btn ${promo.decoMotion !== 'fall' ? 'on' : ''}`} onClick={() => put({ decoMotion: 'static' })}>Rozházené</button>
+                  <button type="button" className={`pk-seg-btn ${promo.decoMotion === 'fall' ? 'on' : ''}`} onClick={() => put({ decoMotion: 'fall' })}>Padající</button>
+                </div>
+                <label className="wt-promo-pruhlednost">
+                  Viditelnost
+                  <input type="range" min={0.05} max={0.8} step={0.05} value={promo.decoOpacity ?? 0.25}
+                    onChange={e => put({ decoOpacity: Number(e.target.value) })} aria-label="Viditelnost dekorace" />
+                  <span>{Math.round((promo.decoOpacity ?? 0.25) * 100)} %</span>
+                </label>
+              </div>
+            )}
           </div>
           <div className="wt-promo-barvy">
             {([['bg', 'Pozadí'], ['fg', 'Písmo'], ['accent', 'Zvýraznění'], ['border', 'Okraj']] as const).map(([k, nazev]) => (
