@@ -1473,6 +1473,28 @@ const vykresleniZkouska = async () => {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (kridla(x, y)) { kusuK += 1; if (aK(x, y) < 128) derK += 1; } else if (aK(x, y) > 20) mimoK += 1;
     }
+    /* Patrik (30. 11.): „sety se zadrhávají" — na kšandách kus květovaného motýlku z fotky sady */
+    {
+      const w = 60; const h = 200;
+      const pasky = new Uint8Array(w * h);
+      const kresba = png.novyObraz(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const vPasku = (x >= 8 && x < 18) || (x >= 42 && x < 52);
+        if (!vPasku) continue;
+        pasky[y * w + x] = 255;
+        const i = (y * w + x) * 4;
+        const cizi = y >= 80 && y < 130;
+        const c = cizi ? ((x + y) % 5 ? [245, 240, 236] : [220, 40, 90]) : ((x + y) % 4 ? [92, 24, 40] : [70, 16, 30]);
+        kresba.body[i] = c[0]; kresba.body[i + 1] = c[1]; kresba.body[i + 2] = c[2]; kresba.body[i + 3] = 255;
+      }
+      const podil = T.opravPasky(kresba, pasky);
+      const stred = (y) => kresba.body[(y * w + 12) * 4];
+      ok('  kšandy ze sady: cizí látka na pásku se nahradí látkou pásku', podil > 0.2 && podil < 0.3 && stred(100) < 120 && stred(120) < 120,
+        `opraveno ${Math.round(podil * 100)} %, R uprostřed ${stred(100)}`);
+      const zad = vyk.zadaniVykresleni('ksandy', 'siroke', true, '', ['cely'], null, null, '', { ostatniVSade: ['bow tie'] });
+      ok('  zadání sady řekne, co dalšího na fotce je, a že pásek má látku po celé délce stejnou',
+        /also shows: bow tie/.test(zad) && /uniform fabric along their whole length/.test(zad));
+    }
     ok('  vyříznutí podle barvy: bílé květy zůstanou, pozadí i jeho stín pryč', derK === 0 && mimoK === 0, `${derK} děr z ${kusuK}, ${mimoK} bodů pozadí`);
     /* Šablona v rozměru výrobku */
     const mensi = T.zvetsiKolemStredu(sab, 0.5, 0.5);

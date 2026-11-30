@@ -782,6 +782,8 @@ export function vestaKRegate(v: ZkVzhled): { varianta: string; hex: string } | u
 /** Produkt, jak ho kabina potřebuje. Z katalogu se bere jen tohle. */
 export interface ZkProdukt {
   kod: string;
+  /** Jen v okně aplikace (proKabinu s iVyprodane): zrovna není skladem */
+  vyprodano?: boolean;
   nazev: string;
   url: string;
   cena: string;
@@ -1784,6 +1786,8 @@ export interface ZkFrontaRadek {
   potiz: string;
   /** Právě se kreslí (od kdy) — mřížka to ukazuje přímo na kartě. */
   kresliSe: string;
+  /** Kus na modelu je vyříznutý z fotky výrobku (motýlek), ne kreslený AI */
+  zFotky?: boolean;
   /** Je v katalogu a skladem (kabina ho může ukázat). */
   skladem: boolean;
   /** Má vykreslení od AI v kabině. */

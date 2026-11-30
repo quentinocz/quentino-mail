@@ -104,7 +104,7 @@ export function zadaniVykresleni(
   /** Poznámka člověka k výrobku — co z fotek není poznat */
   poznamka = '',
   /** Barva klíčovacího pozadí a jestli je obrys pevně daný šablonou */
-  moznosti: { klic?: { nazev: string; hex: string }; pevnyTvar?: boolean } = {}
+  moznosti: { klic?: { nazev: string; hex: string }; pevnyTvar?: boolean; ostatniVSade?: string[] } = {}
 ): string {
   const kus = NAZVY_PRO_MODEL[druhKusu(typ, varianta)] ?? 'accessory';
   const predlohy = druhyFotek.map((d, i) => `Image ${i + 2} shows ${DRUH_PRO_MODEL[d] ?? 'the product'}.`).join(' ');
@@ -139,7 +139,16 @@ export function zadaniVykresleni(
       + ' stay single and in the same place relative to the ' + kus + ' as on the product photos; never turn them into a repeating pattern.',
     poznamka ? 'IMPORTANT note from the shop about this exact product (follow it): ' + poznamka.replace(/\s+/g, ' ').slice(0, 600) : '',
     popis ? 'Product description: ' + popis.replace(/\s+/g, ' ').slice(0, 300) + '.' : '',
-    sada ? 'The product photo shows a set — use only the ' + kus + ' from it.' : '',
+    /*
+     * Patrik (30. 11.): „sety se zadrhávají" — na kšandách byl kus
+     * květovaného motýlku, který na fotce přes ně leží. Model musí vědět,
+     * co dalšího na fotce je, a že kšandy mají látku po celé délce stejnou.
+     */
+    sada ? 'The product photo shows a set — use only the ' + kus + ' from it.'
+      + (moznosti.ostatniVSade?.length ? ' The photo also shows: ' + moznosti.ostatniVSade.join(', ')
+        + '. Do not paint any part of ' + (moznosti.ostatniVSade.length > 1 ? 'them' : 'it') + ', not even its fabric or pattern.' : '')
+      + (typ === 'ksandy' ? ' The straps have one uniform fabric along their whole length; where another item covers them on the photo, continue the strap fabric.' : '')
+      : '',
     /*
      * Patrik (26. 11.): „šablona motýlku je o dost větší než v reálu".
      * Dřív tu stálo „vyplň celou masku" — a maska je šablona rozšířená,
@@ -764,7 +773,11 @@ export async function vykresliKus(
   const sab = sablonaPro(kus.typ, kus.varianta);
   const rozmer = mer && sab ? { sirkaCm: sab.sirkaCm * mer.sx, vyskaCm: (sab.vyskaCm ?? 0) * mer.sy } : null;
   const zadani = zadaniVykresleni(kus.typ, kus.varianta, sada, rozpoznany?.popis ?? '', fotky.map(one => one.druh), rozpoznany?.mira, rozmer,
-    store.poznamka(kod), { klic, pevnyTvar: true });
+    store.poznamka(kod), {
+      klic, pevnyTvar: true,
+      ostatniVSade: sada ? [{ typ: row.typ as ZkVrstvaTyp, varianta: row.varianta, cast: -1 }, ...(row.casti ?? []).map((c, i) => ({ ...c, cast: i }))]
+        .filter(one => one.cast !== cast).map(one => NAZVY_PRO_MODEL[druhKusu(one.typ, one.varianta)] ?? 'accessory') : []
+    });
   const W = r.W; const H = r.H;
   /*
    * Motýlek: skutečná fotka výrobku, vyříznutá a srovnaná na velikost
@@ -792,7 +805,22 @@ export async function vykresliKus(
       potizTvaru = `Model nevyplnil celý tvar (${Math.round((nakresleno / Math.max(1, plochaSablony)) * 100)} %).`;
     }
     for (let i = 0; i < vSablone.length; i++) if (!vSablone[i]) kusSAlfou.body[i * 4 + 3] = 0;
+    /*
+     * Uvnitř tvaru i jen nádech barvy pozadí (stín, který model namaloval
+     * „za" uzlík) není látka — po odbarvení by z něj byla hnědá šmouha
+     * (PMKV92, 30. 11.). Bere se jako díra a doplní se od sousední látky.
+     */
+    for (let i = 0; i < vSablone.length; i++) {
+      if (!vSablone[i] || kusSAlfou.body[i * 4 + 3] === 0) continue;
+      if (klic.prevaha(vysledek.body[i * 4], vysledek.body[i * 4 + 1], vysledek.body[i * 4 + 2]) > 6) kusSAlfou.body[i * 4 + 3] = 0;
+    }
     doplnBarvu(kusSAlfou, vSablone);
+    if (druh === 'ksandy') {
+      const pasky = new Uint8Array(W * H);
+      for (let i = 0; i < pasky.length; i++) pasky[i] = tvarVyrezu.body[i * 4 + 3] > 128 ? 255 : 0;
+      const opraveno = opravPasky(kusSAlfou, pasky);
+      if (opraveno > 0.35) potizTvaru = `Na páscích byla cizí látka (${Math.round(opraveno * 100)} % délky) — zkontroluj.`;
+    }
     for (let i = 0; i < vSablone.length; i++) {
       if (!vSablone[i]) continue;
       kusSAlfou.body[i * 4 + 3] = Math.max(tvarVyrezu.body[i * 4 + 3], kovVyrezu ? kovVyrezu.body[i * 4 + 3] : 0);
@@ -835,10 +863,120 @@ export async function vykresliKus(
 /** Kolik centimetrů kolem šablony smí model kreslit — dost na jiný tvar, málo na cizí věci. */
 
 /**
+ * Pásky kšand mají po celé délce stejnou látku. Kde se kus pásku barvou
+ * výrazně liší od zbytku (model do něj přenesl motýlek, který na fotce
+ * sady leží přes kšandy), nahradí se řádkem z nejbližšího dobrého místa —
+ * bod po bodu podle polohy napříč páskem. Vrací podíl opravených řádků.
+ *
+ * Patrik (30. 11.): „ještě sety se zadrhávají" (DST70BA03).
+ */
+export function opravPasky(o: Obraz, pasky: Uint8Array): number {
+  const { sirka: w, vyska: h } = o;
+  const radky: { y: number; s: [number, number]; c: [number, number, number] }[][] = [[], []];
+  for (let y = 0; y < h; y++) {
+    const u = useky(pasky, w, y).filter(one => one[1] - one[0] >= 2);
+    if (u.length !== 2) continue;
+    u.forEach((s2, k) => {
+      let r = 0; let g = 0; let b = 0; let n = 0;
+      for (let x = s2[0]; x <= s2[1]; x++) { const i = (y * w + x) * 4; r += o.body[i]; g += o.body[i + 1]; b += o.body[i + 2]; n += 1; }
+      radky[k].push({ y, s: s2, c: [r / n, g / n, b / n] });
+    });
+  }
+  let oprav = 0; let celkem = 0;
+  for (const strana of radky) {
+    if (strana.length < 10) continue;
+    celkem += strana.length;
+    const med = [0, 1, 2].map(ch => { const v = strana.map(one => one.c[ch]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; });
+    const dal = strana.map(one => Math.abs(one.c[0] - med[0]) + Math.abs(one.c[1] - med[1]) + Math.abs(one.c[2] - med[2]));
+    const mad = [...dal].sort((a, b) => a - b)[Math.floor(dal.length / 2)];
+    const mez = Math.max(60, mad * 4);
+    const dobry = dal.map(d => d <= mez);
+    if (dobry.filter(Boolean).length < strana.length * 0.5) continue;
+    /*
+     * Vadné úseky se nahradí stejně dlouhým kusem pásku nad nebo pod nimi
+     * — ne pořád tím jedním řádkem, to by z látky udělalo rozmazané pruhy.
+     */
+    const zdroj = Uint8Array.from(o.body);
+    let idx = 0;
+    while (idx < strana.length) {
+      if (dobry[idx]) { idx += 1; continue; }
+      let konec = idx;
+      while (konec + 1 < strana.length && !dobry[konec + 1]) konec += 1;
+      const delka = konec - idx + 1;
+      const celyDobry = (od: number) => od >= 0 && od + delka <= strana.length && dobry.slice(od, od + delka).every(Boolean);
+      const posun = celyDobry(idx - delka) ? -delka : celyDobry(konec + 1) ? delka : 0;
+      for (let q = idx; q <= konec; q++) {
+        let j = q + posun;
+        if (!posun) {
+          j = -1;
+          for (let d = 1; d < strana.length && j < 0; d++) {
+            if (q - d >= 0 && dobry[q - d]) j = q - d;
+            else if (q + d < strana.length && dobry[q + d]) j = q + d;
+          }
+          if (j < 0) continue;
+        }
+        const one = strana[q]; const vzor = strana[j];
+        const sirka = one.s[1] - one.s[0]; const sirkaV = vzor.s[1] - vzor.s[0];
+        for (let x = one.s[0]; x <= one.s[1]; x++) {
+          const t = sirka ? (x - one.s[0]) / sirka : 0;
+          const xv = Math.round(vzor.s[0] + t * sirkaV);
+          const ci = (one.y * w + x) * 4; const zi = (vzor.y * w + xv) * 4;
+          o.body[ci] = zdroj[zi]; o.body[ci + 1] = zdroj[zi + 1]; o.body[ci + 2] = zdroj[zi + 2];
+        }
+        oprav += 1;
+      }
+      idx = konec + 1;
+    }
+  }
+  return celkem ? oprav / celkem : 0;
+}
+
+/**
+ * Několik pokusů o vyříznutí výrobku z fotky; vybere se ten, který projde
+ * kontrolou tvaru. Patrik (30. 11.): „u tohoto se nevyužilo vůbec, že je
+ * to motýlek" — bílý motýlek s kvítky na bílém pozadí (PMVZBA03): běžné
+ * vyříznutí podle přechodů barvy přeteklo bílou látkou do pozadí. Pozadí
+ * produktových fotek je ale skoro dokonale jednobarevné, takže se zkusí
+ * i zaplavení od okraje podle vzdálenosti od barvy pozadí s malou mezí.
+ */
+function masekMotylku(f: Obraz): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  const dokonci = (m: Uint8Array) => {
+    let v = px.jenVelke(m, f.sirka, f.vyska, 0.99);
+    v = px.vyplnDiry(v, f.sirka, f.vyska, f.sirka * f.vyska);
+    out.push(v);
+  };
+  dokonci(maskaVyrobku(f, px.pozadiOdKraje(f)));
+  const bg = px.barvyKraje(f).barvy[0];
+  if (!bg) return out;
+  for (const mez of [24, 12, 6]) {
+    const { sirka: w, vyska: h, body } = f;
+    const pozadi = new Uint8Array(w * h);
+    const fronta = new Int32Array(w * h);
+    let hlava = 0; let konec = 0;
+    const blizko = (i: number) => Math.abs(body[i * 4] - bg[0]) + Math.abs(body[i * 4 + 1] - bg[1]) + Math.abs(body[i * 4 + 2] - bg[2]) <= mez;
+    const pridej = (i: number) => { if (!pozadi[i] && blizko(i)) { pozadi[i] = 1; fronta[konec++] = i; } };
+    for (let x = 0; x < w; x++) { pridej(x); pridej((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { pridej(y * w); pridej(y * w + w - 1); }
+    while (hlava < konec) {
+      const i = fronta[hlava++]; const x = i % w;
+      if (x > 0) pridej(i - 1);
+      if (x < w - 1) pridej(i + 1);
+      if (i >= w) pridej(i - w);
+      if (i < (h - 1) * w) pridej(i + w);
+    }
+    const m = new Uint8Array(w * h);
+    for (let i = 0; i < m.length; i++) m[i] = pozadi[i] ? 0 : 255;
+    dokonci(px.zavriDiry(m, w, h, 2));
+  }
+  return out;
+}
+
+/**
  * Motýlek vyříznutý z produktové fotky a posazený do šablony.
  *
  * Fotka se bere, jen když vypadá jako motýlek zepředu na čistém pozadí:
- * jeden souvislý kus, který se nedotýká okraje fotky, poměr stran blízko
+ * jeden souvislý kus (okraje fotky se smí dotknout jen bokem), poměr stran blízko
  * šablony (0,65–1,5×) a plní 40–95 % svého obdélníku. Okraj se o bod
  * zúží (lem bílého pozadí by svítil) a změkčí. Šířka podle šablony (tedy
  * rozměru z e-shopu), výška nejvýš o čtvrtinu větší, střed na uzlíku.
@@ -850,14 +988,16 @@ export function motylekZFotky(fotky: Obraz[], sablona: Obraz): Obraz | null {
   const t = px.okraje(ms, W, H);
   if (!t.w || !t.h) return null;
   let nej: { f: Obraz; m: Uint8Array; o: px.Okraje; skore: number } | null = null;
-  for (const f of fotky) {
+  for (const f of fotky) for (const m of masekMotylku(f)) {
     if (f.sirka < 120 || f.vyska < 80) continue;
-    let m = maskaVyrobku(f, px.pozadiOdKraje(f));
-    m = px.jenVelke(m, f.sirka, f.vyska, 0.99);
-    m = px.vyplnDiry(m, f.sirka, f.vyska, f.sirka * f.vyska);
     const o = px.okraje(m, f.sirka, f.vyska);
     if (!o.w || !o.h) continue;
-    if (o.x <= 1 || o.y <= 1 || o.x + o.w >= f.sirka - 1 || o.y + o.h >= f.vyska - 1) continue;
+    /*
+     * Okraj fotky se smí dotknout jen špička křídla (fotka motýlku bývá
+     * oříznutá na šířku — PIOMJ46L). Kus, který leží na okraji nahoře
+     * nebo dole, nebo zabírá celou fotku, motýlek zepředu není.
+     */
+    if (o.y <= 1 || o.y + o.h >= f.vyska - 1 || (o.x <= 1 && o.x + o.w >= f.sirka - 1 && o.h > f.vyska * 0.8)) continue;
     let plocha = 0;
     for (let i = 0; i < m.length; i++) if (m[i]) plocha += 1;
     const plni = plocha / (o.w * o.h);
@@ -877,6 +1017,14 @@ export function motylekZFotky(fotky: Obraz[], sablona: Obraz): Obraz | null {
       if (vS || vF) obe += 1;
     }
     if (!obe || spolu / obe < 0.6) continue;
+    /* Souměrnost: motýlek je zleva i zprava stejný; uříznuté křídlo (fotka oříznutá u okraje) neprojde */
+    let zrcSpolu = 0; let zrcObe = 0;
+    for (let y = o.y; y < o.y + o.h; y += 2) for (let x = o.x; x < o.x + o.w; x += 2) {
+      const a = m[y * f.sirka + x] > 0; const b = m[y * f.sirka + (o.x + o.w - 1 - (x - o.x))] > 0;
+      if (a && b) zrcSpolu += 1;
+      if (a || b) zrcObe += 1;
+    }
+    if (!zrcObe || zrcSpolu / zrcObe < 0.8) continue;
     const skore = Math.abs(Math.log(pomer)) + Math.abs(plni - 0.75) * 0.3 + (1 - spolu / obe);
     if (!nej || skore < nej.skore) nej = { f, m, o, skore };
   }
@@ -997,7 +1145,7 @@ export function hlavniPostava(proVek?: ZkVek[]): string | null {
 export function prenesNaDalsi(kod: string, cast: number, zPostavy: string): number {
   const v = store.vykresleni(kod).find(one => one.cast === cast && one.postava === zPostavy);
   if (!v || !v.soubor || !fs.existsSync(v.soubor)) return 0;
-  const proVek = proKabinu(5000, true).find(one => one.kod === kod)?.proVek;
+  const proVek = proKabinu(5000, true, true).find(one => one.kod === kod)?.proVek;
   const kresba = nacti(fs.readFileSync(v.soubor));
   const staryTvar = fs.existsSync(cestaTvaru(v.soubor)) ? nacti(fs.readFileSync(cestaTvaru(v.soubor))) : null;
   let preneseno = 0;
@@ -1207,7 +1355,7 @@ export interface PlanVykresleni { kod: string; cast: number; postava: string; na
 export function plan(rozsah: 'chybi' | 'vse', kody?: string[]): PlanVykresleni[] {
   const hotove = new Map(store.vykresleni().map(one => [`${one.kod}|${one.cast}|${one.postava}`, one]));
   const out: PlanVykresleni[] = [];
-  for (const p of proKabinu(5000, true)) {
+  for (const p of proKabinu(5000, true, true)) {
     if (kody && !kody.includes(p.kod)) continue;
     const hlavni = hlavniPostava(p.proVek);
     if (!hlavni) continue;
@@ -1285,7 +1433,7 @@ export async function vykresliVse(
   /* Co má kresbu na hlavní postavě a chybí jinde, se dopočítá hned a zadarmo */
   for (const v of store.vykresleni()) {
     if (kody && !kody.includes(v.kod)) continue;
-    const proVek = proKabinu(5000, true).find(one => one.kod === v.kod)?.proVek;
+    const proVek = proKabinu(5000, true, true).find(one => one.kod === v.kod)?.proVek;
     if (v.postava === hlavniPostava(proVek) && v.model !== 'přenos') {
       const chybi = postavyPro(proVek).some(id => id !== v.postava
         && !store.vykresleni(v.kod).some(one => one.cast === v.cast && one.postava === id));
@@ -1293,6 +1441,12 @@ export async function vykresliVse(
     }
   }
   const ukoly = plan(rozsah, kody);
+  /* Konkrétní produkt, který nejde nakreslit, má dostat důvod — ne „Vykresleno 0." */
+  if (kody?.length && !ukoly.length) {
+    throw new Error(kody.length === 1
+      ? 'Tenhle produkt nejde nakreslit — v katalogu e-shopu není, nebo pro jeho věk není hotová postava.'
+      : 'Vybrané produkty nejde nakreslit — v katalogu e-shopu nejsou, nebo pro jejich věk není hotová postava.');
+  }
   let hotovo = 0; let nesedi = 0; let chyb = 0; let posledniChyba = '';
   let dokonceno = 0;
   const jeden = async (u: PlanVykresleni) => {
@@ -1342,12 +1496,12 @@ export function nastavStavProduktu(kod: string, stav: 'schvaleno' | 'zamitnuto' 
 }
 
 /** Stav kresby produktu pro mřížku: podle hlavního kusu na hlavní postavě. */
-export function stavKresby(kod: string, proVek?: ZkVek[]): { stav: 'zadne' | 'hotovo' | 'nesedi' | 'schvaleno' | 'zamitnuto'; potiz: string } {
+export function stavKresby(kod: string, proVek?: ZkVek[]): { stav: 'zadne' | 'hotovo' | 'nesedi' | 'schvaleno' | 'zamitnuto'; potiz: string; zFotky: boolean } {
   const hlavni = hlavniPostava(proVek);
   const rows = store.vykresleni(kod).filter(one => one.cast === -1 && one.soubor);
   const v = rows.find(one => one.postava === hlavni) ?? rows[0];
-  if (!v) return { stav: 'zadne', potiz: '' };
-  return { stav: v.stav as 'hotovo' | 'nesedi' | 'schvaleno' | 'zamitnuto', potiz: v.potiz };
+  if (!v) return { stav: 'zadne', potiz: '', zFotky: false };
+  return { stav: v.stav as 'hotovo' | 'nesedi' | 'schvaleno' | 'zamitnuto', potiz: v.potiz, zFotky: v.model === 'fotka' };
 }
 
 /* ------------------------------------------------------- schvalování */
@@ -1365,7 +1519,7 @@ export function stavKresby(kod: string, proVek?: ZkVek[]): { stav: 'zadne' | 'ho
 export function nahledProduktu(kod: string, postavaId?: string, vyska = 560): { obraz: string; postava: string; vykresleno: boolean } {
   const row = store.produktyRows().find(one => one.kod === kod);
   if (!row || !row.typ) throw new Error('Produkt nemá zařazení v kabině.');
-  const proVek = proKabinu(1000, true).find(one => one.kod === kod)?.proVek;
+  const proVek = proKabinu(1000, true, true).find(one => one.kod === kod)?.proVek;
   const postava = postavaId && store.postava(postavaId)?.hotovo ? postavaId
     : postavyPro(proVek)[0] ?? store.postavy().find(one => one.hotovo)?.id;
   const p = postava ? store.postava(postava) : null;
@@ -1438,7 +1592,7 @@ export interface VykresleniProOkno {
 }
 
 export function prehled(): VykresleniProOkno[] {
-  const nazvy = new Map(proKabinu(1000, true).map(one => [one.kod, one.nazev]));
+  const nazvy = new Map(proKabinu(1000, true, true).map(one => [one.kod, one.nazev]));
   return store.vykresleni()
     .sort((a, b) => (a.stav === 'hotovo' ? 0 : a.stav === 'nesedi' ? 1 : 2) - (b.stav === 'hotovo' ? 0 : b.stav === 'nesedi' ? 1 : 2)
       || b.kdy.localeCompare(a.kdy))
@@ -1468,4 +1622,4 @@ export function doKabiny(): Map<string, VykresleniDoKabiny[]> {
   return out;
 }
 
-export const __test = { vyrez, zkontroluj, paleta, shodaPalet, oblecVzorkem, prizpusobKresbu, klicProKresbu, vyklicuj, zvetsiKolemStredu, dorovnejVelikost };
+export const __test = { vyrez, zkontroluj, paleta, shodaPalet, oblecVzorkem, prizpusobKresbu, klicProKresbu, vyklicuj, zvetsiKolemStredu, dorovnejVelikost, opravPasky };

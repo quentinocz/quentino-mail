@@ -880,7 +880,13 @@ export function jenSchvalene(): boolean {
   return getSetting('zkJenSchvalene', '0') === '1';
 }
 
-export function proKabinu(limit = 400, vcetneKontroly = false): ZkProdukt[] {
+/**
+ * `iVyprodane` — i to, co zrovna není skladem (s `vyprodano: true`). Pro
+ * okno aplikace: Patrik (30. 11.) klikl na „Vykreslit AI" u vyprodaného
+ * motýlku a dostal „Vykresleno 0." bez vysvětlení. Nakreslit ho jde —
+ * do kabiny na e-shopu půjde, až bude zase skladem.
+ */
+export function proKabinu(limit = 400, vcetneKontroly = false, iVyprodane = false): ZkProdukt[] {
   /* Jen zboží, které kabina zná — pásek z dřívějška tu už místo nemá */
   /*
    * Sada a jiný produkt, který potřebuje kontrolu, se ukáže až schválený.
@@ -904,7 +910,8 @@ export function proKabinu(limit = 400, vcetneKontroly = false): ZkProdukt[] {
       const row = mapa.get(produkt.code);
       if (!row?.typ) continue;
       /* Co není skladem, se do kabiny nedává: zklamání na jedno kliknutí */
-      if (produkt.stock != null && produkt.stock <= 0) continue;
+      const vyprodano = produkt.stock != null && produkt.stock <= 0;
+      if (vyprodano && !iVyprodane) continue;
       /*
        * Varianty se posílají i se zásobou, protože kabina na nich staví
        * dvě věci naráz: radu „na výšku 120 cm vychází tahle" a vložení
@@ -958,6 +965,7 @@ export function proKabinu(limit = 400, vcetneKontroly = false): ZkProdukt[] {
         skladem: produkt.stock == null || produkt.stock > 0,
         velikostiSeznam: velikostiSeznam.length > 1 ? velikostiSeznam : undefined,
         proVek: proVek(produkt.title?.cz ?? '', produkt.category ?? ''),
+        ...(vyprodano ? { vyprodano: true } : {}),
         trhy: Object.keys(trhy).length > 0 ? trhy : undefined
       });
       if (out.length >= limit) break;

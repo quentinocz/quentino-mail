@@ -470,7 +470,7 @@ export function kPriprave(): number {
   return rozpoznani.kRozpoznani('nove').length;
 }
 
-function radekProduktu(row: store.ZkProduktRow, p: { nazev: string; obrazek?: string; cena?: string } | undefined): ZkProduktRadek {
+function radekProduktu(row: store.ZkProduktRow, p: { nazev: string; obrazek?: string; cena?: string; vyprodano?: boolean } | undefined): ZkProduktRadek {
   return {
     kod: row.kod, typ: row.typ, varianta: row.varianta, hex: row.hex, vzorek: row.vzorek,
     rucne: row.rucne, velikosti: row.velikosti, schvaleno: row.schvaleno,
@@ -481,7 +481,7 @@ function radekProduktu(row: store.ZkProduktRow, p: { nazev: string; obrazek?: st
     nazev: p?.nazev ?? row.kod,
     obrazek: p?.obrazek ?? '',
     cena: p?.cena ?? '',
-    vKabine: !!p && (!row.kontrola || row.schvaleno) && (!produkty.jenSchvalene() || row.schvaleno)
+    vKabine: !!p && !p.vyprodano && (!row.kontrola || row.schvaleno) && (!produkty.jenSchvalene() || row.schvaleno)
   };
 }
 
@@ -504,7 +504,7 @@ export function produktyPrehled(limit = 300): ZkProduktRadek[] {
  */
 export function fronta(): ZkFrontaRadek[] {
   prekresliMotylky();
-  const vKabine = new Map(produkty.proKabinu(5000, true).map(one => [one.kod, one]));
+  const vKabine = new Map(produkty.proKabinu(5000, true, true).map(one => [one.kod, one]));
   const vykreslene = new Set(vykresleniModul.doKabiny().keys());
   const rozpracovane = new Map(vykresleniModul.rozpracovane().map(one => [one.kod, one.od]));
   return store.produktyRows().filter(one => one.typ).map(row => {
@@ -512,9 +512,9 @@ export function fronta(): ZkFrontaRadek[] {
     return {
       kod: row.kod, nazev: p?.nazev ?? row.kod, obrazek: p?.obrazek ?? '', typ: row.typ, varianta: row.varianta,
       schvaleno: row.schvaleno, kontrola: row.kontrola || '',
-      ...(() => { const k = vykresleniModul.stavKresby(row.kod, p?.proVek); return { kresba: k.stav, potiz: k.potiz }; })(),
+      ...(() => { const k = vykresleniModul.stavKresby(row.kod, p?.proVek); return { kresba: k.stav, potiz: k.potiz, zFotky: k.zFotky }; })(),
       kresliSe: rozpracovane.get(row.kod) ?? '',
-      skladem: !!p,
+      skladem: !!p && !p.vyprodano,
       vykresleno: vykreslene.has(row.kod),
       sada: (row.casti?.length ?? 0) > 0
     };
@@ -525,7 +525,7 @@ export function produktDetail(kod: string): ZkProduktRadek | null {
   const row = store.produktyRows().find(one => one.kod === kod);
   if (!row) return null;
   return {
-    ...radekProduktu(row, produkty.proKabinu(5000, true).find(one => one.kod === kod)),
+    ...radekProduktu(row, produkty.proKabinu(5000, true, true).find(one => one.kod === kod)),
     fotky: produkty.fotkyProduktu(kod, 6),
     poznamka: store.poznamka(kod)
   };

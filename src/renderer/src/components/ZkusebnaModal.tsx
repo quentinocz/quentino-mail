@@ -1143,6 +1143,7 @@ function KartaProduktu({ p, nahled, vybrany, onVyber, onNacti, onOtevri }: {
         <span className="zk-karta-stavy">
           <em className={`zk-odznak ${stav.trida}`}>{p.kresliSe ? 'kreslí se…' : stav.nazev}</em>
           {p.sada && <em className="zk-odznak">sada</em>}
+          {p.zFotky && p.kresba !== 'zadne' && <em className="zk-odznak" data-tip="Motýlek vyříznutý z fotky výrobku — bez AI, skutečný tvar i vzor">z fotky</em>}
         </span>
         {p.potiz && p.kresba === 'nesedi' && !p.kresliSe && <span className="zk-karta-potiz" title={p.potiz}>{p.potiz}</span>}
       </div>
@@ -1357,6 +1358,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             <h3>{ted.nazev}</h3>
             <span className="desc">{ted.kod}{ted.sada ? ' · sada' : ''}{!ted.skladem ? ' · není skladem' : ''}</span>
             <em className={`zk-odznak ${KRESBA[ted.kresba].trida}`}>{ted.kresliSe ? 'kreslí se…' : KRESBA[ted.kresba].nazev}</em>
+            {ted.zFotky && ted.kresba !== 'zadne' && <em className="zk-odznak">z fotky výrobku</em>}
           </div>
           <div className="zk-schvaleni-tlacitka">
             {ted.kresba !== 'zadne' && (
