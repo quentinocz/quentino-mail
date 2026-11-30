@@ -4,9 +4,10 @@ import { ask } from './ai';
 import { getSettings } from './settings';
 import { encrypt, decrypt } from './secure';
 import { headScript } from './webscript';
+import { PROMO_LOOKS, type PromoLook } from '../shared/webpromo';
 import { eventFromPlan, dropEventOfPlan } from './events';
 import type {
-  WebText, WebPlan, WebProductArea, WebBarArea, WebLinksArea, WebButtonArea,
+  WebText, WebPlan, WebProductArea, WebBarArea, WebLinksArea, WebButtonArea, WebPromoArea,
   WebSeason, WebTextsConfig, WebTextsState, WebClash
 } from '../shared/types';
 
@@ -221,6 +222,34 @@ function links(value: any): WebLinksArea {
   };
 }
 
+const HEX = /^#[0-9a-f]{6}$/i;
+function promo(value: any): WebPromoArea {
+  const look = ['blackfriday', 'vanoce', 'sleva', 'info', 'vlastni'].includes(value?.look) ? value.look : 'sleva';
+  const zaklad = PROMO_LOOKS[look === 'vlastni' ? 'sleva' : look as PromoLook];
+  const barva = (v: any, z: string) => (HEX.test(String(v ?? '')) ? String(v).toLowerCase() : z);
+  const countTo = String(value?.countTo ?? '').trim();
+  const countdown = value?.countdown === 'end' || value?.countdown === 'date' ? value.countdown : 'none';
+  return {
+    on: !!value?.on,
+    look,
+    bg: barva(value?.bg, zaklad.bg),
+    fg: barva(value?.fg, zaklad.fg),
+    accent: barva(value?.accent, zaklad.accent),
+    border: barva(value?.border, zaklad.border),
+    icon: String(value?.icon ?? '').trim().slice(0, 8),
+    badge: text(value?.badge),
+    title: text(value?.title),
+    text: text(value?.text),
+    code: text(value?.code),
+    countdown,
+    countTo: countdown === 'date' && LOCAL.test(countTo) ? countTo : '',
+    countToMs: countdown === 'date' && LOCAL.test(countTo) ? czMs(countTo, true) : 0,
+    countLabel: text(value?.countLabel),
+    linkText: text(value?.linkText),
+    linkHref: text(value?.linkHref)
+  };
+}
+
 /* ---------- překlad do slovenštiny a angličtiny ---------- */
 
 /**
@@ -331,7 +360,8 @@ export function normalize(value: any): WebPlan {
     product: product(value?.product),
     topbar: bar(value?.topbar),
     links: links(value?.links),
-    button: bar(value?.button) as WebButtonArea
+    button: bar(value?.button) as WebButtonArea,
+    promo: promo(value?.promo)
   };
 }
 
@@ -343,8 +373,10 @@ export function hasContent(plan: WebPlan): boolean {
     || p.hideShip || p.hideDelivery || p.hidePickup || filled(p.below));
   const linksSet = plan.links.on
     && (plan.links.mode === 'off' || plan.links.items.some(one => filled(one.text)));
+  const pr = plan.promo;
+  const promoSet = pr.on && (filled(pr.title) || filled(pr.text) || filled(pr.code) || filled(pr.badge));
   return !!(productSet || (plan.topbar.on && filled(plan.topbar.text)) || linksSet
-    || (plan.button.on && filled(plan.button.text)));
+    || (plan.button.on && filled(plan.button.text)) || promoSet);
 }
 
 export function validate(plan: WebPlan): string {
@@ -352,6 +384,7 @@ export function validate(plan: WebPlan): string {
   if (!LOCAL.test(plan.to)) return 'Chybí platnost do.';
   if (!(plan.toMs > plan.fromMs)) return 'Konec platnosti musí být po jejím začátku.';
   if (!hasContent(plan)) return 'Změna nic nenastavuje — vyplň aspoň jeden text.';
+  if (plan.promo.on && plan.promo.countdown === 'date' && !plan.promo.countToMs) return 'Akční box: chybí čas, do kdy se odpočítává.';
   return '';
 }
 
@@ -425,6 +458,11 @@ export function payload(plans: WebPlan[] = listPlans(), xmas: WebSeason = season
       if (one.topbar.on && filled(one.topbar.text)) row.topbar = { on: true, text: one.topbar.text };
       if (one.links.on) row.links = { on: true, mode: one.links.mode, items: one.links.items };
       if (one.button.on && filled(one.button.text)) row.button = { on: true, text: one.button.text };
+      if (one.promo.on) {
+        const { look: _l, countTo: _c, ...pr } = one.promo;
+        /* Odpočet do konce změny = do jejího konce; prohlížeč dostane rovnou čas */
+        row.promo = { ...pr, countToMs: pr.countdown === 'end' ? one.toMs : pr.countdown === 'date' ? pr.countToMs : 0 };
+      }
       return row;
     });
   return JSON.stringify({ v: 1, updatedAt: new Date().toISOString(), xmas, plans: out });

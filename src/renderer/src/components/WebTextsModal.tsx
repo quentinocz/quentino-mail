@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  WebClash, WebLink, WebPlan, WebSeason, WebText, WebTextsConfig, WebTextsState
+  WebClash, WebLink, WebPlan, WebPromoArea, WebSeason, WebText, WebTextsConfig, WebTextsState
 } from '@shared/types';
+import { PROMO_CSS, PROMO_LOOKS, promoHtml, type PromoLook } from '@shared/webpromo';
 import { api } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
@@ -65,7 +66,12 @@ function walkTexts(plan: WebPlan, fn: (t: WebText) => WebText): WebPlan {
     topbar: { ...plan.topbar, text: fn(plan.topbar.text) },
     // Adresy odkazů se nepřekládají — slovenský web má vlastní domény
     links: { ...plan.links, items: plan.links.items.map(one => ({ ...one, text: fn(one.text) })) },
-    button: { ...plan.button, text: fn(plan.button.text) }
+    button: { ...plan.button, text: fn(plan.button.text) },
+    // Kód a adresa odkazu se nepřekládají (kód je kód, adresa se dohledává)
+    promo: (() => {
+      const pr = plan.promo ?? blankPromo();
+      return { ...pr, badge: fn(pr.badge), title: fn(pr.title), text: fn(pr.text), countLabel: fn(pr.countLabel), linkText: fn(pr.linkText) };
+    })()
   };
 }
 
@@ -101,6 +107,15 @@ function webGaps(plan: WebPlan): WebGap[] {
     });
   }
   if (plan.button.on) add('Bublina u tlačítka', 'text', plan.button.text);
+  if (plan.promo?.on) {
+    const pr = plan.promo;
+    add('Akční box', 'štítek', pr.badge);
+    add('Akční box', 'nadpis', pr.title);
+    add('Akční box', 'text', pr.text);
+    if (pr.countdown !== 'none') add('Akční box', 'popisek odpočtu', pr.countLabel);
+    add('Akční box', 'text odkazu', pr.linkText);
+    if (pr.linkText.cz.trim()) add('Akční box', 'adresa odkazu', pr.linkHref, 'href');
+  }
   return out;
 }
 
@@ -109,6 +124,16 @@ function localNow(offsetMinutes = 0): string {
   const d = new Date(Date.now() + offsetMinutes * 60_000);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function blankPromo(): WebPromoArea {
+  const l = PROMO_LOOKS.sleva;
+  return {
+    on: false, look: 'sleva', bg: l.bg, fg: l.fg, accent: l.accent, border: l.border, icon: l.icon,
+    badge: emptyText(), title: emptyText(), text: emptyText(), code: emptyText(),
+    countdown: 'end', countTo: '', countToMs: 0, countLabel: { cz: 'Akce končí za', sk: 'Akcia končí o', en: 'Ends in' },
+    linkText: emptyText(), linkHref: emptyText()
+  };
 }
 
 function blankPlan(): WebPlan {
@@ -128,7 +153,8 @@ function blankPlan(): WebPlan {
     },
     topbar: { on: false, text: emptyText() },
     links: { on: false, mode: 'add', items: [] },
-    button: { on: false, text: emptyText() }
+    button: { on: false, text: emptyText() },
+    promo: blankPromo()
   };
 }
 
@@ -167,6 +193,7 @@ function areasOf(plan: WebPlan): string[] {
   if (plan.topbar.on) out.push('horní lišta');
   if (plan.links.on) out.push(plan.links.mode === 'off' ? 'odkazy skryté' : 'odkazy');
   if (plan.button.on) out.push('bublina');
+  if (plan.promo?.on) out.push('akční box');
   return out;
 }
 
@@ -271,6 +298,122 @@ function Area({ title, hint, on, onToggle, children }: {
       </label>
       {on && <div className="wt-area-body">{children}</div>}
     </section>
+  );
+}
+
+/**
+ * Akční box u produktu: mezi boxem o doručení a cenou s košíkem.
+ *
+ * Patrik (30. 11.): „modulární box s možností nastavit text, případně
+ * slevový kód ke kopírování, odpočet, upravit barvu pozadí/okraj boxu…
+ * mobile first UI/UX". Vlevo se vyplňuje, vpravo je živý náhled v šířce
+ * telefonu se stejným CSS, jaké dostane e-shop.
+ */
+function PromoArea({ promo, lang, konecMs, onChange }: {
+  promo: WebPromoArea;
+  lang: Lang;
+  /** Konec změny („2026-11-30T23:59") — pro náhled odpočtu „do konce změny" */
+  konecMs: string;
+  onChange: (next: WebPromoArea) => void;
+}) {
+  const put = (patch: Partial<WebPromoArea>) => onChange({ ...promo, ...patch });
+  const [sirka, setSirka] = useState<360 | 560>(360);
+  const pick = (t: WebText) => (t[lang] || t.cz || '').trim();
+  const cil = promo.countdown === 'end' ? Date.parse(konecMs) : promo.countdown === 'date' ? Date.parse(promo.countTo) : NaN;
+  const html = promoHtml({
+    bg: promo.bg, fg: promo.fg, accent: promo.accent, border: promo.border, icon: promo.icon,
+    badge: pick(promo.badge), title: pick(promo.title), text: pick(promo.text), code: pick(promo.code),
+    countLabel: pick(promo.countLabel), linkText: pick(promo.linkText),
+    odpocet: Number.isFinite(cil) ? Math.max(0, cil - Date.now()) : null
+  }, lang);
+  const doc = `<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:12px;background:#fff;font:15px/1.4 system-ui,sans-serif}`
+    + `.ukazka{background:#ececec;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#333}${PROMO_CSS}</style>`
+    + `<div class="ukazka"><b>PŘEDPOKLÁDANÝ STAV DORUČENÍ:</b><br>✅ Expedice: ihned · ✅ Doručení: zítra</div>${html}`
+    + `<div class="ukazka" style="text-align:center;margin:12px 0 0"><b style="font-size:20px">1 249 Kč</b><br>Do košíku</div>`;
+  return (
+    <Area
+      title="Akční box u produktu"
+      hint="Mezi boxem o doručení a cenou — Black Friday, doručení do Vánoc, sleva s kódem"
+      on={promo.on}
+      onToggle={on => put({ on })}
+    >
+      <div className="wt-promo">
+        <div className="wt-promo-pole">
+          <div className="field">
+            <label>Vzhled</label>
+            <div className="pk-seg wt-promo-vzhled" role="group" aria-label="Vzhled">
+              {(Object.keys(PROMO_LOOKS) as PromoLook[]).map(k => {
+                const l = PROMO_LOOKS[k];
+                return (
+                  <button key={k} type="button" className={`pk-seg-btn ${promo.look === k ? 'on' : ''}`}
+                    onClick={() => put({ look: k, bg: l.bg, fg: l.fg, accent: l.accent, border: l.border,
+                      icon: !promo.icon || Object.values(PROMO_LOOKS).some(one => one.icon === promo.icon) ? l.icon : promo.icon })}>
+                    <i className="wt-promo-vzor" style={{ background: l.bg, borderColor: l.border, color: l.accent }}>●</i> {l.nazev}
+                  </button>
+                );
+              })}
+              <button type="button" className={`pk-seg-btn ${promo.look === 'vlastni' ? 'on' : ''}`} onClick={() => put({ look: 'vlastni' })}>Vlastní</button>
+            </div>
+          </div>
+          <div className="wt-promo-barvy">
+            {([['bg', 'Pozadí'], ['fg', 'Písmo'], ['accent', 'Zvýraznění'], ['border', 'Okraj']] as const).map(([k, nazev]) => (
+              <label key={k} className="wt-promo-barva">
+                <input type="color" value={promo[k]} onChange={e => put({ [k]: e.target.value, look: 'vlastni' } as Partial<WebPromoArea>)} />
+                {nazev}
+              </label>
+            ))}
+            <label className="wt-promo-barva">
+              <input className="wt-promo-ikona" value={promo.icon} maxLength={8} placeholder="🏷️"
+                onChange={e => put({ icon: e.target.value })} aria-label="Ikona" />
+              Ikona
+            </label>
+          </div>
+          <TextField label="Štítek" lang={lang} value={promo.badge} hint="BLACK FRIDAY · −20 % · Jen do neděle"
+            onChange={badge => put({ badge })} />
+          <TextField label="Nadpis" lang={lang} value={promo.title} hint="Sleva 20 % na všechny kšandy"
+            onChange={title => put({ title })} />
+          <TextField label="Text" rows={2} lang={lang} value={promo.text}
+            hint="Zadej kód v košíku. Platí i na zlevněné zboží, **doprava zdarma** nad 1 500 Kč."
+            onChange={t => put({ text: t })} />
+          <TextField label="Slevový kód ke zkopírování" lang={lang} value={promo.code} hint="BLACK20"
+            onChange={code => put({ code })} />
+          <div className="wt-promo-odpocet">
+            <div className="field">
+              <label>Odpočet</label>
+              <select value={promo.countdown} onChange={e => put({ countdown: e.target.value as WebPromoArea['countdown'] })}>
+                <option value="none">Bez odpočtu</option>
+                <option value="end">Do konce změny</option>
+                <option value="date">Do vlastního času</option>
+              </select>
+            </div>
+            {promo.countdown === 'date' && (
+              <div className="field">
+                <label>Odpočítává se do</label>
+                <input type="datetime-local" value={promo.countTo} onChange={e => put({ countTo: e.target.value })} />
+              </div>
+            )}
+          </div>
+          {promo.countdown !== 'none' && (
+            <TextField label="Popisek odpočtu" lang={lang} value={promo.countLabel} hint="Akce končí za"
+              onChange={countLabel => put({ countLabel })} />
+          )}
+          <TextField label="Odkaz — text" lang={lang} value={promo.linkText} hint="Všechny zlevněné kšandy"
+            onChange={linkText => put({ linkText })} />
+          {pick(promo.linkText) && (
+            <TextField label="Odkaz — adresa" lang={lang} value={promo.linkHref} hint="https://www.quentino.cz/black-friday"
+              onChange={linkHref => put({ linkHref })} />
+          )}
+        </div>
+        <div className="wt-promo-nahled">
+          <div className="pk-seg" role="group" aria-label="Šířka náhledu">
+            <button type="button" className={`pk-seg-btn ${sirka === 360 ? 'on' : ''}`} onClick={() => setSirka(360)}>Mobil</button>
+            <button type="button" className={`pk-seg-btn ${sirka === 560 ? 'on' : ''}`} onClick={() => setSirka(560)}>Počítač</button>
+          </div>
+          <iframe title="Náhled akčního boxu" srcDoc={doc} style={{ width: sirka, maxWidth: '100%' }} sandbox="allow-same-origin" />
+          <small className="desc">Tak to uvidí zákazník mezi boxem o doručení a cenou. Kód se zkopíruje ťuknutím.</small>
+        </div>
+      </div>
+    </Area>
   );
 }
 
@@ -489,7 +632,16 @@ export default function WebTextsModal({ onClose }: { onClose: () => void }) {
       return { ...t, sk, en };
     });
     const links = await resolveLinks(texts, null, false);
-    return { plan: links.plan, filled, hrefs: links.found };
+    let hrefs = links.found;
+    let hotovo = links.plan;
+    const pr = hotovo.promo;
+    if (pr?.on && pr.linkHref.cz.trim() && (!pr.linkHref.sk.trim() || !pr.linkHref.en.trim())) {
+      const got = await api.webtexts.href(pr.linkHref.cz);
+      const sk = pr.linkHref.sk.trim() || got.sk; const en = pr.linkHref.en.trim() || got.en;
+      hrefs += Number(!pr.linkHref.sk.trim() && !!got.sk) + Number(!pr.linkHref.en.trim() && !!got.en);
+      hotovo = { ...hotovo, promo: { ...pr, linkHref: { ...pr.linkHref, sk, en } } };
+    }
+    return { plan: hotovo, filled, hrefs };
   };
 
   const translatePlan = async () => {
@@ -914,6 +1066,9 @@ export default function WebTextsModal({ onClose }: { onClose: () => void }) {
                       hint="Odesíláme do 24 hodin, doprava zdarma nad 1 500 Kč"
                       onChange={text => set({ button: { ...draft.button, text } })} />
                   </Area>
+
+                  <PromoArea promo={draft.promo ?? blankPromo()} lang={lang} konecMs={draft.to}
+                    onChange={promo => set({ promo })} />
 
                   {/* Upozornění v liště, která se ukládá — ne až po uložení */}
                   {webGaps(draft).length > 0 && (

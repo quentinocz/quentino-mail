@@ -3075,6 +3075,42 @@ export interface WebButtonArea {
   text: WebText;
 }
 
+/**
+ * Akční box u produktu — mezi boxem o doručení a cenou s košíkem.
+ *
+ * Patrik (30. 11.): „samostatná sekce… na Black Friday, na doručení do
+ * Vánoc, jiné dočasné akce a slevy… modulární box s textem, slevovým
+ * kódem ke kopírování, odpočtem, barvou pozadí a okraje… mobile first".
+ * Co se nevyplní, v boxu není; box žije jen po dobu platnosti změny.
+ */
+export interface WebPromoArea {
+  on: boolean;
+  /** Vzhled: předvolba a barvy (#rrggbb) */
+  look: 'blackfriday' | 'vanoce' | 'sleva' | 'info' | 'vlastni';
+  bg: string;
+  fg: string;
+  accent: string;
+  border: string;
+  /** Emoji před nadpisem, nepovinné */
+  icon: string;
+  /** Malý štítek nad nadpisem („BLACK FRIDAY", „−20 %") */
+  badge: WebText;
+  title: WebText;
+  /** Text; **tučné** jako jinde */
+  text: WebText;
+  /** Slevový kód ke zkopírování (na každém trhu může být jiný) */
+  code: WebText;
+  /** Odpočet: žádný, do konce změny, nebo do vlastního času */
+  countdown: 'none' | 'end' | 'date';
+  countTo: string;
+  countToMs: number;
+  /** Popisek odpočtu („Akce končí za") */
+  countLabel: WebText;
+  /** Odkaz pod textem („Všechny zlevněné kšandy →") */
+  linkText: WebText;
+  linkHref: WebText;
+}
+
 export interface WebPlan {
   id: string;
   /** Jak se změna jmenuje v seznamu — na web se to neposílá */
@@ -3091,6 +3127,7 @@ export interface WebPlan {
   topbar: WebBarArea;
   links: WebLinksArea;
   button: WebButtonArea;
+  promo: WebPromoArea;
 }
 
 /**

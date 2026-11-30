@@ -657,6 +657,87 @@ for (const okno of OKNA) {
   }));
   say('změna jde duplikovat: kopie se stejnými texty, zatím neuložená', /Black Friday.*\(kopie\)/.test(kopie.nazev) && !kopie.smazat && kopie.odkazu > 0,
     JSON.stringify(kopie));
+
+  /*
+   * Akční box (Patrik, 30. 11.): vyplní se v okně, náhled v šířce telefonu
+   * ukáže totéž, co e-shop. Pak se zkusí skutečný skript na stránce, která
+   * má stavbu produktu z quentino.cz (box o doručení, formulář s cenou).
+   */
+  await page.locator('.wt-area', { hasText: 'Akční box u produktu' }).locator('input[type="checkbox"]').first().check();
+  await page.waitForTimeout(200);
+  const promoOblast = page.locator('.wt-area', { hasText: 'Akční box u produktu' });
+  await promoOblast.locator('.pk-seg-btn', { hasText: 'Black Friday' }).click();
+  await promoOblast.locator('.wt-field', { hasText: 'Nadpis' }).locator('input').fill('Sleva 20 % na všechny kšandy');
+  await promoOblast.locator('.wt-field', { hasText: 'Slevový kód' }).locator('input').fill('BLACK20');
+  await page.waitForTimeout(300);
+  const nahledBoxu = await page.evaluate(() => {
+    const f = document.querySelector('.wt-promo-nahled iframe');
+    const d = f?.contentDocument;
+    return {
+      sirka: f?.getBoundingClientRect().width ?? 0,
+      nadpis: d?.querySelector('.q-promo-title')?.textContent ?? '',
+      kod: d?.querySelector('.q-promo-code b')?.textContent ?? '',
+      odpocet: d?.querySelectorAll('.q-promo-count i').length ?? 0,
+      pozadi: d ? getComputedStyle(d.querySelector('.q-promo')).backgroundColor : ''
+    };
+  });
+  say('akční box: náhled v šířce telefonu s nadpisem, kódem a odpočtem do konce změny',
+    Math.round(nahledBoxu.sirka) === 360 && /20 %/.test(nahledBoxu.nadpis) && nahledBoxu.kod === 'BLACK20' && nahledBoxu.odpocet >= 3
+      && nahledBoxu.pozadi === 'rgb(17, 17, 17)', JSON.stringify(nahledBoxu));
+  await promoOblast.screenshot({ path: path.join(SHOTS, 'texty-akcni-box.png') });
+
+  {
+    const require3 = createRequire(import.meta.url);
+    const skript = require3('../dist/ptdist/main/webscript.js').headScript({ url: 'https://plan.invalid/t.json', ttl: 300 });
+    const ted = Date.now();
+    const planWeb = { v: 1, plans: [{ id: 'bf', fromMs: ted - 60000, toMs: ted + 2 * 86400000 + 3600000, promo: {
+      on: true, bg: '#111111', fg: '#ffffff', accent: '#ffd400', border: '#111111', icon: '🖤',
+      badge: { cz: 'Black Friday', sk: '', en: '' }, title: { cz: 'Sleva 20 % na všechny kšandy', sk: 'Zľava 20 %', en: '' },
+      text: { cz: 'Zadej kód v košíku, **doprava zdarma**.', sk: '', en: '' }, code: { cz: 'BLACK20', sk: 'BLACK20SK', en: '' },
+      countdown: 'end', countToMs: ted + 2 * 86400000 + 3600000, countLabel: { cz: 'Akce končí za', sk: '', en: '' },
+      linkText: { cz: 'Všechny slevy', sk: '', en: '' }, linkHref: { cz: '/black-friday', sk: '', en: '' } } }] };
+    const stranka = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+      <script>localStorage.setItem("quentino-texty-1", JSON.stringify({ at: Date.now(), data: ${JSON.stringify(planWeb)} }));</script>
+      ${skript}</head><body style="margin:0;padding:16px;font-family:sans-serif">
+      <div class="pd-shrt-desc" style="background:#ececec;padding:14px">PŘEDPOKLÁDANÝ STAV DORUČENÍ: ✅ Expedice: ihned</div>
+      <form id="frm-productForm" style="background:#ececec;padding:14px;margin-top:16px;text-align:center"><strong>1 249 Kč</strong><br><button type="button">Do košíku</button></form>
+      </body></html>`;
+    const web = await page.context().browser().newPage();
+    await web.setViewportSize({ width: 390, height: 844 });
+    for (const [domena, jazyk] of [['www.quentino.cz', 'cz'], ['www.quentino.sk', 'sk']]) {
+      await web.route(`https://${domena}/**`, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: stranka }));
+      await web.goto(`https://${domena}/p/ksandy`);
+      await web.waitForTimeout(600);
+      const box = await web.evaluate(() => {
+        const b = document.getElementById('q-promo');
+        return {
+          mezi: !!b && b.previousElementSibling?.className === 'pd-shrt-desc' && b.nextElementSibling?.id === 'frm-productForm',
+          nadpis: b?.querySelector('.q-promo-title')?.textContent ?? '',
+          kod: b?.querySelector('.q-promo-code b')?.textContent ?? '',
+          tucne: b?.querySelector('.q-promo-text strong')?.textContent ?? '',
+          dlazdic: [...(b?.querySelectorAll('.q-promo-count i') ?? [])].filter(one => one.style.display !== 'none').length,
+          dny: b?.querySelector('.q-promo-count i b')?.textContent ?? '',
+          odkaz: b?.querySelector('.q-promo-link')?.getAttribute('href') ?? '',
+          vyskaKodu: Math.round(b?.querySelector('.q-promo-code')?.getBoundingClientRect().height ?? 0),
+          sirka: Math.round(b?.getBoundingClientRect().width ?? 0)
+        };
+      });
+      if (jazyk === 'cz') {
+        say('akční box na e-shopu: mezi doručením a cenou, nadpis, kód, tučné, odpočet od dnů, odkaz',
+          box.mezi && /20 %/.test(box.nadpis) && box.kod === 'BLACK20' && box.tucne === 'doprava zdarma' && box.dlazdic === 4
+            && box.dny === '2' && box.odkaz === '/black-friday', JSON.stringify(box));
+        say('  mobil: přes celou šířku, kód jde trefit palcem (≥ 48 bodů)', box.sirka >= 350 && box.vyskaKodu >= 48, `${box.sirka} × kód ${box.vyskaKodu}`);
+        await web.locator('.q-promo-code').click();
+        await web.waitForTimeout(150);
+        say('  ťuknutí na kód ho zkopíruje a řekne to', /Zkopírováno/.test(await web.locator('.q-promo-code span').textContent()));
+        await web.screenshot({ path: path.join(SHOTS, 'texty-akcni-box-web.png') });
+      } else {
+        say('  slovenský web: slovenský nadpis i kód, chybějící text padá na češtinu',
+          box.nadpis.includes('Zľava 20 %') && box.kod === 'BLACK20SK' && box.tucne === 'doprava zdarma', JSON.stringify(box));
+      }
+    }
+    await web.close();
+  }
   await page.close();
 }
 

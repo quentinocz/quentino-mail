@@ -213,7 +213,12 @@ export const WEBTEXTS: HelpTopic = {
       ]
     }
   ],
-  tips: ['[Napojení] se vyplňuje jen jednou — kam aplikace texty ukládá a odkud je web čte.']
+  tips: [
+    '[Napojení] se vyplňuje jen jednou — kam aplikace texty ukládá a odkud je web čte.',
+    'Akční box u produktu (Black Friday, Vánoce, sleva s kódem) je mezi boxem o doručení a cenou. Vzhled, kód ke '
+      + 'zkopírování i odpočet se nastaví ve změně; vpravo je náhled v šířce telefonu.',
+    '[Duplikovat] otevře kopii změny jako novou — stejné texty, jen nastavit termín a uložit.'
+  ]
 };
 
 export const ZKUSEBNA: HelpTopic = {

@@ -28,9 +28,12 @@
  * má náhrada začít nebo skončit — stačí, že plán někdy dřív vydala.
  */
 
+import { PROMO_CSS } from '../shared/webpromo';
+
 /** Kde se ve skriptu nahrazuje adresa plánu a jak dlouho stačí uložená kopie. */
 const SOURCE_MARK = '__QUENTINO_PLAN_URL__';
 const TTL_MARK = '__QUENTINO_PLAN_TTL__';
+const PROMO_CSS_MARK = '__QUENTINO_PROMO_CSS__';
 
 /*
  * Pozor při úpravách: text níž je `String.raw`, takže se v něm nesmí objevit
@@ -160,7 +163,7 @@ const TEMPLATE = String.raw`
      * každý rok ve stejném období a mění se u ní nanejvýš datum a znění.
      * Přijde proto vedle plánu a nemá s ním nic společného.
      */
-    var out = { product: null, topbar: "", links: null, button: "", xmas: plan && plan.xmas };
+    var out = { product: null, topbar: "", links: null, button: "", promo: null, xmas: plan && plan.xmas };
     if (!plan || !plan.plans || !plan.plans.length) return out;
     var now = Date.now();
     var live = [];
@@ -178,6 +181,7 @@ const TEMPLATE = String.raw`
       if (p.topbar && p.topbar.on) out.topbar = pick(p.topbar.text);
       if (p.links && p.links.on) out.links = p.links;
       if (p.button && p.button.on) out.button = pick(p.button.text);
+      if (p.promo && p.promo.on) out.promo = p.promo;
     }
     return out;
   }
@@ -1037,6 +1041,176 @@ const TEMPLATE = String.raw`
     window.addEventListener("scroll", safely(hideTip), { passive: true });
   }
 
+  /* ================= 6. akční box u produktu ================= */
+
+  /*
+   * Akční box mezi boxem o doručení a cenou s košíkem (Patrik, 30. 11.):
+   * Black Friday, doručení do Vánoc, sleva s kódem. Navrženo od mobilu:
+   * celá šířka, kód jako velké tlačítko na jedno ťuknutí, odpočet v
+   * dlaždicích. Barvy jdou do proměnných, takže CSS je jedno pro všechny
+   * akce a e-shop ho může přebít vlastními pravidly (.q-promo).
+   */
+  var PROMO_COPY = { cz: "Kopírovat", sk: "Kopírovať", en: "Copy" };
+  var PROMO_COPIED = { cz: "Zkopírováno ✓", sk: "Skopírované ✓", en: "Copied ✓" };
+  var PROMO_UNITS = {
+    cz: ["dny", "hod", "min", "s"], sk: ["dni", "hod", "min", "s"], en: ["days", "hrs", "min", "sec"]
+  };
+  var promoTick = null;
+  var promoKey = "";
+
+  function promoCss() {
+    if (document.getElementById("q-promo-css")) return;
+    var st = document.createElement("style");
+    st.id = "q-promo-css";
+    st.textContent = __QUENTINO_PROMO_CSS__;
+    (document.head || document.body).appendChild(st);
+  }
+
+  /* Text s **tučným** jako skutečné prvky — žádné innerHTML z plánu */
+  function richInto(el, value) {
+    var parts = String(value || "").split("**");
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      if (i % 2) { var b = document.createElement("strong"); b.textContent = parts[i]; el.appendChild(b); }
+      else el.appendChild(document.createTextNode(parts[i]));
+    }
+  }
+
+  function promoColor(v, fallback) {
+    return /^#[0-9a-fA-F]{6}$/.test(String(v || "")) ? v : fallback;
+  }
+
+  function copyText(value, done) {
+    function fallback() {
+      var t = document.createElement("textarea");
+      t.value = value;
+      t.setAttribute("readonly", "");
+      t.style.position = "fixed";
+      t.style.opacity = "0";
+      document.body.appendChild(t);
+      t.select();
+      try { document.execCommand("copy"); } catch (e) { /* aspoň je označený */ }
+      document.body.removeChild(t);
+      done();
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(value).then(done, fallback);
+      else fallback();
+    } catch (e) { fallback(); }
+  }
+
+  function promoCountdown(el, toMs) {
+    var units = PROMO_UNITS[LANG] || PROMO_UNITS.cz;
+    var left = Math.max(0, toMs - Date.now());
+    var s = Math.floor(left / 1000);
+    var vals = [Math.floor(s / 86400), Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60];
+    var tiles = el.querySelectorAll("i b");
+    for (var i = 0; i < 4; i++) if (tiles[i]) tiles[i].textContent = i === 0 ? String(vals[i]) : (vals[i] < 10 ? "0" : "") + vals[i];
+    /* Dny se nezobrazí, když zbývá míň než den */
+    var first = el.querySelector("i");
+    if (first) first.style.display = vals[0] > 0 ? "" : "none";
+    return left > 0 && units;
+  }
+
+  function applyPromo(ov) {
+    var form = document.getElementById("frm-productForm");
+    var old = document.getElementById("q-promo");
+    var p = ov.promo;
+    var key = p ? JSON.stringify(p) + LANG : "";
+    if (!p || !form || !form.parentNode) {
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      if (promoTick) { clearInterval(promoTick); promoTick = null; }
+      promoKey = "";
+      return;
+    }
+    /* Odpočet doběhl: akce skončila, box pryč (plán by ho stejně za chvíli stáhl) */
+    if (p.countdown !== "none" && p.countToMs && p.countToMs <= Date.now()) {
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      return;
+    }
+    if (old && promoKey === key && old.nextElementSibling === form) return;
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    if (promoTick) { clearInterval(promoTick); promoTick = null; }
+    promoKey = key;
+    promoCss();
+
+    var box = document.createElement("section");
+    box.id = "q-promo";
+    box.className = "q-promo";
+    box.setAttribute("aria-label", pick(p.title) || pick(p.badge) || "Akce");
+    box.style.setProperty("--qp-bg", promoColor(p.bg, "#fff4e5"));
+    box.style.setProperty("--qp-fg", promoColor(p.fg, "#1f1f1f"));
+    box.style.setProperty("--qp-accent", promoColor(p.accent, "#d9480f"));
+    box.style.setProperty("--qp-border", promoColor(p.border, "#f59f00"));
+
+    var badge = pick(p.badge);
+    if (badge) { var b = document.createElement("span"); b.className = "q-promo-badge"; b.textContent = badge; box.appendChild(b); }
+    var title = pick(p.title);
+    if (title) {
+      var h = document.createElement("p");
+      h.className = "q-promo-title";
+      h.textContent = (p.icon ? p.icon + " " : "") + title;
+      box.appendChild(h);
+    }
+    var text = pick(p.text);
+    if (text) { var t = document.createElement("p"); t.className = "q-promo-text"; richInto(t, text); box.appendChild(t); }
+
+    var code = pick(p.code);
+    if (code) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "q-promo-code";
+      var c = document.createElement("b"); c.textContent = code;
+      var l = document.createElement("span"); l.textContent = PROMO_COPY[LANG] || PROMO_COPY.cz;
+      btn.appendChild(c);
+      btn.appendChild(l);
+      btn.setAttribute("aria-label", (PROMO_COPY[LANG] || PROMO_COPY.cz) + " " + code);
+      btn.addEventListener("click", function () {
+        copyText(code, function () {
+          l.textContent = PROMO_COPIED[LANG] || PROMO_COPIED.cz;
+          setTimeout(function () { l.textContent = PROMO_COPY[LANG] || PROMO_COPY.cz; }, 2200);
+        });
+      });
+      box.appendChild(btn);
+    }
+
+    if (p.countdown !== "none" && p.countToMs > Date.now()) {
+      var count = document.createElement("div");
+      count.className = "q-promo-count";
+      count.setAttribute("role", "timer");
+      var label = pick(p.countLabel);
+      if (label) { var lb = document.createElement("span"); lb.textContent = label; count.appendChild(lb); }
+      var units = PROMO_UNITS[LANG] || PROMO_UNITS.cz;
+      for (var u = 0; u < 4; u++) {
+        var tile = document.createElement("i");
+        var n = document.createElement("b");
+        var sm = document.createElement("small");
+        sm.textContent = units[u];
+        tile.appendChild(n);
+        tile.appendChild(sm);
+        count.appendChild(tile);
+      }
+      box.appendChild(count);
+      promoCountdown(count, p.countToMs);
+      promoTick = setInterval(function () {
+        if (document.hidden) return;
+        if (!promoCountdown(count, p.countToMs)) { clearInterval(promoTick); promoTick = null; applyPromo(overrides()); }
+      }, 1000);
+    }
+
+    var linkText = pick(p.linkText);
+    var href = p.linkHref ? (p.linkHref[LANG] || p.linkHref.cz || "") : "";
+    if (linkText && (/^https?:\/\//.test(href) || href.charAt(0) === "/")) {
+      var a = document.createElement("a");
+      a.className = "q-promo-link";
+      a.href = href;
+      a.textContent = linkText + " →";
+      box.appendChild(a);
+    }
+
+    form.parentNode.insertBefore(box, form);
+  }
+
   /* ================= 5. telefon online ================= */
 
   function applyPhone() {
@@ -1064,6 +1238,7 @@ const TEMPLATE = String.raw`
     try { applyBar(ov); } catch (e) { /* lišta zůstane, jak byla */ }
     try { applyLinks(ov); } catch (e) { /* odkazy zůstanou */ }
     try { applyButton(ov); } catch (e) { /* bublina není povinná */ }
+    try { applyPromo(ov); } catch (e) { /* akční box není povinný */ }
     try { applyPhone(); } catch (e) { /* stav telefonu není povinný */ }
   }
 
@@ -1166,6 +1341,7 @@ export function headScript(cfg: ScriptConfig): string {
   return TEMPLATE
     .split(SOURCE_MARK).join(cfg.url.replace(/"/g, ''))
     .split(TTL_MARK).join(String(ttl))
+    .split(PROMO_CSS_MARK).join(JSON.stringify(PROMO_CSS))
     .trim();
 }
 
