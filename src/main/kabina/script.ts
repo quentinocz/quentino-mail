@@ -511,6 +511,25 @@ const TEMPLATE = String.raw`
       var kus = v.kusy[typ] || (typ === "vesta" ? vestaKRegate(v) : null);
       if (kus) out.push({ typ: typ, varianta: kus.varianta, hex: kus.hex, produkt: kus.produkt });
     }
+    return motylekNavrch(out);
+  }
+
+  /*
+   * Motýlek je na límci, před vestou i sakem. Patrik (30. 11.): „motýlek
+   * se ukazuje pod vestou, což je nesmysl, jen kravata jde pod vestu…
+   * a regata". Kravata a regata zůstávají pod vestou, motýlek jde nad
+   * vestu a sako (kapesníček zůstává poslední — je v kapse saka).
+   */
+  function motylekNavrch(out) {
+    var i = -1;
+    for (var j = 0; j < out.length; j++) {
+      if (out[j].typ === "kravata" && String(out[j].varianta || "").indexOf("motylek") === 0) i = j;
+    }
+    if (i < 0) return out;
+    var motylek = out.splice(i, 1)[0];
+    var kam = out.length;
+    for (var k = 0; k < out.length; k++) if (out[k].typ === "kapesnicek") { kam = k; break; }
+    out.splice(kam, 0, motylek);
     return out;
   }
 
@@ -746,10 +765,26 @@ const TEMPLATE = String.raw`
       ctx.save();
       ctx.scale(PLNE, PLNE);
       ctx.translate(-vyrez.x, -vyrez.y);
+      /* Vesta na modelu: kšandy pod ní nesmí vykouknout nad ramenem (nadVestou) */
+      var vestaImg = null;
+      for (var vi = 0; vi < mam.length; vi++) if (mam[vi].kus.typ === "vesta" && nactene[vi]) vestaImg = nactene[vi];
+      var cilCtx = ctx;
       for (var j = 0; j < mam.length; j++) {
         var img = nactene[j];
         if (!img) continue;
         var def = defVrstvy(mam[j].kus.typ);
+        var orez = vestaImg && mam[j].kus.typ === "ksandy" ? nadVestou(vestaImg, sirka, vyska) : null;
+        if (orez) {
+          /* Kšandy se nakreslí bokem, odřízne se, co je nad vestou, a pak teprve na model */
+          if (!pomocneKsandy) pomocneKsandy = document.createElement("canvas");
+          pomocneKsandy.width = cil.width;
+          pomocneKsandy.height = cil.height;
+          var kctx = pomocneKsandy.getContext("2d");
+          kctx.imageSmoothingEnabled = true;
+          kctx.imageSmoothingQuality = "high";
+          kctx.setTransform(PLNE, 0, 0, PLNE, -vyrez.x * PLNE, -vyrez.y * PLNE);
+          ctx = kctx;
+        }
         var vzorekImg = nactene[mam.length * 2 + j] || null;
         var kovImg = nactene[mam.length + j] || null;
         var vykImg = nactene[mam.length * 3 + j] || null;
@@ -782,10 +817,57 @@ const TEMPLATE = String.raw`
           ctx.shadowBlur = 0;
           ctx.shadowOffsetY = 0;
         }
+        if (orez) {
+          ctx.globalCompositeOperation = "destination-out";
+          ctx.drawImage(orez, 0, 0, sirka, vyska);
+          ctx.globalCompositeOperation = "source-over";
+          ctx = cilCtx;
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(pomocneKsandy, 0, 0);
+          ctx.restore();
+        }
       }
       ctx.restore();
       return vyrez;
     });
+  }
+
+  /*
+   * Co je nad vestou: v každém sloupci od horního okraje plátna po horní
+   * hranu vesty (a celý sloupec, kde vesta není). Patrik (30. 11.): „i když
+   * jsou kšandy správně pod vestou, tak divně vyčuhují na rameni" —
+   * šablona kšand vede přes rameno, kde už vesta nesahá. Pod vestou
+   * kšandy vidět nejsou, tak se tam odříznou celé.
+   */
+  var pomocneKsandy = null;
+  var maskyVesty = {};
+  function nadVestou(vestaImg, sirka, vyska) {
+    var klic = vestaImg.src + "|" + sirka + "x" + vyska;
+    if (maskyVesty[klic] !== undefined) return maskyVesty[klic];
+    var out = null;
+    try {
+      var c = document.createElement("canvas");
+      c.width = sirka;
+      c.height = vyska;
+      var cx = c.getContext("2d");
+      cx.drawImage(vestaImg, 0, 0, sirka, vyska);
+      var d = cx.getImageData(0, 0, sirka, vyska).data;
+      var m = document.createElement("canvas");
+      m.width = sirka;
+      m.height = vyska;
+      var mx = m.getContext("2d");
+      mx.fillStyle = "#000";
+      for (var x = 0; x < sirka; x++) {
+        var y = 0;
+        while (y < vyska && d[(y * sirka + x) * 4 + 3] <= 128) y++;
+        /* O dva body pod hranu — lem vesty je poloprůhledný */
+        mx.fillRect(x, 0, 1, y >= vyska ? vyska : y + 2);
+      }
+      out = m;
+    } catch (e) { out = null; }
+    maskyVesty[klic] = out;
+    return out;
   }
 
   /* Plné rozlišení výřezu — zmenšuje se z něj na velikost okna */

@@ -695,7 +695,7 @@ export async function vykresliKus(
   const vysledek = px.prevzorkuj(await kreslir(zadani, vstup, maska, fotky.map(one => one.obraz)), r.W, r.H);
   /* Tvar kusu z kresby: co se liší od čisté scény (bez šablony), a není to jen stín na košili */
   const scenaVyrez = px.prevzorkuj(px.vyrizniObdelnik(scena, r), r.W, r.H);
-  const vlastni = tvarZKresby(vysledek, scenaVyrez, dovolenoVyrez, tvarVyrezu, kus.typ === 'ksandy');
+  const vlastni = tvarZKresby(vysledek, scenaVyrez, dovolenoVyrez, tvarVyrezu, kus.typ === 'ksandy', kosile !== KOSILE_PRO_KRESBU[0]);
   const druh = druhKusu(kus.typ, kus.varianta);
   const dorovnat = druh === 'motylek' || druh === 'kapesnicek';
   /* Motýlek a kapesníček: i tvar mimo meze se vezme — dorovná se na velikost a místo šablony */
@@ -758,7 +758,9 @@ export function tvarZKresby(
   scena: Obraz,
   dovoleno: Obraz,
   sablona: Obraz,
-  vicDilu: boolean
+  vicDilu: boolean,
+  /** Kreslilo se na barevné košili (kosileProKresbu) — co má její odstín, kus není */
+  barevnaKosile = false
 ): { tvar: Obraz | null; proc: string; surovy: Obraz | null } {
   const { sirka: w, vyska: h } = kresba;
   const m = new Uint8Array(w * h);
@@ -797,6 +799,28 @@ export function tvarZKresby(
   const tenke = Math.max(1, Math.round(velikost * (vicDilu ? 0.01 : 0.03)));
   tvar = px.rozsir(px.zuz(tvar, w, h, tenke), w, h, tenke);
   tvar = px.jenVelke(tvar, w, h, vicDilu ? 0.03 : 0.2);
+  /*
+   * Patrik (30. 11.): „jsou tam nějaké modré fleky mimo". Vyplnění mezer
+   * zalilo i kousky košile mezi křídly a u uzlíku — na světle modré košili,
+   * na které se kreslilo, jsou pak v kabině modré skvrny. Barva košile je
+   * vybraná tak, aby ji výrobek neměl, takže co má její odstín, je košile.
+   * K tomu se obrys zúží o bod: lem smíchaný s košilí by modral taky.
+   */
+  if (barevnaKosile) {
+    for (let i = 0; i < tvar.length; i++) {
+      if (!tvar[i]) continue;
+      const k = i * 4;
+      const r1 = kresba.body[k], g1 = kresba.body[k + 1], b1 = kresba.body[k + 2];
+      const r0 = scena.body[k], g0 = scena.body[k + 1], b0 = scena.body[k + 2];
+      const s1 = r1 + g1 + b1 + 1; const s0 = r0 + g0 + b0 + 1;
+      /* Všechny tři složky: bílá proti světle modré se liší v červené a modré (0,1) — bílý květ zůstane */
+      const odstin = Math.abs(r1 / s1 - r0 / s0) + Math.abs(g1 / s1 - g0 / s0) + Math.abs(b1 / s1 - b0 / s0);
+      if (odstin < 0.045 && s1 > s0 * 0.4 && s1 < s0 * 1.7) tvar[i] = 0;
+    }
+    tvar = px.zuz(tvar, w, h, 1);
+    tvar = px.zavriDiry(tvar, w, h, 2);
+    tvar = px.jenVelke(tvar, w, h, vicDilu ? 0.03 : 0.2);
+  }
   let plocha = 0; let spolecne = 0;
   for (let i = 0; i < tvar.length; i++) {
     if (!tvar[i]) continue;

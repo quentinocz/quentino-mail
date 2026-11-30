@@ -752,6 +752,13 @@ export function vrstvyVzhledu(v: ZkVzhled): { typ: ZkVrstvaTyp; varianta: string
     const kus = v.kusy[typ] ?? (typ === 'vesta' ? vestaKRegate(v) : undefined);
     if (kus) out.push({ typ, varianta: kus.varianta, hex: kus.hex });
   }
+  /* Motýlek je na límci před vestou i sakem (Patrik, 30. 11.); pod vestu jde jen kravata a regata */
+  const i = out.findIndex(one => one.typ === 'kravata' && one.varianta.startsWith('motylek'));
+  if (i >= 0) {
+    const [motylek] = out.splice(i, 1);
+    const kam = out.findIndex(one => one.typ === 'kapesnicek');
+    out.splice(kam < 0 ? out.length : kam, 0, motylek);
+  }
   return out;
 }
 

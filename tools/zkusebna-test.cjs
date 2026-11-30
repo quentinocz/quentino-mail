@@ -645,6 +645,12 @@ console.log('\nšablony zboží');
     const v = { vek: 'dospely', telo: 'bezny', vyskaCm: 180, kusy: { kosile: { varianta: 'klasicka', hex: '#ffffff' }, kravata: { varianta: 'regata', hex: '#802030' } } };
     const typy = zk.vrstvyVzhledu(v).map(one => one.typ);
     ok('regata bez vesty dostane vestu (nad regatou)', typy.includes('vesta') && typy.indexOf('vesta') > typy.indexOf('kravata'), typy.join(','));
+    /* Patrik (30. 11.): „motýlek se ukazuje pod vestou… jen kravata jde pod vestu" */
+    const sMotylkem = { ...v, kusy: { ...v.kusy, kravata: { varianta: 'motylek', hex: '#802030' }, vesta: { varianta: 'klasicka', hex: '#222222' },
+      sako: { varianta: 'jednoradove', hex: '#111111' }, kapesnicek: { varianta: 'spicka', hex: '#ffffff' } }, sako: 'vidi' };
+    const poradi = zk.vrstvyVzhledu(sMotylkem).map(one => one.typ);
+    ok('motýlek je nad vestou i sakem, kapesníček poslední', poradi.indexOf('kravata') > poradi.indexOf('vesta')
+      && poradi.indexOf('kravata') > poradi.indexOf('sako') && poradi[poradi.length - 1] === 'kapesnicek', poradi.join(','));
     v.kusy.kravata.varianta = 'kravata';
     ok('obyčejná kravata vestu nedostane', !zk.vrstvyVzhledu(v).some(one => one.typ === 'vesta'));
   }
@@ -1353,6 +1359,18 @@ const vykresleniZkouska = async () => {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (kridla(x, y) && Math.abs(x - 60) < 44 && Math.abs(y - 40) < 4 + Math.abs(x - 60) * 0.5) { kusu += 1; if (a(x, y) < 128) der += 1; }
     ok('bílé květy uvnitř motýlka nejsou díry', !!v.tvar && der < kusu * 0.01, `${der} z ${kusu} průhledných · ${v.proc}`);
     ok('  zářez mezi křídly nad uzlíkem zůstane košilí', !!v.tvar && a(60, 18) < 128 && a(60, 62) < 128, `${a(60, 18)} ${a(60, 62)}`);
+    /* Patrik (30. 11.): „modré fleky mimo" — kus košile uvnitř obrysu (světle modrá, na které se kreslilo) není kus */
+    const modra = [169, 198, 228];
+    const scenaM = obr((x, y) => modra.map(c => Math.round(c * (0.92 + 0.08 * Math.sin(y / 7)))));
+    const kresbaM = obr((x, y) => {
+      if (!kridla(x, y)) return modra;
+      if (Math.abs(x - 40) < 5 && Math.abs(y - 40) < 4) return modra.map(c => Math.round(c * 0.9));
+      return (x % 12 < 5) && (y % 10 < 5) ? [244, 243, 240] : [30, 50, 110];
+    });
+    const vM = T.tvarZKresby(kresbaM, scenaM, dovoleno, sab, false, true);
+    const aM = (x, y) => vM.tvar ? vM.tvar.body[(y * W + x) * 4 + 3] : -1;
+    ok('  skvrna košile uvnitř obrysu se nebere jako kus (barevná košile)', !!vM.tvar && aM(40, 40) < 128 && aM(70, 45) > 128,
+      `${aM(40, 40)} / ${aM(70, 45)} · ${vM.proc}`);
     /* Košile pro kreslení: k výrobku s bílou se vybere jiná, k tmavému bílá */
     const fotkaS = (barvy) => obr((x, y) => (x < 20 || x > 100 || y < 10 || y > 70) ? [255, 255, 255] : barvy[(x + y) % barvy.length]);
     const sBilou = T.kosileProKresbu([fotkaS([[245, 244, 238], [236, 230, 214], [30, 45, 90]])]);
