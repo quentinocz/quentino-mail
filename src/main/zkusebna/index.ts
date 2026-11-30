@@ -512,7 +512,7 @@ export function fronta(): ZkFrontaRadek[] {
     return {
       kod: row.kod, nazev: p?.nazev ?? row.kod, obrazek: p?.obrazek ?? '', typ: row.typ, varianta: row.varianta,
       schvaleno: row.schvaleno, kontrola: row.kontrola || '',
-      ...(() => { const k = vykresleniModul.stavKresby(row.kod, p?.proVek); return { kresba: k.stav, potiz: k.potiz, zFotky: k.zFotky }; })(),
+      ...(() => { const k = vykresleniModul.stavKresby(row.kod, p?.proVek); return { kresba: k.stav, potiz: k.potiz, zFotky: k.zFotky, zdroj: k.zdroj }; })(),
       kresliSe: rozpracovane.get(row.kod) ?? '',
       skladem: !!p && !p.vyprodano,
       vykresleno: vykreslene.has(row.kod),
@@ -527,8 +527,16 @@ export function produktDetail(kod: string): ZkProduktRadek | null {
   return {
     ...radekProduktu(row, produkty.proKabinu(5000, true, true).find(one => one.kod === kod)),
     fotky: produkty.fotkyProduktu(kod, 6),
-    poznamka: store.poznamka(kod)
+    poznamka: store.poznamka(kod),
+    zpusob: store.zpusob(kod, -1),
+    zpusobAuto: row.typ ? vykresleniModul.zpusobAutomaticky(kod, -1, vykresleniModul.druhKusu(row.typ, row.varianta), !!row.vzorek) : 'ai'
   };
+}
+
+/** Jak se výrobek kreslí ('' = automaticky podle druhu). */
+export function ulozZpusob(kod: string, z: string): string {
+  store.ulozZpusob(kod, -1, z === 'fotka' || z === 'vzorek' || z === 'lem' || z === 'ai' ? z : '');
+  return store.zpusob(kod, -1);
 }
 
 /** Poznámka pro AI k výrobku — co z fotek není poznat. */

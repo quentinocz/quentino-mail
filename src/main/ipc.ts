@@ -842,9 +842,9 @@ export function registerIpc() {
   // Produkt vykreslený na modelu celý (AI podle fotky, šablona jako vodítko)
   handle('zk:vykresleni', () => zkusebna.vykresleni.prehled());
   handle('zk:vykresleni-odhad', (rozsah: string) => zkusebna.vykresleni.odhad(rozsah === 'vse' ? 'vse' : 'chybi'));
-  handle('zk:vykresli', (rozsah: string, kody?: string[]) =>
+  handle('zk:vykresli', (rozsah: string, kody?: string[], bezAi?: boolean) =>
     zkusebna.vykresleni.vykresliVse(rozsah === 'vse' ? 'vse' : 'chybi', krok => emit('zk:katalog-krok', krok),
-      Array.isArray(kody) && kody.length ? kody.map(String) : undefined));
+      Array.isArray(kody) && kody.length ? kody.map(String) : undefined, bezAi === true));
   handle('zk:vykresleni-stav', (kod: string, cast: number, postava: string, stav: string) =>
     zkusebna.vykresleni.nastavStav(String(kod ?? ''), Number(cast ?? -1), String(postava ?? ''),
       stav === 'zamitnuto' ? 'zamitnuto' : stav === 'schvaleno' ? 'schvaleno' : 'hotovo'));
@@ -889,6 +889,7 @@ export function registerIpc() {
   handle('zk:soubezne', (n?: number) => zkusebna.vykresleni.soubezne(typeof n === 'number' ? n : undefined));
   handle('zk:produkt-detail', (kod: string) => zkusebna.produktDetail(String(kod ?? '')));
   handle('zk:poznamka', (kod: string, text: string) => zkusebna.ulozPoznamku(String(kod ?? ''), String(text ?? '')));
+  handle('zk:zpusob', (kod: string, z: string) => zkusebna.ulozZpusob(String(kod ?? ''), String(z ?? '')));
   handle('zk:jen-schvalene', (hodnota?: boolean) => zkusebna.jenSchvalene(typeof hodnota === 'boolean' ? hodnota : undefined));
   // Produkt na modelu pro schvalování — složený v aplikaci, nic nestojí
   handle('zk:nahled-produktu', (kod: string, postava?: string, vyska?: number) =>

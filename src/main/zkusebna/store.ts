@@ -252,6 +252,17 @@ export interface ZkProduktRow {
   schvaleno: boolean;
 }
 
+export type ZkZpusob = 'fotka' | 'vzorek' | 'lem' | 'ai';
+/** Způsob kreslení, který určil člověk; prázdné = automaticky. */
+export function zpusob(kod: string, cast: number): ZkZpusob | '' {
+  const row = getDb().prepare('SELECT zpusob FROM zk_zpusob WHERE kod = ? AND dil = ?').get(kod, cast) as { zpusob?: string } | undefined;
+  return row?.zpusob === 'fotka' || row?.zpusob === 'vzorek' || row?.zpusob === 'lem' || row?.zpusob === 'ai' ? row.zpusob : '';
+}
+export function ulozZpusob(kod: string, cast: number, z: string): void {
+  if (z !== 'fotka' && z !== 'vzorek' && z !== 'lem' && z !== 'ai') { getDb().prepare('DELETE FROM zk_zpusob WHERE kod = ? AND dil = ?').run(kod, cast); return; }
+  getDb().prepare('INSERT OR REPLACE INTO zk_zpusob (kod, dil, zpusob) VALUES (?, ?, ?)').run(kod, cast, z);
+}
+
 /** Poznámka pro AI k výrobku (prázdná = žádná). */
 export function poznamka(kod: string): string {
   const row = getDb().prepare('SELECT text FROM zk_poznamky WHERE kod = ?').get(kod) as { text?: string } | undefined;

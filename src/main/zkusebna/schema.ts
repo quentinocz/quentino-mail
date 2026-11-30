@@ -118,6 +118,16 @@ CREATE TABLE IF NOT EXISTS zk_poznamky (
   kdy TEXT NOT NULL DEFAULT ''
 );
 
+-- Jak se kus kreslí na model, když to člověk určí sám (jinak automaticky):
+-- fotka = vyříznout z fotky výrobku, vzorek = šablona s látkou z fotky ve
+-- změřeném měřítku (bez AI), ai = kresba od AI do tvaru šablony.
+CREATE TABLE IF NOT EXISTS zk_zpusob (
+  kod TEXT NOT NULL,
+  dil INTEGER NOT NULL DEFAULT -1,
+  zpusob TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (kod, dil)
+);
+
 -- Uložené vzhledy. V aplikaci kvůli ukázkám a zkoušení; zákazníkovy vzhledy
 -- zůstávají v jeho prohlížeči, do aplikace neputují.
 CREATE TABLE IF NOT EXISTS zk_vzhledy (

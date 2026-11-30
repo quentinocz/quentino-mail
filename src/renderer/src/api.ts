@@ -995,9 +995,9 @@ export const api = {
       call<{ vrstev: number; vzorku: number; produktu: number; kotev: number; preskoceno: string[] } | null>('zk:revize-import'),
     /** Produkty vykreslené na modelu (AI podle fotky, šablona jako vodítko). */
     vykresleni: () => call<ZkVykresleniProOkno[]>('zk:vykresleni'),
-    vykresleniOdhad: (rozsah: 'chybi' | 'vse') => call<{ kusu: number; usd: number }>('zk:vykresleni-odhad', rozsah),
-    vykresli: (rozsah: 'chybi' | 'vse', kody?: string[]) =>
-      call<{ hotovo: number; nesedi: number; chyb: number; posledniChyba: string }>('zk:vykresli', rozsah, kody ?? []),
+    vykresleniOdhad: (rozsah: 'chybi' | 'vse') => call<{ kusu: number; usd: number; zdarma?: number }>('zk:vykresleni-odhad', rozsah),
+    vykresli: (rozsah: 'chybi' | 'vse', kody?: string[], bezAi = false) =>
+      call<{ hotovo: number; nesedi: number; chyb: number; posledniChyba: string; preskoceno?: number }>('zk:vykresli', rozsah, kody ?? [], bezAi),
     vykresleniStav: (kod: string, cast: number, postava: string, stav: 'schvaleno' | 'zamitnuto' | 'hotovo') =>
       call<void>('zk:vykresleni-stav', kod, cast, postava, stav),
     /** Šablona dokreslená AI realisticky — jednou za postavu, látka dál z fotky. */
@@ -1020,6 +1020,8 @@ export const api = {
     soubezne: (n?: number) => call<number>('zk:soubezne', n),
     produktDetail: (kod: string) => call<ZkProduktRadek | null>('zk:produkt-detail', kod),
     poznamka: (kod: string, text: string) => call<string>('zk:poznamka', kod, text),
+    /** Jak se výrobek kreslí ('' = automaticky). */
+    zpusob: (kod: string, z: string) => call<string>('zk:zpusob', kod, z),
     /** Do kabiny jen schválené produkty (bez hodnoty jen přečte). */
     jenSchvalene: (hodnota?: boolean) => call<boolean>('zk:jen-schvalene', hodnota),
     /** Produkt na modelu, jak ho uvidí zákazník — pro schvalování. */

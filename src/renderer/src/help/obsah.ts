@@ -270,9 +270,12 @@ export const ZKUSEBNA: HelpTopic = {
     'Vizuály → [Realistické šablony]: AI jednou za postavu dokreslí kravaty, motýlky, kšandy a kapesníček '
       + 'realisticky (záhyby, uzel, spony). Vzor každého produktu jde dál z jeho fotky, takže to zlepší všechny '
       + 'produkty naráz. U jedné šablony tlačítko [Realisticky]; zpět na kreslenou [Vrátit kreslenou].',
-    'Motýlek s fotkou zepředu na bílém se na model vezme rovnou z fotky — skutečný tvar i vzor, bez AI a zadarmo, '
-      + 've velikosti z e-shopu. Ostatní kusy kreslí AI na jednobarevném pozadí přesně do tvaru šablony. '
-      + 'Nesedící jde [Přesto použít].',
+    'AI kreslí jen to, co jinak nejde. Motýlek se vezme rovnou z fotky výrobku (skutečný tvar i vzor, velikost '
+      + 'z e-shopu); z fotky sady ho AI jen vystřihne. Kšandy jsou šablona s látkou z fotky ve skutečné velikosti '
+      + 'a skutečnými sponami, kapesníček s lemem má barvy a šířku lemu změřené z fotky. Kravaty, regaty a ostatní '
+      + 'kapesníčky kreslí AI přesně do tvaru šablony. Štítek na kartě říká, odkud kresba je.',
+    '[Bez AI] nakreslí hned a zdarma všechno, co jde bez AI. V detailu jde u výrobku přepnout, jak se kreslí '
+      + '(třeba kravatu vzorkem, když AI netrefí velikost vzoru). Nesedící jde [Přesto použít].',
     'V detailu produktu je Poznámka pro AI — napiš, co z fotek není poznat (jeden pruh ve třetině délky, '
       + 'zlatý lem kapesníčku, velikost motivu). Použije se při dalším vykreslení.',
     'Body pro šablony doladíš přes [Upravit ve velkém]: model přes celé okno, bod chytíš myší nebo ho po '

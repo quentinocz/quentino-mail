@@ -194,6 +194,7 @@
   'zk:soubezne': 4,
   'zk:schval-produkt': null,
   'zk:poznamka': 'jeden vodorovný pruh ve třetině délky',
+  'zk:zpusob': '',
   'zk:realisticke-odhad': { kusu: 13, usd: 2.6 },
   'zk:realisticka': { ok: true, potiz: '', nahled: 'data:image/gif;base64,R0lGODlhAQABAIAAAMLCwgAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==' },
   'zk:realisticke-vse': { hotovo: 12, navrhu: 1, chyb: 0, posledniChyba: '' },
@@ -243,7 +244,7 @@
       potiz: 'Barvy nebo vzor se odchylují od látky výrobku (shoda 41 %).', kdy: '2026-11-24T16:01:00.000Z',
       nahled: 'data:image/gif;base64,R0lGODlhAQABAIAAAMLCwgAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==', nazev: 'Motýlek kostkovaný' }
   ],
-  'zk:vykresleni-odhad': { kusu: 12, usd: 0.72 },
+  'zk:vykresleni-odhad': { kusu: 12, usd: 0.36, zdarma: 6 },
   'zk:vykresli': { hotovo: 1, nesedi: 0, chyb: 0, posledniChyba: '' },
   'zk:vzhledy': [],
   /* Body pro šablony: náhled postavy jako jednoduchá kresba, ať je na čem body ukázat */

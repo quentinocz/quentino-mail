@@ -1077,6 +1077,20 @@ const TELA: Record<string, string> = { hubeny: 'štíhlý', bezny: 'běžný', s
  * pas horní hrana kalhot). U neobvyklé postavy to může ujet o centimetr;
  * tažením se bod posune a šablony se hned překreslí. Nic to nestojí.
  */
+/** Odkud je kresba — štítek na kartě a v detailu */
+const ZDROJ: Record<string, { nazev: string; tip: string }> = {
+  fotka: { nazev: 'z fotky', tip: 'Vyříznuto z fotky výrobku — bez AI, skutečný tvar i vzor' },
+  izolace: { nazev: 'z fotky (AI výřez)', tip: 'AI motýlek z fotky jen vystřihla na bílé, tvar a vzor jsou z fotky' },
+  vzorek: { nazev: 'vzorek', tip: 'Šablona s látkou z fotky ve skutečné velikosti a skutečnými sponami — bez AI' },
+  lem: { nazev: 'látka + lem', tip: 'Barva látky a lemu i šířka lemu změřené z fotky — bez AI' }
+};
+const ZPUSOBY: [string, string][] = [
+  ['fotka', 'z fotky výrobku (motýlek)'],
+  ['vzorek', 'vzorek z fotky, bez AI'],
+  ['lem', 'látka + lem z fotky, bez AI'],
+  ['ai', 'AI podle fotek']
+];
+
 const KRESBA: Record<ZkFrontaRadek['kresba'], { nazev: string; trida: string }> = {
   zadne: { nazev: 'nevykresleno', trida: '' },
   hotovo: { nazev: 'ke kontrole', trida: 'ceka' },
@@ -1143,7 +1157,7 @@ function KartaProduktu({ p, nahled, vybrany, onVyber, onNacti, onOtevri }: {
         <span className="zk-karta-stavy">
           <em className={`zk-odznak ${stav.trida}`}>{p.kresliSe ? 'kreslí se…' : stav.nazev}</em>
           {p.sada && <em className="zk-odznak">sada</em>}
-          {p.zFotky && p.kresba !== 'zadne' && <em className="zk-odznak" data-tip="Motýlek vyříznutý z fotky výrobku — bez AI, skutečný tvar i vzor">z fotky</em>}
+          {p.zdroj && ZDROJ[p.zdroj] && p.kresba !== 'zadne' && <em className="zk-odznak" data-tip={ZDROJ[p.zdroj].tip}>{ZDROJ[p.zdroj].nazev}</em>}
         </span>
         {p.potiz && p.kresba === 'nesedi' && !p.kresliSe && <span className="zk-karta-potiz" title={p.potiz}>{p.potiz}</span>}
       </div>
@@ -1176,7 +1190,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   const [pohled, setPohled] = useState<'mrizka' | 'jeden'>('mrizka');
   const [otevreno, setOtevreno] = useState(false);
   const [vybrane, setVybrane] = useState<Set<string>>(new Set());
-  const [odhad, setOdhad] = useState<{ kusu: number; usd: number } | null>(null);
+  const [odhad, setOdhad] = useState<{ kusu: number; usd: number; zdarma?: number } | null>(null);
   const [naraz, setNaraz] = useState(4);
   const [behu, setBehu] = useState(0);
   const [prubeh, setPrubeh] = useState<{ hotovo: number; celkem: number } | null>(null);
@@ -1258,11 +1272,11 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   };
 
   /* Kreslení běží na pozadí — okno se dá dál používat, schvalovat, kreslit další */
-  const vykresli = async (rozsah: 'chybi' | 'vse', kody?: string[]) => {
+  const vykresli = async (rozsah: 'chybi' | 'vse', kody?: string[], bezAi = false) => {
     setBehu(n => n + 1);
     try {
-      const r = await api.zk.vykresli(rozsah, kody);
-      toast(`Vykresleno ${r.hotovo}${r.nesedi ? `, ${r.nesedi} ke kontrole barev` : ''}${r.chyb ? `, ${r.chyb} chyb: ${r.posledniChyba}` : ''}.`,
+      const r = await api.zk.vykresli(rozsah, kody, bezAi);
+      toast(`Vykresleno ${r.hotovo}${r.nesedi ? `, ${r.nesedi} ke kontrole` : ''}${r.preskoceno ? `, ${r.preskoceno} potřebuje AI (vynecháno)` : ''}${r.chyb ? `, ${r.chyb} chyb: ${r.posledniChyba}` : ''}.`,
         r.chyb ? 'error' : 'info');
     } catch (e: any) { toast(e.message, 'error'); }
     setBehu(n => n - 1);
@@ -1358,7 +1372,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             <h3>{ted.nazev}</h3>
             <span className="desc">{ted.kod}{ted.sada ? ' · sada' : ''}{!ted.skladem ? ' · není skladem' : ''}</span>
             <em className={`zk-odznak ${KRESBA[ted.kresba].trida}`}>{ted.kresliSe ? 'kreslí se…' : KRESBA[ted.kresba].nazev}</em>
-            {ted.zFotky && ted.kresba !== 'zadne' && <em className="zk-odznak">z fotky výrobku</em>}
+            {ted.zdroj && ZDROJ[ted.zdroj] && ted.kresba !== 'zadne' && <em className="zk-odznak" data-tip={ZDROJ[ted.zdroj].tip}>{ZDROJ[ted.zdroj].nazev}</em>}
           </div>
           <div className="zk-schvaleni-tlacitka">
             {ted.kresba !== 'zadne' && (
@@ -1400,6 +1414,17 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             {def && def.varianty.length > 1 && (
               <select value={ted.varianta} onChange={e => void zmenZarazeni({ varianta: e.target.value })} aria-label="Varianta">
                 {def.varianty.map(one => <option key={one.id} value={one.id}>{one.nazev}</option>)}
+              </select>
+            )}
+            {/* Patrik (30. 11.): „zajistit spolehlivost celého fungování" — AI jen tam, kde to jinak nejde; ručně přepnutelné */}
+            {ted.typ && detail && (
+              <select value={detail.zpusob ?? ''} aria-label="Jak kreslit" data-tip="Jak se kus na model kreslí. Automaticky: motýlek z fotky, kšandy vzorkem, kapesníček s lemem z fotky, ostatní AI."
+                onChange={async e => {
+                  const z = await api.zk.zpusob(ted.kod, e.target.value);
+                  setDetail(d => (d ? { ...d, zpusob: z as ZkProduktRadek['zpusob'] } : d));
+                }}>
+                <option value="">kreslit automaticky ({ZPUSOBY.find(one => one[0] === detail.zpusobAuto)?.[1] ?? 'AI'})</option>
+                {ZPUSOBY.map(([id, nazev]) => <option key={id} value={id}>kreslit: {nazev}</option>)}
               </select>
             )}
           </div>
@@ -1467,6 +1492,12 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             <button className="btn primary" disabled={!odhad?.kusu} onClick={() => void vykresli('chybi')}
               data-tip="AI nakreslí na model každý produkt, který kresbu ještě nemá — několik naráz, ostatní postavy zadarmo">
               <Icon name="sparkles" size={13} /> Vykreslit nevykreslené ({odhad?.kusu ?? 0}){odhad?.kusu ? ` · ~${odhad.usd.toLocaleString('cs-CZ')} $` : ''}
+            </button>
+          )}
+          {!(vybrane.size > 0 && pohled === 'mrizka') && (
+            <button className="btn ghost" disabled={!odhad?.zdarma} onClick={() => void vykresli('chybi', undefined, true)}
+              data-tip="Nakreslí hned a zdarma všechno, co jde bez AI: motýlky z fotky, kšandy vzorkem, kapesníčky s lemem — i ty, které dřív (neschválené) kreslila AI. Zbytek nechá na AI.">
+              <Icon name="image" size={13} /> Bez AI{odhad?.zdarma ? ` (${odhad.zdarma})` : ''} · zdarma
             </button>
           )}
           <label className="zk-naraz" data-tip="Kolik kusů kreslí AI současně. Při hlášce o limitu (rate limit) uber.">

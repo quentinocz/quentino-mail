@@ -1400,7 +1400,81 @@ const vykresleniZkouska = async () => {
     /* Fotka s krabičkou (kus se dotýká okraje, nesedí tvar) → kreslí AI */
     const krabicka = png.novyObraz(400, 260);
     for (let i = 0; i < krabicka.body.length; i += 4) { krabicka.body[i] = 20; krabicka.body[i + 1] = 20; krabicka.body[i + 2] = 20; krabicka.body[i + 3] = 255; }
+    /* Bez AI: motýlek z fotky projde, kravata (potřebuje AI) se přeskočí a AI se nevolá */
+    volani = 0;
+    const rBez = await vyk.vykresliKus('MOTK', -1, 'dospely-bezny', { fotky: [fotkaMot], bezAi: true, nahradit: true });
+    const rBezK = await vyk.vykresliKus('REV1', -1, 'dospely-bezny', { fotky: [fotkaMot], bezAi: true });
+    ok('  „Bez AI": motýlek z fotky ano, kravata se přeskočí, AI se nevolá', rBez.stav === 'hotovo' && rBezK.stav === 'preskoceno' && volani === 0,
+      `${rBez.stav} · ${rBezK.stav} · AI ${volani}×`);
     ok('  fotka, která motýlek zepředu není (krabička), se nevezme', vyk.motylekZFotky([krabicka], png.nacti(fs.readFileSync(vF.soubor.replace(/\.png$/, '-tvar.png')))) === null);
+  }
+
+  /*
+   * Patrik (30. 11.): PMVZBA03 — bílý motýlek s kvítky na bílém pozadí:
+   * vyříznutí ukouslo kusy křídel, AI pak kreslila dlouho a špatně.
+   * Zálivy se zavřou; motýlek zůstane z fotky.
+   */
+  {
+    const tvarM = png.nacti(fs.readFileSync(store.vykresleni('MOTK').find(one => one.postava === 'dospely-bezny').soubor.replace(/\.png$/, '-tvar.png')));
+    const fb = png.novyObraz(420, 280);
+    const naMot = (x, y) => { const dx = Math.abs(x - 210); const dy = Math.abs(y - 140); return (dx >= 14 && dx < 180 && dy < 20 + dx * 0.45) || (dx < 14 && dy < 28); };
+    for (let y = 0; y < 280; y++) for (let x = 0; x < 420; x++) {
+      const i = (y * 420 + x) * 4; fb.body[i + 3] = 255;
+      let c = [255, 255, 255];
+      if (naMot(x, y)) {
+        c = (x % 18 < 5 && y % 15 < 5) ? [200, 40, 80] : [246, 246, 246];
+        /* „Ukousnutá" místa: bílá látka těsně u okraje splývá s pozadím */
+        if (((x > 330 && x < 360) || (x > 60 && x < 85)) && !naMot(x, y - 16)) c = [254, 254, 254];
+      }
+      fb.body[i] = c[0]; fb.body[i + 1] = c[1]; fb.body[i + 2] = c[2];
+    }
+    const zB = vyk.motylekZFotky([fb], tvarM);
+    let pT = 0; let pZ = 0;
+    if (zB) for (let i = 0; i < tvarM.body.length; i += 4) { if (tvarM.body[i + 3] > 128) { pT += 1; if (zB.body[i + 3] > 128) pZ += 1; } }
+    ok('bílý motýlek na bílém pozadí: z fotky, bez ukousnutých křídel', !!zB && pZ > pT * 0.8, `${zB ? 'z fotky' : 'nevzat'} · pokrytí šablony ${pT ? Math.round((pZ / pT) * 100) : 0} %`);
+  }
+
+  /* KAPL09: kapesníček s lemem bez AI — barvy a šířka lemu z fotky */
+  {
+    const fk = png.novyObraz(320, 320);
+    for (let y = 0; y < 320; y++) for (let x = 0; x < 320; x++) {
+      const i = (y * 320 + x) * 4; fk.body[i + 3] = 255;
+      const d = Math.abs(x - 160) + Math.abs(y - 160);
+      const c = d > 130 ? [255, 255, 255] : d > 124 ? [222, 170, 60] : [247, 247, 245];
+      fk.body[i] = c[0]; fk.body[i + 1] = c[1]; fk.body[i + 2] = c[2];
+    }
+    const tk = png.novyObraz(200, 120);
+    for (let y = 0; y < 120; y++) for (let x = 0; x < 200; x++) {
+      if (y > 10 + Math.abs(x - 100) && y < 110 && Math.abs(x - 100) < 90) { const i = (y * 200 + x) * 4; tk.body[i] = 128; tk.body[i + 1] = 128; tk.body[i + 2] = 128; tk.body[i + 3] = 255; }
+    }
+    const L = vyk.__test.kapesnicekSLemem(tk, [fk], 10, 24);
+    const bod = (x, y) => L ? Array.from(L.body.slice((y * 200 + x) * 4, (y * 200 + x) * 4 + 3)) : [0, 0, 0];
+    const spicka = bod(100, 14); const stred = bod(100, 80);
+    /* Lem: 6 bodů ze strany ~184 bodů → ~0,8 cm → při 10 b/cm asi 8 bodů od horní hrany */
+    let lemu = 0; for (let y = 12; y < 60; y++) { const c = bod(100, y); if (c[2] < 120) lemu += 1; else break; }
+    ok('kapesníček s lemem bez AI: hořčicový lem nahoře, bílá látka uvnitř, lem úzký jako na fotce',
+      !!L && spicka[2] < 120 && spicka[0] > 180 && stred[2] > 220 && lemu >= 4 && lemu <= 14, `${L ? 'ano' : 'ne'} · špička ${spicka} · střed ${stred} · lem ${lemu} b`);
+    /* Puntíky po celé ploše lem nejsou → null (kreslí AI) */
+    const fp = png.novyObraz(320, 320);
+    for (let y = 0; y < 320; y++) for (let x = 0; x < 320; x++) {
+      const i = (y * 320 + x) * 4; fp.body[i + 3] = 255;
+      const d = Math.abs(x - 160) + Math.abs(y - 160);
+      const c = d > 130 ? [255, 255, 255] : (x % 20 < 6 && y % 20 < 6) ? [222, 170, 60] : [30, 40, 90];
+      fp.body[i] = c[0]; fp.body[i + 1] = c[1]; fp.body[i + 2] = c[2];
+    }
+    ok('  puntíkovaný kapesníček za kapesníček s lemem nevezme', vyk.__test.kapesnicekSLemem(tk, [fp], 10, 24) === null);
+  }
+
+  /* Kšandy vzorkem: vzorek zmenšený na skutečnou velikost, ne body po jednom */
+  {
+    const vz = png.novyObraz(80, 80);
+    for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) { const i = (y * 80 + x) * 4; const c = x % 8 < 4 ? 20 : 230; vz.body[i] = c; vz.body[i + 1] = c; vz.body[i + 2] = c; vz.body[i + 3] = 255; }
+    const t = png.novyObraz(60, 40);
+    for (let i = 0; i < t.body.length; i += 4) { t.body[i] = 128; t.body[i + 1] = 128; t.body[i + 2] = 128; t.body[i + 3] = 255; }
+    /* 4 cm vzorku = 10 opakování; při 10 b/cm je opakování 4 body → 30 přechodů na 6 cm */
+    const o = vyk.__test.vzorkemVeVyrezu(t, { hex: '#808080', vzorek: 'data:image/png;base64,' + png.uloz(vz).toString('base64'), vzorekCm: 4 }, 1, 10);
+    let zmen = 0; for (let x = 1; x < 60; x++) if ((o.body[(5 * 60 + x) * 4] > 128) !== (o.body[(5 * 60 + x - 1) * 4] > 128)) zmen += 1;
+    ok('kšandy vzorkem: pruženka ve skutečné velikosti', zmen >= 24 && zmen <= 34, `${zmen} přechodů na 6 cm (čekáno ~30)`);
   }
 
 

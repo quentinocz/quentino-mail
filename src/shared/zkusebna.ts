@@ -1769,7 +1769,20 @@ export interface ZkProduktRadek {
   fotky?: string[];
   /** Poznámka pro AI kreslení (jeden pruh, lem…) */
   poznamka?: string;
+  /** Jak se kreslí: určeno ručně ('' = automaticky) a co by bylo automaticky */
+  zpusob?: ZkZpusobKresleni | '';
+  zpusobAuto?: ZkZpusobKresleni;
 }
+
+/**
+ * Jak se kus na model kreslí:
+ * fotka — vyříznutý z fotky výrobku (motýlek), vzorek — šablona s látkou
+ * z fotky ve skutečné velikosti (kšandy), lem — kapesníček v barvě látky
+ * s lemem změřeným z fotky, ai — AI do tvaru šablony.
+ */
+export type ZkZpusobKresleni = 'fotka' | 'vzorek' | 'lem' | 'ai';
+/** Odkud je hotová kresba: fotka, izolace (AI vystřihla z fotky), vzorek, lem, ai. */
+export type ZkZdrojKresby = 'fotka' | 'izolace' | 'vzorek' | 'lem' | 'ai' | '';
 
 /** Řádek fronty ke schválení — jen to, co je potřeba na seznam. */
 export interface ZkFrontaRadek {
@@ -1788,6 +1801,8 @@ export interface ZkFrontaRadek {
   kresliSe: string;
   /** Kus na modelu je vyříznutý z fotky výrobku (motýlek), ne kreslený AI */
   zFotky?: boolean;
+  /** Odkud je kresba (fotka, vzorek, lem, AI) */
+  zdroj?: ZkZdrojKresby;
   /** Je v katalogu a skladem (kabina ho může ukázat). */
   skladem: boolean;
   /** Má vykreslení od AI v kabině. */

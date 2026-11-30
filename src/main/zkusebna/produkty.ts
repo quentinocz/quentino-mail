@@ -113,6 +113,16 @@ export function rozmerZTextu(parametry: { nazev: string; hodnota: string }[], po
  * cena, sklad); parametry a popis má celé jen modul Překlady. Když tam
  * výrobek není, rozměr se nezjistí a zařazení se řídí názvem.
  */
+/** Český název výrobku z katalogu (prázdný, když tam není). */
+export function nazevProduktu(kod: string): string {
+  try {
+    const row = getDb().prepare('SELECT title_cz FROM products WHERE code = ?').get(kod) as { title_cz?: string } | undefined;
+    return String(row?.title_cz ?? '');
+  } catch {
+    return '';
+  }
+}
+
 export function rozmerProduktu(kod: string): Rozmer {
   try {
     const row = getDb().prepare('SELECT raw_xml FROM ptrans_products WHERE code = ?').get(kod) as { raw_xml?: string } | undefined;

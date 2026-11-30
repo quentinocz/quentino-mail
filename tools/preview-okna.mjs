@@ -2921,6 +2921,15 @@ for (const okno of OKNA) {
   const poznamka = await page.evaluate(() => (window.__calls || []).filter(one => one[0] === 'zk:poznamka').pop() || null);
   say('  poznámka pro AI (jeden pruh, lem…) se uloží k výrobku', !!poznamka && poznamka[1] === 'KRA1' && /pruh/.test(poznamka[2]),
     poznamka ? JSON.stringify(poznamka.slice(1)) : 'nic se neposlalo');
+  /* Jak se výrobek kreslí — ručně přepnutelné (fotka / vzorek / lem / AI) */
+  const zpusobSel = page.locator('select[aria-label="Jak kreslit"]');
+  const zpusobVidet = await zpusobSel.count();
+  if (zpusobVidet) { await zpusobSel.selectOption('vzorek'); await page.waitForTimeout(200); }
+  const zpusobVolani = await page.evaluate(() => (window.__calls || []).filter(one => one[0] === 'zk:zpusob').pop() || null);
+  say('  v detailu jde přepnout, jak se kreslí (např. vzorkem bez AI)', zpusobVidet === 1 && !!zpusobVolani && zpusobVolani[2] === 'vzorek',
+    zpusobVolani ? JSON.stringify(zpusobVolani.slice(1)) : `výběr ${zpusobVidet}`);
+  const bezAiBtn = await page.locator('.zk-lista button', { hasText: 'Bez AI' }).count();
+  say('  tlačítko „Bez AI" v liště (zdarma, co jde bez AI)', bezAiBtn === 1, String(bezAiBtn));
   await page.screenshot({ path: path.join(SHOTS, 'okno-kabina-schvaleni.png') });
   await page.locator('.zk-schvaleni-nazev h3').click();
   await page.keyboard.press('Enter');
