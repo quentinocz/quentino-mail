@@ -645,6 +645,18 @@ for (const okno of OKNA) {
     potom.dohledano && potom.sk === 'https://www.quentino.sk/cierny-piatok' && potom.en.includes('wearquentino.com'),
     JSON.stringify(potom));
   say('  a přeloží i text odkazu', potom.text.startsWith('[sk]'), potom.text);
+  /* Patrik (30. 11.): „možnost duplikovat kampaně" — kopie se otevře jako nová změna se stejnými texty */
+  await page.locator('.wt-row', { hasText: 'Black Friday' }).first().click();
+  await page.waitForTimeout(300);
+  await page.locator('.wt-modal .wt-foot .btn', { hasText: 'Duplikovat' }).click();
+  await page.waitForTimeout(300);
+  const kopie = await page.evaluate(() => ({
+    nazev: document.querySelector('.wt-when input')?.value ?? '',
+    smazat: [...document.querySelectorAll('.wt-modal .wt-foot .btn')].some(one => /Smazat/.test(one.textContent)),
+    odkazu: document.querySelectorAll('.wt-href-chip').length
+  }));
+  say('změna jde duplikovat: kopie se stejnými texty, zatím neuložená', /Black Friday.*\(kopie\)/.test(kopie.nazev) && !kopie.smazat && kopie.odkazu > 0,
+    JSON.stringify(kopie));
   await page.close();
 }
 

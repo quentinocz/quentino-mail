@@ -102,7 +102,9 @@ export function zadaniVykresleni(
   /** Rozměr konkrétního výrobku (motýlek z popisu na e-shopu), jinak varianty */
   rozmer?: { sirkaCm: number; vyskaCm?: number } | null,
   /** Poznámka člověka k výrobku — co z fotek není poznat */
-  poznamka = ''
+  poznamka = '',
+  /** Barva klíčovacího pozadí a jestli je obrys pevně daný šablonou */
+  moznosti: { klic?: { nazev: string; hex: string }; pevnyTvar?: boolean } = {}
 ): string {
   const kus = NAZVY_PRO_MODEL[druhKusu(typ, varianta)] ?? 'accessory';
   const predlohy = druhyFotek.map((d, i) => `Image ${i + 2} shows ${DRUH_PRO_MODEL[d] ?? 'the product'}.`).join(' ');
@@ -111,9 +113,11 @@ export function zadaniVykresleni(
   const sablona = sablonaPro(typ, varianta);
   const sirka = sablona ? { ...sablona, ...(rozmer ?? {}) } : null;
   const cm = (n: number) => String(Math.round(n * 10) / 10).replace(',', '.');
+  const klic = moznosti.klic ?? KLICE[0];
   return [
-    'Image 1 is a studio photo of a model. Inside the transparent area of the mask there is a plain placeholder of a ' + kus
-      + ': it gives only the exact shape, position and the studio lighting — its colour is just a rough guess.',
+    'Image 1 is a flat ' + klic.nazev + ' chroma-key background (exact colour ' + klic.hex + ') with a plain placeholder of a ' + kus
+      + ' seen from the front, as it is worn: the placeholder gives only the exact shape, position and the soft studio lighting'
+      + ' (its shading shows the folds) — its colour is just a rough guess.',
     'Repaint the masked area as a photorealistic ' + kus + ' that is EXACTLY the product shown in the other image(s):',
     'the same fabric, colours, pattern, pattern size and texture' + (typ === 'ksandy' ? ', the same metal parts and clips' : '') + '.',
     predlohy,
@@ -141,10 +145,18 @@ export function zadaniVykresleni(
      * Dřív tu stálo „vyplň celou masku" — a maska je šablona rozšířená,
      * aby se vešel jiný tvar křídel. Model ji poslušně vyplnil celou.
      */
-    'Keep the position, size and angle of the placeholder. The outline may follow the real product (rounder or pointed wings, a different knot),'
-      + ' but never make it bigger than the placeholder.',
-    'Where the masked area is not covered by the product, repaint the shirt exactly as it looks around it in image 1 (same colour, folds and light).',
-    'Real fabric with natural soft folds, depth and subtle highlights matching the soft studio light of image 1.',
+    moznosti.pevnyTvar
+      ? 'Fill the placeholder shape completely and keep exactly its outline, position, size and angle.'
+      : 'Keep the position, size and angle of the placeholder. The outline may follow the real product (rounder or pointed wings, a different knot),'
+        + ' but never make it bigger than the placeholder.',
+    /*
+     * Patrik (30. 11.): „musí to být spolehlivé, přesné… nemůžeme každý
+     * produkt generovat několikrát". Kus se kreslí na jednobarevné pozadí
+     * a vyřízne se podle barvy — ne odhadem, co je košile a co látka.
+     */
+    'Everything in the editable area that is not the ' + kus + ' stays perfectly flat ' + klic.nazev + ' (' + klic.hex + '):'
+      + ' no person, no shirt, no collar, no shadow, no reflection, no gradient, no other object.',
+    'Real fabric with natural soft folds, depth and subtle highlights matching the soft studio light of the placeholder.',
     'Do not change anything outside the mask. Do not add any other object, text or logo.'
   ].filter(Boolean).join(' ');
 }
@@ -437,14 +449,14 @@ const kulisy = new Map<string, { klic: string; obraz: Obraz }>();
  * ukazuje u každého produktu znovu, proto se drží v paměti, dokud se
  * žádná z vrstev nezmění (klíčem jsou časy souborů).
  */
-export function kulisa(postavaId: string, sako: boolean, sirka: number, vyska: number, kosile = ZK_PODKLAD_HEX.kosile ?? '#f2f2ee'): Obraz | null {
+export function kulisa(postavaId: string, sako: boolean, sirka: number, vyska: number): Obraz | null {
   const soubory = store.vrstvy(postavaId)
     .filter(one => ['postava', 'boty', 'kalhoty', 'kosile', 'sako'].includes(one.typ) && one.soubor && fs.existsSync(one.soubor))
     .map(one => `${one.typ}:${one.varianta}:${one.stav}:${fs.statSync(one.soubor).mtimeMs}`).join('|');
-  const klic = `${postavaId}|${sako}|${sirka}x${vyska}|${kosile}`;
+  const klic = `${postavaId}|${sako}|${sirka}x${vyska}`;
   const mam = kulisy.get(klic);
   if (mam && mam.klic === soubory) return mam.obraz;
-  const obraz = slozKulisu(postavaId, sako, sirka, vyska, kosile);
+  const obraz = slozKulisu(postavaId, sako, sirka, vyska);
   if (obraz) {
     kulisy.set(klic, { klic: soubory, obraz });
     if (kulisy.size > 12) kulisy.delete(kulisy.keys().next().value as string);
@@ -452,13 +464,13 @@ export function kulisa(postavaId: string, sako: boolean, sirka: number, vyska: n
   return obraz;
 }
 
-function slozKulisu(postavaId: string, sako: boolean, sirka: number, vyska: number, kosile: string): Obraz | null {
+function slozKulisu(postavaId: string, sako: boolean, sirka: number, vyska: number): Obraz | null {
   const zaklad = nactiVrstvu(postavaId, 'postava', 'zaklad');
   if (!zaklad) return null;
   const kusy: { obraz: Obraz; hex?: string }[] = [{ obraz: zaklad }];
   for (const [typ, varianta] of [['boty', 'spolecenske'], ['kalhoty', 'oblekove'], ['kosile', 'klasicka']] as const) {
     const o = nactiVrstvu(postavaId, typ, varianta);
-    if (o) kusy.push({ obraz: o, hex: typ === 'kosile' ? kosile : ZK_PODKLAD_HEX[typ] });
+    if (o) kusy.push({ obraz: o, hex: ZK_PODKLAD_HEX[typ] });
   }
   if (sako) {
     const o = nactiVrstvu(postavaId, 'sako', 'jednoradove');
@@ -559,13 +571,26 @@ export function paletaFotek(fotky: Obraz[]): Float64Array | null {
 }
 
 /**
- * Košile, na které se kus kreslí: první z běžných barev košile, která se
- * s barvami výrobku nepoplete (bílá, světle modrá, tmavě modrá, růžová,
- * světle zelená). Tvar kusu se pak z kresby pozná i tam, kde má výrobek
- * bílou — dřív bílé květy na bílé košili z tvaru vypadly jako díry.
+ * Klíčovací pozadí pro kreslení: kus se kreslí na jednu sytou barvu
+ * a vyřízne se podle ní (jako zelené plátno ve filmu).
+ *
+ * Patrik (30. 11.): „pořád to není dokonalé… musí to být spolehlivé,
+ * přesné, kvalitní… nemůžeme každý produkt zkoušet samostatně několikrát
+ * generovat". Dřív se kus kreslil na postavu a hledal se rozdíl proti
+ * čisté košili — model ale košili pokaždé překreslí trochu jinak (záhyby,
+ * stín, límec) a ty změny lezly do kusu: modré skvrny, šedé klíny, čáry
+ * límce. Na jednobarevném pozadí je hranice kusu jednoznačná. Barva se
+ * vybere taková, kterou výrobek nemá (zelený motýlek → purpurová).
  */
-export const KOSILE_PRO_KRESBU = ['#f2f2ee', '#a9c6e4', '#1f2a40', '#e6b3c3', '#b9dcb0'];
-export function kosileProKresbu(fotky: Obraz[]): string {
+export interface Klic { nazev: string; hex: string; rgb: [number, number, number]; prevaha: (r: number, g: number, b: number) => number }
+export const KLICE: Klic[] = [
+  { nazev: 'green', hex: '#00B140', rgb: [0, 177, 64], prevaha: (r, g, b) => g - Math.max(r, b) },
+  { nazev: 'magenta', hex: '#E600E6', rgb: [230, 0, 230], prevaha: (r, g, b) => Math.min(r, b) - g },
+  { nazev: 'blue', hex: '#0047FF', rgb: [0, 71, 255], prevaha: (r, g, b) => b - Math.max(r, g) }
+];
+
+/** Klíčovací barva, kterou výrobek na fotkách nemá (nejmenší podíl „převažujících" bodů). */
+export function klicProKresbu(fotky: Obraz[]): Klic {
   const body: number[] = [];
   for (const f of fotky) {
     const maska = maskaVyrobku(f, px.pozadiOdKraje(f));
@@ -579,21 +604,70 @@ export function kosileProKresbu(fotky: Obraz[]): string {
       body.push(f.body[i * 4], f.body[i * 4 + 1], f.body[i * 4 + 2]);
     }
   }
-  const vychozi = KOSILE_PRO_KRESBU[0];
-  if (!body.length) return vychozi;
-  let nejlepsi = vychozi; let nejmene = Infinity;
-  for (const hex of KOSILE_PRO_KRESBU) {
-    const r = parseInt(hex.slice(1, 3), 16); const g = parseInt(hex.slice(3, 5), 16); const b = parseInt(hex.slice(5, 7), 16);
+  if (!body.length) return KLICE[0];
+  let nejlepsi = KLICE[0]; let nejmene = Infinity;
+  for (const k of KLICE) {
     let blizko = 0;
-    for (let i = 0; i < body.length; i += 3) {
-      if (Math.abs(body[i] - r) + Math.abs(body[i + 1] - g) + Math.abs(body[i + 2] - b) < 90) blizko += 1;
-    }
+    for (let i = 0; i < body.length; i += 3) if (k.prevaha(body[i], body[i + 1], body[i + 2]) > 18) blizko += 1;
     const podil = blizko / (body.length / 3);
-    /* Pod 3 % se bere hned — bílá má přednost, je nejpřirozenější */
-    if (podil < 0.03) return hex;
-    if (podil < nejmene) { nejmene = podil; nejlepsi = hex; }
+    if (podil < 0.01) return k;
+    if (podil < nejmene) { nejmene = podil; nejlepsi = k; }
   }
   return nejlepsi;
+}
+
+/**
+ * Vyřízne kus z kresby na klíčovacím pozadí: průhlednost podle toho,
+ * jak moc v bodě převažuje barva pozadí (i ve stínu — tmavší zelená je
+ * pořád pozadí), a z poloprůhledného lemu se barva pozadí odečte, ať
+ * okraj nezelená. Mimo dovolenou oblast je všechno průhledné.
+ */
+export function vyklicuj(kresba: Obraz, klic: Klic, dovoleno: Obraz): Obraz {
+  const { sirka: w, vyska: h } = kresba;
+  const out = novyObraz(w, h);
+  const OD = 14; const DO = 60;
+  for (let i = 0; i < w * h; i++) {
+    const k = i * 4;
+    if (dovoleno.body[k + 3] < 128) continue;
+    let r = kresba.body[k]; let g = kresba.body[k + 1]; let b = kresba.body[k + 2];
+    const p = klic.prevaha(r, g, b);
+    const a = p <= OD ? 1 : p >= DO ? 0 : 1 - (p - OD) / (DO - OD);
+    if (a <= 0) continue;
+    /* Odbarvení lemu: převažující složka pozadí se srazí na ostatní */
+    if (p > 0) {
+      if (klic.nazev === 'green') g = Math.max(r, b);
+      else if (klic.nazev === 'blue') b = Math.max(r, g);
+      else { r -= p; b -= p; }
+    }
+    out.body[k] = r; out.body[k + 1] = g; out.body[k + 2] = b;
+    out.body[k + 3] = Math.round(a * 255);
+  }
+  return out;
+}
+
+/**
+ * Doplní barvu do bodů tvaru, kde model nekreslil (zůstalo pozadí) —
+ * z nejbližších nakreslených sousedů, po vrstvách od okraje dovnitř.
+ */
+function doplnBarvu(o: Obraz, tvar: Uint8Array): void {
+  const { sirka: w, vyska: h } = o;
+  let chybi: number[] = [];
+  for (let i = 0; i < tvar.length; i++) if (tvar[i] && o.body[i * 4 + 3] < 128) chybi.push(i);
+  for (let kolo = 0; kolo < 200 && chybi.length; kolo++) {
+    const dalsi: number[] = []; const hotove: [number, number, number, number][] = [];
+    for (const i of chybi) {
+      const x = i % w; const y = (i - x) / w;
+      let n = 0; let r = 0; let g = 0; let b = 0;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j < 0 || o.body[j * 4 + 3] < 128) continue;
+        n += 1; r += o.body[j * 4]; g += o.body[j * 4 + 1]; b += o.body[j * 4 + 2];
+      }
+      if (n) hotove.push([i, r / n, g / n, b / n]); else dalsi.push(i);
+    }
+    for (const [i, r, g, b] of hotove) { o.body[i * 4] = r; o.body[i * 4 + 1] = g; o.body[i * 4 + 2] = b; o.body[i * 4 + 3] = 255; }
+    if (!hotove.length) break;
+    chybi = dalsi;
+  }
 }
 
 /* ------------------------------------------------------------ jeden kus */
@@ -652,30 +726,29 @@ export async function vykresliKus(
   }
 
   /*
-   * Vstup: postava s kulisou a na místě kusu šablona — tvar a světlo,
-   * v barvě výrobku jen jako nápověda. Látku model kreslí z fotek.
+   * Vstup: jednobarevné klíčovací pozadí a na něm šablona — tvar a
+   * světlo, v barvě výrobku jen jako nápověda. Látku model kreslí z fotek.
    */
-  /*
-   * Košile pod kusem v barvě, která se s výrobkem nepoplete. Patrik
-   * (26. 11.): vzory s bílou „působí jako děravé" — bílé květy na bílé
-   * košili se od košile nedají odlišit, tak z tvaru vypadly. Na světle
-   * modré košili jsou vidět; v kabině se pak košile stejně přebarví.
-   */
-  const kosile = kosileProKresbu(fotky.filter(one => one.druh !== 'na_modelu').map(one => one.obraz));
-  const scena = kulisa(postavaId, kus.typ === 'kapesnicek', p.sirka, p.vyska, kosile);
+  const klic = klicProKresbu(fotky.filter(one => one.druh !== 'na_modelu').map(one => one.obraz));
   const bila = kulisa(postavaId, kus.typ === 'kapesnicek', p.sirka, p.vyska);
-  if (!scena || !bila) throw new Error('Postava nemá základ.');
-  const sKusem = px.slozeni([{ obraz: scena }, { obraz: sablona, hex: kus.hex || '#8a8a8a' }, ...(kov ? [{ obraz: kov }] : [])],
-    p.sirka, p.vyska);
-  const vstup = px.prevzorkuj(px.vyrizniObdelnik(sKusem, r), r.W, r.H);
+  if (!bila) throw new Error('Postava nemá základ.');
   const tvarVyrezu = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
+  const kovVyrezu = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
+  const pozadi = novyObraz(r.W, r.H);
+  for (let i = 0; i < pozadi.body.length; i += 4) {
+    pozadi.body[i] = klic.rgb[0]; pozadi.body[i + 1] = klic.rgb[1]; pozadi.body[i + 2] = klic.rgb[2]; pozadi.body[i + 3] = 255;
+  }
+  const vstup = px.slozeni([{ obraz: pozadi }, { obraz: tvarVyrezu, hex: kus.hex || '#8a8a8a' }, ...(kovVyrezu ? [{ obraz: kovVyrezu }] : [])],
+    r.W, r.H);
   /*
    * Maska: kde smí model kreslit. Ne přesně tvar šablony, ale kus kolem
    * něj — Patrik (25. 11.): „nesedí tvar motýlku dost výrazně". Šablona
    * je jeden obecný motýlek, výrobky mají křídla kulatá, rovná, špičatá.
-   * Model tvar dotáhne podle fotky a z výsledku se vezme to, co namaloval.
    */
-  const rozsahCm = DOSAH_CM[druhKusu(kus.typ, kus.varianta)] ?? 0.8;
+  const druh = druhKusu(kus.typ, kus.varianta);
+  /* Motýlek a kapesníček mají tvar podle výrobku; kravata, regata a kšandy přesně podle šablony (límec, pas, spony) */
+  const vlastniTvar = druh === 'motylek' || druh === 'kapesnicek';
+  const rozsahCm = DOSAH_CM[druh] ?? 0.8;
   const zaklad = new Uint8Array(p.sirka * p.vyska);
   for (let i = 0; i < zaklad.length; i++) zaklad[i] = maska0[i] || (kov && kov.body[i * 4 + 3] > 64) ? 255 : 0;
   const dovoleno = px.rozsir(zaklad, p.sirka, p.vyska, Math.max(2, Math.round(rozsahCm * naCm)));
@@ -691,19 +764,49 @@ export async function vykresliKus(
   const sab = sablonaPro(kus.typ, kus.varianta);
   const rozmer = mer && sab ? { sirkaCm: sab.sirkaCm * mer.sx, vyskaCm: (sab.vyskaCm ?? 0) * mer.sy } : null;
   const zadani = zadaniVykresleni(kus.typ, kus.varianta, sada, rozpoznany?.popis ?? '', fotky.map(one => one.druh), rozpoznany?.mira, rozmer,
-    store.poznamka(kod));
+    store.poznamka(kod), { klic, pevnyTvar: !vlastniTvar });
   const vysledek = px.prevzorkuj(await kreslir(zadani, vstup, maska, fotky.map(one => one.obraz)), r.W, r.H);
-  /* Tvar kusu z kresby: co se liší od čisté scény (bez šablony), a není to jen stín na košili */
-  const scenaVyrez = px.prevzorkuj(px.vyrizniObdelnik(scena, r), r.W, r.H);
-  const vlastni = tvarZKresby(vysledek, scenaVyrez, dovolenoVyrez, tvarVyrezu, kus.typ === 'ksandy', kosile !== KOSILE_PRO_KRESBU[0]);
-  const druh = druhKusu(kus.typ, kus.varianta);
-  const dorovnat = druh === 'motylek' || druh === 'kapesnicek';
-  /* Motýlek a kapesníček: i tvar mimo meze se vezme — dorovná se na velikost a místo šablony */
-  const prijaty = vlastni.tvar ?? (dorovnat ? vlastni.surovy : null);
-  const tvarKusu = prijaty ?? tvarVyrezu;
-  const k = zkontroluj(vstup, vysledek, tvarKusu, paletaFotek(fotky.filter(one => one.druh !== 'na_modelu').map(one => one.obraz)), sada);
-  /* Nepoznaný tvar je k opravě, ne hotový: šablona přes kresbu ukáže košili místo látky */
-  const potiz = [k.potiz, prijaty ? '' : vlastni.proc].filter(Boolean).join(' ');
+  /* Kus z kresby: vyříznutý podle klíčovací barvy */
+  let kusSAlfou = vyklicuj(vysledek, klic, dovolenoVyrez);
+  const W = r.W; const H = r.H;
+  let plochaSablony = 0; let nakresleno = 0;
+  const vSablone = new Uint8Array(W * H);
+  for (let i = 0; i < vSablone.length; i++) {
+    const a = Math.max(tvarVyrezu.body[i * 4 + 3], kovVyrezu ? kovVyrezu.body[i * 4 + 3] : 0);
+    if (a > 128) { vSablone[i] = 255; plochaSablony += 1; if (kusSAlfou.body[i * 4 + 3] > 128) nakresleno += 1; }
+  }
+  let potizTvaru = '';
+  if (vlastniTvar) {
+    /* Tvar podle modelu: jen souvislý kus, bez děr, dorovnaný na velikost a místo šablony */
+    const m = new Uint8Array(W * H);
+    for (let i = 0; i < m.length; i++) m[i] = kusSAlfou.body[i * 4 + 3] > 128 ? 255 : 0;
+    const velky = px.jenVelke(m, W, H, 0.2);
+    const plny = px.vyplnDiry(velky, W, H, W * H);
+    /* Měkký okraj (poloprůhledný lem) zůstává, jen u hlavního kusu; drobné skvrny pryč */
+    const blizko = px.rozsir(velky, W, H, 2);
+    let plocha = 0;
+    for (let i = 0; i < plny.length; i++) {
+      if (plny[i]) plocha += 1;
+      if (!plny[i] && !blizko[i]) kusSAlfou.body[i * 4 + 3] = 0;
+      else if (plny[i] && !m[i]) kusSAlfou.body[i * 4 + 3] = 0;
+    }
+    doplnBarvu(kusSAlfou, plny);
+    if (plocha < plochaSablony * 0.3) potizTvaru = 'Model kus skoro nenakreslil (zůstalo pozadí).';
+    else kusSAlfou = dorovnejVelikost(kusSAlfou, tvarVyrezu, druh).obraz;
+  } else {
+    /* Tvar přesně podle šablony (límec, pas, spony); barva z kresby, mezery doplněné od sousedů */
+    if (nakresleno < plochaSablony * 0.85) {
+      potizTvaru = `Model nevyplnil celý tvar (${Math.round((nakresleno / Math.max(1, plochaSablony)) * 100)} %).`;
+    }
+    for (let i = 0; i < vSablone.length; i++) if (!vSablone[i]) kusSAlfou.body[i * 4 + 3] = 0;
+    doplnBarvu(kusSAlfou, vSablone);
+    for (let i = 0; i < vSablone.length; i++) {
+      if (!vSablone[i]) continue;
+      kusSAlfou.body[i * 4 + 3] = Math.max(tvarVyrezu.body[i * 4 + 3], kovVyrezu ? kovVyrezu.body[i * 4 + 3] : 0);
+    }
+  }
+  const k = zkontroluj(vstup, vysledek, kusSAlfou, paletaFotek(fotky.filter(one => one.druh !== 'na_modelu').map(one => one.obraz)), sada);
+  const potiz = [k.potiz, potizTvaru].filter(Boolean).join(' ');
 
   const soubor = store.cestaVykresleni(postavaId, kod, cast);
   const nahled = store.cestaVykresleni(postavaId, kod, cast, true);
@@ -714,14 +817,8 @@ export async function vykresliKus(
     return { kod, cast, postava: postavaId, stav: 'nesedi', potiz: `${potiz} Zůstává předchozí vykreslení.` };
   }
 
-  /* Vrstva ve dvojnásobném rozlišení; průhlednost z tvaru, který model namaloval */
+  /* Vrstva ve dvojnásobném rozlišení */
   const W2 = r.w * MERITKO; const H2 = r.h * MERITKO;
-  let kusSAlfou = novyObraz(r.W, r.H);
-  for (let i = 0; i < kusSAlfou.body.length; i += 4) {
-    kusSAlfou.body[i] = vysledek.body[i]; kusSAlfou.body[i + 1] = vysledek.body[i + 1]; kusSAlfou.body[i + 2] = vysledek.body[i + 2];
-    kusSAlfou.body[i + 3] = tvarKusu.body[i + 3];
-  }
-  if (dorovnat && prijaty) kusSAlfou = dorovnejVelikost(kusSAlfou, tvarVyrezu, druh).obraz;
   const obraz = px.prevzorkuj(kusSAlfou, W2, H2);
   fs.writeFileSync(soubor, uloz(obraz));
   /* Šablona, podle které se kreslilo — kresba se pak umí přizpůsobit nové šabloně i jiné postavě */
@@ -743,105 +840,6 @@ export async function vykresliKus(
 
 /** Kolik centimetrů kolem šablony smí model kreslit — dost na jiný tvar, málo na cizí věci. */
 const DOSAH_CM: Record<string, number> = { motylek: 1.6, kravata: 0.8, pletena: 0.8, regata: 1.2, ksandy: 0.5, kapesnicek: 0.8 };
-
-/**
- * Tvar kusu z kresby od modelu.
- *
- * Kus je tam, kde se kresba liší od čisté scény (postava bez šablony).
- * Stín na košili se liší taky — pozná se tak, že má stejný odstín jako
- * košile, jen je tmavší; ten se do kusu nebere (košile v kabině mění
- * barvu a stín v barvě bílé košile by na modré svítil). Když tvar vyjde
- * nesmyslně (moc malý, moc velký), zůstane tvar šablony.
- */
-export function tvarZKresby(
-  kresba: Obraz,
-  scena: Obraz,
-  dovoleno: Obraz,
-  sablona: Obraz,
-  vicDilu: boolean,
-  /** Kreslilo se na barevné košili (kosileProKresbu) — co má její odstín, kus není */
-  barevnaKosile = false
-): { tvar: Obraz | null; proc: string; surovy: Obraz | null } {
-  const { sirka: w, vyska: h } = kresba;
-  const m = new Uint8Array(w * h);
-  let plochaSablony = 0;
-  for (let i = 0; i < m.length; i++) {
-    const k = i * 4;
-    if (sablona.body[k + 3] > 128) plochaSablony += 1;
-    if (dovoleno.body[k + 3] < 128) continue;
-    const r1 = kresba.body[k], g1 = kresba.body[k + 1], b1 = kresba.body[k + 2];
-    const r0 = scena.body[k], g0 = scena.body[k + 1], b0 = scena.body[k + 2];
-    const d = Math.abs(r1 - r0) + Math.abs(g1 - g0) + Math.abs(b1 - b0);
-    if (d < 54) continue;
-    /* Stín nebo záhyb košile: stejný odstín, jen přiměřeně jiný jas. Černý
-       vzor na bílé má taky „stejný odstín", stín to ale není. */
-    const s1 = r1 + g1 + b1 + 1; const s0 = r0 + g0 + b0 + 1;
-    const odstin = Math.abs(r1 / s1 - r0 / s0) + Math.abs(g1 / s1 - g0 / s0);
-    if (odstin < 0.035 && s1 > s0 * 0.45 && s1 < s0 * 1.6 && scena.body[k + 3] > 128) continue;
-    m[i] = 255;
-  }
-  /* Poloměry podle velikosti kusu: motýlek MINI i kravata přes celý výřez */
-  const velikost = Math.sqrt(Math.max(1, plochaSablony));
-  let tvar = px.zavriDiry(m, w, h, vicDilu ? 3 : Math.max(3, Math.round(velikost * 0.04)));
-  if (vicDilu) {
-    tvar = px.vyplnDiry(tvar, w, h, Math.round(w * h * 0.02));
-  } else {
-    /*
-     * Jeden kus (motýlek, kravata, kapesníček) je uvnitř souvislý —
-     * mezera v něm je látka, kterou model namaloval podobně jako
-     * košili (bílý květ), ne díra. Patrik (26. 11.): „působí to jako
-     * děravé".
-     */
-    tvar = vyplnUseky(tvar, w, h);
-    tvar = px.vyplnDiry(tvar, w, h, w * h);
-  }
-  /* Tenké čáry (okraj límce nebo légy, které model překreslil o kousek jinak) pryč */
-  const tenke = Math.max(1, Math.round(velikost * (vicDilu ? 0.01 : 0.03)));
-  tvar = px.rozsir(px.zuz(tvar, w, h, tenke), w, h, tenke);
-  tvar = px.jenVelke(tvar, w, h, vicDilu ? 0.03 : 0.2);
-  /*
-   * Patrik (30. 11.): „jsou tam nějaké modré fleky mimo". Vyplnění mezer
-   * zalilo i kousky košile mezi křídly a u uzlíku — na světle modré košili,
-   * na které se kreslilo, jsou pak v kabině modré skvrny. Barva košile je
-   * vybraná tak, aby ji výrobek neměl, takže co má její odstín, je košile.
-   * K tomu se obrys zúží o bod: lem smíchaný s košilí by modral taky.
-   */
-  if (barevnaKosile) {
-    for (let i = 0; i < tvar.length; i++) {
-      if (!tvar[i]) continue;
-      const k = i * 4;
-      const r1 = kresba.body[k], g1 = kresba.body[k + 1], b1 = kresba.body[k + 2];
-      const r0 = scena.body[k], g0 = scena.body[k + 1], b0 = scena.body[k + 2];
-      const s1 = r1 + g1 + b1 + 1; const s0 = r0 + g0 + b0 + 1;
-      /* Všechny tři složky: bílá proti světle modré se liší v červené a modré (0,1) — bílý květ zůstane */
-      const odstin = Math.abs(r1 / s1 - r0 / s0) + Math.abs(g1 / s1 - g0 / s0) + Math.abs(b1 / s1 - b0 / s0);
-      if (odstin < 0.045 && s1 > s0 * 0.4 && s1 < s0 * 1.7) tvar[i] = 0;
-    }
-    tvar = px.zuz(tvar, w, h, 1);
-    tvar = px.zavriDiry(tvar, w, h, 2);
-    tvar = px.jenVelke(tvar, w, h, vicDilu ? 0.03 : 0.2);
-  }
-  let plocha = 0; let spolecne = 0;
-  for (let i = 0; i < tvar.length; i++) {
-    if (!tvar[i]) continue;
-    plocha += 1;
-    if (sablona.body[i * 4 + 3] > 128) spolecne += 1;
-  }
-  if (!plochaSablony) return { tvar: null, proc: '', surovy: null };
-  const out = novyObraz(w, h);
-  for (let i = 0; i < tvar.length; i++) {
-    const k = i * 4;
-    out.body[k] = kresba.body[k]; out.body[k + 1] = kresba.body[k + 1]; out.body[k + 2] = kresba.body[k + 2];
-    out.body[k + 3] = tvar[i];
-  }
-  const hladky = px.vyhladObrys(out, 1.5);
-  /* Aspoň kus něčeho: motýlek a kapesníček se pak dorovnají na velikost šablony (dorovnejVelikost) */
-  const surovy = plocha >= plochaSablony * 0.12 ? hladky : null;
-  if (plocha < plochaSablony * 0.4 || plocha > plochaSablony * 1.8 || spolecne < plochaSablony * 0.45) {
-    return { tvar: null, proc: 'Tvar z kresby se nepovedlo rozpoznat — použitý tvar šablony.', surovy };
-  }
-  return { tvar: hladky, proc: '', surovy };
-}
 
 /**
  * Kus dorovnaný na skutečnou velikost (šířku šablony) a na její místo.
@@ -890,28 +888,6 @@ export function dorovnejVelikost(kus: Obraz, sablona: Obraz, druh: string): { ob
     }
   }
   return { obraz: out, meritko: s };
-}
-
-/**
- * Vyplní mezery uvnitř kusu: bod mezi krajními body svého řádku
- * **a zároveň** svého sloupce. Jen řádky by zalily zářez mezi křídly
- * motýlka nad uzlíkem (tam je košile), jen sloupce zase prohlubeň
- * pod uzlem kravaty; obojí naráz platí jen pro skutečné vnitřní mezery.
- */
-export function vyplnUseky(m: Uint8Array, w: number, h: number): Uint8Array {
-  const radky = new Uint8Array(m.length);
-  for (let y = 0; y < h; y++) {
-    let od = -1; let doK = -1;
-    for (let x = 0; x < w; x++) if (m[y * w + x]) { if (od < 0) od = x; doK = x; }
-    for (let x = od; od >= 0 && x <= doK; x++) radky[y * w + x] = 1;
-  }
-  const out = new Uint8Array(m);
-  for (let x = 0; x < w; x++) {
-    let od = -1; let doK = -1;
-    for (let y = 0; y < h; y++) if (m[y * w + x]) { if (od < 0) od = y; doK = y; }
-    for (let y = od; od >= 0 && y <= doK; y++) if (radky[y * w + x]) out[y * w + x] = 255;
-  }
-  return out;
 }
 
 function cestaTvaru(soubor: string): string { return soubor.replace(/\.png$/, '-tvar.png'); }
@@ -1414,4 +1390,4 @@ export function doKabiny(): Map<string, VykresleniDoKabiny[]> {
   return out;
 }
 
-export const __test = { vyrez, zkontroluj, paleta, shodaPalet, oblecVzorkem, prizpusobKresbu, tvarZKresby, kosileProKresbu, zvetsiKolemStredu, vyplnUseky, dorovnejVelikost };
+export const __test = { vyrez, zkontroluj, paleta, shodaPalet, oblecVzorkem, prizpusobKresbu, klicProKresbu, vyklicuj, zvetsiKolemStredu, dorovnejVelikost };

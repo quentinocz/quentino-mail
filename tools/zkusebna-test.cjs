@@ -1262,8 +1262,11 @@ const vykresleniZkouska = async () => {
   ok('  model dostal šablonu jen jako tvar a světlo; látku bere z fotky výrobku (bez přípravy a vzorku)',
     !!posledni && posledni.predlohy.length === 1 && /plain placeholder/.test(posledni.zadani)
       && /EXACTLY the product/.test(posledni.zadani) && /Do not change anything outside the mask/.test(posledni.zadani)
-      && /7 cm wide/.test(posledni.zadani) && /never make it bigger/.test(posledni.zadani)
-      && !/fill the masked shape completely/.test(posledni.zadani), posledni && posledni.zadani);
+      && /7 cm wide/.test(posledni.zadani) && /chroma-key/.test(posledni.zadani) && /Fill the placeholder shape completely/.test(posledni.zadani)
+      && /no shirt/.test(posledni.zadani), posledni && posledni.zadani);
+  /* Kreslí se na jednobarevném pozadí (vínová kravata → zelené), ne na postavě */
+  const roh = [posledni.vstup.body[0], posledni.vstup.body[1], posledni.vstup.body[2]].join(',');
+  ok('  vstup je klíčovací pozadí (zelené k vínové kravatě) se šablonou, ne postava', roh === '0,177,64', roh);
   let dovoleno = 0; let sablonovych = 0;
   for (let i = 0; i < posledni.maska.body.length; i += 4) {
     if (posledni.maska.body[i + 3] === 0) dovoleno += 1;
@@ -1274,27 +1277,97 @@ const vykresleniZkouska = async () => {
       && posledni.vstup.sirka * posledni.vstup.vyska >= 655360, `${dovoleno} / ${sablonovych} bodů`);
 
   /*
-   * Tvar motýlku (Patrik, 25. 11.: „nesedí tvar motýlku dost výrazně"):
-   * model namaluje kus jinak než šablona — vezme se jeho tvar.
+   * Kravata drží přesně tvar šablony (uzel pod límcem, špička u pasu):
+   * kus kreslený přes okraj se ořízne, nedokreslený je „nesedí".
    */
-  vyk.nastavKreslire(async (zadani, vstup, maska) => maluj(vstup, maska, vinovaSPruhy, (v, i) => {
-    const x = (i / 4) % v.sirka; const y = Math.floor(i / 4 / v.sirka);
-    /* Dolní čtvrtina šablony vynechaná, vpravo o kus přes šablonu */
-    return (naSablone(v, i) && y < v.vyska * 0.62) || (maska.body[i + 3] === 0 && naSablone(v, i - 4 * 6) && !naSablone(v, i) && y < v.vyska * 0.62);
-  }, [240, 240, 236]));
+  vyk.nastavKreslire(async (zadani, vstup, maska) => {
+    const out = maluj(vstup, maska, vinovaSPruhy, (v, i) => {
+      const y = Math.floor(i / 4 / v.sirka);
+      return (naSablone(v, i) && y < v.vyska * 0.62) || (maska.body[i + 3] === 0 && naSablone(v, i - 4 * 6) && !naSablone(v, i) && y < v.vyska * 0.62);
+    });
+    /* Dole model kravatu nenakreslil — zůstalo zelené pozadí */
+    for (let i = 0; i < out.body.length; i += 4) {
+      if (maska.body[i + 3] === 0 && Math.floor(i / 4 / out.sirka) >= out.vyska * 0.62) { out.body[i] = 0; out.body[i + 1] = 177; out.body[i + 2] = 64; }
+    }
+    return out;
+  });
   const rTvar = await vyk.vykresliKus('REV1', -1, 'dospely-bezny', { fotky: [fotka], nahradit: true });
   const vT = store.vykresleni('REV1').find(one => one.postava === 'dospely-bezny' && one.cast === -1);
   const oT = png.nacti(fs.readFileSync(vT.soubor));
-  if (process.env.ZK_LADENI) fs.writeFileSync(process.env.ZK_LADENI, png.uloz(oT));
-  let dole = 0; let vpravoMimo = 0;
+  let vpravoMimo = 0;
   for (let y = 0; y < oT.vyska; y++) for (let x = 0; x < oT.sirka; x++) {
     if (oT.body[(y * oT.sirka + x) * 4 + 3] < 128) continue;
     const sx = vT.x + Math.floor(x / 2); const sy = vT.y + Math.floor(y / 2);
     if (sablona.body[(sy * sablona.sirka + sx) * 4 + 3] < 20) vpravoMimo += 1;
-    if (y > oT.vyska * 0.7) dole += 1;
   }
-  ok('tvar kusu je ten, který model namaloval — ne šablona', rTvar.stav === 'hotovo' && dole === 0 && vpravoMimo > 50,
-    `${rTvar.stav} ${rTvar.potiz} · dole ${dole}, přes šablonu ${vpravoMimo}`);
+  ok('kravata drží tvar šablony; nedokreslená je „nesedí" s důvodem', rTvar.stav === 'nesedi' && /nevyplnil celý tvar/.test(rTvar.potiz) && vpravoMimo < 40,
+    `${rTvar.stav} ${rTvar.potiz} · přes šablonu ${vpravoMimo}`);
+
+  /*
+   * Motýlek má tvar podle výrobku (Patrik, 25. 11.: „nesedí tvar motýlku"),
+   * velikost podle šablony (30. 11.: „už to trefilo velikost, ale jsou tam
+   * modré fleky"): kreslí se na klíčovací pozadí, vyřízne se podle barvy,
+   * mezery se doplní a kus se dorovná na šířku šablony.
+   */
+  const kvetyMot = () => {
+    const o = png.novyObraz(240, 160);
+    for (let y = 0; y < 160; y++) for (let x = 0; x < 240; x++) {
+      const i = (y * 240 + x) * 4; const kus = x > 30 && x < 210 && y > 30 && y < 130;
+      const c = !kus ? [255, 255, 255] : (x % 14 < 5 && y % 12 < 5) ? [246, 244, 238] : [32, 48, 92];
+      o.body[i] = c[0]; o.body[i + 1] = c[1]; o.body[i + 2] = c[2]; o.body[i + 3] = 255;
+    }
+    return o;
+  };
+  store.zapisProdukt({ kod: 'MOTK', typ: 'kravata', varianta: 'motylek', hex: '#20305a', vzorek: '', vzorekCm: 3, rucne: false, velikosti: false, schvaleno: true });
+  vyk.nastavKreslire(async (zadani, vstup, maska) => {
+    posledni = { zadani, vstup, maska };
+    const out = { sirka: vstup.sirka, vyska: vstup.vyska, body: Uint8Array.from(vstup.body) };
+    /* Okraje šablony ve vstupu */
+    let x0 = 1e9; let x1 = -1; let y0 = 1e9; let y1 = -1;
+    for (let i = 0; i < out.body.length; i += 4) {
+      const g = vstup.body[i + 1]; const r = vstup.body[i]; const b = vstup.body[i + 2];
+      if (g - Math.max(r, b) > 60) continue;
+      const x = (i / 4) % vstup.sirka; const y = Math.floor(i / 4 / vstup.sirka);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2; const A = (x1 - x0) * 0.62; const B = (y1 - y0) * 0.62;
+    for (let i = 0; i < out.body.length; i += 4) {
+      const x = (i / 4) % vstup.sirka; const y = Math.floor(i / 4 / vstup.sirka);
+      if (maska.body[i + 3] !== 0) continue;
+      /* Kulatý motýlek, o čtvrtinu větší než šablona; bílé tečky; trochu tmavší zelený stín vedle */
+      const e = ((x - cx) / A) ** 2 + ((y - cy) / B) ** 2;
+      let c;
+      if (e < 1) c = (x % 14 < 5 && y % 12 < 5) ? [246, 244, 238] : [32, 48, 92];
+      else if (e < 1.15) c = [0, 120, 44];
+      else c = [0, 177, 64];
+      out.body[i] = c[0]; out.body[i + 1] = c[1]; out.body[i + 2] = c[2];
+    }
+    /* Ještě zelená skvrna uvnitř (díra) a drobná skvrna mimo */
+    for (let y = Math.round(cy) - 3; y < Math.round(cy) + 3; y++) for (let x = Math.round(cx - A * 0.5) - 3; x < Math.round(cx - A * 0.5) + 3; x++) {
+      const i = (y * vstup.sirka + x) * 4; out.body[i] = 0; out.body[i + 1] = 177; out.body[i + 2] = 64;
+    }
+    return out;
+  });
+  const sablonaM = png.nacti(fs.readFileSync(store.vrstvy('dospely-bezny').find(one => one.typ === 'kravata' && one.varianta === 'motylek').soubor));
+  const rM = await vyk.vykresliKus('MOTK', -1, 'dospely-bezny', { fotky: [kvetyMot()], nahradit: true });
+  const vM = store.vykresleni('MOTK').find(one => one.postava === 'dospely-bezny' && one.cast === -1);
+  const oM = png.nacti(fs.readFileSync(vM.soubor));
+  const sirkaRadku = (o, y, k) => { let n = 0; for (let x = 0; x < o.sirka; x++) if (o.body[(y * o.sirka + x) * 4 + 3] > 128) n += 1; return n / k; };
+  let nejsirsiM = 0; for (let y = 0; y < oM.vyska; y++) nejsirsiM = Math.max(nejsirsiM, sirkaRadku(oM, y, 2));
+  const mS = new Uint8Array(sablonaM.sirka * sablonaM.vyska); for (let i = 0; i < mS.length; i++) mS[i] = sablonaM.body[i * 4 + 3] > 128 ? 255 : 0;
+  const kdeS = px.okraje(mS, sablonaM.sirka, sablonaM.vyska);
+  let zelenych = 0; let der = 0;
+  for (let i = 0; i < oM.body.length; i += 4) {
+    if (oM.body[i + 3] < 128) continue;
+    if (oM.body[i + 1] - Math.max(oM.body[i], oM.body[i + 2]) > 30) zelenych += 1;
+  }
+  /* Díra uprostřed levého křídla je doplněná */
+  const yS = Math.floor(oM.vyska / 2);
+  for (let x = Math.floor(oM.sirka * 0.3); x < Math.floor(oM.sirka * 0.4); x++) if (oM.body[(yS * oM.sirka + x) * 4 + 3] < 128) der += 1;
+  ok('motýlek: tvar od modelu, šířka podle šablony, bez zeleného lemu a děr', rM.stav === 'hotovo'
+    && Math.abs(nejsirsiM - kdeS.w) <= kdeS.w * 0.06 && zelenych < 20 && der === 0,
+    `${rM.stav} ${rM.potiz} · šířka ${nejsirsiM.toFixed(0)} / ${kdeS.w}, zelených ${zelenych}, děr ${der}`);
+  ok('  zadání motýlku dovolí vlastní obrys, ne větší než šablona', /never make it bigger/.test(posledni.zadani) && /chroma-key/.test(posledni.zadani));
 
   /* Model vrátí, co dostal → jeden pokus (žádné opakování), nesedí; hromadně dobré staré zůstane */
   vyk.nastavKreslire(async (zadani, vstup, maska) => maluj(vstup, maska, vinovaSPruhy));
@@ -1349,33 +1422,23 @@ const vykresleniZkouska = async () => {
     const obr = (fn) => { const o = png.novyObraz(W, H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = fn(x, y); const i = (y * W + x) * 4; o.body[i] = c[0]; o.body[i + 1] = c[1]; o.body[i + 2] = c[2]; o.body[i + 3] = c[3] ?? 255; } return o; };
     /* Motýlek: dvě křídla (trojúhelníky) a uzlík; mezi křídly nad uzlíkem je košile */
     const kridla = (x, y) => { const dx = Math.abs(x - 60); const dy = Math.abs(y - 40); return (dx >= 6 && dx < 50 && dy < 6 + dx * 0.55) || (dx < 6 && dy < 7); };
-    const scena = obr(() => [242, 242, 238]);
-    const kresba = obr((x, y) => !kridla(x, y) ? [242, 242, 238] : ((x % 12 < 5) && (y % 10 < 5) ? [244, 243, 240] : [30, 50, 110]));
     const dovoleno = obr(() => [0, 0, 0, 255]);
     const sab = obr((x, y) => [128, 128, 128, kridla(x, y) ? 255 : 0]);
-    const v = T.tvarZKresby(kresba, scena, dovoleno, sab, false);
-    const a = (x, y) => v.tvar ? v.tvar.body[(y * W + x) * 4 + 3] : -1;
-    let der = 0; let kusu = 0;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (kridla(x, y) && Math.abs(x - 60) < 44 && Math.abs(y - 40) < 4 + Math.abs(x - 60) * 0.5) { kusu += 1; if (a(x, y) < 128) der += 1; }
-    ok('bílé květy uvnitř motýlka nejsou díry', !!v.tvar && der < kusu * 0.01, `${der} z ${kusu} průhledných · ${v.proc}`);
-    ok('  zářez mezi křídly nad uzlíkem zůstane košilí', !!v.tvar && a(60, 18) < 128 && a(60, 62) < 128, `${a(60, 18)} ${a(60, 62)}`);
-    /* Patrik (30. 11.): „modré fleky mimo" — kus košile uvnitř obrysu (světle modrá, na které se kreslilo) není kus */
-    const modra = [169, 198, 228];
-    const scenaM = obr((x, y) => modra.map(c => Math.round(c * (0.92 + 0.08 * Math.sin(y / 7)))));
-    const kresbaM = obr((x, y) => {
-      if (!kridla(x, y)) return modra;
-      if (Math.abs(x - 40) < 5 && Math.abs(y - 40) < 4) return modra.map(c => Math.round(c * 0.9));
-      return (x % 12 < 5) && (y % 10 < 5) ? [244, 243, 240] : [30, 50, 110];
-    });
-    const vM = T.tvarZKresby(kresbaM, scenaM, dovoleno, sab, false, true);
-    const aM = (x, y) => vM.tvar ? vM.tvar.body[(y * W + x) * 4 + 3] : -1;
-    ok('  skvrna košile uvnitř obrysu se nebere jako kus (barevná košile)', !!vM.tvar && aM(40, 40) < 128 && aM(70, 45) > 128,
-      `${aM(40, 40)} / ${aM(70, 45)} · ${vM.proc}`);
-    /* Košile pro kreslení: k výrobku s bílou se vybere jiná, k tmavému bílá */
+    /* Klíčovací barva: k zelenému výrobku purpurová, jinak zelená; stín pozadí je pořád pozadí */
     const fotkaS = (barvy) => obr((x, y) => (x < 20 || x > 100 || y < 10 || y > 70) ? [255, 255, 255] : barvy[(x + y) % barvy.length]);
-    const sBilou = T.kosileProKresbu([fotkaS([[245, 244, 238], [236, 230, 214], [30, 45, 90]])]);
-    const tmava = T.kosileProKresbu([fotkaS([[30, 45, 90], [120, 20, 40]])]);
-    ok('  výrobek s bílou se kreslí na barevné košili, tmavý na bílé', sBilou !== vyk.KOSILE_PRO_KRESBU[0] && tmava === vyk.KOSILE_PRO_KRESBU[0], `${sBilou} / ${tmava}`);
+    const kZelene = T.klicProKresbu([fotkaS([[40, 140, 60], [240, 240, 236]])]);
+    const kModre = T.klicProKresbu([fotkaS([[30, 45, 90], [240, 240, 236], [200, 120, 90]])]);
+    ok('  klíčovací pozadí: k zelenému výrobku jiné než zelené, k modrému zelené', kZelene.nazev !== 'green' && kModre.nazev === 'green',
+      `${kZelene.nazev} / ${kModre.nazev}`);
+    const zelena = T.klicProKresbu([]);
+    const kresbaK = obr((x, y) => !kridla(x, y) ? (x < 30 ? [0, 120, 44] : [0, 177, 64]) : ((x % 12 < 5) && (y % 10 < 5) ? [244, 243, 240] : [30, 50, 110]));
+    const vk = T.vyklicuj(kresbaK, zelena, dovoleno);
+    const aK = (x, y) => vk.body[(y * W + x) * 4 + 3];
+    let derK = 0; let kusuK = 0; let mimoK = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (kridla(x, y)) { kusuK += 1; if (aK(x, y) < 128) derK += 1; } else if (aK(x, y) > 20) mimoK += 1;
+    }
+    ok('  vyříznutí podle barvy: bílé květy zůstanou, pozadí i jeho stín pryč', derK === 0 && mimoK === 0, `${derK} děr z ${kusuK}, ${mimoK} bodů pozadí`);
     /* Šablona v rozměru výrobku */
     const mensi = T.zvetsiKolemStredu(sab, 0.5, 0.5);
     let sirka = 0; for (let x = 0; x < W; x++) if (mensi.body[(40 * W + x) * 4 + 3] > 128) sirka += 1;

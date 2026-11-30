@@ -936,6 +936,20 @@ export default function WebTextsModal({ onClose }: { onClose: () => void }) {
                           <Icon name={draft.off ? 'check' : 'ban'} size={14} />
                           {draft.off ? ' Zapnout' : ' Vypnout'}
                         </button>
+                        {/*
+                          Patrik (30. 11.): „možnost duplikovat kampaně". Kopie se otevře
+                          jako nová, ještě neuložená změna — stejné texty, oblasti
+                          i odkazy; zbývá jen nastavit termín a uložit.
+                        */}
+                        <button className="btn ghost" disabled={!!busy} data-tip="Nová změna se stejnými texty — nastav jen termín"
+                          onClick={() => {
+                            const kopie: WebPlan = JSON.parse(JSON.stringify(draft));
+                            setDraft({ ...kopie, id: '', off: false, name: `${draft.name || 'Beze jména'} (kopie)` });
+                            setLang('cz');
+                            toast('Kopie je otevřená jako nová změna — nastav termín a ulož.', 'info');
+                          }}>
+                          <Icon name="copy" size={14} /> Duplikovat
+                        </button>
                       </>
                     )}
                     <span className="wt-spacer" />
