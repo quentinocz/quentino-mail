@@ -232,6 +232,7 @@ function promo(value: any): WebPromoArea {
   return {
     on: !!value?.on,
     look,
+    layout: value?.layout === 'kompakt' || value?.layout === 'pruh' ? value.layout : 'plne',
     bg: barva(value?.bg, zaklad.bg),
     fg: barva(value?.fg, zaklad.fg),
     accent: barva(value?.accent, zaklad.accent),

@@ -731,6 +731,33 @@ for (const okno of OKNA) {
         await web.waitForTimeout(150);
         say('  ťuknutí na kód ho zkopíruje a řekne to', /Zkopírováno/.test(await web.locator('.q-promo-code span').textContent()));
         await web.screenshot({ path: path.join(SHOTS, 'texty-akcni-box-web.png') });
+        /* Rozložení (Patrik, 1. 12.: „zabírá to moc prostoru"): úsporné a pruh jsou nižší, kód a čas v řádku */
+        const vysky = {};
+        for (const layout of ['plne', 'kompakt', 'pruh']) {
+          planWeb.plans[0].promo.layout = layout;
+          const jina = stranka.replace(/localStorage\.setItem\("quentino-texty-1", JSON\.stringify\(\{ at: Date\.now\(\), data: .*?\}\)\);/s,
+            `localStorage.setItem("quentino-texty-1", JSON.stringify({ at: Date.now(), data: ${JSON.stringify(planWeb)} }));`);
+          await web.route(`https://${domena}/**`, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: jina }));
+          await web.goto(`https://${domena}/p/ksandy-${layout}`);
+          await web.waitForTimeout(400);
+          vysky[layout] = await web.evaluate(() => {
+            const b = document.getElementById('q-promo');
+            const kod = b?.querySelector('.q-promo-code')?.getBoundingClientRect();
+            const cas = b?.querySelector('.q-promo-cas');
+            return {
+              v: Math.round(b?.getBoundingClientRect().height ?? 0),
+              kodV: Math.round(kod?.height ?? 0),
+              cas: cas && getComputedStyle(cas).display !== 'none' ? cas.textContent : '',
+              text: !!b?.querySelector('.q-promo-text') && getComputedStyle(b.querySelector('.q-promo-text')).display !== 'none'
+            };
+          });
+          await web.locator('#q-promo').screenshot({ path: path.join(SHOTS, `texty-akcni-box-${layout}.png`) });
+        }
+        say('  rozložení: úsporné a pruh jsou nižší, čas jedním řádkem, kód pořád jde trefit (≥ 40 bodů)',
+          vysky.kompakt.v < vysky.plne.v * 0.75 && vysky.pruh.v < vysky.kompakt.v && /\d d \d\d:\d\d:\d\d/.test(vysky.kompakt.cas)
+            && !vysky.pruh.text && vysky.pruh.kodV >= 40 && vysky.kompakt.kodV >= 40,
+          JSON.stringify(vysky));
+        planWeb.plans[0].promo.layout = 'plne';
       } else {
         say('  slovenský web: slovenský nadpis i kód, chybějící text padá na češtinu',
           box.nadpis.includes('Zľava 20 %') && box.kod === 'BLACK20SK' && box.tucne === 'doprava zdarma', JSON.stringify(box));

@@ -3087,6 +3087,12 @@ export interface WebPromoArea {
   on: boolean;
   /** Vzhled: předvolba a barvy (#rrggbb) */
   look: 'blackfriday' | 'vanoce' | 'sleva' | 'info' | 'vlastni';
+  /**
+   * Rozložení. Patrik (1. 12.): „zabírá to moc prostoru… šetřivé zobrazení".
+   * plne = jako dosud; kompakt = nadpis se štítkem v řádku, kód a odpočet
+   * vedle sebe, odpočet jedním řádkem; pruh = jen nadpis, kód a čas v pruhu.
+   */
+  layout: 'plne' | 'kompakt' | 'pruh';
   bg: string;
   fg: string;
   accent: string;

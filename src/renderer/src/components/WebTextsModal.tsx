@@ -129,7 +129,7 @@ function localNow(offsetMinutes = 0): string {
 function blankPromo(): WebPromoArea {
   const l = PROMO_LOOKS.sleva;
   return {
-    on: false, look: 'sleva', bg: l.bg, fg: l.fg, accent: l.accent, border: l.border, icon: l.icon,
+    on: false, look: 'sleva', layout: 'kompakt', bg: l.bg, fg: l.fg, accent: l.accent, border: l.border, icon: l.icon,
     badge: emptyText(), title: emptyText(), text: emptyText(), code: emptyText(),
     countdown: 'end', countTo: '', countToMs: 0, countLabel: { cz: 'Akce končí za', sk: 'Akcia končí o', en: 'Ends in' },
     linkText: emptyText(), linkHref: emptyText()
@@ -324,7 +324,8 @@ function PromoArea({ promo, lang, konecMs, onChange }: {
     bg: promo.bg, fg: promo.fg, accent: promo.accent, border: promo.border, icon: promo.icon,
     badge: pick(promo.badge), title: pick(promo.title), text: pick(promo.text), code: pick(promo.code),
     countLabel: pick(promo.countLabel), linkText: pick(promo.linkText),
-    odpocet: Number.isFinite(cil) ? Math.max(0, cil - Date.now()) : null
+    odpocet: Number.isFinite(cil) ? Math.max(0, cil - Date.now()) : null,
+    layout: promo.layout
   }, lang);
   const doc = `<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:12px;background:#fff;font:15px/1.4 system-ui,sans-serif}`
     + `.ukazka{background:#ececec;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#333}${PROMO_CSS}</style>`
@@ -353,6 +354,18 @@ function PromoArea({ promo, lang, konecMs, onChange }: {
                 );
               })}
               <button type="button" className={`pk-seg-btn ${promo.look === 'vlastni' ? 'on' : ''}`} onClick={() => put({ look: 'vlastni' })}>Vlastní</button>
+            </div>
+          </div>
+          {/* Patrik (1. 12.): „zabírá to moc prostoru… šetřivé zobrazení… více možností" */}
+          <div className="field">
+            <label>Rozložení</label>
+            <div className="pk-seg wt-promo-rozlozeni" role="group" aria-label="Rozložení">
+              {([['plne', 'Plné', 'Velký box: štítek, nadpis, text, kód přes celou šířku, odpočet v dlaždicích'],
+                ['kompakt', 'Úsporné', 'Štítek s nadpisem v řádku, kód a odpočet vedle sebe — zhruba poloviční výška'],
+                ['pruh', 'Pruh', 'Jen nadpis, kód a čas v jednom pruhu; text se neukazuje']] as const).map(([id, nazev, tip]) => (
+                <button key={id} type="button" className={`pk-seg-btn ${(promo.layout ?? 'plne') === id ? 'on' : ''}`} data-tip={tip}
+                  onClick={() => put({ layout: id })}>{nazev}</button>
+              ))}
             </div>
           </div>
           <div className="wt-promo-barvy">

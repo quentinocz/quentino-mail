@@ -1109,6 +1109,10 @@ const TEMPLATE = String.raw`
     /* Dny se nezobrazí, když zbývá míň než den */
     var first = el.querySelector("i");
     if (first) first.style.display = vals[0] > 0 ? "" : "none";
+    /* Úsporné rozložení a pruh: odpočet jedním řádkem „2 d 04:13:22" */
+    var cas = el.querySelector(".q-promo-cas");
+    var dva = function (n) { return (n < 10 ? "0" : "") + n; };
+    if (cas) cas.textContent = (vals[0] > 0 ? vals[0] + " d " : "") + dva(vals[1]) + ":" + dva(vals[2]) + ":" + dva(vals[3]);
     return left > 0 && units;
   }
 
@@ -1136,25 +1140,32 @@ const TEMPLATE = String.raw`
 
     var box = document.createElement("section");
     box.id = "q-promo";
-    box.className = "q-promo";
+    /* Rozložení: plné, úsporné (kód a odpočet v řádku), nebo jen pruh */
+    var layout = p.layout === "kompakt" || p.layout === "pruh" ? p.layout : "plne";
+    box.className = "q-promo q-promo--" + layout;
     box.setAttribute("aria-label", pick(p.title) || pick(p.badge) || "Akce");
     box.style.setProperty("--qp-bg", promoColor(p.bg, "#fff4e5"));
     box.style.setProperty("--qp-fg", promoColor(p.fg, "#1f1f1f"));
     box.style.setProperty("--qp-accent", promoColor(p.accent, "#d9480f"));
     box.style.setProperty("--qp-border", promoColor(p.border, "#f59f00"));
 
+    var hlava = document.createElement("div");
+    hlava.className = "q-promo-hlava";
     var badge = pick(p.badge);
-    if (badge) { var b = document.createElement("span"); b.className = "q-promo-badge"; b.textContent = badge; box.appendChild(b); }
+    if (badge) { var b = document.createElement("span"); b.className = "q-promo-badge"; b.textContent = badge; hlava.appendChild(b); }
     var title = pick(p.title);
     if (title) {
       var h = document.createElement("p");
       h.className = "q-promo-title";
       h.textContent = (p.icon ? p.icon + " " : "") + title;
-      box.appendChild(h);
+      hlava.appendChild(h);
     }
+    if (hlava.firstChild) box.appendChild(hlava);
     var text = pick(p.text);
     if (text) { var t = document.createElement("p"); t.className = "q-promo-text"; richInto(t, text); box.appendChild(t); }
 
+    var radek = document.createElement("div");
+    radek.className = "q-promo-radek";
     var code = pick(p.code);
     if (code) {
       var btn = document.createElement("button");
@@ -1171,7 +1182,7 @@ const TEMPLATE = String.raw`
           setTimeout(function () { l.textContent = PROMO_COPY[LANG] || PROMO_COPY.cz; }, 2200);
         });
       });
-      box.appendChild(btn);
+      radek.appendChild(btn);
     }
 
     if (p.countdown !== "none" && p.countToMs > Date.now()) {
@@ -1190,13 +1201,18 @@ const TEMPLATE = String.raw`
         tile.appendChild(sm);
         count.appendChild(tile);
       }
-      box.appendChild(count);
+      var cas = document.createElement("b");
+      cas.className = "q-promo-cas";
+      count.appendChild(cas);
+      radek.appendChild(count);
       promoCountdown(count, p.countToMs);
       promoTick = setInterval(function () {
         if (document.hidden) return;
         if (!promoCountdown(count, p.countToMs)) { clearInterval(promoTick); promoTick = null; applyPromo(overrides()); }
       }, 1000);
     }
+
+    if (radek.firstChild) box.appendChild(radek);
 
     var linkText = pick(p.linkText);
     var href = p.linkHref ? (p.linkHref[LANG] || p.linkHref.cz || "") : "";
