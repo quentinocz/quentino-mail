@@ -18,7 +18,8 @@ import type { ShopOrder } from '../../shared/types';
 import {
   AdsConfig, AdsStatus, AdsOverview, AdsSystemTile, AdsAlert, AdsDay, AdsCampaignRow,
   AdsProducts, AdsProductRow, AdsSegment, AdsShipMethod, AdsGoogleCustomer, AdsProposals, AdsChange,
-  AdsProposal, AdsAccount, AdsSeasons, AdsSeasonPlan, AdsAutopilotState, AdsMetaAccount
+  AdsProposal, AdsAccount, AdsSeasons, AdsSeasonPlan, AdsAutopilotState, AdsMetaAccount,
+  AdsCampaignPlan, AdsAudienceKind, AdsSystem
 } from '../../shared/ads';
 import {
   orderMoney, marginTable, productMargin, targetPno, shiftDay, localDay, PriceInfo, OrderMoney
@@ -32,6 +33,8 @@ import * as prop from './proposals';
 import * as chat from './chat';
 import * as chatsStore from './chats';
 import * as seas from './seasons';
+import * as plansMod from './plans';
+import * as audiencesMod from './audiences';
 import * as auto from './autopilot';
 import {
   getAdsConfig, saveAdsConfig, saveCampaigns, saveDays, syncConfig, syncStats, isShared,
@@ -1072,12 +1075,22 @@ export function feedText(daysWanted = 30): string {
   const data = products(daysWanted, 'all');
   const byCode = new Map(catalog.products.map(p => [p.code, p]));
   const out = new Set(prop.excludedCodes().map(one => one.code));
-  const rows: { id: string; segment: AdsSegment; band: string; out: boolean }[] = [];
+  const stitky = plansMod.stitkyProduktu(localDay());
+  const rows: { id: string; segment: AdsSegment; band: string; out: boolean; plan: string }[] = [];
+  const hotove = new Set<string>();
   for (const row of data.rows) {
     const band = marginBand(row.margin);
     const off = out.has(row.code);
-    rows.push({ id: row.code, segment: row.segment, band, out: off });
-    for (const variant of byCode.get(row.code)?.variants ?? []) rows.push({ id: variant, segment: row.segment, band, out: off });
+    const plan = stitky.get(row.code) ?? '';
+    hotove.add(row.code);
+    rows.push({ id: row.code, segment: row.segment, band, out: off, plan });
+    for (const variant of byCode.get(row.code)?.variants ?? []) rows.push({ id: variant, segment: row.segment, band, out: off, plan });
+  }
+  /* Produkty z plánu, které zatím v reklamách nebyly (nové, bez dat) — se štítkem plánu */
+  for (const [code, plan] of stitky) {
+    if (hotove.has(code)) continue;
+    rows.push({ id: code, segment: 'novinky' as AdsSegment, band: '', out: false, plan });
+    for (const variant of byCode.get(code)?.variants ?? []) rows.push({ id: variant, segment: 'novinky' as AdsSegment, band: '', out: false, plan });
   }
   return supplementalTsv(rows);
 }
@@ -1133,6 +1146,8 @@ export async function tick(): Promise<void> {
     try { if (chatsStore.shareChats()) emit({ chats: true }); } catch { /* složka příště */ }
     // Návrhy schválené na Macu bez přihlášení provede ten přihlášený
     try { if (await prop.applyApproved(getAdsConfig(), feedAfter) > 0) emit(); } catch { /* stav je u návrhu */ }
+    // Plány kampaní: zapnout v den startu, vypnout po konci
+    try { if (await plansMod.tik(getAdsConfig(), { vystavFeed: () => publishFeed() }, localDay()) > 0) emit({ plans: true }); } catch { /* příště */ }
     if (now.getHours() < 3) return;
     const day = localDay(now);
     if (lastRun()?.day === day) return;
@@ -1506,4 +1521,82 @@ export function disconnectSklik(): AdsStatus {
 
 export async function googleCustomers(): Promise<AdsGoogleCustomer[]> {
   return google.listCustomers(getAdsConfig());
+}
+
+/* ---------- plány kampaní a publika ---------- */
+
+function kurzUctu(cfg: AdsConfig, system: AdsSystem, ucet: string): number {
+  const cur = system === 'meta' ? cfg.meta.currency : system === 'sklik' ? 'CZK' : accountInfo(cfg, ucet).currency;
+  return /eur/i.test(cur) ? cfg.eurRate : 1;
+}
+
+function akcePlanu(cfg: AdsConfig): plansMod.Akce {
+  return {
+    vystavFeed: async () => {
+      if (!webStorage().key) throw new Error('Doplňkový feed se nevystavuje (chybí úložiště u Textů na webu).');
+      await publishFeed();
+    },
+    kurz: (system, ucet) => kurzUctu(cfg, system, ucet),
+    produktyProMetu: codes => {
+      const set = new Set(codes);
+      return (getDb().prepare('SELECT code, title_cz, url_cz, image, price_num FROM products').all() as any[])
+        .filter(r => set.has(String(r.code)) && /^https?:\/\//.test(String(r.image ?? '')) && /^https?:\/\//.test(String(r.url_cz ?? '')))
+        .map(r => ({ title: String(r.title_cz ?? ''), url: String(r.url_cz), image: String(r.image), price: r.price_num ?? null }));
+    }
+  };
+}
+
+/** Data pro kontrolu plánu: výkon produktů, ROAS účtu, marže, průměrná objednávka, co je připojené. */
+export function planData(): plansMod.PlanData {
+  const cfg = getAdsConfig();
+  const rows = products(90, 'all').rows;
+  const o = overview(90, 'all');
+  const cost = o.systems.reduce((a, s) => a + (s.connected ? s.cost : 0), 0);
+  const value = o.systems.reduce((a, s) => a + (s.connected ? s.value : 0), 0);
+  return {
+    produkty: rows.map(r => ({ code: r.code, cost: r.cost, value: r.value, conversions: r.conversions })),
+    roasUctu: cost > 0 && value > 0 ? value / cost : null,
+    marze: o.margin ?? cfg.fallbackMargin,
+    objednavka: o.orders.value ? (o.revenue.value ?? 0) / o.orders.value : 0,
+    zivych: {
+      google: activeAccounts(cfg).length > 0, sklik: cfg.sklik.enabled,
+      meta: cfg.meta.enabled && !!cfg.meta.accountId, ga4: audiencesMod.pripojeno(cfg, 'ga4')
+    }
+  };
+}
+
+export function plansList(): AdsCampaignPlan[] { return plansMod.vsechny(); }
+export function planGet(id: string): AdsCampaignPlan | null { return plansMod.nacti(id); }
+
+/** Schválit a připravit (štítek, publika, kampaně pozastavené). */
+export async function planApprove(id: string): Promise<AdsCampaignPlan> {
+  const cfg = getAdsConfig();
+  const plan = await plansMod.priprav(cfg, id, akcePlanu(cfg), p => emit({ plan: p.id }));
+  /* Start dnes → zapnout hned */
+  try { await plansMod.tik(cfg, akcePlanu(cfg), localDay()); } catch { /* příště */ }
+  emit({ plans: true });
+  return plansMod.nacti(plan.id) ?? plan;
+}
+
+export function planUpdate(id: string, patch: Parameters<typeof plansMod.uprav>[1]): AdsCampaignPlan {
+  const plan = plansMod.uprav(id, patch);
+  emit({ plans: true });
+  return plan;
+}
+
+export async function planCancel(id: string): Promise<AdsCampaignPlan> {
+  const cfg = getAdsConfig();
+  const plan = await plansMod.zrus(cfg, id, akcePlanu(cfg));
+  emit({ plans: true });
+  return plan;
+}
+
+export async function audiencesOverview(): Promise<audiencesMod.AudienceState[]> {
+  return audiencesMod.prehled(getAdsConfig());
+}
+
+export async function audienceCreate(system: 'ga4' | 'meta' | 'sklik', kind: AdsAudienceKind): Promise<string> {
+  const id = await audiencesMod.zajisti(getAdsConfig(), system, kind);
+  emit({ audiences: true });
+  return id;
 }

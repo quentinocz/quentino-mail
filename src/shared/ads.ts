@@ -118,6 +118,10 @@ export interface AdsConfig {
     name: string;
     currency: string;
     market: string;
+    /** Pixel (sada dat) — pro publika a nákupní kampaně; prázdné = dohledá se */
+    pixelId?: string;
+    /** Facebooková stránka, za kterou reklamy běží; prázdné = dohledá se */
+    pageId?: string;
   };
   /** Co smí autopilot sám (sdílené mezi Macy, včetně zabrzdění) */
   autopilot: AdsAutopilotConfig;
@@ -189,6 +193,8 @@ export type AdsOp =
   | {
     kind: 'campaign-create'; account: string; market: string; name: string; budget: number; troas: number;
     segment: string; merchantId: string; feedLabel: string; geo: number[];
+    /** Podle kterého štítku se produkty vybírají (výchozí INDEX0 = segment; plány kampaní INDEX3) */
+    labelIndex?: 'INDEX0' | 'INDEX3';
   }
   /** Pozastavit / zapnout kampaň (Google, Sklik, Meta) */
   | { kind: 'status'; campaignId: string; from: 'ENABLED' | 'PAUSED'; to: 'ENABLED' | 'PAUSED'; account?: string }
@@ -368,6 +374,8 @@ export interface AdsChatTurn {
   notes?: string[];
   /** U odpovědi: co si poradce dohledal (pro „Podívané do dat") */
   steps?: string[];
+  /** U odpovědi: plány kampaní, které z ní vznikly (ID) */
+  plans?: string[];
   at?: string;
 }
 
@@ -390,6 +398,8 @@ export interface AdsChatReply {
   answer: string;
   proposals: AdsProposal[];
   notes: string[];
+  /** Plány kampaní z odpovědi */
+  plans?: AdsCampaignPlan[];
 }
 
 /** Stav připojení a posledního běhu — mění se na každém Macu jinak. */
@@ -611,3 +621,116 @@ export const DEFAULT_ADS_CONFIG: AdsConfig = {
   feedToken: '',
   updatedAt: ''
 };
+
+/* ---------- plán kampaní (poradce → schválení → provedení) ---------- */
+
+/**
+ * Patrik (2. 12.): „do poradce napíše uživatel, aby vymyslel kampaň na
+ * Vánoce, případně vybral produkty nebo kategorie, a poradce sám promyslí,
+ * sestaví sadu kampaní napříč Google/Sklik/Meta a vše vhodně nastaví,
+ * případně doporučí úpravy oproti původní představě a vysvětlí proč…
+ * uživatel to schválí a aplikace zařídí vše potřebné."
+ */
+export type AdsPlanCampaignType = 'shopping' | 'search' | 'meta-sales' | 'meta-remarketing' | 'sklik-search';
+export type AdsPlanItemStatus = 'planned' | 'ready' | 'running' | 'ended' | 'failed' | 'skipped';
+
+export interface AdsPlanCampaign {
+  key: string;
+  system: AdsSystem;
+  type: AdsPlanCampaignType;
+  name: string;
+  market: string;
+  /** Kč bez DPH za den */
+  budgetDay: number;
+  /** Cílové ROAS (násobek; 0 = bez cíle, nabízení na maximum hodnoty) */
+  troas: number;
+  /** K čemu kampaň v plánu je („hlavní prodej", „připomenutí košíku"…) */
+  role: string;
+  why: string;
+  /** Vyhledávání: klíčová slova, vylučující slova, texty a cílová stránka */
+  keywords: { text: string; match: 'EXACT' | 'PHRASE' | 'BROAD' }[];
+  negatives: string[];
+  headlines: string[];
+  descriptions: string[];
+  finalUrl: string;
+  /** Meta: text nad reklamou; publikum (klíč z `audiences`) */
+  primaryText: string;
+  audience: string;
+  /** Jde v tomhle nastavení založit automaticky (systém připojený, typ podporovaný) */
+  supported: boolean;
+  /** Proč nejde (nebo co se musí doplnit) */
+  note: string;
+  status: AdsPlanItemStatus;
+  externalId: string;
+  /** Pomocná ID pro vrácení (rozpočet Googlu, sada reklam Mety) */
+  extra: Record<string, string>;
+  error: string;
+}
+
+export type AdsAudienceKind = 'cart' | 'viewers' | 'visitors' | 'buyers' | 'lookalike';
+
+export interface AdsPlanAudience {
+  key: string;
+  /** ga4 = publikum v Google Analytics (samo se sdílí do Google Ads), meta, sklik */
+  system: 'ga4' | 'meta' | 'sklik';
+  kind: AdsAudienceKind;
+  name: string;
+  days: number;
+  why: string;
+  supported: boolean;
+  note: string;
+  status: AdsPlanItemStatus;
+  externalId: string;
+  error: string;
+}
+
+export interface AdsPlanStep { at: string; title: string; ok: boolean; detail: string }
+
+export interface AdsCampaignPlan {
+  id: string;
+  chatId: string;
+  createdAt: string;
+  updatedAt: string;
+  status: 'draft' | 'preparing' | 'ready' | 'running' | 'done' | 'partial' | 'failed' | 'dismissed' | 'cancelled';
+  name: string;
+  /** Zadání uživatele, jak ho napsal */
+  brief: string;
+  /** 2–3 věty: co plán dělá a proč */
+  summary: string;
+  start: string;
+  end: string;
+  market: string;
+  /** Výběr produktů a štítek, pod kterým jde do feedu (custom_label_3) */
+  products: {
+    label: string;
+    codes: string[];
+    categories: string[];
+    count: number;
+    sample: { code: string; title: string; image: string }[];
+    /** Výkon vybraných produktů v reklamách za posledních 90 dní */
+    history: { cost: number; value: number; roas: number | null; orders: number };
+  };
+  campaigns: AdsPlanCampaign[];
+  audiences: AdsPlanAudience[];
+  /** Co poradce oproti zadání změnil a proč */
+  changes: { from: string; to: string; why: string }[];
+  risks: string[];
+  /** Odhad za celé období (Kč bez DPH): od poradce a kontrola z dat */
+  forecast: { cost: number; revenue: number; profit: number; orders: number; basis: string };
+  /** Zapnout kampaně automaticky v den startu a vypnout po konci */
+  autoStart: boolean;
+  steps: AdsPlanStep[];
+}
+
+/** Publikum v systému — co je a co chybí (okno Publika) */
+export interface AdsAudienceState {
+  system: 'ga4' | 'meta' | 'sklik';
+  kind: AdsAudienceKind;
+  name: string;
+  days: number;
+  why: string;
+  connected: boolean;
+  exists: boolean;
+  externalId: string;
+  error: string;
+}

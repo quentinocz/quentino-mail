@@ -140,7 +140,7 @@ check('pásmo marže', [seg.marginBand(0.73), seg.marginBand(0.55), seg.marginBa
 check('doplňkový feed (TSV) i se štítkem vyřazení', seg.supplementalTsv([
   { id: 'PS120', segment: 'hvezdy', band: 'marze-70-plus' },
   { id: 'PZ1', segment: 'zrouti', band: 'marze-30-50', out: true }]),
-  'id\tcustom_label_0\tcustom_label_1\tcustom_label_2\nPS120\thvezdy\tmarze-70-plus\t\nPZ1\tzrouti\tmarze-30-50\tvyradit\n');
+  'id\tcustom_label_0\tcustom_label_1\tcustom_label_2\tcustom_label_3\nPS120\thvezdy\tmarze-70-plus\t\t\nPZ1\tzrouti\tmarze-30-50\tvyradit\t\n');
 
 /* ---------- odpovědi Google Ads ---------- */
 console.log('\nGoogle Ads: převod odpovědí');
@@ -1169,6 +1169,184 @@ if (fs.existsSync(feedFile)) {
     [engineOk, Array.isArray(view.open), typeof view.dataDays], [true, true, 'number']);
 } else {
   console.log('\n(katalog e-shopu není po ruce — celý průchod se přeskakuje)');
+}
+
+/* ---------- plán kampaní a publika ---------- */
+console.log('\nPlán kampaní z poradce');
+{
+  const plans = require(path.join(DIST, 'ads/plans.js'));
+  const aud = require(path.join(DIST, 'ads/audiences.js'));
+  const g4 = require(path.join(DIST, 'ads/google.js'));
+  const segm = require(path.join(DIST, 'ads/segments.js'));
+  const gdata = require(path.join(DIST, 'ga4data.js'));
+  for (const [code, title, cat, stock] of [['TPLAN1', 'Kšandy vánoční červené', 'Testkšandy > Široké', 5], ['TPLAN2', 'Motýlek sametový vínový', 'Motýlky', 3],
+    ['TPLAN3', 'Kšandy úzké černé', 'Testkšandy > Úzké', 0], ['TPLAN4', 'Dárková sada kšandy + motýlek', 'Dárkové sady', 8]]) {
+    db.prepare("INSERT OR REPLACE INTO products (code, title_cz, url_cz, image, category, stock, price_num) VALUES (?,?,?,?,?,?,?)")
+      .run(code, title, `https://www.quentino.cz/${code.toLowerCase()}`, `https://cdn.quentino.cz/${code.toLowerCase()}.jpg`, cat, stock, 590);
+  }
+  const base = store.getAdsConfig();
+  store.saveAdsConfig({
+    google: { ...base.google, merchantId: '999', accounts: [{ id: '1234567890', name: 'CZ', currency: 'CZK', market: 'cz', enabled: true, login: '' }] },
+    sklik: { enabled: true, userId: '', name: 'Sklik' },
+    meta: { enabled: true, accountId: 'act_55', name: 'Meta', currency: 'CZK', market: 'cz' },
+    guards: { ...base.guards, monthlyBudget: 20000 }
+  });
+  const cfgP = store.getAdsConfig();
+  const dnes = new Date(); const d = n => { const x = new Date(dnes.getTime() + n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const data = { produkty: [{ code: 'TPLAN1', cost: 2000, value: 14000, conversions: 20 }, { code: 'TPLAN2', cost: 1000, value: 5000, conversions: 8 }],
+    roasUctu: 5, marze: 0.5, objednavka: 700, zivych: { google: true, sklik: true, meta: true, ga4: true } };
+  const vstup = {
+    nazev: 'Vánoce 2026', shrnuti: 'Dárky na Vánoce.', od: d(-3), do: d(20), trh: 'cz',
+    produkty: { kody: ['TPLAN2', 'NENI'], kategorie: ['testkšandy'] },
+    kampane: [
+      { system: 'google', typ: 'nakupy', nazev: 'Vánoce – Nákupy', rozpocet_den: 400, troas: 5, role: 'hlavní prodej', proc: 'ROAS 7×' },
+      { system: 'google', typ: 'vyhledavani', nazev: 'Vánoce – Vyhledávání', rozpocet_den: 150, proc: 'dárkové dotazy',
+        klicova_slova: [{ text: 'kšandy dárek', shoda: 'PHRASE' }, 'Vánoční kšandy!'], vylucujici: ['zdarma'],
+        nadpisy: ['Kšandy jako dárek pod stromeček', 'Doručení do Vánoc', 'Skladem 300+ vzorů', 'Velmi dlouhý nadpis, který se do třiceti znaků určitě nevejde'],
+        popisky: ['Ručně šité kšandy a motýlky. Objednejte do 18. 12. a doručíme do Vánoc.', 'Dárková krabička zdarma.'], url: 'https://www.quentino.cz/ksandy/' },
+      { system: 'sklik', typ: 'vyhledavani', nazev: 'Vánoce – Sklik', rozpocet_den: 50, proc: 'Seznam', klicova_slova: ['kšandy'], nadpisy: ['Kšandy na Vánoce', 'Doručíme včas'], popisky: ['Dárek, který potěší.'] },
+      { system: 'meta', typ: 'prodej', nazev: 'Vánoce – Meta', rozpocet_den: 200, proc: 'noví lidé', text: 'Hledáte dárek? Kšandy a motýlky.' },
+      { system: 'meta', typ: 'remarketing', nazev: 'Vánoce – košík', rozpocet_den: 80, proc: 'košík', publikum: 'kosik' },
+      { system: 'google', typ: 'pmax', nazev: 'PMax', rozpocet_den: 100, proc: 'x' },
+      { system: 'google', typ: 'vyhledavani', nazev: 'Bez textů', rozpocet_den: 100, proc: 'x', klicova_slova: ['x y'] }
+    ],
+    publika: [{ klic: 'kosik', system: 'meta', druh: 'cart', dny: 30 }, { system: 'ga4', druh: 'buyers' }, { system: 'sklik', druh: 'viewers' }],
+    upravy: [{ puvodne: 'jen Meta', navrh: 'Nákupy Googlu jako hlavní', proc: 'ROAS 7× proti 2× na Metě' }]
+  };
+  const { plan, poznamky } = plans.normalizuj(vstup, cfgP, data, 'chat1', 'Vymysli kampaň na Vánoce na kšandy a motýlky');
+  check('produkty: kódy + kategorie, bez vyprodaných a neznámých; štítek pro feed',
+    [plan.products.codes.sort(), plan.products.label, plan.products.history.roas], [['TPLAN1', 'TPLAN2'], 'vanoce-2026', 6.3]);
+  check('  začátek v minulosti → dnes; upozornění pro model', [plan.start, poznamky.some(n => /v minulosti/.test(n)), poznamky.some(n => /NENI/.test(n)), poznamky.some(n => /není skladem/.test(n))],
+    [d(0), true, true, true]);
+  check('kampaně: co jde založit (PMax ne, Vyhledávání bez textů ne), Sklik zvednut na minimum 100 Kč',
+    plan.campaigns.map(k => [k.system, k.type, k.supported, k.budgetDay]),
+    [['google', 'shopping', true, 400], ['google', 'search', true, 150], ['sklik', 'sklik-search', true, 100], ['meta', 'meta-sales', true, 200],
+      ['meta', 'meta-remarketing', true, 80], ['google', 'search', false, 100], ['google', 'search', false, 100]]);
+  const hledani = plan.campaigns[1];
+  check('  texty v limitech (nadpis ≤ 30, popisek ≤ 90), slova očištěná', [hledani.headlines.every(h => h.length <= 30), hledani.headlines.length,
+    hledani.keywords.map(k => [k.text, k.match])], [true, 4, [['kšandy dárek', 'PHRASE'], ['vánoční kšandy', 'PHRASE']]]);
+  check('publika: Sklik „prohlížeči" neumí, ostatní ano', plan.audiences.map(a => [a.system, a.kind, a.supported]), [['meta', 'cart', true], ['ga4', 'buyers', true], ['sklik', 'viewers', false]]);
+  check('úpravy proti zadání a kontrolní odhad z dat (ROAS vybraných produktů)', [plan.changes[0].to, /ROAS vybraných produktů 6\.3×/.test(plan.forecast.basis), plan.forecast.cost],
+    ['Nákupy Googlu jako hlavní', true, (400 + 150 + 100 + 200 + 80) * 21]);
+  check('  plán nad měsíčním stropem → riziko', plan.risks.some(r => /měsíční strop/.test(r)), true);
+
+  /* Google Vyhledávání: struktura operací */
+  const ops = g4.searchCampaignOps('1234567890', { name: 'X', budget: 150, troas: 0, geo: [2203], language: 1021, keywords: hledani.keywords,
+    negatives: ['zdarma'], headlines: hledani.headlines, descriptions: hledani.descriptions, finalUrl: hledani.finalUrl });
+  const camp = ops.find(o => o.campaignOperation).campaignOperation.create;
+  const ad = ops.find(o => o.adGroupAdOperation).adGroupAdOperation.create.ad;
+  check('Google Vyhledávání: pozastavená, maximum hodnoty, jazyk čeština, vylučující slovo, slova, responzivní reklama',
+    [camp.status, camp.advertisingChannelType, JSON.stringify(camp.maximizeConversionValue),
+      ops.some(o => o.campaignCriterionOperation?.create.language?.languageConstant === 'languageConstants/1021'),
+      ops.filter(o => o.campaignCriterionOperation?.create.negative).length, ops.filter(o => o.adGroupCriterionOperation).length,
+      ad.responsiveSearchAd.headlines.length, ad.finalUrls[0]],
+    ['PAUSED', 'SEARCH', '{}', true, 1, 2, 4, 'https://www.quentino.cz/ksandy/']);
+  /* Nákupy z plánu: produkty podle custom_label_3 */
+  const shop = g4.shoppingCampaignOps('1', { kind: 'campaign-create', account: '1', market: 'cz', name: 'N', budget: 400, troas: 5, segment: plan.products.label,
+    labelIndex: 'INDEX3', merchantId: '9', feedLabel: '', geo: [2203] });
+  check('Nákupy z plánu vybírají štítek plánu (custom_label_3)', shop.filter(o => o.adGroupCriterionOperation?.create.listingGroup.type === 'UNIT')
+    .map(o => o.adGroupCriterionOperation.create.listingGroup.caseValue.productCustomAttribute.index), ['INDEX3', 'INDEX3']);
+  check('doplňkový feed má sloupec se štítkem plánu', segm.supplementalTsv([{ id: 'A', segment: 'hvezdy', band: 'm40', plan: 'vanoce' }]),
+    'id\tcustom_label_0\tcustom_label_1\tcustom_label_2\tcustom_label_3\nA\thvezdy\tm40\t\tvanoce\n');
+  /* Sklik a Meta: zadání */
+  const sk = plans.sklikZadani(plan.campaigns[2], plan.start, plan.end);
+  check('Sklik: kampaň pozastavená s koncem, rozpočet v haléřích, textová reklama', [sk.kampan.status, sk.kampan.type, sk.kampan.dayBudget, sk.kampan.endDate, sk.reklama.adType, sk.reklama.headline1],
+    ['suspend', 'fulltext', 10000, plan.end, 'eta', 'Kšandy na Vánoce']);
+  const mz = plans.metaZadani(cfgP, plan, plan.campaigns[3], '777', '888', [{ title: 'A', url: 'https://a', image: 'https://a.jpg' }, { title: 'B', url: 'https://b', image: 'https://b.jpg' }], { include: [], exclude: ['K1'] }, 1);
+  const tg = JSON.parse(mz.sada.targeting);
+  check('Meta: kampaň pozastavená na nákupy, rozpočet v haléřích, sada s koncem, vyloučení zákazníci, karusel produktů',
+    [mz.kampan.status, mz.kampan.objective, mz.kampan.daily_budget, JSON.parse(mz.sada.promoted_object).pixel_id, mz.sada.end_time.slice(0, 10),
+      tg.excluded_custom_audiences[0].id, tg.targeting_automation.advantage_audience, JSON.parse(mz.kreativa.object_story_spec).link_data.child_attachments.length],
+    ['PAUSED', 'OUTCOME_SALES', '20000', '777', plan.end, 'K1', 1, 2]);
+  /* Publika: tvar pro GA4, Metu a Sklik */
+  const ga4Cart = aud.ga4Telo(aud.STANDARD[0]);
+  check('publikum GA4: košík bez nákupu (add_to_cart, vyloučit purchase), 30 dní',
+    [ga4Cart.displayName, ga4Cart.membershipDurationDays, ga4Cart.filterClauses.map(c => [c.clauseType, c.simpleFilter.filterExpression.andGroup.filterExpressions[0].orGroup.filterExpressions[0].eventFilter.eventName])],
+    ['Quentino · Košík bez nákupu 30 d', 30, [['INCLUDE', 'add_to_cart'], ['EXCLUDE', 'purchase']]]);
+  const metaCart = aud.metaPravidlo(aud.STANDARD[0], '777');
+  check('publikum Meta: AddToCart z pixelu, bez Purchase', [metaCart.inclusions.rules[0].filter.filters[0].value, metaCart.exclusions.rules[0].filter.filters[0].value, metaCart.inclusions.rules[0].retention_seconds],
+    ['AddToCart', 'Purchase', 30 * 86400]);
+  check('publikum Sklik: košík podle adresy', aud.sklikTelo(aud.STANDARD[0]).conditionGroups[0].conditions[0], { type: 'contains', value: '/kosik' });
+
+  /* Příprava: vše v účtech pozastavené, publika, štítek ve feedu */
+  plans.uloz(plan);
+  const seen = [];
+  db.prepare("INSERT OR REPLACE INTO settings(key, value) VALUES ('adsGoogleRefresh','r'),('adsGoogleSecret','s'),('adsSklikToken','tok'),('adsMetaToken','mt'),('ga4PropertyId','412')").run();
+  gdata.nastavToken(async () => 't', 'sa@x.iam.gserviceaccount.com');
+  gdata.nastavFetch(async (url, init) => {
+    seen.push({ u: String(url), body: init.body ? JSON.parse(init.body) : null });
+    const json = /audiences\?/.test(url) ? { audiences: [] } : { name: 'properties/412/audiences/9' };
+    return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+  let googleStav = 'PAUSED';
+  global.fetch = async (url, init = {}) => {
+    const u = String(url);
+    let body = null;
+    try { body = init.body ? (typeof init.body === 'string' ? JSON.parse(init.body) : Object.fromEntries(new URLSearchParams(String(init.body)))) : null; } catch { body = String(init.body); }
+    seen.push({ u, body, method: init.method });
+    const reply = (json) => ({ ok: true, status: 200, json: async () => json, text: async () => JSON.stringify(json) });
+    if (u.includes('oauth2')) return reply({ access_token: 't', expires_in: 3600 });
+    if (u.endsWith('googleAds:search')) return reply({ results: [] });
+    if (u.endsWith('googleAds:mutate')) return reply(body.validateOnly ? {} : { mutateOperationResponses: [
+      { campaignBudgetResult: { resourceName: 'customers/1234567890/campaignBudgets/7' } }, { campaignResult: { resourceName: `customers/1234567890/campaigns/${body.mutateOperations.some(o => o.campaignOperation?.create.advertisingChannelType === 'SEARCH') ? 62 : 61}` } }] });
+    if (u.endsWith('campaigns:mutate')) { googleStav = body.operations[0].update.status; return reply({ results: [{ resourceName: 'x' }] }); }
+    if (u.includes('api.sklik.cz')) {
+      const m = u.split('/').pop();
+      const r = { status: 200, session: 's' };
+      if (m === 'client.loginByToken') return reply({ ...r });
+      if (m === 'campaigns.create') return reply({ ...r, campaignIds: [301] });
+      if (m === 'groups.create') return reply({ ...r, groupIds: [302] });
+      if (m === 'retargeting.lists.list') return reply({ ...r, lists: [] });
+      if (m === 'campaigns.list') return reply({ ...r, campaigns: [{ id: 301, type: 'fulltext', status: 'suspend' }] });
+      return reply({ ...r });
+    }
+    if (u.includes('graph.facebook.com')) {
+      if (u.includes('/adspixels')) return reply({ data: [{ id: '777' }] });
+      if (u.includes('/promote_pages')) return reply({ data: [{ id: '888' }] });
+      if (u.includes('/customaudiences') && init.method !== 'POST') return reply({ data: [] });
+      if (u.includes('/customaudiences')) return reply({ id: 'A1' });
+      if (u.includes('/campaigns') && init.method === 'POST') return reply({ id: `M${seen.filter(x => x.u.includes('graph.facebook.com') && x.u.includes('/campaigns') && x.method === 'POST').length}` });
+      if (u.includes('/adsets')) return reply({ id: 'S1' });
+      if (u.includes('/adcreatives')) return reply({ id: 'C1' });
+      if (u.includes('/ads')) return reply({ id: 'AD1' });
+      return reply({ success: true, status: 'ACTIVE' });
+    }
+    return reply({});
+  };
+  let feedu = 0;
+  const akce = { vystavFeed: async () => { feedu += 1; }, kurz: () => 1,
+    produktyProMetu: codes => codes.map(c => ({ title: c, url: `https://www.quentino.cz/${c}`, image: `https://cdn/${c}.jpg`, price: 590 })) };
+  const hotovo = await plans.priprav(store.getAdsConfig(), plan.id, akce);
+  check('příprava: štítek ve feedu, publika, kampaně (bez nepodporovaných) — stav připraveno',
+    [feedu, hotovo.audiences.map(a => a.status), hotovo.campaigns.map(k => k.status), hotovo.status],
+    [1, ['ready', 'ready', 'planned'], ['ready', 'ready', 'ready', 'ready', 'ready', 'planned', 'planned'], 'ready']);
+  const gm = seen.filter(x => x.u.endsWith('googleAds:mutate'));
+  check('  Google: každá kampaň nejdřív naoko, pak doopravdy', gm.map(x => x.body.validateOnly), [true, false, true, false]);
+  check('  publikum GA4 se zakládá s oprávněním k úpravám', seen.some(x => /v1alpha\/properties\/412\/audiences$/.test(x.u) && x.body.displayName === 'Quentino · Zákazníci 540 d'), true);
+  check('  Meta remarketing cílí na publikum košíku z plánu', JSON.parse(seen.filter(x => x.u.includes('/adsets')).pop().body.targeting).custom_audiences[0].id, 'A1');
+  check('  Sklik: kampaň → sestava → slova → reklama', seen.filter(x => x.u.includes('api.sklik.cz') && /create$/.test(x.u)).map(x => x.u.split('/').pop()),
+    ['campaigns.create', 'groups.create', 'keywords.create', 'ads.create']);
+  check('  čísla z účtů u kampaní (pro zapnutí a vrácení)', hotovo.campaigns.slice(0, 5).map(k => k.externalId), ['61', '62', '301', 'M1', 'M2']);
+  check('štítek plánu jde do feedu u vybraných produktů', [...plans.stitkyProduktu(d(0)).entries()].sort(), [['TPLAN1', 'vanoce-2026'], ['TPLAN2', 'vanoce-2026']]);
+  /* Den startu (dnes) → zapnout; po konci → vypnout */
+  const z = await plans.tik(store.getAdsConfig(), akce, d(0));
+  const bezi = plans.nacti(plan.id);
+  check('den startu: kampaně se zapnou, plán běží', [z, bezi.status, bezi.campaigns.slice(0, 5).map(k => k.status), googleStav], [1, 'running', ['running', 'running', 'running', 'running', 'running'], 'ENABLED']);
+  await plans.tik(store.getAdsConfig(), akce, d(21));
+  const konec = plans.nacti(plan.id);
+  check('po konci: vypnout, plán hotový, štítek z feedu pryč', [konec.status, konec.campaigns[0].status, googleStav, plans.stitkyProduktu(d(21)).size], ['done', 'ended', 'PAUSED', 0]);
+  /* Úprava návrhu před schválením */
+  const druhy = plans.normalizuj({ ...vstup, od: d(5), do: d(10) }, cfgP, data, 'chat1').plan;
+  plans.uloz(druhy);
+  const upr = plans.uprav(druhy.id, { campaigns: [{ key: 'k1', budgetDay: 800 }, { key: 'k4', skip: true }], autoStart: false });
+  check('úprava návrhu: rozpočet, vynechaná kampaň, bez automatického startu, přepočet nákladů',
+    [upr.campaigns[0].budgetDay, upr.campaigns[3].status, upr.autoStart, upr.forecast.cost], [800, 'skipped', false, (800 + 150 + 100 + 80) * 6]);
+  check('  zrušení návrhu = zahozený', (await plans.zrus(store.getAdsConfig(), druhy.id, akce)).status, 'dismissed');
+  gdata.nastavFetch(null); gdata.nastavToken(null);
+  db.prepare("DELETE FROM products WHERE code LIKE 'TPLAN%'").run();
+  db.prepare("DELETE FROM ads_plans").run();
+  db.prepare("UPDATE settings SET value = '' WHERE key IN ('adsGoogleRefresh','adsSklikToken','adsMetaToken','ga4PropertyId')").run();
+  store.saveAdsConfig({ sklik: { enabled: false, userId: '', name: 'Sklik' }, meta: { enabled: false, accountId: '', name: 'Meta', currency: 'CZK', market: 'cz' }, guards: base.guards });
 }
 
 console.log(failed ? `\n✗ ${failed} chyb` : '\n✓ Reklamy: vše sedí');

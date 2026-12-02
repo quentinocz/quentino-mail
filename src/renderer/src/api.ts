@@ -36,6 +36,7 @@ import type {
 } from '@shared/types';
 import type {
   AdsStatus, AdsOverview, AdsCampaignRow, AdsProducts, AdsShipMethod, AdsConfig, AdsGoogleCustomer, AdsChatTurn, AdsChatReply, AdsChat, AdsChatSummary, AdsSeasons, AdsSeasonPlan, AdsMetaAccount, AdsReport,
+  AdsCampaignPlan, AdsAudienceKind, AdsAudienceState,
   AdsProposals, AdsProposal, AdsChange
 } from '@shared/ads';
 import type { ToolWindowId } from '@shared/windows';
@@ -1523,7 +1524,17 @@ export const api = {
     apply: (id: string) => call<AdsProposal>('ads:apply', id),
     decide: (id: string, decision: 'approve' | 'dismiss' | 'snooze' | 'never' | 'reopen') =>
       call<AdsProposal>('ads:decide', id, decision),
-    revert: (id: string) => call<AdsChange>('ads:revert', id)
+    revert: (id: string) => call<AdsChange>('ads:revert', id),
+    /** Plány kampaní z poradce: seznam, detail, schválit (připraví vše), upravit, zrušit */
+    plans: () => call<AdsCampaignPlan[]>('ads:plans'),
+    plan: (id: string) => call<AdsCampaignPlan | null>('ads:plan', id),
+    planApprove: (id: string) => call<AdsCampaignPlan>('ads:planApprove', id),
+    planUpdate: (id: string, patch: { start?: string; end?: string; autoStart?: boolean; campaigns?: { key: string; budgetDay?: number; skip?: boolean }[]; audiences?: { key: string; skip?: boolean }[] }) =>
+      call<AdsCampaignPlan>('ads:planUpdate', id, patch),
+    planCancel: (id: string) => call<AdsCampaignPlan>('ads:planCancel', id),
+    /** Remarketingová publika po systémech (co je a co chybí) a založení jednoho */
+    audiences: () => call<AdsAudienceState[]>('ads:audiences'),
+    audienceCreate: (system: 'ga4' | 'meta' | 'sklik', kind: AdsAudienceKind) => call<string>('ads:audienceCreate', system, kind)
   },
 
   tool: {

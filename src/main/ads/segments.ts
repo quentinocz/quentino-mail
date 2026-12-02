@@ -142,7 +142,7 @@ export function marginBand(margin: number | null): string {
  * které mu poslal hlavní feed, a doplňkový feed s ID, které v hlavním není,
  * prostě ignoruje — takže je bezpečné poslat obojí.
  */
-export function supplementalTsv(rows: { id: string; segment: AdsSegment; band: string; out?: boolean }[]): string {
+export function supplementalTsv(rows: { id: string; segment: AdsSegment; band: string; out?: boolean; plan?: string }[]): string {
   const clean = (value: string) => value.replace(/[\t\r\n]+/g, ' ').trim();
   /*
    * custom_label_2 = „vyradit" u produktů, které návrh vyřadil z reklam.
@@ -151,10 +151,15 @@ export function supplementalTsv(rows: { id: string; segment: AdsSegment; band: s
    * Prázdná hodnota u ostatních je nutná: bez ní by produkt, který se
    * vrátil, držel v Merchant Center starý štítek.
    */
-  const lines = ['id\tcustom_label_0\tcustom_label_1\tcustom_label_2'];
+  /*
+   * custom_label_3 = štítek plánu kampaní (Vánoce, Black Friday…): kampaň
+   * Nákupy z plánu vybírá právě tenhle štítek. Po konci plánu zůstane
+   * prázdný a kampaň nemá co ukazovat, i kdyby ji někdo zapomněl vypnout.
+   */
+  const lines = ['id\tcustom_label_0\tcustom_label_1\tcustom_label_2\tcustom_label_3'];
   for (const row of rows) {
     if (!row.id) continue;
-    lines.push(`${clean(row.id)}\t${row.segment}\t${row.band}\t${row.out ? 'vyradit' : ''}`);
+    lines.push(`${clean(row.id)}\t${row.segment}\t${row.band}\t${row.out ? 'vyradit' : ''}\t${clean(row.plan ?? '')}`);
   }
   return lines.join('\n') + '\n';
 }

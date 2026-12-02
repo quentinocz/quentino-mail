@@ -66,7 +66,7 @@ export function explainSklik(status: number, json: any): string {
   return `Sklik: ${json?.statusMessage ?? `HTTP ${status}`}${detail ? ` (${detail})` : ''}`;
 }
 
-async function call(method: string, params: unknown[]): Promise<any> {
+export async function call(method: string, params: unknown[]): Promise<any> {
   const res = await fetch(`${API}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -80,7 +80,7 @@ async function call(method: string, params: unknown[]): Promise<any> {
   return json;
 }
 
-async function user(userId: string): Promise<{ session: string; userId?: number }> {
+export async function user(userId: string): Promise<{ session: string; userId?: number }> {
   if (!session || session.until < Date.now()) {
     const token = sklikToken();
     if (!token) throw new Error('Chybí API token Skliku (Reklamy → Nastavení → Sklik).');

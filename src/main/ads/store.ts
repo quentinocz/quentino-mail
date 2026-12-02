@@ -79,7 +79,9 @@ export function normalizeConfig(raw: any): AdsConfig {
       accountId: /^act_\d+$/.test(String(src.meta?.accountId ?? '')) ? String(src.meta.accountId) : '',
       name: String(src.meta?.name ?? 'Meta') || 'Meta',
       currency: String(src.meta?.currency ?? 'CZK').toUpperCase() || 'CZK',
-      market: ['cz', 'sk', 'en'].includes(String(src.meta?.market)) ? String(src.meta.market) : 'cz'
+      market: ['cz', 'sk', 'en'].includes(String(src.meta?.market)) ? String(src.meta.market) : 'cz',
+      pixelId: String(src.meta?.pixelId ?? '').replace(/\D/g, ''),
+      pageId: String(src.meta?.pageId ?? '').replace(/\D/g, '')
     },
     sklik: {
       enabled: !!src.sklik?.enabled,

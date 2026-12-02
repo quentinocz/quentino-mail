@@ -791,6 +791,15 @@ export function registerIpc() {
     return ads.decideProposal(String(id ?? ''), decision as any);
   });
   handle('ads:revert', (id: string) => ads.revertChange(String(id ?? '')));
+  // Plány kampaní z poradce a publika
+  handle('ads:plans', () => ads.plansList());
+  handle('ads:plan', (id: string) => ads.planGet(String(id ?? '')));
+  handle('ads:planApprove', (id: string) => ads.planApprove(String(id ?? '')));
+  handle('ads:planUpdate', (id: string, patch: any) => ads.planUpdate(String(id ?? ''), patch && typeof patch === 'object' ? patch : {}));
+  handle('ads:planCancel', (id: string) => ads.planCancel(String(id ?? '')));
+  handle('ads:audiences', () => ads.audiencesOverview());
+  handle('ads:audienceCreate', (system: string, kind: string) =>
+    ads.audienceCreate((['ga4', 'meta', 'sklik'].includes(system) ? system : 'ga4') as any, String(kind ?? 'cart') as any));
 
   handle('webtexts:state', () => webtexts.webTextsState());
   // Otevření modulu se ptá webu — pravda je ve vystaveném souboru

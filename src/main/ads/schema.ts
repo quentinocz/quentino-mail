@@ -151,6 +151,13 @@ CREATE TABLE IF NOT EXISTS ads_chats (
   deleted INTEGER NOT NULL DEFAULT 0
 );
 
+-- Plány kampaní z poradce (sada kampaní napříč systémy, schvaluje se celá).
+CREATE TABLE IF NOT EXISTS ads_plans (
+  id TEXT PRIMARY KEY,
+  data TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS ads_changes (
   id TEXT PRIMARY KEY,
   proposal_id TEXT NOT NULL DEFAULT '',

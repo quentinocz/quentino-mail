@@ -54,7 +54,7 @@ export function explainMeta(status: number, json: any): string {
   return `Meta: ${msg}`;
 }
 
-async function graph(path: string, params: Record<string, string> = {}, method: 'GET' | 'POST' = 'GET'): Promise<any> {
+export async function graph(path: string, params: Record<string, string> = {}, method: 'GET' | 'POST' = 'GET'): Promise<any> {
   const token = metaToken();
   if (!token) throw new Error('Chybí token Meta (Reklamy → Nastavení → Meta).');
   const url = path.startsWith('http') ? new URL(path) : new URL(`${GRAPH}/${path.replace(/^\//, '')}`);
@@ -73,7 +73,7 @@ async function graph(path: string, params: Record<string, string> = {}, method: 
 }
 
 /** Všechny stránky výsledku (Graph API stránkuje přes paging.next) */
-async function all(path: string, params: Record<string, string>): Promise<any[]> {
+export async function all(path: string, params: Record<string, string>): Promise<any[]> {
   const out: any[] = [];
   let json = await graph(path, params);
   for (let page = 0; page < 50; page++) {

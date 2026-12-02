@@ -743,14 +743,75 @@ export function shoppingCampaignOps(customerId: string, op: CreateOp, rate = 1):
     { adGroupCriterionOperation: { create: {
       adGroup, status: 'ENABLED', cpcBidMicros: micros(10),
       listingGroup: { type: 'UNIT', parentAdGroupCriterion: root,
-        caseValue: { productCustomAttribute: { index: 'INDEX0', value: op.segment } } }
+        caseValue: { productCustomAttribute: { index: op.labelIndex ?? 'INDEX0', value: op.segment } } }
     } } },
     // „Ostatní" (stejný druh dělení, bez hodnoty) — povinné, tady vyloučené
     { adGroupCriterionOperation: { create: {
       adGroup, status: 'ENABLED', negative: true,
       listingGroup: { type: 'UNIT', parentAdGroupCriterion: root,
-        caseValue: { productCustomAttribute: { index: 'INDEX0' } } }
+        caseValue: { productCustomAttribute: { index: op.labelIndex ?? 'INDEX0' } } }
     } } }
+  ];
+}
+
+/**
+ * Jedno volání GoogleAdsService.Mutate (víc druhů operací s dočasnými ID).
+ * Vrací odpovědi po operacích v pořadí, v jakém šly.
+ */
+export async function mutateAll(cfg: AdsConfig, customerId: string, mutateOperations: any[], validateOnly: boolean): Promise<any[]> {
+  const id = customerId.replace(/\D/g, '');
+  if (!id) throw new Error('Není jasné, do kterého účtu Google Ads se má zapsat.');
+  const token = await accessToken(cfg);
+  const res = await fetch(`${API}/${cfg.google.apiVersion}/customers/${id}/googleAds:mutate`, {
+    method: 'POST',
+    headers: headers(cfg, token, id),
+    body: JSON.stringify({ mutateOperations, validateOnly, partialFailure: false })
+  });
+  const json: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw fail(res.status, json);
+  return Array.isArray(json.mutateOperationResponses) ? json.mutateOperationResponses : [];
+}
+
+/** Jazyk reklam podle trhu (konstanty Googlu): čeština, slovenština, angličtina */
+export const LANGUAGE_OF_MARKET: Record<string, number> = { cz: 1021, sk: 1033, en: 1000 };
+
+export interface SearchCreate {
+  name: string; budget: number; troas: number; geo: number[]; language: number;
+  keywords: { text: string; match: 'EXACT' | 'PHRASE' | 'BROAD' }[];
+  negatives: string[]; headlines: string[]; descriptions: string[]; finalUrl: string;
+}
+
+/**
+ * Nová kampaň ve Vyhledávání: rozpočet, kampaň (pozastavená, nabízení na
+ * maximum hodnoty konverzí, volitelně s cílovým ROAS), země a jazyk,
+ * vylučující slova, jedna sestava s klíčovými slovy a responzivní reklamou.
+ * Vše v jednom požadavku s dočasnými ID — vznikne celé, nebo nic.
+ */
+export function searchCampaignOps(customerId: string, op: SearchCreate, rate = 1): any[] {
+  const cid = customerId.replace(/\D/g, '');
+  const budget = `customers/${cid}/campaignBudgets/-1`;
+  const campaign = `customers/${cid}/campaigns/-2`;
+  const adGroup = `customers/${cid}/adGroups/-3`;
+  const micros = (kc: number) => String(Math.max(1, Math.round(kc / rate)) * 1_000_000);
+  return [
+    { campaignBudgetOperation: { create: {
+      resourceName: budget, name: `${op.name} – rozpočet`, amountMicros: micros(op.budget), deliveryMethod: 'STANDARD', explicitlyShared: false
+    } } },
+    { campaignOperation: { create: {
+      resourceName: campaign, name: op.name, status: 'PAUSED', advertisingChannelType: 'SEARCH', campaignBudget: budget,
+      maximizeConversionValue: op.troas > 0 ? { targetRoas: Math.round(op.troas * 100) / 100 } : {},
+      networkSettings: { targetGoogleSearch: true, targetSearchNetwork: false, targetContentNetwork: false, targetPartnerSearchNetwork: false },
+      containsEuPoliticalAdvertising: 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING'
+    } } },
+    ...op.geo.map(id => ({ campaignCriterionOperation: { create: { campaign, location: { geoTargetConstant: `geoTargetConstants/${id}` } } } })),
+    ...(op.language ? [{ campaignCriterionOperation: { create: { campaign, language: { languageConstant: `languageConstants/${op.language}` } } } }] : []),
+    ...op.negatives.map(text => ({ campaignCriterionOperation: { create: { campaign, negative: true, keyword: { text, matchType: 'PHRASE' } } } })),
+    { adGroupOperation: { create: { resourceName: adGroup, name: `${op.name} – sestava`, campaign, type: 'SEARCH_STANDARD', status: 'ENABLED' } } },
+    ...op.keywords.map(k => ({ adGroupCriterionOperation: { create: { adGroup, status: 'ENABLED', keyword: { text: k.text, matchType: k.match } } } })),
+    { adGroupAdOperation: { create: { adGroup, status: 'ENABLED', ad: {
+      finalUrls: [op.finalUrl],
+      responsiveSearchAd: { headlines: op.headlines.map(text => ({ text })), descriptions: op.descriptions.map(text => ({ text })) }
+    } } } }
   ];
 }
 

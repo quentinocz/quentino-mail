@@ -21,7 +21,10 @@ import { BrowserWindow } from 'electron';
 import { client, recordUsage } from '../ai';
 import { getSettings } from '../settings';
 import { getDb } from '../db';
-import type { AdsChatReply, AdsChatTurn, AdsProposal } from '../../shared/ads';
+import type { AdsCampaignPlan, AdsChatReply, AdsChatTurn, AdsProposal } from '../../shared/ads';
+import * as plansMod from './plans';
+import * as ga4 from '../ga4';
+import * as gdata from '../ga4data';
 import { MARKET_LABELS } from '../../shared/ads';
 import * as ads from './index';
 import * as chat from './chat';
@@ -137,6 +140,92 @@ export const TOOLS = [
         }
       }
     }
+  },
+  {
+    name: 'katalog_produktu',
+    description: 'Hledá v CELÉM katalogu e-shopu (i produkty, které v reklamách nebyly): kód, název, kategorie, cena, sklad '
+      + 'a výkon v reklamách za 90 dní, je-li. Na výběr produktů do kampaně (např. dárky na Vánoce).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        hledat: { type: 'string', description: 'Část názvu nebo kódu' }, kategorie: { type: 'string', description: 'Část kategorie' },
+        jen_skladem: { type: 'boolean' }, limit: { type: 'number', description: 'Výchozí 40, nejvýš 150' },
+        souhrn_kategorii: { type: 'boolean', description: 'Místo produktů vrátí kategorie s počty, skladem a výkonem' }
+      }
+    }
+  },
+  {
+    name: 'analytics',
+    description: 'Vlastní report z Google Analytics 4 (všechny kanály, i neplacené): rozměry a metriky GA4 Data API, období, filtr. '
+      + 'Např. rozmery [sessionDefaultChannelGroup], metriky [sessions, ecommercePurchases, totalRevenue]; nebo itemName × itemRevenue; '
+      + 'nebo landingPage, deviceCategory, date. Na srovnání kanálů, sezónnosti, výkonu produktů mimo reklamy.',
+    input_schema: {
+      type: 'object', required: ['rozmery', 'metriky'],
+      properties: {
+        rozmery: { type: 'array', items: { type: 'string' } }, metriky: { type: 'array', items: { type: 'string' } },
+        od: PERIOD.od, do: PERIOD.do, dni: PERIOD.dni,
+        filtr: { type: 'object', properties: { rozmer: { type: 'string' }, obsahuje: { type: 'string' } } },
+        razeni: { type: 'string', description: 'Metrika, podle které řadit sestupně' }, limit: { type: 'number', description: 'Výchozí 50, nejvýš 500' }
+      }
+    }
+  },
+  {
+    name: 'publika',
+    description: 'Remarketingová publika v Google Analytics (sdílí se do Google Ads), na Metě a ve Skliku: která existují a která chybí '
+      + '(košík bez nákupu, prohlížeči produktů, návštěvníci, zákazníci, podobní zákazníkům).',
+    input_schema: { type: 'object', properties: {} }
+  },
+  {
+    name: 'navrhnout_plan_kampani',
+    description: 'Sestaví PLÁN KAMPANÍ ke schválení — sadu kampaní napříč Google/Sklik/Meta pro jednu akci (Vánoce, Black Friday, '
+      + 'novou kolekci, výprodej…). Uživatel ho uvidí jako přehlednou kartu, schválí jedním klikem a aplikace pak sama: označí '
+      + 'produkty ve feedu, založí publika a kampaně (pozastavené), v den startu je zapne a po konci vypne. '
+      + 'Typy kampaní, které umí aplikace založit: google/nakupy (Nákupy s vybranými produkty; tROAS), google/vyhledavani '
+      + '(klíčová slova, 3–15 nadpisů do 30 znaků, 2–4 popisky do 90, url), sklik/vyhledavani (klíčová slova, 2–3 nadpisy do 30, '
+      + '1–2 popisky do 90, url), meta/prodej (nákupní kampaň s karuselem vybraných produktů; text; volitelně publikum) a '
+      + 'meta/remarketing (totéž na publikum z plánu, např. košík bez nákupu). Publika: system ga4|meta|sklik, druh '
+      + 'cart|viewers|visitors|buyers|lookalike. Rozpočty Kč/den bez DPH. Do „upravy" napiš, co jsi oproti zadání změnil a proč.',
+    input_schema: {
+      type: 'object', required: ['nazev', 'od', 'do', 'kampane', 'shrnuti'],
+      properties: {
+        nazev: { type: 'string', description: 'Krátký název akce, např. „Vánoce 2026"' },
+        zadani: { type: 'string', description: 'Zadání uživatele vlastními slovy' },
+        shrnuti: { type: 'string', description: '2–3 věty pro laika: co plán dělá a proč takhle' },
+        od: { type: 'string', description: 'YYYY-MM-DD' }, do: { type: 'string', description: 'YYYY-MM-DD' },
+        trh: { type: 'string', enum: ['cz', 'sk', 'en'] },
+        produkty: { type: 'object', properties: {
+          kody: { type: 'array', items: { type: 'string' } }, kategorie: { type: 'array', items: { type: 'string' }, description: 'Části názvů kategorií' }
+        } },
+        kampane: {
+          type: 'array',
+          items: {
+            type: 'object', required: ['system', 'typ', 'nazev', 'rozpocet_den', 'proc'],
+            properties: {
+              system: { type: 'string', enum: ['google', 'sklik', 'meta'] },
+              typ: { type: 'string', enum: ['nakupy', 'vyhledavani', 'prodej', 'remarketing'] },
+              nazev: { type: 'string' }, rozpocet_den: { type: 'number' }, troas: { type: 'number', description: 'Cílové ROAS jako násobek (5 = 500 %); 0 = bez cíle' },
+              role: { type: 'string', description: 'K čemu kampaň v plánu je, 2–4 slova' }, proc: { type: 'string', description: 'Proč tahle kampaň a tenhle rozpočet (1–2 věty s čísly z dat)' },
+              klicova_slova: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, shoda: { type: 'string', enum: ['EXACT', 'PHRASE', 'BROAD'] } } } },
+              vylucujici: { type: 'array', items: { type: 'string' } },
+              nadpisy: { type: 'array', items: { type: 'string' } }, popisky: { type: 'array', items: { type: 'string' } },
+              url: { type: 'string' }, text: { type: 'string', description: 'Meta: hlavní text reklamy' },
+              publikum: { type: 'string', description: 'Meta: klíč publika z „publika" (pro remarketing)' }
+            }
+          }
+        },
+        publika: {
+          type: 'array',
+          items: { type: 'object', properties: {
+            klic: { type: 'string' }, system: { type: 'string', enum: ['ga4', 'meta', 'sklik'] },
+            druh: { type: 'string', enum: ['cart', 'viewers', 'visitors', 'buyers', 'lookalike'] }, dny: { type: 'number' }, proc: { type: 'string' }
+          } }
+        },
+        upravy: { type: 'array', items: { type: 'object', properties: { puvodne: { type: 'string' }, navrh: { type: 'string' }, proc: { type: 'string' } } } },
+        rizika: { type: 'array', items: { type: 'string' } },
+        odhad: { type: 'object', properties: { naklady: { type: 'number' }, obrat: { type: 'number' }, zisk: { type: 'number' }, objednavky: { type: 'number' } } },
+        automaticky_spustit: { type: 'boolean', description: 'Zapnout kampaně v den startu samo (výchozí ano)' }
+      }
+    }
   }
 ];
 
@@ -144,16 +233,20 @@ export const TOOLS = [
 const STEP_LABEL: Record<string, string> = {
   prehled: 'Přehled období', kampane: 'Kampaně', kampan_po_dnech: 'Kampaň po dnech', produkty: 'Produkty',
   hledane_dotazy: 'Hledané dotazy', objednavky: 'Objednávky', sezony: 'Sezóny', navrhy_a_zmeny: 'Návrhy a změny',
-  nastaveni: 'Nastavení', navrhnout_zmeny: 'Návrhy změn'
+  nastaveni: 'Nastavení', navrhnout_zmeny: 'Návrhy změn', katalog_produktu: 'Katalog', analytics: 'Google Analytics',
+  publika: 'Publika', navrhnout_plan_kampani: 'Plán kampaní'
 };
 
 const r0 = (n: number | null | undefined) => (n == null ? null : Math.round(n));
 const r3 = (n: number | null | undefined) => (n == null ? null : Math.round(n * 1000) / 1000);
 
-export interface ToolRun { proposals: AdsProposal[]; notes: string[]; question: string; scope: string; ctx?: chat.ChatContext }
+export interface ToolRun {
+  proposals: AdsProposal[]; notes: string[]; question: string; scope: string; ctx?: chat.ChatContext;
+  plans?: AdsCampaignPlan[]; chatId?: string;
+}
 
 /** Provede nástroj a vrátí data pro model (JSON, zkrácený) */
-export function runTool(name: string, input: any, run: ToolRun): unknown {
+export async function runTool(name: string, input: any, run: ToolRun): Promise<unknown> {
   const i = input && typeof input === 'object' ? input : {};
   const trh = ['all', 'cz', 'sk', 'en'].includes(i.trh) ? i.trh : run.scope;
   const range = ads.rangeOf(i.dni, i.od, i.do);
@@ -270,6 +363,74 @@ export function runTool(name: string, input: any, run: ToolRun): unknown {
         pozn: 'Návrhy čekají na schválení v záložce Návrhy (s datem v Naplánovaných). Nic se zatím nezměnilo.'
       };
     }
+    case 'katalog_produktu': {
+      const perf = new Map(ads.products(90, 'all').rows.map(p => [p.code, p]));
+      let rows = (getDb().prepare('SELECT code, title_cz, category, stock, price_num FROM products').all() as any[]);
+      if (i.hledat) { const q = String(i.hledat).toLowerCase(); rows = rows.filter(r => String(r.title_cz).toLowerCase().includes(q) || String(r.code).toLowerCase().includes(q)); }
+      if (i.kategorie) { const q = String(i.kategorie).toLowerCase(); rows = rows.filter(r => String(r.category).toLowerCase().includes(q)); }
+      if (i.jen_skladem) rows = rows.filter(r => r.stock == null || r.stock > 0);
+      if (i.souhrn_kategorii) {
+        const mapa = new Map<string, { kategorie: string; produktu: number; skladem: number; naklady90: number; hodnota90: number }>();
+        for (const r of rows) {
+          const k = String(r.category || '—');
+          const m = mapa.get(k) ?? { kategorie: k, produktu: 0, skladem: 0, naklady90: 0, hodnota90: 0 };
+          m.produktu += 1; if (r.stock == null || r.stock > 0) m.skladem += 1;
+          const p = perf.get(String(r.code)); if (p) { m.naklady90 += p.cost; m.hodnota90 += p.value; }
+          mapa.set(k, m);
+        }
+        return { kategorie: [...mapa.values()].sort((a, b) => b.hodnota90 - a.hodnota90).slice(0, 80)
+          .map(m => ({ ...m, naklady90: r0(m.naklady90), hodnota90: r0(m.hodnota90), roas: m.naklady90 > 0 ? r3(m.hodnota90 / m.naklady90) : null })) };
+      }
+      rows.sort((a, b) => (perf.get(String(b.code))?.value ?? 0) - (perf.get(String(a.code))?.value ?? 0));
+      const limit = Math.min(150, Math.max(1, Math.round(i.limit ?? 40)));
+      return {
+        celkem: rows.length,
+        produkty: rows.slice(0, limit).map(r => {
+          const p = perf.get(String(r.code));
+          return { kod: r.code, nazev: r.title_cz, kategorie: r.category, cena: r.price_num, sklad: r.stock,
+            reklama90: p ? { naklady: r0(p.cost), hodnota: r0(p.value), konverze: Math.round(p.conversions * 10) / 10, segment: p.segment } : null };
+        })
+      };
+    }
+    case 'analytics': {
+      const cfg = ga4.getGa4Config();
+      if (!cfg.ready) return { chyba: 'Google Analytics není napojené (Nastavení → AI přehled → Google Analytics).' };
+      if (cfg.provider !== 'google') return { chyba: 'Vlastní reporty jdou jen s Google Analytics napřímo (ne přes Sequel).' };
+      const rozmery = (Array.isArray(i.rozmery) ? i.rozmery : []).map(String).slice(0, 9);
+      const metriky = (Array.isArray(i.metriky) ? i.metriky : []).map(String).slice(0, 10);
+      if (!metriky.length) return { chyba: 'Chybí metriky.' };
+      const { tables } = await gdata.spustReporty(cfg.propertyId, [{
+        id: 'poradce',
+        input: {
+          startDate: range.from, endDate: range.to, dimensions: rozmery, metrics: metriky,
+          limit: Math.min(500, Math.max(1, Math.round(i.limit ?? 50))),
+          orderBy: [{ metric: String(i.razeni && metriky.includes(i.razeni) ? i.razeni : metriky[0]), desc: true }],
+          filter: i.filtr?.rozmer && i.filtr?.obsahuje ? { dimension: String(i.filtr.rozmer), match: 'CONTAINS', value: String(i.filtr.obsahuje) } : null
+        }
+      }]);
+      return { obdobi: { od: range.from, do: range.to }, sluzba: ga4.ga4Scope(), radky: tables[0] ?? [] };
+    }
+    case 'publika': {
+      const list = await ads.audiencesOverview();
+      return list.map(a => ({ system: a.system, druh: a.kind, nazev: a.name, dny: a.days, pripojeno: a.connected, existuje: a.exists, chyba: a.error || undefined }));
+    }
+    case 'navrhnout_plan_kampani': {
+      const { plan, poznamky } = plansMod.normalizuj(i, getAdsConfig(), ads.planData(), run.chatId ?? '', run.question);
+      /* Nový plán v tomtéž rozhovoru nahrazuje dřívější neschválený návrh */
+      for (const stary of plansMod.vsechny().filter(p => p.chatId && p.chatId === run.chatId && p.status === 'draft')) {
+        stary.status = 'dismissed'; plansMod.uloz(stary);
+      }
+      plansMod.uloz(plan);
+      run.plans = [...(run.plans ?? []), plan];
+      return {
+        planId: plan.id, nazev: plan.name, obdobi: `${plan.start} až ${plan.end}`, produktu: plan.products.count,
+        vykonProduktu90dni: plan.products.history,
+        kampane: plan.campaigns.map(k => ({ nazev: k.name, system: k.system, rozpocetDen: k.budgetDay, lzeZalozit: k.supported, pozn: k.note || undefined })),
+        publika: plan.audiences.map(a => ({ nazev: a.name, system: a.system, lzeZalozit: a.supported, pozn: a.note || undefined })),
+        kontrolniOdhad: plan.forecast, poznamky,
+        pozn: 'Plán je uložený jako návrh — uživatel ho vidí jako kartu pod odpovědí a schvaluje ho tam. Nic se zatím nezměnilo.'
+      };
+    }
     default:
       return { chyba: `Neznámý nástroj ${name}` };
   }
@@ -290,7 +451,22 @@ Jak pracuješ:
 - Než odpovíš, dohledej si data nástroji (klidně víc najednou). Nic si nevymýšlej; když data chybí, řekni co.
 - Když chce uživatel něco změnit nebo naplánovat, použij navrhnout_zmeny. Vzniknou návrhy ke schválení — nikdy netvrď,
   že je něco změněné. Velkou změnu rozlož do víc kroků s datem (pojistky dovolí jen malý krok najednou).
-- Nové kampaně zatím zakládat neumíš (přijde brzy); umíš je doporučit slovy, nebo odkázat na „Navrhnout kampaň" v Kampaních.
+- Když chce uživatel kampaň na akci nebo sezónu (Vánoce, Black Friday, kolekce, výprodej), sestav PLÁN KAMPANÍ nástrojem
+  navrhnout_plan_kampani — jako zkušený PPC specialista:
+  1. Nejdřív data: sezony (kdy začít, vrchol), katalog_produktu / produkty (co prodává, co je skladem, marže),
+     kampane a prehled (ROAS a zisk po systémech), publika, případně analytics (kanály a produkty mimo reklamy).
+  2. Struktura: Nákupy Googlu na vybrané produkty jako hlavní prodej; Vyhledávání na nákupní a dárkové dotazy s jasným
+     záměrem (fráze a přesná shoda, vylučující slova jako „zdarma", „bazar", „návod"); Sklik na český trh, kde dává smysl;
+     Meta prodej na nové lidi (široké cílení nebo podobní zákazníkům) a Meta remarketing na košík bez nákupu.
+     Zákazníky z akvizice vyluč publikem. Méně silných kampaní je lepší než mnoho slabých.
+  3. Rozpočty podle dat: víc tam, kde je ROAS/zisk; nový systém bez dat začni opatrně. Hlídej měsíční strop z nastaveni.
+     cílové ROAS odvoď z marže (zisk musí zůstat). Termín: start 2–3 týdny před vrcholem, konec v poslední den,
+     kdy zboží ještě dorazí včas.
+  4. Texty česky, konkrétně (produkt, výhoda, doprava, termín), v limitu znaků. Žádné nepravdy o slevách.
+  5. Co měníš oproti zadání (jiný rozpočet, jiné produkty, jiný termín, systém navíc nebo méně), napiš do „upravy" s důvodem
+     z dat — a v odpovědi to vysvětli.
+  V odpovědi pak krátce shrň plán a řekni, že ho uživatel najde jako kartu pod odpovědí ke schválení.
+- Jednotlivé změny existujících kampaní dál přes navrhnout_zmeny.
 
 Jak píšeš odpověď (obyčejný text, ne JSON):
 - Začni jednou dvěma větami s hlavním závěrem. Pak podrobnosti.
@@ -324,9 +500,14 @@ async function create(body: any): Promise<any> {
 function historyMessages(turns: AdsChatTurn[]): { role: 'user' | 'assistant'; content: string }[] {
   const out: { role: 'user' | 'assistant'; content: string }[] = [];
   for (const t of turns.slice(-12)) {
-    const text = t.role === 'assistant' && t.proposals?.length
+    let text = t.role === 'assistant' && t.proposals?.length
       ? `${t.text}\n\n(Vytvořené návrhy: ${t.proposals.map(p => p.title).join('; ')})`
       : t.text;
+    if (t.role === 'assistant' && t.plans?.length) {
+      const popis = t.plans.map(id => plansMod.nacti(id)).filter(Boolean)
+        .map(p => `${p!.name} (${p!.start}–${p!.end}, stav ${p!.status}, kampaně: ${p!.campaigns.map(k => `${k.name} ${k.budgetDay} Kč/den`).join(', ')})`);
+      if (popis.length) text += `\n\n(Plán kampaní: ${popis.join('; ')} — změnu plánu udělej novým plánem.)`;
+    }
     // API chce střídání rolí — dvě stejné po sobě se spojí
     const prev = out[out.length - 1];
     if (prev && prev.role === t.role) prev.content += `\n\n${text}`;
@@ -347,13 +528,13 @@ export async function ask(chatId: string | null, question: string, scope = 'all'
   const s = getSettings();
   const model = s.insightModel || s.draftModel;
   const messages: any[] = [...historyMessages(conv.turns), { role: 'user', content: q }];
-  const run: ToolRun = { proposals: [], notes: [], question: q, scope };
+  const run: ToolRun = { proposals: [], notes: [], question: q, scope, plans: [], chatId: conv.id };
   const steps: string[] = [];
   let answer = '';
-  for (let round = 0; round < 10; round++) {
-    const last = round === 9;
+  for (let round = 0; round < 14; round++) {
+    const last = round === 13;
     const res = await create({
-      model, max_tokens: 4000, system: systemPrompt(scope), tools: TOOLS, messages,
+      model, max_tokens: 8000, system: systemPrompt(scope), tools: TOOLS, messages,
       ...(last ? { tool_choice: { type: 'none' } } : {})
     });
     recordUsage(model, res.usage as any);
@@ -369,7 +550,7 @@ export async function ask(chatId: string | null, question: string, scope = 'all'
       steps.push(label);
       emitStep(conv.id, label);
       let out: unknown;
-      try { out = runTool(u.name, u.input, run); } catch (err: any) { out = { chyba: String(err?.message ?? err) }; }
+      try { out = await runTool(u.name, u.input, run); } catch (err: any) { out = { chyba: String(err?.message ?? err) }; }
       let text = JSON.stringify(out);
       if (text.length > 24_000) text = `${text.slice(0, 24_000)}… (zkráceno — zužte dotaz filtrem nebo limitem)`;
       results.push({ type: 'tool_result', tool_use_id: u.id, content: text });
@@ -381,11 +562,15 @@ export async function ask(chatId: string | null, question: string, scope = 'all'
   const turns: AdsChatTurn[] = [
     ...conv.turns,
     { role: 'user', text: q, at },
-    { role: 'assistant', text: answer, proposals: run.proposals, notes: run.notes, steps: [...new Set(steps)], at }
+    { role: 'assistant', text: answer, proposals: run.proposals, notes: run.notes, steps: [...new Set(steps)],
+      ...(run.plans?.length ? { plans: run.plans.map(p => p.id) } : {}), at }
   ];
   const saved = chats.saveChat(conv, turns);
   if (run.proposals.length) {
     for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send('ads:changed', { proposals: run.proposals.length }); } catch { /* */ } }
   }
-  return { chat: saved, answer, proposals: run.proposals, notes: run.notes };
+  if (run.plans?.length) {
+    for (const w of BrowserWindow.getAllWindows()) { try { w.webContents.send('ads:changed', { plans: true }); } catch { /* */ } }
+  }
+  return { chat: saved, answer, proposals: run.proposals, notes: run.notes, plans: run.plans ?? [] };
 }
