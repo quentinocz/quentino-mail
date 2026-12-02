@@ -281,7 +281,12 @@ function run(plans, opts = {}) {
   const store = {};
   if (plans) {
     const data = { v: 1, plans };
-    if (opts.xmas) data.xmas = opts.xmas;
+    /*
+     * Bez zadané garance se vypne: vestavěná vánoční garance se v prosinci
+     * ukáže sama a zkoušky ostatních řádků by pak závisely na dnešním datu
+     * (2. 12. tak padlo pět zkoušek, které s garancí nesouvisí).
+     */
+    data.xmas = opts.xmas ?? { on: false };
     store['quentino-texty-1'] = JSON.stringify({ at: Date.now(), data });
   }
 
