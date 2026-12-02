@@ -804,10 +804,11 @@ function ksandy(obraz: Obraz, k: Kotvy, s: ZkSablona, silueta: Uint8Array, kovy?
       /* Prošívaný lem a jemné žebrování pruženky — bez nich byl pásek placka */
       if (Math.abs(Math.abs(u) - 0.7) < 0.05) v += 10;
       v += 3 * Math.sin((2 * Math.PI * x) / Math.max(2, 0.22 * c));
-      /* Pod posuvkou je pásek dvojitý — jeho konec je vidět jako jemná hrana se stínem */
-      const odKonce = (t - tKonecDvojiteho) * delkaPasku;
-      if (t > tPosNaPasku && odKonce < 0) v += 3;
-      if (odKonce >= 0 && odKonce < 0.35 * c) v -= 16 * (1 - odKonce / (0.35 * c));
+      /*
+       * Konec zdvojeného pásku pod posuvkou se už nekreslí: tmavá vodorovná
+       * linka vypadala na modelu jako zlom látky (Patrik, 2. 12.).
+       */
+      void tKonecDvojiteho;
       /* Přehyb kolem příčky spony */
       const kKonci = (1 - t) * delkaPasku;
       if (kKonci < 0.5 * c) v -= 18 * (1 - kKonci / (0.5 * c));

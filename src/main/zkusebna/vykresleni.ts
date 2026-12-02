@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
-import { kontrolaVzorkuPasku, kovKsand, kuzeZTextu, tkaninaPasku, Kuze } from './ksandy';
+import { kontrolaVzorkuPasku, kovKsand, kuzeZTextu, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
 import { barvaZNazvu, rozdilBarev } from './latka';
 import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
 import { Obraz, nacti, novyObraz, uloz } from './png';
@@ -904,8 +904,9 @@ export async function vykresliKus(
      * jen když je to opravdu látka, jinak úplet v barvě výrobku; kovové
      * díly a kožená poutka nakreslené ve skutečné velikosti.
      */
-    const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
     const naCmV = naCm * (r.W / r.w);
+    /* Bez vodorovné linky „zdvojeného konce" pod posuvkou — vypadala jako zlom látky */
+    const tvarV = vyhladSvetloPasku(px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H), naCmV);
     const vz = vzorekZDat(kus.vzorek);
     const ocek = barvaZNazvu(nazevProduktu(kod));
     const kontrola = vz && (kus.vzorekCm ?? 0) >= 0 ? kontrolaVzorkuPasku(vz, ocek) : { ok: false, duvod: kus.vzorek ? 'nečitelný' : 'chybí' };

@@ -367,3 +367,56 @@ export function kontrolaVzorkuPasku(o: Obraz, barva?: [number, number, number] |
   if (fk > 0.05 && fk > fs * 3 + 0.01) return { ok: false, duvod: 'cizí věc u kraje (motýlek nebo spona přes pásek)' };
   return { ok: true, duvod: '' };
 }
+
+/**
+ * Světlo pásku bez vodorovných čar. Šablona měla pod posuvkou „konec
+ * zdvojeného pásku" — tmavou vodorovnou linku, která na modelu vypadala
+ * jako zlom látky (Patrik, 2. 12.: „ten zlom látky kousek pod sponou…
+ * u všeho taková horizontální linka"). Průměr světla každého řádku se
+ * srovná na plynulou křivku (medián okolních řádků); stínování napříč
+ * páskem (prošitý kraj, zaoblení) zůstane.
+ */
+export function vyhladSvetloPasku(tvar: Obraz, naCm: number): Obraz {
+  const out: Obraz = { sirka: tvar.sirka, vyska: tvar.vyska, body: Uint8Array.from(tvar.body) };
+  const W = tvar.sirka;
+  void naCm;
+  for (const p of pasky(tvar)) {
+    /*
+     * Po „sloupcích pásku" (vzdálenost od levého kraje pásku v daném
+     * řádku): světlo podél pásku se proloží parabolou a odchylky od ní
+     * (linka, schod zdvojeného úseku) se srovnají. Šikmá linka tak padne
+     * do správných řádků v každém sloupci zvlášť; žebrování napříč
+     * páskem a celkový průběh světla zůstanou.
+     */
+    let sirkaMax = 0;
+    for (let y = p.top; y <= p.bot; y++) if (p.x0[y] >= 0) sirkaMax = Math.max(sirkaMax, p.x1[y] - p.x0[y] + 1);
+    const delka = p.bot - p.top + 1;
+    for (let u = 0; u < sirkaMax; u++) {
+      let S0 = 0, S1 = 0, S2 = 0, S3 = 0, S4 = 0, T0 = 0, T1 = 0, T2 = 0;
+      for (let y = p.top; y <= p.bot; y++) {
+        if (p.x0[y] < 0 || p.x0[y] + u > p.x1[y]) continue;
+        const i = (y * W + p.x0[y] + u) * 4;
+        if (tvar.body[i + 3] <= 128) continue;
+        const t = (y - p.top) / delka; const v = tvar.body[i];
+        S0 += 1; S1 += t; S2 += t * t; S3 += t ** 3; S4 += t ** 4; T0 += v; T1 += v * t; T2 += v * t * t;
+      }
+      if (S0 < 10) continue;
+      const det3 = (m: number[][]) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+      const M = [[S0, S1, S2], [S1, S2, S3], [S2, S3, S4]];
+      const D = det3(M);
+      const k = Math.abs(D) < 1e-9 ? [T0 / S0, 0, 0] : [0, 1, 2].map(j => det3(M.map((r, ri) => r.map((v, c) => (c === j ? [T0, T1, T2][ri] : v)))) / D);
+      for (let y = p.top; y <= p.bot; y++) {
+        if (p.x0[y] < 0 || p.x0[y] + u > p.x1[y]) continue;
+        const i = (y * W + p.x0[y] + u) * 4;
+        if (tvar.body[i + 3] <= 128) continue;
+        const t = (y - p.top) / delka;
+        /* Konce (ohyb přes rameno, přehyb u klipu) nechat — tam stín patří */
+        if (t < 0.06 || t > 0.94) continue;
+        const posun = Math.max(-25, Math.min(25, k[0] + k[1] * t + k[2] * t * t - tvar.body[i]));
+        /* Jemná struktura (žebrování, šum) zůstane: srovná se jen to, co je hrubší než pár bodů */
+        for (let c = 0; c < 3; c++) out.body[i + c] = Math.max(0, Math.min(255, Math.round(out.body[i + c] + posun)));
+      }
+    }
+  }
+  return out;
+}

@@ -1497,6 +1497,15 @@ const vykresleniZkouska = async () => {
     const u = ksm.tkaninaPasku(t, [30, 60, 110], 8.6);
     const p0 = bod(u, 75, 300);
     check('úplet v barvě výrobku (modrá zůstane modrá), mimo pásek nic', [p0[2] > p0[0] + 30, bod(u, 150, 300)[3]], [true, 0]);
+    /* Patrik (2. 12.): „zlom látky kousek pod sponou — horizontální linka" → světlo podél pásku bez linky */
+    const sl = png.novyObraz(300, 600);
+    for (let y = 40; y < 520; y++) for (const x0 of [60, 210]) for (let x = x0; x < x0 + 30; x++) {
+      const i = (y * 300 + x) * 4; const v = Math.abs(y - (300 + Math.round((x - x0) * 0.1))) < 2 ? 112 : y > 300 ? 126 : 131;
+      sl.body[i] = v; sl.body[i + 1] = v; sl.body[i + 2] = v; sl.body[i + 3] = 255;
+    }
+    const hl = ksm.vyhladSvetloPasku(sl, 8.6);
+    const sloupec = (o, y) => o.body[(y * 300 + 75) * 4];
+    check('světlo pásku: šikmá linka a schod pod přezkou zmizí', [Math.abs(sloupec(hl, 301) - sloupec(hl, 290)) <= 2, Math.abs(sloupec(hl, 310) - sloupec(hl, 290)) <= 2], [true, true]);
   }
 
   /* Kšandy vzorkem: vzorek zmenšený na skutečnou velikost, ne body po jednom */
