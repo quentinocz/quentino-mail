@@ -1,5 +1,16 @@
 /**
- * Návštěvnost z Google Analytics přes Sequel (sequel.sh).
+ * Návštěvnost z Google Analytics — napřímo přes Google (Data API), nebo
+ * postaru přes Sequel (sequel.sh).
+ *
+ * Patrik (2. 12.): „předělat závislost na Sequelu, aby se využívalo API
+ * od Google". Výchozí je teď Google: týž servisní účet jako Google Ads,
+ * reporty jdou rovnou do Data API (ga4data.ts) a zbytek modulu se nemění —
+ * popis reportu i řádky odpovědi mají stejný tvar jako u Sequelu.
+ * Sequel zůstává jako záložní cesta pro toho, kdo ho má nastavený.
+ *
+ * ---
+ *
+ * Původní popis cesty přes Sequel:
  *
  * ## Proč přes Sequel a ne rovnou přes Google
  *
@@ -34,6 +45,7 @@
 import { getSetting, setSetting } from './db';
 import type { Ga4Deep, Ga4Slice, Ga4Pages, Ga4Month } from '../shared/types';
 import { encrypt, decrypt } from './secure';
+import * as gdata from './ga4data';
 
 const DEFAULT_ENDPOINT = 'https://api.sequel.sh/mcp';
 const SNAPSHOT_KEY = 'ga4Snapshot';
@@ -41,6 +53,12 @@ const EVERY_MS = 24 * 3600 * 1000;
 
 export interface Ga4Config {
   enabled: boolean;
+  /** Odkud čísla: Google napřímo (servisní účet) nebo Sequel */
+  provider: 'google' | 'sequel';
+  /** Číslo služby GA4 (u Googlu) */
+  propertyId: string;
+  /** E-mail servisního účtu — ten se přidává do GA4 jako uživatel */
+  serviceEmail: string;
   hasKey: boolean;
   endpoint: string;
   /**
@@ -92,27 +110,43 @@ export interface Ga4Snapshot {
 
 /* ---------- nastavení ---------- */
 
+/** Odkud se čísla berou. Nevybráno: Google, ledaže je nastavený jen Sequel. */
+export function ga4Provider(): 'google' | 'sequel' {
+  const chosen = getSetting('ga4Provider', '') || '';
+  if (chosen === 'google' || chosen === 'sequel') return chosen;
+  return !getSetting('ga4PropertyId', '') && getSetting('ga4SequelKey', '') ? 'sequel' : 'google';
+}
+
 export function getGa4Config(): Ga4Config {
   const key = getSetting('ga4SequelKey', '')!;
   const enabled = getSetting('ga4Enabled', '0') === '1';
+  const provider = ga4Provider();
+  const propertyId = getSetting('ga4PropertyId', '') || '';
+  let serviceEmail = '';
+  try { serviceEmail = gdata.serviceEmail(); } catch { serviceEmail = ''; }
   let apps: { id: string; name: string }[] = [];
-  try { apps = JSON.parse(getSetting('ga4Apps', '[]') || '[]'); } catch { apps = []; }
+  try { apps = JSON.parse(getSetting(provider === 'google' ? 'ga4Properties' : 'ga4Apps', '[]') || '[]'); } catch { apps = []; }
   return {
     enabled,
+    provider,
+    propertyId,
+    serviceEmail,
     hasKey: !!key,
     endpoint: getSetting('ga4Endpoint', DEFAULT_ENDPOINT)!,
     appId: getSetting('ga4AppId', '')!,
     apps: Array.isArray(apps) ? apps : [],
     lastAt: getSetting('ga4LastAt', '') || null,
     lastError: getSetting('ga4LastError', '') || null,
-    ready: enabled && !!key
+    ready: enabled && (provider === 'google' ? !!propertyId && !!serviceEmail : !!key)
   };
 }
 
 export function saveGa4Config(
-  p: { enabled?: boolean; key?: string; endpoint?: string; appId?: string }
+  p: { enabled?: boolean; key?: string; endpoint?: string; appId?: string; provider?: string; propertyId?: string }
 ): Ga4Config {
   if (p.enabled !== undefined) setSetting('ga4Enabled', p.enabled ? '1' : '0');
+  if (p.provider === 'google' || p.provider === 'sequel') setSetting('ga4Provider', p.provider);
+  if (p.propertyId !== undefined) setSetting('ga4PropertyId', gdata.cisloSluzby(p.propertyId));
   if (p.key !== undefined) setSetting('ga4SequelKey', p.key ? encrypt(p.key.trim()) : '');
   if (p.appId !== undefined) setSetting('ga4AppId', p.appId.trim());
   if (p.endpoint !== undefined) {
@@ -508,6 +542,13 @@ function textOf(result: any): string {
  * akci téhož; když ani ta není, vrátí se prázdno a nic se nerozbije.
  */
 export async function ga4Apps(): Promise<{ id: string; name: string }[]> {
+  if (ga4Provider() === 'google') {
+    const list = await gdata.sluzby();
+    setSetting('ga4Properties', JSON.stringify(list));
+    /* Jediná služba se vybere sama */
+    if (list.length === 1 && !getSetting('ga4PropertyId', '')) setSetting('ga4PropertyId', list[0].id);
+    return list;
+  }
   await connect();
   const tools = await listTools();
   const lister = listTool(tools);
@@ -811,6 +852,16 @@ export function ga4LastDetail(): string {
 
 /** Co server nabízí — do nastavení, když se automatika netrefí */
 export async function ga4Diagnostics(): Promise<string> {
+  if (ga4Provider() === 'google') {
+    const cfg = getGa4Config();
+    const lines = [`Zdroj: Google Analytics napřímo (Data API)`, `Servisní účet: ${cfg.serviceEmail || '— chybí (nahraj klíč v Reklamách → Nastavení)'}`,
+      `Služba: ${cfg.propertyId || '— nevybraná'}`];
+    try {
+      const list = await gdata.sluzby();
+      lines.push(`Služby, které servisní účet vidí: ${list.length ? list.map(one => `${one.name} [${one.id}]`).join(', ') : 'žádné — přidej jeho e-mail v GA4 jako Čtenáře'}`);
+    } catch (e: any) { lines.push(`Seznam služeb: ${String(e?.message ?? e)}`); }
+    return lines.join('\n');
+  }
   await connect();
   const tools = await listTools();
   return tools.map(one => {
@@ -932,9 +983,7 @@ export async function ga4Snapshot(force = false): Promise<Ga4Snapshot | null> {
      * se slovy a přečíst JSON z odpovědi.
      */
     try {
-      await connect();
-      const tools = await listTools();
-      const direct = await runReports(tools, queryTool(tools), getSetting('ga4AppId', '')!);
+      const direct = await runReports();
       if (direct) {
         const snapshot: Ga4Snapshot = { at: new Date().toISOString(), scope: ga4Scope(), ...direct.snapshot };
         const anything = snapshot.window.sessions || snapshot.window.users || snapshot.window.purchases;
@@ -966,7 +1015,7 @@ export async function ga4Snapshot(force = false): Promise<Ga4Snapshot | null> {
        * když se k reportu vůbec nedošlo (jiný server, jiné nástroje).
        */
       const message = String(e?.message ?? e);
-      if (/report/i.test(message)) {
+      if (/report/i.test(message) || ga4Provider() === 'google') {
         setSetting('ga4LastError', message);
         return last ? { ...last, error: message } : {
           at: '', scope: ga4Scope(), window: periodOf(null), prevWindow: periodOf(null),
@@ -1178,6 +1227,34 @@ async function runCalls(
   return { tables: collectRows(jsonIn(answer)), answer, detail };
 }
 
+/**
+ * Zdroj reportů — Google napřímo, nebo Sequel. Obě cesty berou stejný
+ * popis reportu a vrací stejné řádky; `pick` u Googlu nic neškrtá (Data
+ * API zná všechny standardní metriky), u Sequelu vybírá z jeho výčtu.
+ */
+interface Reporter {
+  pick: (wanted: string[], name: string) => string[];
+  run: (calls: { id: string; input: Record<string, any> }[], firstId?: number) => Promise<{ tables: any[][]; answer: string; detail: string }>;
+}
+
+async function reporter(why: string, id: number): Promise<Reporter | null> {
+  if (ga4Provider() === 'google') {
+    const property = getSetting('ga4PropertyId', '') || '';
+    return {
+      pick: wanted => wanted,
+      run: async calls => {
+        const { tables, detail } = await gdata.spustReporty(property, calls as gdata.Ga4Call[]);
+        return { tables, answer: JSON.stringify(tables.map(one => one.slice(0, 3))).slice(0, 2000), detail };
+      }
+    };
+  }
+  await connect();
+  const tools = await listTools();
+  const plan = await planReport(tools, queryTool(tools), getSetting('ga4AppId', '')!, why, id);
+  if (!plan) return null;
+  return { pick: plan.pick, run: (calls, firstId) => runCalls(plan, calls, firstId) };
+}
+
 /** Součet sloupce přes řádky; `null` = sloupec tam vůbec nebyl */
 function sumOf(rows: any[], key: string): number | null {
   let total = 0;
@@ -1196,11 +1273,8 @@ function sumOf(rows: any[], key: string): number | null {
  * nikde nepřekládají do řeči a zpátky. Tři reporty: okno, předchozích
  * třicet dní a zdroje.
  */
-async function runReports(
-  tools: ToolInfo[], searchTool: ToolInfo, appId: string
-): Promise<{ snapshot: Omit<Ga4Snapshot, 'at' | 'scope'>; detail: string } | null> {
-  const plan = await planReport(
-    tools, searchTool, appId, 'Denní přehled e-shopu Quentino — návštěvnost za posledních 30 dní.');
+async function runReports(): Promise<{ snapshot: Omit<Ga4Snapshot, 'at' | 'scope'>; detail: string } | null> {
+  const plan = await reporter('Denní přehled e-shopu Quentino — návštěvnost za posledních 30 dní.', 4);
   if (!plan) return null;
 
   // Sessions a users musí být; nákupy a tržba jen když je zdroj zná
@@ -1215,7 +1289,7 @@ async function runReports(
     id,
     input: { startDate: from, endDate: to, dimensions: ['year'], metrics, limit: 10 }
   });
-  const { tables, answer, detail } = await runCalls(plan, [
+  const { tables, answer, detail } = await plan.run([
     totals(dayKey(29), dayKey(0), 'window'),
     totals(dayKey(59), dayKey(30), 'prevWindow'),
     {
@@ -1315,12 +1389,7 @@ export async function ga4Deep(days = 365, force = false): Promise<Ga4Deep | null
   if (!force && last && age < EVERY_MS) return last;
 
   try {
-    await connect();
-    const tools = await listTools();
-    const plan = await planReport(
-      tools, queryTool(tools), getSetting('ga4AppId', '')!,
-      `Rozbor návštěvnosti e-shopu Quentino za ${span} dní.`, 6
-    );
+    const plan = await reporter(`Rozbor návštěvnosti e-shopu Quentino za ${span} dní.`, 6);
     if (!plan) return last;
 
     const from = dayKey(span - 1);
@@ -1338,7 +1407,7 @@ export async function ga4Deep(days = 365, force = false): Promise<Ga4Deep | null
       }
     });
 
-    const { tables, detail } = await runCalls(plan, [
+    const { tables, detail } = await plan.run([
       /*
        * Měsíční řada se ptá po **dnech** a sčítá se doma.
        *
@@ -1471,19 +1540,14 @@ export async function ga4Pages(days = 365, force = false): Promise<Ga4Pages | nu
   if (!force && last && age < EVERY_MS) return last;
 
   try {
-    await connect();
-    const tools = await listTools();
-    const plan = await planReport(
-      tools, queryTool(tools), getSetting('ga4AppId', '')!,
-      `Návštěvnost jednotlivých stránek e-shopu Quentino za ${span} dní.`, 8
-    );
+    const plan = await reporter(`Návštěvnost jednotlivých stránek e-shopu Quentino za ${span} dní.`, 8);
     if (!plan) return last;
 
     const from = dayKey(span - 1);
     const to = dayKey(0);
     const metrics = plan.pick(['sessions', 'totalUsers', 'ecommercePurchases', 'totalRevenue'], 'metrics');
 
-    const { tables } = await runCalls(plan, [
+    const { tables } = await plan.run([
       {
         id: 'pages',
         input: {
@@ -1626,12 +1690,7 @@ export async function ga4Banners(days = 28, force = false): Promise<BannerStats 
   if (!force && last && !last.error && age < EVERY_MS) return last;
 
   try {
-    await connect();
-    const tools = await listTools();
-    const plan = await planReport(
-      tools, queryTool(tools), getSetting('ga4AppId', '')!,
-      `Zobrazení a prokliky bannerů (propagací) na e-shopu Quentino za ${span} dní.`, 9
-    );
+    const plan = await reporter(`Zobrazení a prokliky bannerů (propagací) na e-shopu Quentino za ${span} dní.`, 9);
     if (!plan) return last;
 
     const dimensions = plan.pick(['itemPromotionId', 'itemPromotionName'], 'dimensions');
@@ -1644,7 +1703,7 @@ export async function ga4Banners(days = 28, force = false): Promise<BannerStats 
       throw new Error('Napojení na Analytics nenabízí zobrazení a prokliky propagací. '
         + 'Čísla jsou vidět přímo v Google Analytics (Přehledy → Zpeněžení → Propagace).');
     }
-    const { tables } = await runCalls(plan, [{
+    const { tables } = await plan.run([{
       id: 'bannery',
       input: {
         startDate: dayKey(span - 1), endDate: dayKey(0), dimensions, metrics,
@@ -1708,12 +1767,7 @@ export async function ga4Transakce(days = 30): Promise<Ga4Transakce[]> {
   const cfg = getGa4Config();
   if (!cfg.ready) throw new Error('Google Analytics není napojené (Nastavení → Přehled → Google Analytics).');
   const span = Math.max(1, Math.min(400, Math.round(days) || 30));
-  await connect();
-  const tools = await listTools();
-  const plan = await planReport(
-    tools, queryTool(tools), getSetting('ga4AppId', '')!,
-    `Zdroj návštěvy u jednotlivých objednávek e-shopu Quentino za ${span} dní.`, 11
-  );
+  const plan = await reporter(`Zdroj návštěvy u jednotlivých objednávek e-shopu Quentino za ${span} dní.`, 11);
   if (!plan) throw new Error('Napojení na Analytics neumí sestavit report.');
   const dims = (wanted: string[]) => plan.pick(['transactionId', ...wanted], 'dimensions');
   const prvni = dims(['date', 'sessionSource', 'sessionMedium', 'sessionCampaignName', 'sessionDefaultChannelGroup', 'deviceCategory', 'landingPage']);
@@ -1725,7 +1779,7 @@ export async function ga4Transakce(days = 30): Promise<Ga4Transakce[]> {
     id,
     input: { startDate: dayKey(span - 1), endDate: dayKey(0), dimensions, metrics, limit: 10000 }
   });
-  const { tables } = await runCalls(plan, [
+  const { tables } = await plan.run([
     report('navsteva', prvni),
     report('ads', dims(['sessionGoogleAdsCampaignName', 'sessionGoogleAdsAdGroupName', 'sessionGoogleAdsKeyword', 'sessionManualTerm', 'sessionManualAdContent'])),
     report('prvni', dims(['firstUserSource', 'firstUserMedium', 'firstUserCampaignName']))
@@ -1823,11 +1877,17 @@ export function ga4DeepForAi(deep: Ga4Deep | null): string {
  */
 export async function ga4Test(): Promise<string> {
   const snapshot = await ga4Snapshot(true);
-  if (!snapshot) throw new Error('GA4 není zapnuté nebo chybí klíč.');
+  if (!snapshot) {
+    const cfg = getGa4Config();
+    throw new Error(cfg.provider === 'google'
+      ? (!cfg.serviceEmail ? 'Chybí klíč servisního účtu Google — nahraj ho v Reklamách → Nastavení → Google.'
+        : !cfg.propertyId ? 'Vyber službu Google Analytics (tlačítko Načíst služby).' : 'Google Analytics není zapnuté.')
+      : 'GA4 není zapnuté nebo chybí klíč.');
+  }
   if (snapshot.error) throw new Error(snapshot.error);
   const sessions = snapshot.window.sessions;
   return sessions
-    ? `Spojení funguje — za posledních 30 dní ${sessions} návštěv.`
+    ? `Spojení funguje (${ga4Provider() === 'google' ? 'Google napřímo' : 'Sequel'}) — za posledních 30 dní ${sessions} návštěv.`
     : `Spojení funguje, ale čísla se nepodařilo přečíst. Odpověď: ${snapshot.text.slice(0, 200)}`;
 }
 

@@ -627,7 +627,7 @@ export default function SettingsModal(p: Props) {
                 </div>
               )}
               {/*
-                * Google Analytics přes Sequel. Je to jediné místo, kde
+                * Google Analytics (napřímo přes Google, nebo Sequel). Je to jediné místo, kde
                 * aplikace sáhne po číslech mimo vlastní feed — návštěvnost
                 * a konverzní poměr z objednávek nevykoukáš.
                 */}
@@ -1887,19 +1887,20 @@ function ShorthandField() {
 }
 
 /**
- * Napojení na Google Analytics přes Sequel (sequel.sh).
+ * Napojení na Google Analytics.
  *
- * Přes Google by to znamenalo projekt v Cloudu, OAuth a obnovování tokenů;
- * Sequel z toho dělá jedno HTTP volání s klíčem. Aplikace se ptá **jednou
- * denně** — návštěvnost se mezi dvěma otevřeními přehledu nezmění tak, aby
- * to stálo za dotaz.
+ * Patrik (2. 12.): „předělat závislost na Sequelu, aby se využívalo API
+ * od Google". Výchozí je Google napřímo: týž servisní účet jako Google Ads
+ * (klíč se nahrává v Reklamách), jeho e-mail se v GA4 přidá jako uživatel
+ * a tady se vybere služba. Sequel zůstává jako záložní cesta.
+ * Aplikace se ptá **jednou denně**.
  */
 function Ga4Box() {
   const toast = useToast();
   const [cfg, setCfg] = useState<Ga4Config | null>(null);
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
-  /** Celá poslední odpověď Sequelu — ukazuje se pod nastavením, ne v bublině */
+  /** Celá poslední odpověď — ukazuje se pod nastavením, ne v bublině */
   const [detail, setDetail] = useState('');
 
   /*
@@ -1914,111 +1915,95 @@ function Ga4Box() {
   }, []);
   if (!cfg) return null;
   const apps = cfg.apps ?? [];
+  const google = (cfg.provider ?? 'google') === 'google';
 
-  const save = (patch: { enabled?: boolean; key?: string; endpoint?: string; appId?: string }) => {
+  const save = (patch: { enabled?: boolean; key?: string; endpoint?: string; appId?: string; provider?: 'google' | 'sequel'; propertyId?: string }) => {
     api.ga4.save(patch).then(next => {
-      setCfg(next);
+      setCfg({ ...next, apps: Array.isArray(next?.apps) ? next.apps : [] });
       if (patch.key !== undefined) setKey('');
     }).catch(e => toast(`Uložení selhalo: ${e.message}`, 'error'));
   };
+  const nacti = () => {
+    setBusy(true);
+    api.ga4.apps()
+      .then(list => {
+        toast(list?.length ? `Našlo se ${list.length} ${google ? 'služeb' : 'zdrojů'}.`
+          : google ? 'Servisní účet zatím nevidí žádnou službu — přidej jeho e-mail v GA4 jako Čtenáře.' : 'Sequel žádné zdroje nevrátil.');
+        return api.ga4.get().then(next => setCfg({ ...next, apps: Array.isArray(next?.apps) ? next.apps : [] }));
+      })
+      .catch(e => toast(`Nepovedlo se: ${e.message}`, 'error'))
+      .finally(() => setBusy(false));
+  };
 
   return (
-    <div className="field">
-      <label>Google Analytics přes Sequel {cfg.hasKey ? '· klíč uložen ✓' : '· bez klíče'}</label>
+    <div className="field ga4-box">
+      <label>Google Analytics {google ? '· napřímo přes Google' : '· přes Sequel'}{cfg.ready ? ' ✓' : ''}</label>
       <label className="check-row">
         <input type="checkbox" checked={cfg.enabled} onChange={e => save({ enabled: e.target.checked })} />
-        Dotahovat návštěvnost do AI přehledu (jednou denně)
+        Dotahovat návštěvnost do AI přehledu, reklam a zdroje objednávek (jednou denně)
       </label>
-      <input
-        type="password"
-        value={key}
-        onChange={e => setKey(e.target.value)}
-        placeholder={cfg.hasKey ? '••••••••  (vyplň jen pro změnu)' : 'sql_…'}
-      />
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn" disabled={!key.trim()} onClick={() => save({ key: key.trim() })}>
-          Uložit klíč
-        </button>
-        <button
-          className="btn"
-          disabled={busy || !cfg.ready}
-          onClick={() => {
-            setBusy(true);
-            api.ga4.test()
-              .then(message => toast(message))
-              .catch(e => toast(`Nepovedlo se: ${e.message}`, 'error'))
-              .finally(() => setBusy(false));
-          }}
-        >
-          {busy ? 'Zkouším…' : 'Vyzkoušet spojení'}
-        </button>
-        {/*
-          * Sequel má pod jedním klíčem víc zdrojů a u dotazu chce vědět
-          * který — bez toho odpovídá „app_id is required". Jediný zdroj si
-          * aplikace doplní sama, z několika se vybere tady.
-          */}
-        <button
-          className="btn"
-          disabled={busy || !cfg.hasKey}
-          onClick={() => {
-            setBusy(true);
-            api.ga4.apps()
-              .then(list => {
-                setCfg({ ...cfg, apps: Array.isArray(list) ? list : [] });
-                toast(list?.length ? `Našlo se ${list.length} zdrojů.` : 'Sequel žádné zdroje nevrátil.');
-                return api.ga4.get().then(setCfg);
-              })
-              .catch(e => toast(`Nepovedlo se: ${e.message}`, 'error'))
-              .finally(() => setBusy(false));
-          }}
-        >
-          Načíst zdroje
-        </button>
+      <div className="pk-seg" role="group" aria-label="Odkud data">
+        <button className={`pk-seg-btn ${google ? 'on' : ''}`} onClick={() => save({ provider: 'google' })}>Google (doporučeno)</button>
+        <button className={`pk-seg-btn ${!google ? 'on' : ''}`} onClick={() => save({ provider: 'sequel' })}>Sequel</button>
       </div>
-      {apps.length > 0 && (
-        <select value={cfg.appId ?? ''} onChange={e => save({ appId: e.target.value })}>
-          <option value="">— vyber zdroj v Sequelu —</option>
-          {apps.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}
-        </select>
-      )}
-      {apps.length === 0 && cfg.appId && (
-        <input
-          value={cfg.appId}
-          onChange={e => save({ appId: e.target.value })}
-          placeholder="app_id zdroje v Sequelu"
-        />
+      {google ? (
+        <>
+          <ol className="desc ga4-kroky">
+            <li>Klíč servisního účtu se nahrává v Reklamách → Nastavení → Google {cfg.serviceEmail ? <>— máš ho: <b>{cfg.serviceEmail}</b>{' '}
+              <button className="linkish" onClick={() => { void navigator.clipboard?.writeText(cfg.serviceEmail ?? ''); toast('E-mail zkopírován.'); }}>kopírovat</button></> : <b>— zatím chybí</b>}.</li>
+            <li>V Google Cloudu (projekt toho účtu) zapni <i>Google Analytics Data API</i> a <i>Google Analytics Admin API</i>.</li>
+            <li>V GA4: Správce → Správa přístupu ke službě → + → vlož ten e-mail jako <b>Editor</b> (Čtenář stačí na čísla, Editor umí i publika).</li>
+            <li>Tady: Načíst služby a vyber tu svou.</li>
+          </ol>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn" disabled={busy || !cfg.serviceEmail} onClick={nacti}>Načíst služby</button>
+            <button className="btn" disabled={busy || !cfg.ready} onClick={() => {
+              setBusy(true);
+              api.ga4.test().then(message => toast(message)).catch(e => toast(`Nepovedlo se: ${e.message}`, 'error')).finally(() => setBusy(false));
+            }}>{busy ? 'Zkouším…' : 'Vyzkoušet spojení'}</button>
+          </div>
+          {apps.length > 0 ? (
+            <select value={cfg.propertyId ?? ''} onChange={e => save({ propertyId: e.target.value })} aria-label="Služba GA4">
+              <option value="">— vyber službu Google Analytics —</option>
+              {apps.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}
+            </select>
+          ) : (
+            <input value={cfg.propertyId ?? ''} onChange={e => save({ propertyId: e.target.value })}
+              placeholder="číslo služby GA4 (např. 412345678) — nebo Načíst služby" aria-label="Číslo služby GA4" />
+          )}
+        </>
+      ) : (
+        <>
+          <input type="password" value={key} onChange={e => setKey(e.target.value)}
+            placeholder={cfg.hasKey ? '••••••••  (vyplň jen pro změnu)' : 'sql_…'} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn" disabled={!key.trim()} onClick={() => save({ key: key.trim() })}>Uložit klíč</button>
+            <button className="btn" disabled={busy || !cfg.ready} onClick={() => {
+              setBusy(true);
+              api.ga4.test().then(message => toast(message)).catch(e => toast(`Nepovedlo se: ${e.message}`, 'error')).finally(() => setBusy(false));
+            }}>{busy ? 'Zkouším…' : 'Vyzkoušet spojení'}</button>
+            <button className="btn" disabled={busy || !cfg.hasKey} onClick={nacti}>Načíst zdroje</button>
+          </div>
+          {apps.length > 0 && (
+            <select value={cfg.appId ?? ''} onChange={e => save({ appId: e.target.value })}>
+              <option value="">— vyber zdroj v Sequelu —</option>
+              {apps.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}
+            </select>
+          )}
+        </>
       )}
       <div className="desc">
-        Klíč z sequel.sh (Bearer). Ukládá se šifrovaně, stejně jako ostatní.
+        {google ? 'Čísla jdou rovnou z Google Analytics (Data API) — zdarma, bez prostředníka.' : 'Klíč z sequel.sh (Bearer). Ukládá se šifrovaně.'}
         {cfg.lastAt && <> Naposledy staženo {new Date(cfg.lastAt).toLocaleString('cs-CZ')}.</>}
         {cfg.lastError && <> Poslední chyba: {cfg.lastError}</>}
         {' '}
-        <button
-          className="linkish"
-          onClick={() => {
-            api.ga4.diagnostics()
-              .then(text => toast(text || 'Server nevrátil nic.'))
-              .catch(e => toast(`Nepovedlo se: ${e.message}`, 'error'));
-          }}
-        >
-          Zobrazit nástroje serveru
-        </button>
+        <button className="linkish" onClick={() => {
+          api.ga4.diagnostics().then(text => setDetail(text || 'Nic.')).catch(e => toast(`Nepovedlo se: ${e.message}`, 'error'));
+        }}>Diagnostika</button>
         {' · '}
-        {/*
-          * Celá odpověď Sequelu. Do bubliny se vejde jen shrnutí, ale když
-          * dotaz nevyjde, je právě ta odpověď jediné, z čeho se dá poznat
-          * proč — dřív se ztratila.
-          */}
-        <button
-          className="linkish"
-          onClick={() => {
-            api.ga4.detail()
-              .then(text => setDetail(text || 'Zatím se nic neuložilo.'))
-              .catch(e => toast(`Nepovedlo se: ${e.message}`, 'error'));
-          }}
-        >
-          Zobrazit poslední odpověď
-        </button>
+        <button className="linkish" onClick={() => {
+          api.ga4.detail().then(text => setDetail(text || 'Zatím se nic neuložilo.')).catch(e => toast(`Nepovedlo se: ${e.message}`, 'error'));
+        }}>Zobrazit poslední odpověď</button>
       </div>
       {detail && (
         <pre className="dg-detail" onClick={() => setDetail('')} title="Klepnutím zavřeš">{detail}</pre>

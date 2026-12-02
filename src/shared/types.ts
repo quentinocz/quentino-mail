@@ -985,6 +985,12 @@ export interface DigestArchiveRow {
 /** Nastavení napojení na Google Analytics přes Sequel */
 export interface Ga4Config {
   enabled: boolean;
+  /** Odkud čísla: Google napřímo (servisní účet z Reklam), nebo Sequel */
+  provider?: 'google' | 'sequel';
+  /** Číslo služby GA4 (u Googlu) */
+  propertyId?: string;
+  /** E-mail servisního účtu — přidává se do GA4 jako uživatel */
+  serviceEmail?: string;
   hasKey: boolean;
   endpoint: string;
   /**

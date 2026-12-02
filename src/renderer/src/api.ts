@@ -535,7 +535,7 @@ export const api = {
   ga4: {
     /** Napojení na Google Analytics přes Sequel */
     get: () => call<Ga4Config>('ga4:get'),
-    save: (p: { enabled?: boolean; key?: string; endpoint?: string; appId?: string }) => call<Ga4Config>('ga4:save', p),
+    save: (p: { enabled?: boolean; key?: string; endpoint?: string; appId?: string; provider?: 'google' | 'sequel'; propertyId?: string }) => call<Ga4Config>('ga4:save', p),
     test: () => call<string>('ga4:test'),
     /** Které zdroje jsou v Sequelu napojené — u dotazu se musí vybrat */
     apps: () => call<{ id: string; name: string }[]>('ga4:apps'),

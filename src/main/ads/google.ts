@@ -107,14 +107,15 @@ export function saveServiceKey(json: string): string {
     client_email: key.client_email, private_key: key.private_key, private_key_id: key.private_key_id ?? ''
   }));
   cachedToken = null;
+  scopedTokens.clear();
   return key.client_email;
 }
 
 /** Podepsané prohlášení (JWT) pro výměnu za přístupový token. */
-export function serviceAssertion(key: ServiceKey, now = Math.floor(Date.now() / 1000)): string {
+export function serviceAssertion(key: ServiceKey, now = Math.floor(Date.now() / 1000), scope = SCOPE): string {
   const enc = (obj: unknown) => base64url(Buffer.from(JSON.stringify(obj)));
   const header = enc({ alg: 'RS256', typ: 'JWT', ...(key.private_key_id ? { kid: key.private_key_id } : {}) });
-  const claims = enc({ iss: key.client_email, scope: SCOPE, aud: TOKEN_URL, iat: now, exp: now + 3600 });
+  const claims = enc({ iss: key.client_email, scope, aud: TOKEN_URL, iat: now, exp: now + 3600 });
   const signature = base64url(crypto.createSign('RSA-SHA256').update(`${header}.${claims}`).sign(key.private_key));
   return `${header}.${claims}.${signature}`;
 }
@@ -137,6 +138,47 @@ async function serviceToken(key: ServiceKey): Promise<string> {
   }
   cachedToken = { token: json.access_token, until: Date.now() + (Number(json.expires_in) || 3000) * 1000 - 60_000 };
   return cachedToken.token;
+}
+
+/* ---------- týž servisní účet pro další služby Googlu (Analytics) ---------- */
+
+/** E-mail servisního účtu — ten se přidává do Google Analytics jako uživatel. */
+export function serviceEmail(): string {
+  return serviceKey()?.client_email ?? '';
+}
+
+const scopedTokens = new Map<string, { token: string; until: number }>();
+
+/**
+ * Přístupový token servisního účtu pro jiný rozsah než Google Ads
+ * (Analytics: čtení reportů, správa publik). Klíč je tentýž, který se
+ * nahrál v Reklamách — druhý soubor ani druhé přihlášení netřeba.
+ */
+export async function serviceAccessToken(scope: string): Promise<string> {
+  const hit = scopedTokens.get(scope);
+  if (hit && hit.until > Date.now()) return hit.token;
+  const key = serviceKey();
+  if (!key) {
+    throw new Error('Chybí klíč servisního účtu Google. Nahraj ho v Reklamách → Nastavení → Google '
+      + '(týž klíč slouží pro Google Ads i Analytics).');
+  }
+  const res = await fetch(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: serviceAssertion(key, Math.floor(Date.now() / 1000), scope)
+    }).toString()
+  });
+  const json: any = await res.json().catch(() => ({}));
+  if (!res.ok || !json.access_token) {
+    if (json.error === 'invalid_grant') {
+      throw new Error('Google odmítl klíč servisního účtu — klíč byl v Google Cloudu smazaný nebo zakázaný. Nahraj nový.');
+    }
+    throw new Error(`Google nevydal přístupový token: ${json.error_description ?? json.error ?? res.status}`);
+  }
+  scopedTokens.set(scope, { token: json.access_token, until: Date.now() + (Number(json.expires_in) || 3000) * 1000 - 60_000 });
+  return json.access_token;
 }
 
 export function saveGoogleSecret(secret: string): void {

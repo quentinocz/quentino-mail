@@ -574,6 +574,63 @@ global.fetch = async (url, options) => {
    */
   check('a jaké hodnoty akce nabízí', /action: list \| connect \| reconnect/.test(tools), true);
 
+  /*
+   * Google napřímo (2. 12.): Patrik chtěl pryč od Sequelu. Týž servisní
+   * účet jako Google Ads, reporty do Data API po pěti v dávce, řádky
+   * ve stejném tvaru jako dřív.
+   */
+  console.log('\nGoogle Analytics napřímo:\n');
+  const gdata = require(path.join(DIST, 'ga4data.js'));
+  const volani = [];
+  let odpoved = null;
+  gdata.nastavToken(async scope => `tok-${scope.split('/').pop()}`, 'quentino@projekt.iam.gserviceaccount.com');
+  gdata.nastavFetch(async (url, init) => {
+    volani.push({ url, init, body: init.body ? JSON.parse(init.body) : null });
+    const r = odpoved ? odpoved(url, init) : { status: 200, json: {} };
+    return new Response(JSON.stringify(r.json), { status: r.status, headers: { 'content-type': 'application/json' } });
+  });
+  const report = (dims, mets, rows) => ({
+    dimensionHeaders: dims.map(name => ({ name })), metricHeaders: mets.map(name => ({ name, type: 'TYPE_INTEGER' })),
+    rows: rows.map(r => ({ dimensionValues: r[0].map(value => ({ value })), metricValues: r[1].map(value => ({ value: String(value) })) }))
+  });
+  ga4.saveGa4Config({ provider: 'google', propertyId: 'properties/412345678', enabled: true });
+  odpoved = url => {
+    if (/accountSummaries/.test(url)) return { status: 200, json: { accountSummaries: [{ displayName: 'Quentino', propertySummaries: [{ property: 'properties/412345678', displayName: 'quentino.cz' }] }] } };
+    return { status: 200, json: { reports: [
+      report(['year'], ['sessions', 'totalUsers', 'ecommercePurchases', 'totalRevenue'], [[['2026'], [12000, 9000, 240, 312000]]]),
+      report(['year'], ['sessions', 'totalUsers', 'ecommercePurchases', 'totalRevenue'], [[['2026'], [10000, 8000, 200, 260000]]]),
+      report(['sessionSourceMedium'], ['sessions'], [[['google / cpc'], [5000]], [['(direct) / (none)'], [3000]]])
+    ] } };
+  };
+  const cfgG = ga4.getGa4Config();
+  check('Google: služba bez předpony, připraveno se servisním účtem', cfgG.provider === 'google' && cfgG.propertyId === '412345678' && cfgG.ready, true);
+  const snapG = await ga4.ga4Snapshot(true);
+  const dotaz = volani.find(one => /batchRunReports/.test(one.url));
+  check('report jde rovnou do Data API se službou a tokenem pro čtení',
+    !!dotaz && /properties\/412345678:batchRunReports$/.test(dotaz.url) && /analytics\.readonly/.test(dotaz.init.headers.Authorization), true);
+  check('tři reporty v jedné dávce, se jmény rozměrů a metrik',
+    dotaz && dotaz.body.requests.length === 3 && dotaz.body.requests[2].dimensions[0].name === 'sessionSourceMedium'
+      && dotaz.body.requests[2].orderBys[0].metric.metricName === 'sessions', true);
+  check('čísla z odpovědi', snapG && [snapG.window.sessions, snapG.window.purchases, snapG.prevWindow.sessions, snapG.conversion, snapG.sources[0].name],
+    [12000, 240, 10000, 2, 'google / cpc']);
+  check('Sequel se nevolal', volani.every(one => !/sequel/.test(one.url)), true);
+  const sluzby = await ga4.ga4Apps();
+  check('služby z Admin API', sluzby, [{ id: '412345678', name: 'quentino.cz (Quentino)' }]);
+  /* Šest reportů = dvě dávky (Google bere nejvýš pět) */
+  volani.length = 0;
+  odpoved = (url, init) => ({ status: 200, json: { reports: JSON.parse(init.body).requests.map(() => report(['date'], ['sessions'], [])) } });
+  await gdata.spustReporty('412345678', Array.from({ length: 6 }, (_, i) => ({ id: `r${i}`, input: { startDate: '2026-11-01', endDate: '2026-11-30', dimensions: ['date'], metrics: ['sessions'] } })));
+  check('víc než pět reportů → dvě dávky', volani.map(one => one.body.requests.length), [5, 1]);
+  /* Chyby česky a s radou */
+  odpoved = () => ({ status: 403, json: { error: { code: 403, message: 'User does not have sufficient permissions for this property.', status: 'PERMISSION_DENIED' } } });
+  const chybaG = await ga4.ga4Snapshot(true);
+  check('bez přístupu: rada přidat servisní účet do GA4', /Správa přístupu ke službě/.test(chybaG.error ?? ''), true);
+  check('a předchozí čísla zůstanou', chybaG.window.sessions, 12000);
+  odpoved = () => ({ status: 403, json: { error: { code: 403, message: 'Google Analytics Data API has not been used in project 123 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/analyticsdata.googleapis.com/overview?project=123', status: 'PERMISSION_DENIED', details: [{ reason: 'SERVICE_DISABLED' }] } } });
+  const vyp = await ga4.ga4Snapshot(true);
+  check('vypnuté API: rada zapnout i s odkazem', /není zapnuté Google Analytics Data API/.test(vyp.error ?? '') && /console\.developers\.google\.com/.test(vyp.error ?? ''), true);
+  gdata.nastavFetch(null); gdata.nastavToken(null);
+
   console.log(failed ? `\n✗ ${failed} zkoušek selhalo\n` : '\n✓ napojení na Sequel sedí\n');
   process.exit(failed ? 1 : 0);
 })();
