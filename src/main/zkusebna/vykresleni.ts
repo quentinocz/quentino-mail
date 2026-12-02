@@ -1,5 +1,7 @@
 import fs from 'fs';
-import { getSetting, setSetting } from '../db';
+import { getDb, getSetting, setSetting } from '../db';
+import { kontrolaVzorkuPasku, kovKsand, kuzeZTextu, tkaninaPasku, Kuze } from './ksandy';
+import { barvaZNazvu, rozdilBarev } from './latka';
 import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
 import { Obraz, nacti, novyObraz, uloz } from './png';
 import * as px from './pixely';
@@ -895,6 +897,24 @@ export async function vykresliKus(
    */
   const zpusob = zpusobKresleni(kod, cast, druh, !!kus.vzorek);
 
+  if (zpusob === 'vzorek' && druh === 'ksandy') {
+    /*
+     * Kšandy bez AI (Patrik, 2. 12.: „velká část vzorů je špatně, spony
+     * jsou nerealistické, některé mají kožená poutka"): látka ze vzorku,
+     * jen když je to opravdu látka, jinak úplet v barvě výrobku; kovové
+     * díly a kožená poutka nakreslené ve skutečné velikosti.
+     */
+    const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
+    const naCmV = naCm * (r.W / r.w);
+    const vz = vzorekZDat(kus.vzorek);
+    const ocek = barvaZNazvu(nazevProduktu(kod));
+    const kontrola = vz && (kus.vzorekCm ?? 0) >= 0 ? kontrolaVzorkuPasku(vz, ocek) : { ok: false, duvod: kus.vzorek ? 'nečitelný' : 'chybí' };
+    const latka = kontrola.ok ? vzorkemVeVyrezu(tvarV, kus, row.meritko ?? 1, naCmV)
+      : tkaninaPasku(tvarV, barvaPaskuPro(kus.hex, ocek), naCmV);
+    const kuze = kuzeKsand(kod);
+    const hotovy = px.slozeni([{ obraz: latka }, { obraz: kovKsand(tvarV, naCmV, kuze) }], r.W, r.H);
+    return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, '', kontrola.ok ? 'vzorek' : 'uplet', moznosti);
+  }
   if (zpusob === 'vzorek' && kus.vzorek) {
     const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
     const kovV = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
@@ -1059,9 +1079,30 @@ export function zpusobKresleni(kod: string, cast: number, druh: string, maVzorek
 
 export function zpusobAutomaticky(kod: string, cast: number, druh: string, maVzorek: boolean): store.ZkZpusob {
   if (druh === 'motylek') return 'fotka';
-  if (druh === 'ksandy' && maVzorek) return 'vzorek';
+  /* Kšandy vždy bez AI: vzorek z fotky, nebo úplet v barvě výrobku; spony a kůže nakreslené */
+  if (druh === 'ksandy') return 'vzorek';
+  void maVzorek;
   if (druh === 'kapesnicek' && cast < 0 && /\blem(em|y|u)?\b/i.test(nazevProduktu(kod))) return 'lem';
   return 'ai';
+}
+
+/** Barva úpletu: barva z fotky, když sedí k názvu výrobku; jinak z názvu. */
+function barvaPaskuPro(hex: string, zNazvu: [number, number, number] | null): [number, number, number] {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? ''));
+  const zFotky: [number, number, number] | null = m ? [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)) as [number, number, number] : null;
+  if (zFotky && (!zNazvu || rozdilBarev(zFotky, zNazvu) < 150)) return zFotky;
+  return zNazvu ?? zFotky ?? [80, 80, 80];
+}
+
+/** Kožená poutka kšand z popisu a parametrů výrobku (feed) nebo z názvu. */
+export function kuzeKsand(kod: string): Kuze {
+  try {
+    const row = getDb().prepare('SELECT raw_xml FROM ptrans_products WHERE code = ?').get(kod) as { raw_xml?: string } | undefined;
+    const text = String(row?.raw_xml ?? '').replace(/<!\[CDATA\[|\]\]>/g, ' ').replace(/<[^>]+>/g, ' ');
+    return kuzeZTextu(`${nazevProduktu(kod)} ${text}`);
+  } catch {
+    return kuzeZTextu(nazevProduktu(kod));
+  }
 }
 
 /** Uloží hotový kus (výřez ve velikosti pro AI) jako vykreslení, s náhledem a přenosem na další postavy. */
@@ -1198,6 +1239,13 @@ function masekMotylku(f: Obraz): Uint8Array[] {
     const o = px.okraje(v, f.sirka, f.vyska);
     const r = Math.round(o.w * 0.05);
     if (r >= 3) out.push(px.vyplnDiry(px.zavriDiry(v, f.sirka, f.vyska, r), f.sirka, f.vyska, f.sirka * f.vyska));
+    /*
+     * Tenké výběžky (konce pásků kšand nad motýlkem na fotce sady —
+     * PST120BA03, 2. 12.) pryč: otevření (zúžit a zase rozšířit) o 3 %
+     * šířky, a jen největší kus.
+     */
+    const ro = Math.round(o.w * 0.03);
+    if (ro >= 2) out.push(px.jenVelke(px.rozsir(px.zuz(v, f.sirka, f.vyska, ro), f.sirka, f.vyska, ro), f.sirka, f.vyska, 0.99));
   };
   dokonci(maskaVyrobku(f, px.pozadiOdKraje(f)));
   const bg = px.barvyKraje(f).barvy[0];
@@ -1625,7 +1673,7 @@ export function plan(rozsah: 'chybi' | 'vse', kody?: string[], bezAi = false): P
          */
         if (!jdeBezAi(rows.get(p.kod), p.kod, k.cast)) continue;
         if (mam && mam.stav === 'schvaleno') continue;
-        if (mam && mam.stav === 'hotovo' && ZDARMA.has(mam.model)) continue;
+        if (mam && mam.stav === 'hotovo' && ZDARMA.has(mam.model) && !staraKsanda(rows.get(p.kod), k.cast, mam)) continue;
       } else if (rozsah === 'chybi' && mam && (mam.stav === 'hotovo' || mam.stav === 'schvaleno')) continue;
       out.push({ kod: p.kod, cast: k.cast, postava: hlavni, nazev: p.nazev });
     }
@@ -1633,7 +1681,17 @@ export function plan(rozsah: 'chybi' | 'vse', kody?: string[], bezAi = false): P
   return out;
 }
 
-const ZDARMA = new Set(['fotka', 'izolace', 'vzorek', 'lem']);
+const ZDARMA = new Set(['fotka', 'izolace', 'vzorek', 'uplet', 'lem']);
+
+/**
+ * Kšandy nakreslené vzorkem před 2. 12. mají spony ze šablony a často
+ * vzorek, který nebyl látka — „Bez AI" je nakreslí znovu (zdarma).
+ */
+const KSANDY_OD = '2026-12-02T12:00:00.000Z';
+function staraKsanda(row: store.ZkProduktRow | undefined, cast: number, mam: { model: string; kdy: string }): boolean {
+  const kus = !row ? null : cast < 0 ? row : row.casti?.[cast];
+  return !!kus && kus.typ === 'ksandy' && mam.model === 'vzorek' && String(mam.kdy ?? '') < KSANDY_OD;
+}
 
 /** Kus, který se (nejspíš) nakreslí bez AI: kšandy vzorkem, kapesníček s lemem, samostatný motýlek z fotky. */
 function jdeBezAi(row: store.ZkProduktRow | undefined, kod: string, cast: number): boolean {
@@ -1779,7 +1837,7 @@ export function stavKresby(kod: string, proVek?: ZkVek[]): { stav: 'zadne' | 'ho
   const rows = store.vykresleni(kod).filter(one => one.cast === -1 && one.soubor);
   const v = rows.find(one => one.postava === hlavni) ?? rows[0];
   if (!v) return { stav: 'zadne', potiz: '', zFotky: false, zdroj: '' };
-  const zdroj: ZkZdrojKresby = v.model === 'fotka' || v.model === 'izolace' || v.model === 'vzorek' || v.model === 'lem' ? v.model : 'ai';
+  const zdroj: ZkZdrojKresby = v.model === 'fotka' || v.model === 'izolace' || v.model === 'vzorek' || v.model === 'lem' || v.model === 'uplet' ? v.model : 'ai';
   return { stav: v.stav as 'hotovo' | 'nesedi' | 'schvaleno' | 'zamitnuto', potiz: v.potiz, zFotky: zdroj === 'fotka' || zdroj === 'izolace', zdroj };
 }
 

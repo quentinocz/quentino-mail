@@ -77,6 +77,14 @@ async function ga4Seznam(propertyId: string): Promise<{ id: string; name: string
   return (json?.audiences ?? []).map((one: any) => ({ id: String(one?.name ?? ''), name: String(one?.displayName ?? '') }));
 }
 
+/** Publika, která jsou ve všech vybraných službách (jinak se ukážou jako chybějící). */
+async function ga4VeVsech(): Promise<{ id: string; name: string }[]> {
+  const ids = gdata.vybraneSluzby(k => getSetting(k, '') || '');
+  const seznamy = await Promise.all(ids.map(id => ga4Seznam(id)));
+  if (!seznamy.length) return [];
+  return seznamy[0].filter(a => seznamy.every(l => l.some(b => b.name === a.name)));
+}
+
 async function ga4Zaloz(propertyId: string, def: AudienceDef): Promise<string> {
   const body = ga4Telo(def);
   if (!body) throw new Error('Tohle publikum v Google Analytics založit nejde.');
@@ -182,7 +190,7 @@ export type AudienceState = import('../../shared/ads').AdsAudienceState;
 
 /** Je systém připojený? (GA4: služba a servisní účet; Meta: účet; Sklik: zapnutý) */
 export function pripojeno(cfg: AdsConfig, system: 'ga4' | 'meta' | 'sklik'): boolean {
-  if (system === 'ga4') return !!(getSetting('ga4PropertyId', '') || '') && !!gdata.serviceEmail();
+  if (system === 'ga4') return gdata.vybraneSluzby(k => getSetting(k, '') || '').length > 0 && !!gdata.serviceEmail();
   if (system === 'meta') return cfg.meta.enabled && !!cfg.meta.accountId;
   return cfg.sklik.enabled;
 }
@@ -204,7 +212,7 @@ export async function prehled(cfg: AdsConfig): Promise<AudienceState[]> {
     let error = '';
     if (connected) {
       try {
-        list = system === 'ga4' ? await ga4Seznam(getSetting('ga4PropertyId', '') || '')
+        list = system === 'ga4' ? await ga4VeVsech()
           : system === 'meta' ? await metaSeznam(cfg) : await sklikSeznam(cfg);
       } catch (e: any) { error = String(e?.message ?? e); }
     }
@@ -224,9 +232,14 @@ export async function zajisti(cfg: AdsConfig, system: 'ga4' | 'meta' | 'sklik', 
   if (!UMI[system].includes(kind)) throw new Error('Tohle publikum v tomhle systému nejde.');
   const def = definice(system, kind, days);
   if (system === 'ga4') {
-    const property = getSetting('ga4PropertyId', '') || '';
-    const hit = (await ga4Seznam(property)).find(one => one.name === jmeno(def));
-    return hit?.id || ga4Zaloz(property, def);
+    /* Každá vybraná služba (web CZ, SK, COM) dostane publikum zvlášť — sdílí se do svého Google Ads */
+    let prvni = '';
+    for (const property of gdata.vybraneSluzby(k => getSetting(k, '') || '')) {
+      const hit = (await ga4Seznam(property)).find(one => one.name === jmeno(def));
+      const id = hit?.id || await ga4Zaloz(property, def);
+      prvni = prvni || id;
+    }
+    return prvni;
   }
   if (system === 'meta') {
     const list = await metaSeznam(cfg);

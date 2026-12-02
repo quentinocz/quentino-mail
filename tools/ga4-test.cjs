@@ -629,6 +629,22 @@ global.fetch = async (url, options) => {
   odpoved = () => ({ status: 403, json: { error: { code: 403, message: 'Google Analytics Data API has not been used in project 123 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/analyticsdata.googleapis.com/overview?project=123', status: 'PERMISSION_DENIED', details: [{ reason: 'SERVICE_DISABLED' }] } } });
   const vyp = await ga4.ga4Snapshot(true);
   check('vypnuté API: rada zapnout i s odkazem', /není zapnuté Google Analytics Data API/.test(vyp.error ?? '') && /console\.developers\.google\.com/.test(vyp.error ?? ''), true);
+  /* Víc služeb pod jedním účtem (CZ, SK, COM): reporty z každé, sečtené */
+  volani.length = 0;
+  ga4.saveGa4Config({ propertyIds: ['412345678', 'properties/499'] });
+  odpoved = (url, init) => {
+    const sk = /properties\/499:/.test(url);
+    return { status: 200, json: { reports: [
+      report(['year'], ['sessions', 'totalUsers', 'ecommercePurchases', 'totalRevenue'], [[['2026'], sk ? [3000, 2500, 60, 90000] : [12000, 9000, 240, 312000]]]),
+      report(['year'], ['sessions', 'totalUsers', 'ecommercePurchases', 'totalRevenue'], [[['2026'], sk ? [2000, 1500, 40, 60000] : [10000, 8000, 200, 260000]]]),
+      report(['sessionSourceMedium'], ['sessions'], sk ? [[['google / cpc'], [1000]], [['seznam / cpc'], [4500]]] : [[['google / cpc'], [5000]], [['(direct) / (none)'], [3000]]])
+    ] } };
+  };
+  const vic = await ga4.ga4Snapshot(true);
+  check('víc služeb: dotaz do každé, čísla sečtená, zdroje sloučené a seřazené',
+    [volani.filter(one => /batchRunReports/.test(one.url)).length, vic.window.sessions, vic.window.purchases, vic.sources.map(one => [one.name, one.sessions])],
+    [2, 15000, 300, [['google / cpc', 6000], ['seznam / cpc', 4500], ['(direct) / (none)', 3000]]]);
+  check('  nastavení drží obě služby', ga4.getGa4Config().propertyIds, ['412345678', '499']);
   gdata.nastavFetch(null); gdata.nastavToken(null);
 
   console.log(failed ? `\n✗ ${failed} zkoušek selhalo\n` : '\n✓ napojení na Sequel sedí\n');

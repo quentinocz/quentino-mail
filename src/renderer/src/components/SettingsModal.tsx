@@ -1917,7 +1917,7 @@ function Ga4Box() {
   const apps = cfg.apps ?? [];
   const google = (cfg.provider ?? 'google') === 'google';
 
-  const save = (patch: { enabled?: boolean; key?: string; endpoint?: string; appId?: string; provider?: 'google' | 'sequel'; propertyId?: string }) => {
+  const save = (patch: { enabled?: boolean; key?: string; endpoint?: string; appId?: string; provider?: 'google' | 'sequel'; propertyId?: string; propertyIds?: string[] }) => {
     api.ga4.save(patch).then(next => {
       setCfg({ ...next, apps: Array.isArray(next?.apps) ? next.apps : [] });
       if (patch.key !== undefined) setKey('');
@@ -1962,11 +1962,22 @@ function Ga4Box() {
               api.ga4.test().then(message => toast(message)).catch(e => toast(`Nepovedlo se: ${e.message}`, 'error')).finally(() => setBusy(false));
             }}>{busy ? 'Zkouším…' : 'Vyzkoušet spojení'}</button>
           </div>
+          {/* Patrik (2. 12.): pod jedním účtem CZ, SK i COM — vybrat jde víc služeb, čísla se sečtou */}
           {apps.length > 0 ? (
-            <select value={cfg.propertyId ?? ''} onChange={e => save({ propertyId: e.target.value })} aria-label="Služba GA4">
-              <option value="">— vyber službu Google Analytics —</option>
-              {apps.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}
-            </select>
+            <div className="ga4-sluzby" role="group" aria-label="Služby GA4">
+              <span className="desc">Které weby počítat (víc = sečtou se; poradce je umí ukázat i zvlášť):</span>
+              {apps.map(one => {
+                const vybrane = cfg.propertyIds ?? (cfg.propertyId ? [cfg.propertyId] : []);
+                const on = vybrane.includes(one.id);
+                return (
+                  <label key={one.id} className="check-row">
+                    <input type="checkbox" checked={on}
+                      onChange={e => save({ propertyIds: e.target.checked ? [...vybrane, one.id] : vybrane.filter(id => id !== one.id) })} />
+                    {one.name} <span className="muted small">{one.id}</span>
+                  </label>
+                );
+              })}
+            </div>
           ) : (
             <input value={cfg.propertyId ?? ''} onChange={e => save({ propertyId: e.target.value })}
               placeholder="číslo služby GA4 (např. 412345678) — nebo Načíst služby" aria-label="Číslo služby GA4" />

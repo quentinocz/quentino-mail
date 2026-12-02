@@ -1,3 +1,4 @@
+import { kontrolaVzorkuPasku } from './ksandy';
 import { Obraz, novyObraz } from './png';
 import { pozadiOdKraje, prevzorkuj, zmensi } from './pixely';
 import { ZkVrstvaTyp, sablonaPro } from '../../shared/zkusebna';
@@ -207,7 +208,7 @@ export function hodnoceni(vyrez: Obraz, ocekavana: number[] | null): { skore: nu
 
 /* --------------------------------------------------------- kandidáti */
 
-interface Kandidat { foto: number; r: Obd; cmNaBod: number; popis: string; bonus: number }
+interface Kandidat { foto: number; r: Obd; cmNaBod: number; popis: string; bonus: number; skupina?: string; sirkaPasku?: number }
 
 /*
  * Fotka s modelem (košile, sako, interiér) je pro výřez látky horší než
@@ -221,7 +222,7 @@ const POKUTA_FOTKY_S_MODELEM = 60;
  * úseku. Vedle sebe ležící takové sloupce tvoří pásek; jeho šířka je
  * šířka kšand z katalogu, a tím je dané měřítko.
  */
-function pasky(maska: Uint8Array, sirka: number, vyska: number, sirkaCm: number, otoceno: boolean): { r: Obd; sirkaPasku: number }[] {
+function pasky(maska: Uint8Array, sirka: number, vyska: number, sirkaCm: number, otoceno: boolean): { r: Obd; sirkaPasku: number; kratky?: boolean }[] {
   const W = otoceno ? vyska : sirka;
   const H = otoceno ? sirka : vyska;
   const je = (x: number, y: number) => (otoceno ? maska[x * sirka + y] : maska[y * sirka + x]) !== 0;
@@ -235,7 +236,7 @@ function pasky(maska: Uint8Array, sirka: number, vyska: number, sirkaCm: number,
     delka[x] = nej; od[x] = nejOd;
   }
   const prah = H * 0.35;
-  const out: { r: Obd; sirkaPasku: number }[] = [];
+  const out: { r: Obd; sirkaPasku: number; kratky?: boolean }[] = [];
   let x = 0;
   while (x < W) {
     if (delka[x] < prah) { x += 1; continue; }
@@ -260,14 +261,19 @@ function pasky(maska: Uint8Array, sirka: number, vyska: number, sirkaCm: number,
       /* Vnitřek pásku: bez prošitého kraje */
       const okraj = Math.max(1, Math.round(sirkaPasku * 0.15));
       const sirkaVyrezu = sirkaPasku - 2 * okraj;
-      const vyska2 = Math.min(y1 - y0, Math.round(sirkaVyrezu * 2.2));
-      if (sirkaVyrezu >= 4 && vyska2 >= sirkaVyrezu) {
+      /*
+       * Dvě výšky výřezu: delší (víc vzoru) a čtvercový — mezi motýlkem
+       * a koženým poutkem bývá čistého pásku jen kousek (LXS120V89).
+       */
+      for (const pomer of [2.2, 1.1]) {
+        const vyska2 = Math.min(y1 - y0, Math.round(sirkaVyrezu * pomer));
+        if (sirkaVyrezu < 4 || vyska2 < sirkaVyrezu) continue;
         /* Několik poloh podél pásku — vybere se ta s nejrovnějším světlem a bez motýlka */
-        const kroku = 6;
+        const kroku = pomer > 2 ? 6 : 10;
         for (let k = 0; k < kroku; k++) {
           const y = Math.round(y0 + ((y1 - y0 - vyska2) * (k + 0.5)) / kroku);
           const r = { x: x + okraj, y, w: sirkaVyrezu, h: vyska2 };
-          out.push({ r: otoceno ? { x: r.y, y: r.x, w: r.h, h: r.w } : r, sirkaPasku });
+          out.push({ r: otoceno ? { x: r.y, y: r.x, w: r.h, h: r.w } : r, sirkaPasku, kratky: pomer < 2 });
         }
       }
     }
@@ -358,12 +364,20 @@ export function najdiLatku(
         for (const svisle of [true, false]) {
           for (const p of pasky(mm, m.sirka, m.vyska, sirkaCm, !svisle)) {
             if (mm === maska && !bezPozadi(p.r)) continue;
+            /*
+             * Patrik (2. 12.): vzorky kšand byly kus spony, kožené poutko
+             * s nýty nebo mezera mezi pásky. Výřez musí být čistá látka:
+             * bez lesku kovu, bez pozadí, rovnoměrný po řádcích i sloupcích.
+             */
+            if (!kontrolaVzorkuPasku(vyrizni(m, p.r), ocekavana as [number, number, number] | null).ok) continue;
             const sam = osamoceny(mm, m.sirka, p.r, svisle, p.sirkaPasku);
             /* Vodorovný „pásek" bez okolí je skoro vždycky motýlek — kšandy se fotí svisle */
             if (!svisle && !sam) continue;
             kandidati.push({
               foto: fi, r: p.r, cmNaBod: sirkaCm / p.sirkaPasku,
-              popis, bonus: (sam ? -40 : 25) + (svisle ? 0 : 15)
+              /* Krátký výřez jen tam, kde dlouhý čistý není; drobný (fotka s modelem z dálky) až nakonec */
+              popis, bonus: (sam ? -40 : 25) + (svisle ? 0 : 15) + (p.kratky ? 14 : 0) + (p.sirkaPasku < 16 ? 25 : 0),
+              skupina: `${fi}|${popis}|${svisle}|${svisle ? p.r.x : p.r.y}`, sirkaPasku: p.sirkaPasku
             });
           }
         }
@@ -416,10 +430,44 @@ export function najdiLatku(
       }
     }
 
+    /*
+     * Místa podél jednoho pásku: látka je ta barva, kterou má většina
+     * z nich. Místo, které se od ní liší (u motýlka, u spony, ve stínu),
+     * dostane přirážku — LXS120V89 bral kus pásku s rohem motýlka.
+     */
+    const skupiny = new Map<string, { k: Kandidat; c: number[] }[]>();
+    for (let i = pocatek; i < kandidati.length; i++) {
+      const k = kandidati[i];
+      if (!k.skupina) continue;
+      const list = skupiny.get(k.skupina) ?? [];
+      list.push({ k, c: prumernaBarva(vyrizni(m, k.r)) });
+      skupiny.set(k.skupina, list);
+    }
+    /*
+     * Pásky kšand jsou dva stejně široké. „Pásek" výrazně užší nebo širší
+     * než ostatní na fotce je něco jiného — uzlík motýlka (DST70M39).
+     */
+    const sirky = [...skupiny.values()].map(list => list[0].k.sirkaPasku ?? 0).filter(Boolean).sort((a, b) => a - b);
+    if (sirky.length >= 2) {
+      const med = sirky[sirky.length >> 1];
+      for (const list of skupiny.values()) {
+        const w = list[0].k.sirkaPasku ?? med;
+        if (Math.abs(w - med) / med > 0.3) for (const one of list) one.k.bonus += 45;
+      }
+    }
+    for (const list of skupiny.values()) {
+      if (list.length < 3) continue;
+      const med = [0, 1, 2].map(ch => list.map(one => one.c[ch]).sort((a, b) => a - b)[list.length >> 1]);
+      for (const one of list) one.k.bonus += rozdilBarev(one.c, med) * 0.6;
+    }
     for (let i = pocatek; i < kandidati.length; i++) kandidati[i].bonus += pokutaFotky;
 
-    /* Obecně: čtverce plně na výrobku, po mřížce */
-    if (!moznosti.jenKus) {
+    /*
+     * Obecně: čtverce plně na výrobku, po mřížce. U kšand ne — na detailu
+     * spony (první fotka kšand) je „bez pozadí" kůže a kov, ne látka.
+     * Když pásek není na žádné fotce, kreslí se úplet v barvě výrobku.
+     */
+    if (!moznosti.jenKus && !ksandy) {
       const typicky: Record<string, number> = { kravata: 40, ksandy: 30, kapesnicek: 24 };
       const naCm = (typicky[typ] ?? 32) * (m.sirka / 600);
       for (const strana of [128, 96, 72, 52, 36]) {

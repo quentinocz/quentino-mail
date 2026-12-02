@@ -168,7 +168,9 @@ export const TOOLS = [
         rozmery: { type: 'array', items: { type: 'string' } }, metriky: { type: 'array', items: { type: 'string' } },
         od: PERIOD.od, do: PERIOD.do, dni: PERIOD.dni,
         filtr: { type: 'object', properties: { rozmer: { type: 'string' }, obsahuje: { type: 'string' } } },
-        razeni: { type: 'string', description: 'Metrika, podle které řadit sestupně' }, limit: { type: 'number', description: 'Výchozí 50, nejvýš 500' }
+        razeni: { type: 'string', description: 'Metrika, podle které řadit sestupně' }, limit: { type: 'number', description: 'Výchozí 50, nejvýš 500' },
+        sluzba: { type: 'string', description: 'Jen jedna služba (číslo) — např. jen slovenský web; bez toho všechny dohromady' },
+        po_sluzbach: { type: 'boolean', description: 'Řádky zvlášť po službách (web CZ / SK / COM) se sloupcem sluzba' }
       }
     }
   },
@@ -424,7 +426,8 @@ export async function runTool(name: string, input: any, run: ToolRun): Promise<u
       const rozmery = (Array.isArray(i.rozmery) ? i.rozmery : []).map(String).slice(0, 9);
       const metriky = (Array.isArray(i.metriky) ? i.metriky : []).map(String).slice(0, 10);
       if (!metriky.length) return { chyba: 'Chybí metriky.' };
-      const { tables } = await gdata.spustReporty(cfg.propertyId, [{
+      const ids = i.sluzba ? cfg.propertyIds.filter(id => id === String(i.sluzba).replace(/\D/g, '')) : cfg.propertyIds;
+      const { tables } = await gdata.spustReportyVse(ids.length ? ids : cfg.propertyIds, [{
         id: 'poradce',
         input: {
           startDate: range.from, endDate: range.to, dimensions: rozmery, metrics: metriky,
@@ -432,8 +435,8 @@ export async function runTool(name: string, input: any, run: ToolRun): Promise<u
           orderBy: [{ metric: String(i.razeni && metriky.includes(i.razeni) ? i.razeni : metriky[0]), desc: true }],
           filter: i.filtr?.rozmer && i.filtr?.obsahuje ? { dimension: String(i.filtr.rozmer), match: 'CONTAINS', value: String(i.filtr.obsahuje) } : null
         }
-      }]);
-      return { obdobi: { od: range.from, do: range.to }, sluzba: ga4.ga4Scope(), radky: tables[0] ?? [] };
+      }], !!i.po_sluzbach);
+      return { obdobi: { od: range.from, do: range.to }, sluzba: ga4.ga4Scope(), sluzby: cfg.apps.filter(a => cfg.propertyIds.includes(a.id)), radky: tables[0] ?? [] };
     }
     case 'google_diagnostika': {
       const cfg = getAdsConfig();

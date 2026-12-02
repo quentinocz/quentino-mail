@@ -271,8 +271,9 @@ export const ZKUSEBNA: HelpTopic = {
       + 'realisticky (záhyby, uzel, spony). Vzor každého produktu jde dál z jeho fotky, takže to zlepší všechny '
       + 'produkty naráz. U jedné šablony tlačítko [Realisticky]; zpět na kreslenou [Vrátit kreslenou].',
     'AI kreslí jen to, co jinak nejde. Motýlek se vezme rovnou z fotky výrobku (skutečný tvar i vzor, velikost '
-      + 'z e-shopu); z fotky sady ho AI jen vystřihne. Kšandy jsou šablona s látkou z fotky ve skutečné velikosti '
-      + 'a skutečnými sponami, kapesníček s lemem má barvy a šířku lemu změřené z fotky. Kravaty, regaty a ostatní '
+      + 'z e-shopu); z fotky sady ho AI jen vystřihne. Kšandy: látka z fotky pásku ve skutečné velikosti (když na fotce '
+      + 'pásek není čistý, úplet v barvě výrobku), přezka a klipy nakreslené, kožená poutka podle popisu výrobku. '
+      + 'Kapesníček s lemem má barvy a šířku lemu změřené z fotky. Kravaty, regaty a ostatní '
       + 'kapesníčky kreslí AI přesně do tvaru šablony. Štítek na kartě říká, odkud kresba je.',
     '[Bez AI] nakreslí hned a zdarma všechno, co jde bez AI. V detailu jde u výrobku přepnout, jak se kreslí '
       + '(třeba kravatu vzorkem, když AI netrefí velikost vzoru). Nesedící jde [Přesto použít].',

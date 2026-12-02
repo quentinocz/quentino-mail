@@ -55,8 +55,10 @@ export interface Ga4Config {
   enabled: boolean;
   /** Odkud čísla: Google napřímo (servisní účet) nebo Sequel */
   provider: 'google' | 'sequel';
-  /** Číslo služby GA4 (u Googlu) */
+  /** Číslo služby GA4 (u Googlu) — první z vybraných */
   propertyId: string;
+  /** Všechny vybrané služby (víc webů: CZ, SK, COM) — čísla se sčítají */
+  propertyIds: string[];
   /** E-mail servisního účtu — ten se přidává do GA4 jako uživatel */
   serviceEmail: string;
   hasKey: boolean;
@@ -114,14 +116,15 @@ export interface Ga4Snapshot {
 export function ga4Provider(): 'google' | 'sequel' {
   const chosen = getSetting('ga4Provider', '') || '';
   if (chosen === 'google' || chosen === 'sequel') return chosen;
-  return !getSetting('ga4PropertyId', '') && getSetting('ga4SequelKey', '') ? 'sequel' : 'google';
+  return !gdata.vybraneSluzby(k => getSetting(k, '') || '').length && getSetting('ga4SequelKey', '') ? 'sequel' : 'google';
 }
 
 export function getGa4Config(): Ga4Config {
   const key = getSetting('ga4SequelKey', '')!;
   const enabled = getSetting('ga4Enabled', '0') === '1';
   const provider = ga4Provider();
-  const propertyId = getSetting('ga4PropertyId', '') || '';
+  const propertyIds = gdata.vybraneSluzby(k => getSetting(k, '') || '');
+  const propertyId = propertyIds[0] ?? '';
   let serviceEmail = '';
   try { serviceEmail = gdata.serviceEmail(); } catch { serviceEmail = ''; }
   let apps: { id: string; name: string }[] = [];
@@ -130,6 +133,7 @@ export function getGa4Config(): Ga4Config {
     enabled,
     provider,
     propertyId,
+    propertyIds,
     serviceEmail,
     hasKey: !!key,
     endpoint: getSetting('ga4Endpoint', DEFAULT_ENDPOINT)!,
@@ -137,16 +141,21 @@ export function getGa4Config(): Ga4Config {
     apps: Array.isArray(apps) ? apps : [],
     lastAt: getSetting('ga4LastAt', '') || null,
     lastError: getSetting('ga4LastError', '') || null,
-    ready: enabled && (provider === 'google' ? !!propertyId && !!serviceEmail : !!key)
+    ready: enabled && (provider === 'google' ? propertyIds.length > 0 && !!serviceEmail : !!key)
   };
 }
 
 export function saveGa4Config(
-  p: { enabled?: boolean; key?: string; endpoint?: string; appId?: string; provider?: string; propertyId?: string }
+  p: { enabled?: boolean; key?: string; endpoint?: string; appId?: string; provider?: string; propertyId?: string; propertyIds?: string[] }
 ): Ga4Config {
   if (p.enabled !== undefined) setSetting('ga4Enabled', p.enabled ? '1' : '0');
   if (p.provider === 'google' || p.provider === 'sequel') setSetting('ga4Provider', p.provider);
-  if (p.propertyId !== undefined) setSetting('ga4PropertyId', gdata.cisloSluzby(p.propertyId));
+  if (p.propertyId !== undefined) { setSetting('ga4PropertyId', gdata.cisloSluzby(p.propertyId)); setSetting('ga4PropertyIds', JSON.stringify(p.propertyId ? [gdata.cisloSluzby(p.propertyId)] : [])); }
+  if (Array.isArray(p.propertyIds)) {
+    const ids = [...new Set(p.propertyIds.map(gdata.cisloSluzby).filter(Boolean))];
+    setSetting('ga4PropertyIds', JSON.stringify(ids));
+    setSetting('ga4PropertyId', ids[0] ?? '');
+  }
   if (p.key !== undefined) setSetting('ga4SequelKey', p.key ? encrypt(p.key.trim()) : '');
   if (p.appId !== undefined) setSetting('ga4AppId', p.appId.trim());
   if (p.endpoint !== undefined) {
@@ -546,7 +555,11 @@ export async function ga4Apps(): Promise<{ id: string; name: string }[]> {
     const list = await gdata.sluzby();
     setSetting('ga4Properties', JSON.stringify(list));
     /* Jediná služba se vybere sama */
-    if (list.length === 1 && !getSetting('ga4PropertyId', '')) setSetting('ga4PropertyId', list[0].id);
+    /* Bez výběru: všechny nalezené (CZ, SK, COM pod jedním účtem se sčítají) */
+    if (list.length && !gdata.vybraneSluzby(k => getSetting(k, '') || '').length) {
+      setSetting('ga4PropertyIds', JSON.stringify(list.map(one => one.id)));
+      setSetting('ga4PropertyId', list[0].id);
+    }
     return list;
   }
   await connect();
@@ -842,6 +855,15 @@ function needsReconnect(text: string): string | null {
  * a přehled si přestane přisuzovat cizí návštěvy.
  */
 export function ga4Scope(): string {
+  /* Google napřímo: jména vybraných služeb (CZ, SK, COM se sčítají) */
+  if (ga4Provider() === 'google') {
+    const ids = gdata.vybraneSluzby(k => getSetting(k, '') || '');
+    let list: { id: string; name: string }[] = [];
+    try { list = JSON.parse(getSetting('ga4Properties', '[]') || '[]'); } catch { list = []; }
+    const jmena = ids.map(id => (list.find(one => one.id === id)?.name ?? id).replace(/\s*\(.*\)$/, ''));
+    if (jmena.length > 1) return `weby ${jmena.join(', ')} dohromady`;
+    if (jmena.length === 1) return getSetting('ga4Scope', '') || `web ${jmena[0]}`;
+  }
   return getSetting('ga4Scope', 'český web (.cz)')!;
 }
 
@@ -855,7 +877,7 @@ export async function ga4Diagnostics(): Promise<string> {
   if (ga4Provider() === 'google') {
     const cfg = getGa4Config();
     const lines = [`Zdroj: Google Analytics napřímo (Data API)`, `Servisní účet: ${cfg.serviceEmail || '— chybí (nahraj klíč v Reklamách → Nastavení)'}`,
-      `Služba: ${cfg.propertyId || '— nevybraná'}`];
+      `Služby: ${cfg.propertyIds.join(', ') || '— nevybraná'}`];
     try {
       const list = await gdata.sluzby();
       lines.push(`Služby, které servisní účet vidí: ${list.length ? list.map(one => `${one.name} [${one.id}]`).join(', ') : 'žádné — přidej jeho e-mail v GA4 jako Čtenáře'}`);
@@ -1239,11 +1261,11 @@ interface Reporter {
 
 async function reporter(why: string, id: number): Promise<Reporter | null> {
   if (ga4Provider() === 'google') {
-    const property = getSetting('ga4PropertyId', '') || '';
+    const ids = gdata.vybraneSluzby(k => getSetting(k, '') || '');
     return {
       pick: wanted => wanted,
       run: async calls => {
-        const { tables, detail } = await gdata.spustReporty(property, calls as gdata.Ga4Call[]);
+        const { tables, detail } = await gdata.spustReportyVse(ids, calls as gdata.Ga4Call[]);
         return { tables, answer: JSON.stringify(tables.map(one => one.slice(0, 3))).slice(0, 2000), detail };
       }
     };
@@ -1881,7 +1903,7 @@ export async function ga4Test(): Promise<string> {
     const cfg = getGa4Config();
     throw new Error(cfg.provider === 'google'
       ? (!cfg.serviceEmail ? 'Chybí klíč servisního účtu Google — nahraj ho v Reklamách → Nastavení → Google.'
-        : !cfg.propertyId ? 'Vyber službu Google Analytics (tlačítko Načíst služby).' : 'Google Analytics není zapnuté.')
+        : !cfg.propertyIds.length ? 'Vyber službu Google Analytics (tlačítko Načíst služby).' : 'Google Analytics není zapnuté.')
       : 'GA4 není zapnuté nebo chybí klíč.');
   }
   if (snapshot.error) throw new Error(snapshot.error);

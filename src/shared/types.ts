@@ -989,6 +989,8 @@ export interface Ga4Config {
   provider?: 'google' | 'sequel';
   /** Číslo služby GA4 (u Googlu) */
   propertyId?: string;
+  /** Vybrané služby (víc webů pod jedním účtem — čísla se sčítají) */
+  propertyIds?: string[];
   /** E-mail servisního účtu — přidává se do GA4 jako uživatel */
   serviceEmail?: string;
   hasKey: boolean;

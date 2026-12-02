@@ -198,3 +198,46 @@ export async function admin(path: string, init: { method?: string; body?: unknow
   return zavolej(`${ADMIN_API}/${path.replace(/^\//, '')}`, init, 'admin');
 }
 
+
+/** Vybrané služby GA4 (víc webů pod jedním účtem: CZ, SK, COM). Starší nastavení = jedna. */
+export function vybraneSluzby(get: (k: string) => string): string[] {
+  let ids: string[] = [];
+  try { ids = JSON.parse(get('ga4PropertyIds') || '[]'); } catch { ids = []; }
+  ids = (Array.isArray(ids) ? ids : []).map(cisloSluzby).filter(Boolean);
+  if (!ids.length) { const one = cisloSluzby(get('ga4PropertyId') || ''); if (one) ids = [one]; }
+  return [...new Set(ids)];
+}
+
+/**
+ * Sloučí tabulky z víc služeb: řádky se stejnými rozměry se sečtou
+ * (návštěvy CZ + SK + COM), pak se znovu seřadí a zkrátí podle zadání.
+ */
+export function slouc(call: Ga4Call, tabulky: Record<string, string>[][]): Record<string, string>[] {
+  if (tabulky.length === 1) return tabulky[0];
+  const dims = call.input.dimensions; const mets = call.input.metrics;
+  const mapa = new Map<string, Record<string, string>>();
+  for (const t of tabulky) {
+    for (const row of t) {
+      const klic = dims.map(d => row[d] ?? '').join('\u0001');
+      const cil = mapa.get(klic);
+      if (!cil) { mapa.set(klic, { ...row }); continue; }
+      for (const m of mets) cil[m] = String((Number(cil[m]) || 0) + (Number(row[m]) || 0));
+    }
+  }
+  let out = [...mapa.values()];
+  const o = call.input.orderBy?.[0];
+  if (o?.metric) out.sort((a, b) => ((Number(b[o.metric!]) || 0) - (Number(a[o.metric!]) || 0)) * (o.desc ? 1 : -1));
+  if (call.input.limit) out = out.slice(0, call.input.limit);
+  return out;
+}
+
+/** Reporty ze všech vybraných služeb, sloučené (nebo označené službou, když `oznacit`). */
+export async function spustReportyVse(ids: string[], calls: Ga4Call[], oznacit = false): Promise<{ tables: Record<string, string>[][]; detail: string }> {
+  if (!ids.length) throw new Error('Není vybraná žádná služba Google Analytics (Nastavení → AI přehled).');
+  const vysledky: { id: string; tables: Record<string, string>[][]; detail: string }[] = [];
+  for (const id of ids) vysledky.push({ id, ...(await spustReporty(id, calls)) });
+  const tables = calls.map((call, i) => oznacit
+    ? vysledky.flatMap(v => (v.tables[i] ?? []).map(row => ({ ...row, sluzba: v.id })))
+    : slouc(call, vysledky.map(v => v.tables[i] ?? [])));
+  return { tables, detail: vysledky.map(v => `služba ${v.id}:\n${v.detail}`).join('\n') };
+}

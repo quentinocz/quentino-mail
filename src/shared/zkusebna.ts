@@ -1782,7 +1782,7 @@ export interface ZkProduktRadek {
  */
 export type ZkZpusobKresleni = 'fotka' | 'vzorek' | 'lem' | 'ai';
 /** Odkud je hotová kresba: fotka, izolace (AI vystřihla z fotky), vzorek, lem, ai. */
-export type ZkZdrojKresby = 'fotka' | 'izolace' | 'vzorek' | 'lem' | 'ai' | '';
+export type ZkZdrojKresby = 'fotka' | 'izolace' | 'vzorek' | 'uplet' | 'lem' | 'ai' | '';
 
 /** Řádek fronty ke schválení — jen to, co je potřeba na seznam. */
 export interface ZkFrontaRadek {

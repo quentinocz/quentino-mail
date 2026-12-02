@@ -1082,6 +1082,7 @@ const ZDROJ: Record<string, { nazev: string; tip: string }> = {
   fotka: { nazev: 'z fotky', tip: 'Vyříznuto z fotky výrobku — bez AI, skutečný tvar i vzor' },
   izolace: { nazev: 'z fotky (AI výřez)', tip: 'AI motýlek z fotky jen vystřihla na bílé, tvar a vzor jsou z fotky' },
   vzorek: { nazev: 'vzorek', tip: 'Šablona s látkou z fotky ve skutečné velikosti a skutečnými sponami — bez AI' },
+  uplet: { nazev: 'úplet v barvě', tip: 'Látka z fotky nešla vzít (spona, kůže nebo pozadí ve výřezu) — pásek je úplet v barvě výrobku, spony nakreslené. Lepší vzorek: nahraj fotku pásku.' },
   lem: { nazev: 'látka + lem', tip: 'Barva látky a lemu i šířka lemu změřené z fotky — bez AI' }
 };
 const ZPUSOBY: [string, string][] = [

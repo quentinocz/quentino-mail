@@ -11870,3 +11870,7 @@ button.ad-seg.on { border-color: currentColor; }
   .pl-tab-hero, .pl-auds-grid { grid-template-columns: 1fr; }
   .pl-tab-starters { grid-template-columns: 1fr; }
 }
+
+/* Nastavení → Google Analytics: víc služeb (CZ, SK, COM) */
+.ga4-sluzby { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.ga4-kroky { margin: 4px 0; padding-left: 18px; line-height: 1.5; }

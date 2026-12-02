@@ -367,7 +367,8 @@ export async function zFotky(
       fotky.push(dekoduj(Buffer.from(await odpoved.arrayBuffer())));
     } catch { /* fotka, která se nestáhne, nevadí — zkusí se další */ }
   };
-  for (const url of adresy.slice(0, vic ? 3 : 1)) await stahni(url);
+  /* Kšandy: až šest fotek — první bývá detail spony, celý pásek je na dalších */
+  for (const url of adresy.slice(0, typ === 'ksandy' ? 6 : vic ? 3 : 1)) await stahni(url);
   if (!fotky.length) return nic;
   const naData = (o: Obraz) => `data:image/png;base64,${uloz(o).toString('base64')}`;
   try {
@@ -589,6 +590,7 @@ export function zrcadli(o: Obraz): Obraz {
 
 /** Verze způsobu, jakým se vzorek z fotky bere. Změna = při projití katalogu znovu. */
 const VERZE_VZORKU = '5';
+const VERZE_KSAND = '2026-12-02';
 
 /** Látky nahrané ručně — `kod` pro hlavní kus, `kod~1` pro část sady. Projití katalogu je nepřepíše. */
 export function nahraneLatky(): Set<string> {
@@ -710,6 +712,8 @@ export async function projdiKatalog(
    * (kapesníček teď bere roh s lemem). Ručně nahrané látky zůstávají.
    */
   const verzeVzorku = getSetting('zkVzorkyVerze', '') === VERZE_VZORKU;
+  /* Kšandy (2. 12.): vzorek byl často spona nebo kůže — přečtou se znovu, i když jiné ne */
+  const verzeKsand = getSetting('zkVzorkyKsandy', '') === VERZE_KSAND;
   const nahrane = nahraneLatky();
 
   for (let offset = 0; offset < celkem; offset += krok) {
@@ -724,7 +728,7 @@ export async function projdiKatalog(
        * se, kolik centimetrů látky ukazuje — na modelu pak kytky vyšly
        * jako talíře. Takový se přečte znovu, i u schváleného produktu.
        */
-      const staryVzorek = (!stare?.vzorekCm || !verzeVzorku) && !nahrane.has(produkt.code);
+      const staryVzorek = (!stare?.vzorekCm || !verzeVzorku || (!verzeKsand && stare?.typ === 'ksandy')) && !nahrane.has(produkt.code);
       if (stare?.schvaleno) {
         /*
          * Schválený produkt si nechá typ i barvu, ale **varianta se
@@ -805,7 +809,7 @@ export async function projdiKatalog(
       options.hlas?.({ hotovo: i, celkem: kBarve.length, co: 'Čtu barvy a vzory z fotek' });
       const row0 = store.produktyRows().find(one => one.kod === kBarve[i].kod);
       if (!row0) continue;
-      const fotky = fotkyProduktu(kBarve[i].kod);
+      const fotky = fotkyProduktu(kBarve[i].kod, row0.typ === 'ksandy' ? 6 : 3);
       const nazev = nazvy.get(kBarve[i].kod) ?? '';
       const nalez = await zFotky(fotky.length ? fotky : [kBarve[i].url], row0.typ as ZkVrstvaTyp, row0.varianta, nazev,
         (row0.casti ?? []).map(c => ({ typ: c.typ, varianta: c.varianta })));
@@ -814,11 +818,13 @@ export async function projdiKatalog(
       if (!row) continue;
       /* Ručně opravená barva zůstane; vzorek látky se ale přečte i tak */
       const hex = row.rucne ? row.hex : (nalez.hex || row.hex);
+      /* Kšandy: starý vzorek se nenechává, když nový nevyšel — byl to často kus spony (kreslí se úplet) */
+      const ksand = row.typ === 'ksandy';
       store.zapisProdukt({
         ...row,
         hex,
-        vzorek: nalez.vzorek || row.vzorek,
-        vzorekCm: nalez.vzorek ? nalez.vzorekCm : row.vzorekCm,
+        vzorek: nalez.vzorek || (ksand ? '' : row.vzorek),
+        vzorekCm: nalez.vzorek ? nalez.vzorekCm : ksand ? 0 : row.vzorekCm,
         /*
          * Kusy sady: látka z fotky, kde ji jde najít (motýlek mezi pásky),
          * jinak aspoň barva. Ručně nahranou nebo od AI nepřepisuje — a
@@ -834,6 +840,7 @@ export async function projdiKatalog(
       obarveno += 1;
     }
     setSetting('zkVzorkyVerze', VERZE_VZORKU);
+    setSetting('zkVzorkyKsandy', VERZE_KSAND);
   }
 
   return { zarazeno, obarveno, nezarazeno: Math.max(0, kAi.length - zarazeno) };

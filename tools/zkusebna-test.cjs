@@ -1465,6 +1465,40 @@ const vykresleniZkouska = async () => {
     ok('  puntíkovaný kapesníček za kapesníček s lemem nevezme', vyk.__test.kapesnicekSLemem(tk, [fp], 10, 24) === null);
   }
 
+  /*
+   * Patrik (2. 12.): u kšand byla „látka" kus spony, kožené poutko
+   * s nýty nebo mezera mezi pásky; spony nerealistické; některé kšandy
+   * mají kožená poutka.
+   */
+  {
+    const ksm = require(path.join(DIST, 'zkusebna/ksandy.js'));
+    check('kožená poutka z popisu: hnědá, černá, žádná',
+      [ksm.kuzeZTextu('Pevné kovové klipy + pravá hnědá kůže'), ksm.kuzeZTextu('kšandy s černými koženými poutky'), ksm.kuzeZTextu('Kšandy s kovovými klipy')],
+      ['hneda', 'cerna', null]);
+    const dlazdice = (fn) => { const o = png.novyObraz(40, 80); for (let y = 0; y < 80; y++) for (let x = 0; x < 40; x++) { const c = fn(x, y); const i = (y * 40 + x) * 4; o.body[i] = c[0]; o.body[i + 1] = c[1]; o.body[i + 2] = c[2]; o.body[i + 3] = 255; } return o; };
+    const latka = dlazdice((x, y) => ((x + y) % 4 < 2 ? [110, 30, 50] : [96, 24, 42]));
+    const nyt = dlazdice((x, y) => (Math.hypot(x - 20, y - 30) < 5 ? [240, 240, 240] : [92, 58, 38]));
+    const mezera = dlazdice((x, y) => (y > 36 && y < 44 ? [255, 255, 255] : [110, 30, 50]));
+    const motylekUKraje = dlazdice((x, y) => (x + (80 - y) < 18 ? [70, 66, 60] : ((x + y) % 4 < 2 ? [110, 30, 50] : [96, 24, 42])));
+    check('vzorek pásku: látka ano; nýt, mezera mezi pásky a roh motýlka u kraje ne',
+      [ksm.kontrolaVzorkuPasku(latka, [109, 26, 42]).ok, ksm.kontrolaVzorkuPasku(nyt, [109, 26, 42]).ok,
+        ksm.kontrolaVzorkuPasku(mezera, [109, 26, 42]).ok, ksm.kontrolaVzorkuPasku(motylekUKraje, [109, 26, 42]).ok],
+      [true, false, false, false]);
+    /* Dva pásky v šabloně → přezka a klip na obou, s kůží navíc hnědé poutko */
+    const t = png.novyObraz(300, 600);
+    for (let y = 40; y < 520; y++) for (const x0 of [60, 210]) for (let x = x0; x < x0 + 30; x++) { const i = (y * 300 + x) * 4; t.body[i] = 128; t.body[i + 1] = 128; t.body[i + 2] = 128; t.body[i + 3] = 255; }
+    const k1 = ksm.kovKsand(t, 8.6, null); const k2 = ksm.kovKsand(t, 8.6, 'hneda');
+    const bod = (o, x, y) => Array.from(o.body.slice((y * 300 + x) * 4, (y * 300 + x) * 4 + 4));
+    const yA = Math.round(40 + 480 * 0.4);
+    check('kovové díly: přezka ve dvou pětinách obou pásků, klip pod koncem pásku; kůže hnědá nad klipem',
+      [bod(k1, 75, yA)[3] > 200, bod(k1, 225, yA)[3] > 200, bod(k1, 75, 532)[3] > 200, bod(k1, 75, 300)[3] < 60,
+        bod(k2, 75, 505)[0] > bod(k2, 75, 505)[2] + 25],
+      [true, true, true, true, true]);
+    const u = ksm.tkaninaPasku(t, [30, 60, 110], 8.6);
+    const p0 = bod(u, 75, 300);
+    check('úplet v barvě výrobku (modrá zůstane modrá), mimo pásek nic', [p0[2] > p0[0] + 30, bod(u, 150, 300)[3]], [true, 0]);
+  }
+
   /* Kšandy vzorkem: vzorek zmenšený na skutečnou velikost, ne body po jednom */
   {
     const vz = png.novyObraz(80, 80);
