@@ -1179,6 +1179,9 @@ console.log('\nPlán kampaní z poradce');
   const g4 = require(path.join(DIST, 'ads/google.js'));
   const segm = require(path.join(DIST, 'ads/segments.js'));
   const gdata = require(path.join(DIST, 'ga4data.js'));
+  /* Bez katalogu e-shopu (CI) tabulka produktů není — stačí její část, kterou plán čte */
+  db.exec(`CREATE TABLE IF NOT EXISTS products (code TEXT PRIMARY KEY, title_cz TEXT NOT NULL DEFAULT '', url_cz TEXT NOT NULL DEFAULT '',
+    image TEXT, category TEXT NOT NULL DEFAULT '', categories TEXT NOT NULL DEFAULT '', stock INTEGER, price_num REAL)`);
   for (const [code, title, cat, stock] of [['TPLAN1', 'Kšandy vánoční červené', 'Testkšandy > Široké', 5], ['TPLAN2', 'Motýlek sametový vínový', 'Motýlky', 3],
     ['TPLAN3', 'Kšandy úzké černé', 'Testkšandy > Úzké', 0], ['TPLAN4', 'Dárková sada kšandy + motýlek', 'Dárkové sady', 8]]) {
     db.prepare("INSERT OR REPLACE INTO products (code, title_cz, url_cz, image, category, stock, price_num) VALUES (?,?,?,?,?,?,?)")
