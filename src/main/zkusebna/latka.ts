@@ -81,7 +81,7 @@ const BARVY_NAZVU: [RegExp, string][] = [
   [/cern/, '#1b1b1d'],
   [/bil|ecru|smetan|krem/, '#f1ede3'],
   [/bez|pisk|kava s mlek/, '#d8c9a8'],
-  [/bordo|vinov|burgund/, '#6d1a2a'],
+  [/bordo|vinov|burgund/, '#5e1f2e'],
   [/cihl|terakot|rezav/, '#b35a34'],
   [/cerven/, '#b3202c'],
   [/starorůž|starorui|staroruz|pudrov/, '#c99a9a'],

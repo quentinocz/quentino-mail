@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
-import { kontrolaVzorkuPasku, kovKsand, kuzeZTextu, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
-import { barvaZNazvu, rozdilBarev } from './latka';
+import { kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
+import { barvaZNazvu, najdiLatku, rozdilBarev } from './latka';
 import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
 import { Obraz, nacti, novyObraz, uloz } from './png';
 import * as px from './pixely';
@@ -9,7 +9,7 @@ import * as store from './store';
 import { naZmenuSablony } from './sablony';
 import { maskaVyrobku } from './meritko';
 import * as obrazky from './obrazky';
-import { fotkyProduktu, nazevProduktu, proKabinu, rozmerProduktu, stahniFotku } from './produkty';
+import { fotkyProduktu, nahraneLatky, nazevProduktu, proKabinu, rozmerProduktu, stahniFotku } from './produkty';
 
 /**
  * Produkt vykreslený na modelu — celý, ne jako dlaždice vzoru.
@@ -521,12 +521,19 @@ export function kapesnicekSLemem(tvar: Obraz, fotky: Obraz[], naCm: number, stra
 }
 
 /** Zadání pro AI: vystřihnout jen motýlek z fotky na bílé pozadí — kopírovat, ne vymýšlet. */
-export function zadaniIzolace(ostatni: string[], poznamka = ''): string {
+export function zadaniIzolace(ostatni: string[], poznamka = '', klic?: Klic): string {
+  /*
+   * Pozadí v klíčovací barvě, kterou motýlek nemá — ne bílé. Bílý motýlek
+   * s kvítky na bílém se vyřízl s „okousaným" horním krajem a kusy látky
+   * nad ním (PST120BA03, Patrik 2. 12.: „motýlek rozbitý").
+   */
+  const pozadi = klic ? `a pure flat ${klic.nazev} (${klic.hex}) chroma-key background` : 'a pure flat white (#FFFFFF) background';
   return [
-    'Image 1 is an empty pure white canvas. The other image(s) show a bow tie product' + (ostatni.length ? ' together with: ' + ostatni.join(', ') : '') + '.',
+    `Image 1 is an empty canvas (${klic ? `plain ${klic.nazev} ${klic.hex}` : 'pure white'}). The other image(s) show a bow tie product` + (ostatni.length ? ' together with: ' + ostatni.join(', ') : '') + '.',
     'Reproduce ONLY the bow tie, exactly as it is on the product photo — the same shape, fabric, colours, pattern and pattern size —',
-    'seen straight from the front, tied, centred, horizontal, filling about 80 % of the canvas width, on a pure flat white (#FFFFFF) background.',
-    'Nothing else: no box, no other item, no strap, no neck band, no shadow, no text, no hands, no person.',
+    `seen straight from the front, tied, centred, horizontal, filling about 80 % of the canvas width, on ${pozadi}.`,
+    'Keep the whole outline of the bow tie closed and continuous, also where the fabric is white or very light.',
+    'Nothing else: no box, no other item, no strap, no neck band, no collar, no shadow, no text, no hands, no person.',
     poznamka ? 'IMPORTANT note from the shop about this exact product (follow it): ' + poznamka.replace(/\s+/g, ' ').slice(0, 400) : ''
   ].filter(Boolean).join(' ');
 }
@@ -907,9 +914,24 @@ export async function vykresliKus(
     const naCmV = naCm * (r.W / r.w);
     /* Bez vodorovné linky „zdvojeného konce" pod posuvkou — vypadala jako zlom látky */
     const tvarV = vyhladSvetloPasku(px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H), naCmV);
-    const vz = vzorekZDat(kus.vzorek);
+    let vz = vzorekZDat(kus.vzorek);
     const ocek = barvaZNazvu(nazevProduktu(kod));
-    const kontrola = vz && (kus.vzorekCm ?? 0) >= 0 ? kontrolaVzorkuPasku(vz, ocek) : { ok: false, duvod: kus.vzorek ? 'nečitelný' : 'chybí' };
+    let kontrola = vz && (kus.vzorekCm ?? 0) >= 0 ? kontrolaVzorkuPasku(vz, ocek) : { ok: false, duvod: kus.vzorek ? 'nečitelný' : 'chybí' };
+    if (!kontrola.ok) {
+      /*
+       * Uložený vzorek není látka (nebo žádný není, třeba z doby, kdy se
+       * fotky .webp nečetly): látka se hledá znovu hned tady, z fotek
+       * v mezipaměti, a když projde, uloží se k výrobku. Bez toho se
+       * kreslil úplet v barvě z názvu — u sady LXS120V17 sytě červený
+       * místo vínového (Patrik, 2. 12.).
+       */
+      const nova = await latkaKsandZnovu(row, cast, kus, ocek, moznosti.fotky);
+      if (nova) {
+        vz = nova.obraz;
+        Object.assign(kus, { vzorek: nova.vzorek, vzorekCm: nova.cm, hex: nova.hex });
+        kontrola = { ok: true, duvod: '' };
+      }
+    }
     const latka = kontrola.ok ? vzorkemVeVyrezu(tvarV, kus, row.meritko ?? 1, naCmV)
       : tkaninaPasku(tvarV, barvaPaskuPro(kus.hex, ocek), naCmV);
     const kuze = kuzeKsand(kod);
@@ -966,11 +988,14 @@ export async function vykresliKus(
      */
     const ostatni = sada ? [{ typ: row.typ as ZkVrstvaTyp, varianta: row.varianta, cast: -1 }, ...(row.casti ?? []).map((c, i) => ({ ...c, cast: i }))]
       .filter(one => one.cast !== cast).map(one => NAZVY_PRO_MODEL[druhKusu(one.typ, one.varianta)] ?? 'accessory') : [];
-    const bile = novyObraz(1024, 1024);
-    bile.body.fill(255);
+    const klicIso = klicProKresbu(cele);
+    const platno = novyObraz(1024, 1024);
+    for (let i = 0; i < platno.body.length; i += 4) {
+      platno.body[i] = klicIso.rgb[0]; platno.body[i + 1] = klicIso.rgb[1]; platno.body[i + 2] = klicIso.rgb[2]; platno.body[i + 3] = 255;
+    }
     const vse = novyObraz(1024, 1024);
-    const iso = await kreslir(zadaniIzolace(ostatni, store.poznamka(kod)), bile, vse, cele.slice(0, 3));
-    const zIso = motylekZFotky([iso], tvarVyrezu);
+    const iso = await kreslir(zadaniIzolace(ostatni, store.poznamka(kod), klicIso), platno, vse, cele.slice(0, 3));
+    const zIso = motylekZFotky([iso], tvarVyrezu, klicIso);
     if (zIso) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, zIso, '', 'izolace', moznosti);
     /* Ani to nevyšlo — AI ho nakreslí do tvaru šablony (níž) */
   } else if (moznosti.bezAi && zpusob !== 'lem') {
@@ -1087,6 +1112,31 @@ export function zpusobAutomaticky(kod: string, cast: number, druh: string, maVzo
   return 'ai';
 }
 
+/** Látka kšand znovu z fotek výrobku (mezipaměť na disku); projde-li kontrolou, uloží se k výrobku. */
+async function latkaKsandZnovu(
+  row: store.ZkProduktRow, cast: number, kus: { varianta: string; hex: string },
+  ocek: [number, number, number] | null, podvrzene?: Obraz[]
+): Promise<{ obraz: Obraz; vzorek: string; cm: number; hex: string } | null> {
+  try {
+    if (nahraneLatky().has(cast < 0 ? row.kod : `${row.kod}~${cast}`)) return null;
+    const fotky = podvrzene ?? fotkyNaZkousku?.(row.kod)
+      ?? (await Promise.all(fotkyProduktu(row.kod, 6).map(url => stahniFotku(url)))).filter((one): one is Obraz => !!one);
+    if (!fotky.length) return null;
+    const l = najdiLatku(fotky, 'ksandy', kus.varianta, nazevProduktu(row.kod), row.casti?.length ? { jenKus: 'pasek' } : {});
+    if (!l || l.cm <= 0 || !kontrolaVzorkuPasku(l.obraz, ocek).ok) return null;
+    const vzorek = `data:image/png;base64,${uloz(l.obraz).toString('base64')}`;
+    const hex = row.rucne ? kus.hex : (l.jistota >= 0.25 ? l.hex : kus.hex);
+    const ted = store.produktyRows().find(one => one.kod === row.kod);
+    if (ted) {
+      if (cast < 0) store.zapisProdukt({ ...ted, vzorek, vzorekCm: l.cm, hex });
+      else store.zapisProdukt({ ...ted, casti: (ted.casti ?? []).map((c, i) => (i === cast ? { ...c, vzorek, vzorekCm: l.cm, hex } : c)) });
+    }
+    return { obraz: l.obraz, vzorek, cm: l.cm, hex };
+  } catch {
+    return null;
+  }
+}
+
 /** Barva úpletu: barva z fotky, když sedí k názvu výrobku; jinak z názvu. */
 function barvaPaskuPro(hex: string, zNazvu: [number, number, number] | null): [number, number, number] {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? ''));
@@ -1095,12 +1145,11 @@ function barvaPaskuPro(hex: string, zNazvu: [number, number, number] | null): [n
   return zNazvu ?? zFotky ?? [80, 80, 80];
 }
 
-/** Kožená poutka kšand z popisu a parametrů výrobku (feed) nebo z názvu. */
+/** Kožená poutka kšand ze štítku „Pravá … kůže" v exportu e-shopu, jinak z názvu (popis ne — „střed z eko kůže" je na zádech). */
 export function kuzeKsand(kod: string): Kuze {
   try {
     const row = getDb().prepare('SELECT raw_xml FROM ptrans_products WHERE code = ?').get(kod) as { raw_xml?: string } | undefined;
-    const text = String(row?.raw_xml ?? '').replace(/<!\[CDATA\[|\]\]>/g, ' ').replace(/<[^>]+>/g, ' ');
-    return kuzeZTextu(`${nazevProduktu(kod)} ${text}`);
+    return kuzeZProduktu(String(row?.raw_xml ?? ''), nazevProduktu(kod));
   } catch {
     return kuzeZTextu(nazevProduktu(kod));
   }
@@ -1226,7 +1275,7 @@ export function opravPasky(o: Obraz, pasky: Uint8Array): number {
  * produktových fotek je ale skoro dokonale jednobarevné, takže se zkusí
  * i zaplavení od okraje podle vzdálenosti od barvy pozadí s malou mezí.
  */
-function masekMotylku(f: Obraz): Uint8Array[] {
+function masekMotylku(f: Obraz, klic?: Klic): Uint8Array[] {
   const out: Uint8Array[] = [];
   const dokonci = (m: Uint8Array) => {
     let v = px.jenVelke(m, f.sirka, f.vyska, 0.99);
@@ -1248,6 +1297,33 @@ function masekMotylku(f: Obraz): Uint8Array[] {
     const ro = Math.round(o.w * 0.03);
     if (ro >= 2) out.push(px.jenVelke(px.rozsir(px.zuz(v, f.sirka, f.vyska, ro), f.sirka, f.vyska, ro), f.sirka, f.vyska, 0.99));
   };
+  if (klic) {
+    /*
+     * Kresba na klíčovací barvě (izolace od AI): pozadí je, co od okraje
+     * souvisle „převažuje" barvou klíče — i ve stínu a v přechodu. Bílá
+     * látka klíč nemá, takže zůstane celá.
+     */
+    const { sirka: w, vyska: h, body } = f;
+    const pozadi = new Uint8Array(w * h);
+    const fronta = new Int32Array(w * h);
+    let hlava = 0; let konec = 0;
+    const pridej = (i: number) => {
+      if (pozadi[i] || klic.prevaha(body[i * 4], body[i * 4 + 1], body[i * 4 + 2]) <= 30) return;
+      pozadi[i] = 1; fronta[konec++] = i;
+    };
+    for (let x = 0; x < w; x++) { pridej(x); pridej((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { pridej(y * w); pridej(y * w + w - 1); }
+    while (hlava < konec) {
+      const i = fronta[hlava++]; const x = i % w;
+      if (x > 0) pridej(i - 1);
+      if (x < w - 1) pridej(i + 1);
+      if (i >= w) pridej(i - w);
+      if (i < (h - 1) * w) pridej(i + w);
+    }
+    const m = new Uint8Array(w * h);
+    for (let i = 0; i < m.length; i++) m[i] = pozadi[i] ? 0 : 255;
+    dokonci(m);
+  }
   dokonci(maskaVyrobku(f, px.pozadiOdKraje(f)));
   const bg = px.barvyKraje(f).barvy[0];
   if (!bg) return out;
@@ -1283,14 +1359,14 @@ function masekMotylku(f: Obraz): Uint8Array[] {
  * zúží (lem bílého pozadí by svítil) a změkčí. Šířka podle šablony (tedy
  * rozměru z e-shopu), výška nejvýš o čtvrtinu větší, střed na uzlíku.
  */
-export function motylekZFotky(fotky: Obraz[], sablona: Obraz): Obraz | null {
+export function motylekZFotky(fotky: Obraz[], sablona: Obraz, klic?: Klic): Obraz | null {
   const { sirka: W, vyska: H } = sablona;
   const ms = new Uint8Array(W * H);
   for (let i = 0; i < ms.length; i++) ms[i] = sablona.body[i * 4 + 3] > 128 ? 255 : 0;
   const t = px.okraje(ms, W, H);
   if (!t.w || !t.h) return null;
   let nej: { f: Obraz; m: Uint8Array; o: px.Okraje; skore: number } | null = null;
-  for (const f of fotky) for (const m of masekMotylku(f)) {
+  for (const f of fotky) for (const m of masekMotylku(f, klic)) {
     if (f.sirka < 120 || f.vyska < 80) continue;
     const o = px.okraje(m, f.sirka, f.vyska);
     if (!o.w || !o.h) continue;
@@ -1338,6 +1414,13 @@ export function motylekZFotky(fotky: Obraz[], sablona: Obraz): Obraz | null {
     const zi = ((o.y + y) * f.sirka + o.x + x) * 4; const ci = (y * o.w + x) * 4;
     kus.body[ci] = f.body[zi]; kus.body[ci + 1] = f.body[zi + 1]; kus.body[ci + 2] = f.body[zi + 2];
     kus.body[ci + 3] = m[(o.y + y) * f.sirka + o.x + x];
+    /* Klíč prosvítající do lemu se srazí (jako ve vyklicuj), ať okraj nezelená */
+    const p = klic ? klic.prevaha(kus.body[ci], kus.body[ci + 1], kus.body[ci + 2]) : 0;
+    if (klic && p > 0) {
+      if (klic.nazev === 'green') kus.body[ci + 1] = Math.max(kus.body[ci], kus.body[ci + 2]);
+      else if (klic.nazev === 'blue') kus.body[ci + 2] = Math.max(kus.body[ci], kus.body[ci + 1]);
+      else { kus.body[ci] = Math.max(0, kus.body[ci] - p); kus.body[ci + 2] = Math.max(0, kus.body[ci + 2] - p); }
+    }
   }
   /* Pod průhledný lem barva látky, ne bílé pozadí fotky — jinak by okraj po zmenšení světlal */
   let platna = new Uint8Array(o.w * o.h);
@@ -1867,6 +1950,11 @@ export function nahledProduktu(kod: string, postavaId?: string, vyska = 560): { 
     { cast: -1, typ: row.typ as ZkVrstvaTyp, varianta: row.varianta, hex: row.hex, vzorek: row.vzorek, vzorekCm: row.vzorekCm },
     ...(row.casti ?? []).map((c, i) => ({ cast: i, ...c }))
   ];
+  /* Kapesníček sady bez látky: z látky motýlku (bývá stejná), ne šedý */
+  const motylekSady = kusy.find(one => one.cast >= 0 && one.typ === 'kravata' && (one.vzorek || one.hex));
+  for (const k of kusy) {
+    if (k.cast >= 0 && k.typ === 'kapesnicek' && !k.vzorek && !k.hex && motylekSady) Object.assign(k, { hex: motylekSady.hex, vzorek: motylekSady.vzorek, vzorekCm: motylekSady.vzorekCm });
+  }
   const scena = kulisa(postava, kusy.some(one => one.typ === 'kapesnicek'), p.sirka, p.vyska);
   if (!scena) throw new Error('Postava nemá základ.');
   const vrstvy: { obraz: Obraz }[] = [{ obraz: scena }];

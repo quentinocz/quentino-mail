@@ -400,6 +400,20 @@ export async function zFotky(
       const l = najdiLatku(fotky, c.typ, c.varianta, nazev, vzorVNazvu ? { jenKus, barva: null } : { jenKus });
       return l ? { hex: l.hex, vzorek: naData(l.obraz), vzorekCm: l.cm } : { hex: '', vzorek: '', vzorekCm: 0 };
     });
+    /*
+     * Kapesníček sady je skoro vždy z látky motýlku („set s květinovým
+     * vzorem – kšandy, motýlek a kapesníček"). Bez toho zůstal šedý
+     * (LXS120V17, Patrik 2. 12.: „ta poslední sada je mimo úplně").
+     * „Jednobarevný kapesníček" dostane barvu výrobku, „bílý" bílou.
+     */
+    const n = bezDiakritiky(nazev);
+    const motylek = vysledkyCasti.find((v, i) => casti[i].typ === 'kravata' && v.vzorek);
+    casti.forEach((c, i) => {
+      if (c.typ !== 'kapesnicek' || vysledkyCasti[i].vzorek) return;
+      if (/bil\S* kapesn/.test(n)) vysledkyCasti[i] = { hex: '#f1ede3', vzorek: '', vzorekCm: 0 };
+      else if (/jednobarevn\S* kapesn/.test(n) || !motylek) vysledkyCasti[i] = { hex, vzorek: '', vzorekCm: 0 };
+      else vysledkyCasti[i] = { ...motylek };
+    });
     return {
       hex,
       vzorek: hlavni ? naData(hlavni.obraz) : '',
@@ -590,7 +604,8 @@ export function zrcadli(o: Obraz): Obraz {
 
 /** Verze způsobu, jakým se vzorek z fotky bere. Změna = při projití katalogu znovu. */
 const VERZE_VZORKU = '5';
-const VERZE_KSAND = '2026-12-02';
+/* 3. 12.: znovu i sady — kapesníček sady dostane látku motýlku (byl šedý) */
+const VERZE_KSAND = '2026-12-03';
 
 /** Látky nahrané ručně — `kod` pro hlavní kus, `kod~1` pro část sady. Projití katalogu je nepřepíše. */
 export function nahraneLatky(): Set<string> {
@@ -728,7 +743,7 @@ export async function projdiKatalog(
        * se, kolik centimetrů látky ukazuje — na modelu pak kytky vyšly
        * jako talíře. Takový se přečte znovu, i u schváleného produktu.
        */
-      const staryVzorek = (!stare?.vzorekCm || !verzeVzorku || (!verzeKsand && stare?.typ === 'ksandy')) && !nahrane.has(produkt.code);
+      const staryVzorek = (!stare?.vzorekCm || !verzeVzorku || (!verzeKsand && (stare?.typ === 'ksandy' || !!stare?.casti?.length))) && !nahrane.has(produkt.code);
       if (stare?.schvaleno) {
         /*
          * Schválený produkt si nechá typ i barvu, ale **varianta se
@@ -834,6 +849,7 @@ export async function projdiKatalog(
           const n = nalez.casti[ci];
           if (nahrane.has(`${row.kod}~${ci}`) || (row.ai && c.vzorek)) return c;
           if (n?.vzorek) return { ...c, hex: n.hex || c.hex, vzorek: n.vzorek, vzorekCm: n.vzorekCm };
+          if (n?.hex && !c.vzorek && !c.hex) return { ...c, hex: n.hex };
           return c.vzorek || c.hex ? c : { ...c, hex };
         })
       });

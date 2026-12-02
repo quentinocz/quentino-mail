@@ -13,9 +13,10 @@
  *    ve třetině délky (plochý chromovaný rámeček s průřezem, trochu širší
  *    než pásek, se stínem pod sebou) a dole klip na kalhoty (chrom,
  *    kloub, zuby). Velikost je ve skutečných centimetrech.
- *  - **kožené poutko** (hnědé nebo černé), když ho výrobek má — pozná se
- *    z popisu („pravá hnědá kůže", „kožené poutko"): kůže s prošitím
- *    a nýtem, pod ní kroužek a klip.
+ *  - **kožené poutko** (hnědé, tmavě hnědé, koňakové, černé, bílé), když
+ *    ho výrobek má — pozná se ze štítku „Pravá … kůže" nebo z názvu
+ *    („s hnědou pravou kůží"), ne z popisu: kůže s prošitím a nýtem, pod
+ *    ní kroužek a klip.
  *  - **látka pásku**: vzorek z fotky, jen když opravdu je látka (žádný
  *    lesk kovu, žádné pozadí, rovnoměrná barva po řádcích i sloupcích);
  *    jinak jemný diagonální úplet pruženky v barvě výrobku.
@@ -23,16 +24,56 @@
 import { Obraz, novyObraz } from './png';
 import { hardLight } from '../../shared/zkusebna';
 
-export type Kuze = 'hneda' | 'cerna' | null;
+export type Kuze = 'hneda' | 'tmave-hneda' | 'konak' | 'cerna' | 'bila' | null;
 
-/** Kožená poutka z popisu výrobku („pravá hnědá kůže", „kožené poutko", „černá kůže"). */
-export function kuzeZTextu(text: string): Kuze {
-  const t = String(text ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  if (!/\bkuz[ie]|kozen|kozena|leather/.test(t)) return null;
-  /* Barva kůže: slovo těsně před nebo za „kůže" */
-  const okoli = t.match(/(\S+\s+){0,2}\S*(kuz[ie]|kozen\S*)(\s+\S+){0,2}/g)?.join(' ') ?? '';
-  if (/cern|black/.test(okoli)) return 'cerna';
+const bezDiakritiky = (t: string) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/** Barva kůže ze slov kolem („tmavě hnědou pravou kůží", „Pravá koňaková kůže"). */
+function barvaKuze(t: string): Exclude<Kuze, null> {
+  if (/cern|black/.test(t)) return 'cerna';
+  if (/konak|cognac|kona/.test(t)) return 'konak';
+  if (/tmave ?hned|dark ?brown|cokolad/.test(t)) return 'tmave-hneda';
+  if (/\bbil|white/.test(t)) return 'bila';
   return 'hneda';
+}
+
+/**
+ * Kožená poutka na koncích (nad klipy) — z názvu výrobku.
+ *
+ * Patrik (2. 12.): „tyto široké kšandy nemají kožená poutka" (PSS120BR).
+ * Popis takových kšand zmiňuje „střed z eko kůže" — to je díl na zádech,
+ * zepředu není vidět. Poutka mají jen kšandy „s … pravou kůží" (řada
+ * PSSK a sady se štítkem „Pravá … kůže"), proto se kůže pozná z názvu
+ * (nebo štítku, viz kuzeZProduktu), ne z kteréhokoli slova „kůže" v popisu.
+ */
+export function kuzeZTextu(text: string): Kuze {
+  const t = bezDiakritiky(text);
+  if (/\beko[ -]?(kuz|koz|leather)|bez kozen|kozenk/.test(t) && !/prav\S* (\S+ )?kuz|kozen\S* pout/.test(t)) return null;
+  const m = /(\S+\s+){0,3}(kuzi|kuze|kozen\S*|leather)(\s+\S+){0,2}/.exec(t);
+  if (!m) return null;
+  /* „doplňky z kůže", „kožené boty" — o výrobku nic neříká */
+  if (/dopl|bot|pasek|opask|rukavic/.test(m[0])) return null;
+  return barvaKuze(m[0]);
+}
+
+/**
+ * Kožená poutka z údajů výrobku: aktivní štítek „Pravá … kůže" v exportu
+ * e-shopu (80 výrobků — řada PSSK a sady LXS s koženými konci), jinak
+ * název. Popis se nečte: „střed z eko kůže", „bez kožených prvků",
+ * „hodí se ke koženým botám" poutka neznamenají.
+ */
+export function kuzeZProduktu(rawXml: string, nazev: string): Kuze {
+  for (const stitek of String(rawXml ?? '').match(/<LABEL>[\s\S]*?<\/LABEL>/g) ?? []) {
+    const jmeno = /<NAME>([^<]*)<\/NAME>/.exec(stitek)?.[1] ?? '';
+    const aktivni = /<ACTIVE_YN>\s*1\s*<\/ACTIVE_YN>/.test(stitek);
+    const t = bezDiakritiky(jmeno);
+    if (aktivni && /kuze|leather/.test(t) && !/eko/.test(t)) {
+      /* Název s barvou kůže má přednost (PSSK120PTH2: štítek černá, název „tmavě hnědou") */
+      const zNazvu = kuzeZTextu(nazev);
+      return zNazvu && /(cern|hned|konak|bil)\S* (\S+ )?(kuz|koz)/.test(bezDiakritiky(nazev)) ? zNazvu : barvaKuze(t);
+    }
+  }
+  return kuzeZTextu(nazev);
 }
 
 /* ---------------------------------------------------------- tvar pásků */
@@ -119,7 +160,9 @@ function pis(o: Obraz, x: number, y: number, rgb: [number, number, number], a: n
   o.body[i + 3] = Math.round(na * 255);
 }
 
-const KUZE: Record<'hneda' | 'cerna', [number, number, number]> = { hneda: [92, 58, 38], cerna: [34, 30, 29] };
+const KUZE: Record<Exclude<Kuze, null>, [number, number, number]> = {
+  hneda: [104, 66, 40], 'tmave-hneda': [64, 40, 27], konak: [146, 84, 42], cerna: [34, 30, 29], bila: [226, 222, 214]
+};
 
 /**
  * Kovové díly (a kožená poutka) pro oba přední pásky. Vrací průhlednou
@@ -179,7 +222,7 @@ export function kovKsand(tvar: Obraz, naCm: number, kuze: Kuze = null): Obraz {
           const hrana = 1 - smooth(0, cm(0.12), d);
           const zrno = (sum(x, y) - 0.5) * 10;
           const svetlo = 1 + 0.12 * (1 - (x - (bx - tw)) / (2 * tw)) - 0.35 * hrana;
-          const c: [number, number, number] = steh ? [Math.min(255, barva[0] + 70), Math.min(255, barva[1] + 60), Math.min(255, barva[2] + 45)]
+          const c: [number, number, number] = steh ? (barva[0] > 180 ? [barva[0] - 45, barva[1] - 45, barva[2] - 40] : [Math.min(255, barva[0] + 70), Math.min(255, barva[1] + 60), Math.min(255, barva[2] + 45)])
             : [barva[0] * svetlo + zrno, barva[1] * svetlo + zrno, barva[2] * svetlo + zrno].map(v => Math.max(0, Math.min(255, Math.round(v)))) as [number, number, number];
           pis(out, x, y, c, a);
         }
@@ -270,6 +313,14 @@ export function tkaninaPasku(tvar: Obraz, rgb: [number, number, number], naCm: n
   const out = novyObraz(W, H);
   const geom = pasky(tvar);
   const roztec = Math.max(1.6, 0.12 * naCm);
+  /*
+   * Světlo šablony se násobí poměrem k průměru (ne hardLight): průměr
+   * pásku zůstane v barvě výrobku. HardLight na světlé šabloně bordó
+   * zesvětlil do sytě červené (Patrik, 2. 12., sada LXS120V17).
+   */
+  let svetlo = 0; let n = 0;
+  for (let i = 0; i < body.length; i += 4) if (body[i + 3] > 200) { svetlo += body[i]; n++; }
+  const prumer = n ? svetlo / n : 128;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
@@ -279,14 +330,15 @@ export function tkaninaPasku(tvar: Obraz, rgb: [number, number, number], naCm: n
       const s = (x * 0.57 + y) / roztec;
       const zebro = 0.5 - 0.5 * Math.cos(2 * Math.PI * s);
       const nit = (sum(Math.floor(x / Math.max(1, roztec * 0.5)), Math.floor(y / Math.max(1, roztec * 0.5))) - 0.5) * 0.06;
-      let k = 0.9 + 0.17 * zebro + nit;
+      let k = 0.92 + 0.16 * zebro + nit;
       for (const p of geom) {
         if (y < p.top || y > p.bot || p.x0[y] < 0 || x < p.x0[y] || x > p.x1[y]) continue;
         const okraj = Math.min(x - p.x0[y], p.x1[y] - x);
         if (okraj < 0.12 * naCm) k *= 0.9;
       }
-      const stin = body[i];
-      for (let c = 0; c < 3; c++) out.body[i + c] = hardLight(Math.max(0, Math.min(255, rgb[c] * k)), stin);
+      /* Poměr světla: stín tmavší, odlesk světlejší — s mírou, ať se barva neztratí */
+      const f = Math.max(0.45, Math.min(1.6, 1 + (body[i] / prumer - 1) * 1.3));
+      for (let c = 0; c < 3; c++) out.body[i + c] = Math.max(0, Math.min(255, Math.round(rgb[c] * k * f + (f > 1 ? (f - 1) * 40 : 0))));
       out.body[i + 3] = a;
     }
   }

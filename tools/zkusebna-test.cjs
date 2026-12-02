@@ -1434,6 +1434,65 @@ const vykresleniZkouska = async () => {
     ok('bílý motýlek na bílém pozadí: z fotky, bez ukousnutých křídel', !!zB && pZ > pT * 0.8, `${zB ? 'z fotky' : 'nevzat'} · pokrytí šablony ${pT ? Math.round((pZ / pT) * 100) : 0} %`);
   }
 
+  /*
+   * Patrik (2. 12.): PST120BA03 — motýlek ze sady (izolace od AI) „rozbitý":
+   * bílá látka u horního kraje splynula s bílým pozadím a nad motýlkem
+   * zůstaly kousky látky. Izolace je teď na klíčovací barvě.
+   */
+  {
+    const tvarM = png.nacti(fs.readFileSync(store.vykresleni('MOTK').find(one => one.postava === 'dospely-bezny').soubor.replace(/\.png$/, '-tvar.png')));
+    const klic = vyk.KLICE[0];
+    const fz = png.novyObraz(420, 280);
+    const naMot = (x, y) => { const dx = Math.abs(x - 210); const dy = Math.abs(y - 140); return (dx >= 14 && dx < 180 && dy < 20 + dx * 0.45) || (dx < 14 && dy < 28); };
+    for (let y = 0; y < 280; y++) for (let x = 0; x < 420; x++) {
+      const i = (y * 420 + x) * 4; fz.body[i + 3] = 255;
+      let c = klic.rgb;
+      if (naMot(x, y)) {
+        /* Horní třetina čistě bílá (jako na bílém pozadí by zmizela), jinde kvítky */
+        const horni = y < 140 - (20 + Math.abs(x - 210) * 0.45) * 0.35;
+        c = horni ? [254, 254, 254] : (x % 18 < 5 && y % 15 < 5) ? [200, 40, 80] : [246, 246, 246];
+      }
+      fz.body[i] = c[0]; fz.body[i + 1] = c[1]; fz.body[i + 2] = c[2];
+    }
+    const zK = vyk.motylekZFotky([fz], tvarM, klic);
+    let pT = 0; let pZ = 0; let zelenych = 0;
+    if (zK) for (let i = 0; i < tvarM.body.length; i += 4) {
+      if (zK.body[i + 3] > 128 && klic.prevaha(zK.body[i], zK.body[i + 1], zK.body[i + 2]) > 20) zelenych += 1;
+      if (tvarM.body[i + 3] > 128) { pT += 1; if (zK.body[i + 3] > 128) pZ += 1; }
+    }
+    ok('motýlek ze sady na klíčovací barvě: bílý horní kraj celý, bez zeleného lemu', !!zK && pZ > pT * 0.85 && zelenych < 20,
+      `${zK ? 'vyříznut' : 'nevzat'} · pokrytí šablony ${pT ? Math.round((pZ / pT) * 100) : 0} % · zelených ${zelenych}`);
+    ok('  zadání izolace chce klíčovací pozadí, ne bílé', /green \(#00B140\) chroma-key/.test(vyk.zadaniIzolace(['suspenders'], '', klic)) && !/white \(#FFFFFF\)/.test(vyk.zadaniIzolace(['suspenders'], '', klic)));
+  }
+
+  /*
+   * Kšandy s vadným uloženým vzorkem (kus spony) se při kreslení „Bez AI"
+   * nekreslí úpletem v barvě z názvu: látka se najde znovu z fotek a uloží.
+   */
+  {
+    const bila = png.novyObraz(40, 80);
+    /* Vadný vzorek: kus chromované spony nad páskem */
+    for (let i = 0; i < bila.body.length; i += 4) { const kovovy = i < bila.body.length * 0.3; bila.body[i] = kovovy ? 232 : 86; bila.body[i + 1] = kovovy ? 232 : 30; bila.body[i + 2] = kovovy ? 236 : 46; bila.body[i + 3] = 255; }
+    store.zapisProdukt({ kod: 'KSV1', typ: 'ksandy', varianta: 'siroke', hex: '#808080', vzorek: 'data:image/png;base64,' + png.uloz(bila).toString('base64'), vzorekCm: 3,
+      rucne: false, velikosti: false, schvaleno: false });
+    const fp = png.novyObraz(600, 600);
+    for (let y = 0; y < 600; y++) for (let x = 0; x < 600; x++) {
+      const i = (y * 600 + x) * 4; fp.body[i + 3] = 255;
+      const naPasku = (x >= 150 && x < 200) || (x >= 400 && x < 450);
+      const c = naPasku && y < 520 ? ((x + y) % 6 < 3 ? [86, 30, 46] : [74, 26, 40]) : naPasku && y < 580 ? [20, 20, 20] : [255, 255, 255];
+      fp.body[i] = c[0]; fp.body[i + 1] = c[1]; fp.body[i + 2] = c[2];
+    }
+    let volaniK = 0;
+    vyk.nastavKreslire(async (zadani, vstup) => { volaniK += 1; return vstup; });
+    const rK = await vyk.vykresliKus('KSV1', -1, 'dospely-bezny', { fotky: [fp], bezAi: true, nahradit: true });
+    const vK = store.vykresleni('KSV1').find(one => one.postava === 'dospely-bezny' && one.cast === -1);
+    const rowK = store.produktyRows().find(one => one.kod === 'KSV1');
+    const novy = rowK && rowK.vzorek ? png.nacti(Buffer.from(rowK.vzorek.split(',')[1], 'base64')) : null;
+    const st = novy ? novy.body[Math.floor(novy.body.length / 8) * 4] : 0;
+    ok('kšandy s vadným vzorkem: látka znovu z fotky a uložená, bez AI', rK.stav === 'hotovo' && vK && vK.model === 'vzorek' && volaniK === 0 && !!novy && st < 120,
+      `${rK.stav} ${rK.potiz} · ${vK && vK.model} · AI ${volaniK}× · vzorek ${novy ? novy.sirka + '×' + novy.vyska : '—'} r=${st}`);
+  }
+
   /* KAPL09: kapesníček s lemem bez AI — barvy a šířka lemu z fotky */
   {
     const fk = png.novyObraz(320, 320);
@@ -1475,6 +1534,20 @@ const vykresleniZkouska = async () => {
     check('kožená poutka z popisu: hnědá, černá, žádná',
       [ksm.kuzeZTextu('Pevné kovové klipy + pravá hnědá kůže'), ksm.kuzeZTextu('kšandy s černými koženými poutky'), ksm.kuzeZTextu('Kšandy s kovovými klipy')],
       ['hneda', 'cerna', null]);
+    /*
+     * Patrik (2. 12.): PSS120BR „nemají kožená poutka" — popis mluví
+     * o středu z eko kůže (záda). Poutka podle štítku „Pravá … kůže"
+     * nebo názvu, popis se nečte.
+     */
+    const stitek = (jmeno, aktivni = 1) => `<CODE>X</CODE><LABELS><LABEL><NAME>Novinka</NAME><ACTIVE_YN>0</ACTIVE_YN></LABEL><LABEL><NAME>${jmeno}</NAME><ACTIVE_YN>${aktivni}</ACTIVE_YN></LABEL></LABELS><DESCRIPTIONS>Střed kšand z kvalitní eko kůže</DESCRIPTIONS>`;
+    check('kožená poutka ze štítku a názvu, ne ze „středu z eko kůže" v popisu',
+      [ksm.kuzeZProduktu('<CODE>PSS120BR</CODE><DESCRIPTIONS>Střed kšand z kvalitní eko kůže. Hodí se ke koženým botám.</DESCRIPTIONS>', 'Bordó pánské široké kšandy'),
+        ksm.kuzeZProduktu(stitek('Pravá černá kůže'), 'Bordó pánský set s modro-vínovým květinovým vzorem – kšandy, motýlek a kapesníček'),
+        ksm.kuzeZProduktu(stitek('Pravá koňaková kůže'), 'Šedé pánské široké kšandy s koňakovou pravou kůží'),
+        ksm.kuzeZProduktu(stitek('Pravá tmavě hnědá kůže', 0), 'Šedé kšandy'),
+        ksm.kuzeZProduktu(stitek('Pravá černá kůže'), 'Hnědé pánské široké kšandy s pruhy a pravou tmavě hnědou kůží'),
+        ksm.kuzeZTextu('Pánské kšandy z eko kůže')],
+      [null, 'cerna', 'konak', null, 'tmave-hneda', null]);
     const dlazdice = (fn) => { const o = png.novyObraz(40, 80); for (let y = 0; y < 80; y++) for (let x = 0; x < 40; x++) { const c = fn(x, y); const i = (y * 40 + x) * 4; o.body[i] = c[0]; o.body[i + 1] = c[1]; o.body[i + 2] = c[2]; o.body[i + 3] = 255; } return o; };
     const latka = dlazdice((x, y) => ((x + y) % 4 < 2 ? [110, 30, 50] : [96, 24, 42]));
     const nyt = dlazdice((x, y) => (Math.hypot(x - 20, y - 30) < 5 ? [240, 240, 240] : [92, 58, 38]));
@@ -1497,6 +1570,13 @@ const vykresleniZkouska = async () => {
     const u = ksm.tkaninaPasku(t, [30, 60, 110], 8.6);
     const p0 = bod(u, 75, 300);
     check('úplet v barvě výrobku (modrá zůstane modrá), mimo pásek nic', [p0[2] > p0[0] + 30, bod(u, 150, 300)[3]], [true, 0]);
+    /* LXS120V17 (2. 12.): bordó vyšlo sytě červené — světlo šablony (hardLight) nesmí úplet zesvětlit */
+    const sv = png.novyObraz(300, 600);
+    for (let y = 40; y < 520; y++) for (const x0 of [60, 210]) for (let x = x0; x < x0 + 30; x++) { const i = (y * 300 + x) * 4; sv.body[i] = 175; sv.body[i + 1] = 175; sv.body[i + 2] = 175; sv.body[i + 3] = 255; }
+    const ub = ksm.tkaninaPasku(sv, [79, 33, 47], 8.6);
+    const prum = [0, 0, 0]; let nB = 0;
+    for (let i = 0; i < ub.body.length; i += 4) if (ub.body[i + 3] > 200) { prum[0] += ub.body[i]; prum[1] += ub.body[i + 1]; prum[2] += ub.body[i + 2]; nB++; }
+    check('úplet: průměr v barvě výrobku i na světlé šabloně (bordó nezčervená)', prum.map(v => Math.abs(v / nB - [79, 33, 47][prum.indexOf(v)]) < 6), [true, true, true]);
     /* Patrik (2. 12.): „zlom látky kousek pod sponou — horizontální linka" → světlo podél pásku bez linky */
     const sl = png.novyObraz(300, 600);
     for (let y = 40; y < 520; y++) for (const x0 of [60, 210]) for (let x = x0; x < x0 + 30; x++) {
