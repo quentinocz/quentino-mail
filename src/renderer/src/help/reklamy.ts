@@ -150,6 +150,32 @@ export const ADS: HelpTopic = {
       ]
     },
     {
+      title: 'Kampaň na akci: plán od poradce',
+      when: 'Vánoce, Black Friday, nová kolekce, výprodej — kdykoli chceš celou sadu kampaní.',
+      steps: [
+        { text: 'V [Poradce] napiš, co chceš (např. „kampaň na Vánoce na kšandy a motýlky, hlavně Meta"), nebo klikni na nabídku '
+            + 'v záložce [Plány]. Poradce si projde prodeje, sezónu, výkon kampaní, feed a publika.', area: 'tabs' },
+        { text: 'Pod odpovědí se objeví **karta plánu**: termín, rozpočet, očekávaný obrat a zisk, rozdělení peněz mezi Google, '
+            + 'Sklik a Metu, vybrané produkty a kampaně s náhledem reklamy. Nahoře je, **co poradce doporučuje jinak** a proč.', area: 'tabs' },
+        { text: 'Rozpočet kampaně jde přepsat přímo v kartě, kampaň nebo publikum vypnout přepínačem. Když chceš něco jiného, '
+            + 'napiš to poradci — udělá nový plán.', area: 'tabs' },
+        { text: '[Schválit a připravit]: aplikace označí produkty ve feedu, založí publika a kampaně — **pozastavené**. '
+            + 'V den startu je sama zapne a po konci vypne. Co udělala, je vidět v kartě; [Zrušit plán] všechno pozastaví.', area: 'tabs' }
+      ]
+    },
+    {
+      title: 'Google Analytics, publika a Mergado',
+      when: 'Jednou — pak to poradce používá sám.',
+      steps: [
+        { text: 'Google Analytics jde napřímo přes Google stejným klíčem servisního účtu jako Google Ads: v Nastavení → AI přehled '
+            + 'vyber Google, e-mail servisního účtu přidej v GA4 jako Editora a [Načíst služby].', area: 'tabs' },
+        { text: 'V záložce [Plány] dole jsou **publika** pro remarketing (košík bez nákupu, prohlížeči, zákazníci…) v Google Analytics '
+            + '(samo se objeví v Google Ads), na Metě a ve Skliku. Co chybí, založíš tlačítkem [Založit].', area: 'tabs' },
+        { text: 'Mergado: v [Nastavení] vlož osobní token z Mergada a číslo e-shopu — poradce pak vidí, kolik produktů je ve feedech '
+            + 'a kolik je skrytých.', area: 'tabs' }
+      ]
+    },
+    {
       title: 'Autopilot v mezích',
       when: 'Po čtyřech týdnech návrhů, když se ukáže, že fungují.',
       steps: [

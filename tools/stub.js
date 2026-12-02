@@ -1101,6 +1101,8 @@
       { system: 'sklik', kind: 'visitors', name: 'Quentino · Návštěvníci webu 90 d', days: 90, why: 'x', connected: false, exists: false, externalId: '', error: '' }
     ],
     'ads:audienceCreate': '9',
+    'ads:mergado': { shopId: '5', projects: [{ id: '21', name: 'Google CZ', url: '' }, { id: '22', name: 'Heureka CZ', url: '' }], hasToken: true, lastError: '' },
+    'ads:mergadoProjects': [{ id: '21', name: 'Google CZ', url: '', produktu: 1200, skrytych: 40, zmenaDat: new Date().toISOString(), synchronizace: '', testovaci: false, vypnuty: false, chyba: '' }],
     'ads:chats': [{ id: 'c0', title: 'Plán na Vánoce', updatedAt: new Date(Date.now() - 86400e3).toISOString(), turns: 4 }],
     'ads:chat': { id: 'c0', title: 'Plán na Vánoce', turns: [{ role: 'user', text: 'Plán na Vánoce?' }, { role: 'assistant', text: 'Hotovo.' }], createdAt: '', updatedAt: '' },
     'ads:proposals': (function () {

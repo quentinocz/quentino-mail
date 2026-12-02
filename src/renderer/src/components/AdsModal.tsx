@@ -2196,6 +2196,81 @@ function SklikSection({ status, onStatus, busy, setBusy }: {
 }
 
 /**
+ * Mergado: osobní token (PAT), e-shop a projekty (výstupy feedu). Poradce
+ * z toho vidí, kolik produktů je v kterém feedu a kolik je skrytých.
+ */
+function MergadoSection({ busy, setBusy }: { busy: string; setBusy: (s: string) => void }) {
+  const toast = useToast();
+  const [cfg, setCfg] = useState<{ shopId: string; projects: { id: string; name: string }[]; hasToken: boolean; lastError: string } | null>(null);
+  const [token, setToken] = useState('');
+  const [shopId, setShopId] = useState('');
+  const [shops, setShops] = useState<{ id: string; name: string }[]>([]);
+  const [stav, setStav] = useState<Awaited<ReturnType<typeof api.ads.mergadoProjects>> | null>(null);
+  const load = useCallback(async () => {
+    try { const c = await api.ads.mergado(); setCfg(c); setShopId(c.shopId); } catch { /* příště */ }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  if (!cfg) return null;
+  const connect = async () => {
+    setBusy('mergado');
+    try {
+      const r = await api.ads.mergadoConnect(token || '__keep__', shopId);
+      setShops(r.shops); setToken(''); toast(r.message, 'info'); await load();
+    } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(''); }
+  };
+  return (
+    <section className="ad-card ad-set">
+      <h3><span className="ad-badge" style={{ background: '#ff6a00' }}>M</span> Mergado <small className="muted">— produktové feedy</small></h3>
+      <p className="muted">Poradce uvidí, kolik produktů je ve feedu pro Google, Heureku a Zboží, kolik je jich skrytých a proč —
+        a při plánu kampaně zkontroluje, že vybrané produkty ve feedu opravdu jsou.</p>
+      {!cfg.hasToken && (
+        <ol className="ad-steps">
+          <li>V Mergadu klikni vpravo nahoře na profil → <b>API a přístupy</b> → <b>Vytvořit token</b>; zaškrtni čtení e-shopů a projektů, platnost třeba 365 dní.</li>
+          <li>Vlož token sem. Číslo e-shopu je v adrese v Mergadu (app.mergado.com/shops/<b>číslo</b>/…).</li>
+        </ol>
+      )}
+      <div className="field">
+        <label>Token {cfg.hasToken && <small>(uložený — vyplň jen pro změnu)</small>}</label>
+        <input type="password" value={token} onChange={e => setToken(e.target.value)} autoComplete="off" />
+      </div>
+      <div className="field">
+        <label>E-shop v Mergadu</label>
+        {shops.length > 1 ? (
+          <select value={shopId} onChange={e => setShopId(e.target.value)}>
+            <option value="">— vyber —</option>
+            {shops.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}
+          </select>
+        ) : <input value={shopId} onChange={e => setShopId(e.target.value.replace(/\D/g, ''))} placeholder="číslo e-shopu" />}
+      </div>
+      <div className="ad-set-row">
+        <button className="btn primary" disabled={!!busy || (!token.trim() && !cfg.hasToken)} onClick={() => void connect()}>
+          {busy === 'mergado' ? 'Zkouším…' : cfg.hasToken ? 'Uložit a načíst projekty' : 'Uložit a vyzkoušet'}
+        </button>
+        {cfg.projects.length > 0 && (
+          <button className="btn ghost" disabled={!!busy} onClick={async () => {
+            setBusy('mergado');
+            try { setStav(await api.ads.mergadoProjects()); } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(''); }
+          }}>Stav feedů</button>
+        )}
+        {cfg.hasToken && <button className="btn ghost" onClick={async () => { await api.ads.mergadoConnect('', ''); setShops([]); setStav(null); await load(); }}>Odpojit</button>}
+      </div>
+      {cfg.projects.length > 0 && !stav && <p className="muted small">Projekty: {cfg.projects.map(p => p.name).join(' · ')}</p>}
+      {stav && (
+        <table className="ad-table mg-table">
+          <thead><tr><th>Projekt</th><th className="num">Produktů</th><th className="num">Skrytých</th><th>Data změněna</th></tr></thead>
+          <tbody>{stav.map(p => (
+            <tr key={p.id}><td>{p.name}{p.testovaci ? ' · testovací' : ''}{p.chyba && <div className="small" style={{ color: 'var(--danger)' }}>{p.chyba}</div>}</td>
+              <td className="num">{p.produktu ?? '—'}</td>
+              <td className="num" style={p.skrytych && p.produktu && p.skrytych / p.produktu > 0.2 ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>{p.skrytych ?? '—'}</td>
+              <td>{p.zmenaDat ? new Date(p.zmenaDat).toLocaleString('cs-CZ') : '—'}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+/**
  * Meta: token systémového uživatele z Business Manageru, výběr reklamního
  * účtu a jeho trhu. Token se uloží jen tehdy, když Meta vrátí účty.
  */
@@ -2471,6 +2546,7 @@ function Settings({ status, onStatus, busy, setBusy }: {
 
       <SklikSection status={status} onStatus={onStatus} busy={busy} setBusy={setBusy} />
       <MetaSection status={status} onStatus={onStatus} busy={busy} setBusy={setBusy} />
+      <MergadoSection busy={busy} setBusy={setBusy} />
 
       <section className="ad-card ad-set">
         <h3>Cíl</h3>

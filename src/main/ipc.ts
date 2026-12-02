@@ -71,6 +71,7 @@ import * as zdroje from './zdroje';
 import * as adsReport from './ads/report';
 import * as adsAdvisor from './ads/advisor';
 import * as adsChats from './ads/chats';
+import * as adsMergado from './ads/mergado';
 import { reportToPdf as adsReportPdf } from './ads/reportpdf';
 import { vaultStatus, setVaultPassphrase, forgetVaultPassphrase } from './vault';
 import * as banners from './banners';
@@ -798,6 +799,9 @@ export function registerIpc() {
   handle('ads:planUpdate', (id: string, patch: any) => ads.planUpdate(String(id ?? ''), patch && typeof patch === 'object' ? patch : {}));
   handle('ads:planCancel', (id: string) => ads.planCancel(String(id ?? '')));
   handle('ads:audiences', () => ads.audiencesOverview());
+  handle('ads:mergado', () => adsMergado.mergadoConfig());
+  handle('ads:mergadoConnect', (token: string, shopId: string) => adsMergado.pripoj(String(token ?? ''), String(shopId ?? '')));
+  handle('ads:mergadoProjects', () => adsMergado.prehled());
   handle('ads:audienceCreate', (system: string, kind: string) =>
     ads.audienceCreate((['ga4', 'meta', 'sklik'].includes(system) ? system : 'ga4') as any, String(kind ?? 'cart') as any));
 

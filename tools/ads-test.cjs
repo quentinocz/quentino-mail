@@ -1349,6 +1349,50 @@ console.log('\nPlán kampaní z poradce');
   store.saveAdsConfig({ sklik: { enabled: false, userId: '', name: 'Sklik' }, meta: { enabled: false, accountId: '', name: 'Meta', currency: 'CZK', market: 'cz' }, guards: base.guards });
 }
 
+/* ---------- Mergado ---------- */
+console.log('\nMergado');
+{
+  const mg = require(path.join(DIST, 'ads/mergado.js'));
+  const volani = [];
+  let odp = () => ({ status: 200, json: {} });
+  mg.nastavFetch(async (url, init) => {
+    volani.push({ url, headers: init.headers });
+    const r = odp(url);
+    return new Response(JSON.stringify(r.json), { status: r.status, headers: { 'content-type': 'application/json' } });
+  });
+  odp = url => {
+    const u = new URL(url);
+    if (u.pathname === '/me/') return { status: 200, json: { id: 11, email: 'x' } };
+    if (u.pathname === '/users/11/shops/') return { status: 200, json: { data: [{ id: 5, name: 'Quentino' }], total_results: 1 } };
+    if (u.pathname === '/shops/5/projects/') return { status: 200, json: { data: [{ id: 21, name: 'Google CZ', url: 'https://feeds/x.xml' }, { id: 22, name: 'Heureka CZ' }] } };
+    if (u.pathname === '/projects/21/') return { status: 200, json: { id: 21, data_changed_at: '2026-12-01T10:00:00', in_testing_mode: false } };
+    if (u.pathname === '/projects/22/') return { status: 200, json: { id: 22 } };
+    if (u.pathname.endsWith('/products/')) {
+      const skryte = u.searchParams.get('is_hidden') === 'true';
+      if (u.searchParams.get('mql')) return { status: 200, json: { data: [{ id: 1, is_hidden: false, extracted_values: { ITEM_ID: 'PS120', PRICE_VAT: '590' } }], total_results: 1 } };
+      return { status: 200, json: { data: [], total_results: skryte ? 40 : 1200 } };
+    }
+    return { status: 404, json: {} };
+  };
+  const r = await mg.pripoj('pat-123', '');
+  check('připojení: token v hlavičce, verze API, e-shop sám (jediný), projekty uložené',
+    [volani[0].headers.Authorization, !!volani[0].headers['use-mergado-api-version'], mg.mergadoConfig().shopId, mg.mergadoConfig().projects.map(p => p.id), /e-shopů: 1/.test(r.message)],
+    ['Bearer pat-123', true, '5', ['21', '22'], true]);
+  const st = await mg.prehled();
+  check('stav feedů: produktů a skrytých po projektech', st.map(p => [p.name, p.produktu, p.skrytych]), [['Google CZ', 1200, 40], ['Heureka CZ', 1200, 40]]);
+  const pr = await mg.produkty('21', "PRICE_VAT < 300", ['ITEM_ID', 'PRICE_VAT']);
+  const posl = new URL(volani[volani.length - 1].url);
+  check('produkty dotazem MQL s vybranými hodnotami', [posl.searchParams.get('mql'), JSON.parse(posl.searchParams.get('values_to_extract')), pr.radky[0].ITEM_ID, pr.celkem],
+    ['PRICE_VAT < 300', ['ITEM_ID', 'PRICE_VAT'], 'PS120', 1]);
+  odp = () => ({ status: 401, json: { message: 'invalid token' } });
+  let chyba = '';
+  try { await mg.produkty('21', '', []); } catch (e) { chyba = e.message; }
+  check('neplatný token: česká rada, co udělat', /vytvoř nový/.test(chyba), true);
+  await mg.pripoj('', '');
+  check('odpojení smaže token, e-shop i projekty', [mg.mergadoConfig().hasToken, mg.mergadoConfig().shopId, mg.mergadoConfig().projects.length], [false, '', 0]);
+  mg.nastavFetch(null);
+}
+
 console.log(failed ? `\n✗ ${failed} chyb` : '\n✓ Reklamy: vše sedí');
 process.exit(failed ? 1 : 0);
 })().catch(err => { console.error(err); process.exit(1); });

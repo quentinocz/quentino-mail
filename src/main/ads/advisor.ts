@@ -25,6 +25,9 @@ import type { AdsCampaignPlan, AdsChatReply, AdsChatTurn, AdsProposal } from '..
 import * as plansMod from './plans';
 import * as ga4 from '../ga4';
 import * as gdata from '../ga4data';
+import * as mergado from './mergado';
+import * as google from './google';
+import { activeAccounts } from './store';
 import { MARKET_LABELS } from '../../shared/ads';
 import * as ads from './index';
 import * as chat from './chat';
@@ -170,6 +173,28 @@ export const TOOLS = [
     }
   },
   {
+    name: 'google_diagnostika',
+    description: 'Hloubková kontrola Google Ads jako PPC specialista (posledních 30 dní): podíl zobrazení u Vyhledávání a Nákupů '
+      + '(kolik zobrazení se ztratilo kvůli rozpočtu a kvůli pořadí/nabídce), výkon podle zařízení a měřené konverzní akce '
+      + '(jestli se nákup měří jako hlavní konverze). Na odhalení, kde kampaně narážejí na strop a kde je chyba v měření.',
+    input_schema: { type: 'object', properties: { trh: PERIOD.trh } }
+  },
+  {
+    name: 'mergado',
+    description: 'Produktové feedy v Mergadu: přehled projektů (výstupy pro Google, Heureku, Zboží…) s počtem produktů a skrytých, '
+      + 'nebo hledání produktů v jednom projektu dotazem MQL (např. PRICE_VAT < 300, AVAILABILITY = \'out of stock\', '
+      + 'PRODUCTNAME ~ \'kšandy\') s vybranými hodnotami (ITEM_ID, PRODUCTNAME, PRICE_VAT, AVAILABILITY, CATEGORYTEXT…). '
+      + 'Na kontrolu, jestli produkty z kampaně ve feedu jsou a nejsou skryté.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        projekt: { type: 'string', description: 'ID projektu; bez něj přehled všech projektů' },
+        mql: { type: 'string' }, hodnoty: { type: 'array', items: { type: 'string' } },
+        jen_skryte: { type: 'boolean' }, limit: { type: 'number', description: 'Výchozí 30, nejvýš 200' }
+      }
+    }
+  },
+  {
     name: 'publika',
     description: 'Remarketingová publika v Google Analytics (sdílí se do Google Ads), na Metě a ve Skliku: která existují a která chybí '
       + '(košík bez nákupu, prohlížeči produktů, návštěvníci, zákazníci, podobní zákazníkům).',
@@ -234,7 +259,7 @@ const STEP_LABEL: Record<string, string> = {
   prehled: 'Přehled období', kampane: 'Kampaně', kampan_po_dnech: 'Kampaň po dnech', produkty: 'Produkty',
   hledane_dotazy: 'Hledané dotazy', objednavky: 'Objednávky', sezony: 'Sezóny', navrhy_a_zmeny: 'Návrhy a změny',
   nastaveni: 'Nastavení', navrhnout_zmeny: 'Návrhy změn', katalog_produktu: 'Katalog', analytics: 'Google Analytics',
-  publika: 'Publika', navrhnout_plan_kampani: 'Plán kampaní'
+  publika: 'Publika', navrhnout_plan_kampani: 'Plán kampaní', google_diagnostika: 'Diagnostika Google Ads', mergado: 'Feedy v Mergadu'
 };
 
 const r0 = (n: number | null | undefined) => (n == null ? null : Math.round(n));
@@ -410,6 +435,49 @@ export async function runTool(name: string, input: any, run: ToolRun): Promise<u
       }]);
       return { obdobi: { od: range.from, do: range.to }, sluzba: ga4.ga4Scope(), radky: tables[0] ?? [] };
     }
+    case 'google_diagnostika': {
+      const cfg = getAdsConfig();
+      const ucty = activeAccounts(cfg).filter(a => trh === 'all' || a.market === trh);
+      if (!ucty.length) return { chyba: 'Žádný zapnutý účet Google Ads.' };
+      const out: any[] = [];
+      for (const a of ucty) {
+        const ucet: any = { ucet: a.name, trh: a.market };
+        const pct = (v: unknown) => (v == null || v === '' ? null : Math.round(Number(v) * 1000) / 10);
+        try {
+          const rows = await google.gaql(cfg, 'SELECT campaign.id, campaign.name, campaign.advertising_channel_type, metrics.search_impression_share, '
+            + 'metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share, metrics.cost_micros, metrics.conversions_value '
+            + "FROM campaign WHERE segments.date DURING LAST_30_DAYS AND campaign.status = 'ENABLED' "
+            + "AND campaign.advertising_channel_type IN ('SEARCH', 'SHOPPING')", a.id);
+          ucet.podilZobrazeni = rows.map(r => ({
+            kampan: r.campaign?.name, id: String(r.campaign?.id ?? ''), typ: r.campaign?.advertisingChannelType,
+            podilZobrazeniPct: pct(r.metrics?.searchImpressionShare), ztrataRozpoctemPct: pct(r.metrics?.searchBudgetLostImpressionShare),
+            ztrataPoradimPct: pct(r.metrics?.searchRankLostImpressionShare), naklady: r0(Number(r.metrics?.costMicros ?? 0) / 1e6),
+            hodnota: r0(Number(r.metrics?.conversionsValue ?? 0))
+          })).filter(r => r.naklady);
+        } catch (e: any) { ucet.podilZobrazeni = { chyba: String(e?.message ?? e) }; }
+        try {
+          const rows = await google.gaql(cfg, 'SELECT segments.device, metrics.cost_micros, metrics.clicks, metrics.conversions, metrics.conversions_value '
+            + 'FROM customer WHERE segments.date DURING LAST_30_DAYS', a.id);
+          ucet.zarizeni = rows.map(r => ({ zarizeni: r.segments?.device, naklady: r0(Number(r.metrics?.costMicros ?? 0) / 1e6), kliky: Number(r.metrics?.clicks ?? 0),
+            konverze: Math.round(Number(r.metrics?.conversions ?? 0) * 10) / 10, hodnota: r0(Number(r.metrics?.conversionsValue ?? 0)) }));
+        } catch (e: any) { ucet.zarizeni = { chyba: String(e?.message ?? e) }; }
+        try {
+          const rows = await google.gaql(cfg, 'SELECT conversion_action.name, conversion_action.category, conversion_action.status, '
+            + "conversion_action.primary_for_goal, conversion_action.type FROM conversion_action WHERE conversion_action.status = 'ENABLED'", a.id);
+          ucet.konverzniAkce = rows.map(r => ({ nazev: r.conversionAction?.name, kategorie: r.conversionAction?.category,
+            hlavni: r.conversionAction?.primaryForGoal, zdroj: r.conversionAction?.type }));
+        } catch (e: any) { ucet.konverzniAkce = { chyba: String(e?.message ?? e) }; }
+        out.push(ucet);
+      }
+      return { obdobi: 'posledních 30 dní', ucty: out, pozn: 'Ztráta rozpočtem = kampaň by se ukazovala víc, kdyby měla vyšší rozpočet; ztráta pořadím = nízká nabídka nebo kvalita.' };
+    }
+    case 'mergado': {
+      const cfg = mergado.mergadoConfig();
+      if (!cfg.hasToken) return { chyba: 'Mergado není připojené (Reklamy → Nastavení → Mergado).' };
+      if (!i.projekt) return { projekty: await mergado.prehled() };
+      return mergado.produkty(String(i.projekt), String(i.mql ?? ''), Array.isArray(i.hodnoty) && i.hodnoty.length ? i.hodnoty.map(String) : ['ITEM_ID', 'PRODUCTNAME', 'PRICE_VAT', 'AVAILABILITY'],
+        Math.round(i.limit ?? 30), i.jen_skryte ? true : undefined);
+    }
     case 'publika': {
       const list = await ads.audiencesOverview();
       return list.map(a => ({ system: a.system, druh: a.kind, nazev: a.name, dny: a.days, pripojeno: a.connected, existuje: a.exists, chyba: a.error || undefined }));
@@ -454,7 +522,9 @@ Jak pracuješ:
 - Když chce uživatel kampaň na akci nebo sezónu (Vánoce, Black Friday, kolekce, výprodej), sestav PLÁN KAMPANÍ nástrojem
   navrhnout_plan_kampani — jako zkušený PPC specialista:
   1. Nejdřív data: sezony (kdy začít, vrchol), katalog_produktu / produkty (co prodává, co je skladem, marže),
-     kampane a prehled (ROAS a zisk po systémech), publika, případně analytics (kanály a produkty mimo reklamy).
+     kampane a prehled (ROAS a zisk po systémech), publika, případně analytics (kanály a produkty mimo reklamy),
+     google_diagnostika (kde kampaně ztrácí zobrazení kvůli rozpočtu — tam přidané peníze vydělají nejvíc; jestli se
+     měří nákupy) a mergado (jsou vybrané produkty ve feedu a nejsou skryté?).
   2. Struktura: Nákupy Googlu na vybrané produkty jako hlavní prodej; Vyhledávání na nákupní a dárkové dotazy s jasným
      záměrem (fráze a přesná shoda, vylučující slova jako „zdarma", „bazar", „návod"); Sklik na český trh, kde dává smysl;
      Meta prodej na nové lidi (široké cílení nebo podobní zákazníkům) a Meta remarketing na košík bez nákupu.

@@ -1534,7 +1534,11 @@ export const api = {
     planCancel: (id: string) => call<AdsCampaignPlan>('ads:planCancel', id),
     /** Remarketingová publika po systémech (co je a co chybí) a založení jednoho */
     audiences: () => call<AdsAudienceState[]>('ads:audiences'),
-    audienceCreate: (system: 'ga4' | 'meta' | 'sklik', kind: AdsAudienceKind) => call<string>('ads:audienceCreate', system, kind)
+    audienceCreate: (system: 'ga4' | 'meta' | 'sklik', kind: AdsAudienceKind) => call<string>('ads:audienceCreate', system, kind),
+    /** Mergado (produktové feedy): nastavení, připojení tokenem, stav projektů */
+    mergado: () => call<{ shopId: string; projects: { id: string; name: string; url: string }[]; hasToken: boolean; lastError: string }>('ads:mergado'),
+    mergadoConnect: (token: string, shopId: string) => call<{ shops: { id: string; name: string }[]; message: string }>('ads:mergadoConnect', token, shopId),
+    mergadoProjects: () => call<{ id: string; name: string; url: string; produktu: number | null; skrytych: number | null; zmenaDat: string; synchronizace: string; testovaci: boolean; vypnuty: boolean; chyba: string }[]>('ads:mergadoProjects')
   },
 
   tool: {
