@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AdsStatus, AdsOverview, AdsCampaignRow, AdsProducts, AdsProductRow, AdsSegment, AdsShipMethod,
   AdsGoogleCustomer, AdsConfig, AdsSystemTile, AdsProposals, AdsProposal, AdsChange, AdsGuards, AdsAccount,
-  AdsChatTurn, AdsChatSummary, AdsSeasons, AdsSeasonPlan, AdsSeasonEvent, AdsMetaAccount, AdsReport, AdsReportCampaign
+  AdsChatTurn, AdsChatSummary, AdsSeasons, AdsSeasonPlan, AdsSeasonEvent, AdsMetaAccount, AdsReport, AdsReportCampaign, AdsCampaignPlan
 } from '@shared/ads';
 import { SEGMENT_LABELS, MARKET_LABELS, guessMarket } from '@shared/ads';
 import type { ZdrojePrehled, ZdrojeNastaveni } from '@shared/types';
@@ -13,6 +13,7 @@ import HelpButton from './HelpPanel';
 import { inToolWindow } from '../toolwindows';
 import { BARVY_KANALU, ZdrojStitek } from './ZdrojObjednavky';
 import { ADS_TERMS, SEGMENT_HELP } from '../adsTerms';
+import { PlanCard, PlansTab } from './AdsPlans';
 
 /**
  * Reklamy.
@@ -28,7 +29,7 @@ import { ADS_TERMS, SEGMENT_HELP } from '../adsTerms';
  * tom, co se ukáže, že odhady návrhů vycházejí.
  */
 
-type Tab = 'today' | 'campaigns' | 'products' | 'orders' | 'proposals' | 'report' | 'seasons' | 'advisor' | 'settings';
+type Tab = 'today' | 'campaigns' | 'products' | 'orders' | 'proposals' | 'plans' | 'report' | 'seasons' | 'advisor' | 'settings';
 
 const SYSTEM_LABEL: Record<string, string> = { google: 'Google Ads', sklik: 'Sklik', meta: 'Meta' };
 const SYSTEM_SHORT: Record<string, string> = { google: 'G', sklik: 'S', meta: 'M' };
@@ -169,6 +170,14 @@ export default function AdsModal({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState('');
   // Otevřený rozhovor s poradcem přežije přepnutí záložky; rozhovory samy jsou uložené
   const [chatId, setChatId] = useState<string | null>(null);
+  /* Otázka pro poradce z jiné záložky (Plány → „Vánoce") — pošle se po přepnutí */
+  const [seed, setSeed] = useState('');
+  const [drafts, setDrafts] = useState(0);
+  useEffect(() => {
+    const count = () => api.ads.plans().then(list => setDrafts(list.filter(p => p.status === 'draft').length)).catch(() => {});
+    void count();
+    return api.on('ads:changed', (p: any) => { if (p?.plans || p?.plan) void count(); });
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -219,6 +228,10 @@ export default function AdsModal({ onClose }: { onClose: () => void }) {
             <button className={tab === 'proposals' ? 'active' : ''} onClick={() => setTab('proposals')}>
               Návrhy{proposals && proposals.open.length > 0 && <b className="ad-count">{proposals.open.length}</b>}
             </button>
+            <button className={tab === 'plans' ? 'active' : ''} onClick={() => setTab('plans')}
+              data-tip="Plány kampaní z poradce (Vánoce, Black Friday…) a publika pro remarketing">
+              Plány{drafts > 0 && <b className="ad-count">{drafts}</b>}
+            </button>
             <button className={tab === 'report' ? 'active' : ''} onClick={() => setTab('report')}>Report</button>
             <button className={tab === 'seasons' ? 'active' : ''} onClick={() => setTab('seasons')}>Sezóny</button>
             <button className={tab === 'advisor' ? 'active' : ''} onClick={() => setTab('advisor')}>Poradce</button>
@@ -232,7 +245,7 @@ export default function AdsModal({ onClose }: { onClose: () => void }) {
               {markets.map(m => <option key={m} value={m}>{MARKET_LABELS[m] ?? m}</option>)}
             </select>
           )}
-          {tab !== 'settings' && tab !== 'proposals' && tab !== 'advisor' && tab !== 'seasons' && tab !== 'report' && (
+          {tab !== 'settings' && tab !== 'proposals' && tab !== 'advisor' && tab !== 'seasons' && tab !== 'report' && tab !== 'plans' && (
             <select className="ad-period" value={days} onChange={e => setDays(Number(e.target.value))}
               data-tip="Období končí včerejškem — dnešek je rozdělaný a srovnával by se celý den s půlkou">
               <option value={7}>7 dní</option>
@@ -272,9 +285,10 @@ export default function AdsModal({ onClose }: { onClose: () => void }) {
           {tab === 'seasons' && status && (
             <Seasons market={market} onChanged={load} onProposals={() => setTab('proposals')} />
           )}
+          {tab === 'plans' && <PlansTab onAdvisor={q => { setChatId(null); setSeed(q); setTab('advisor'); }} />}
           {tab === 'advisor' && status && (
             <Advisor chatId={chatId} setChatId={setChatId} market={market} status={status} proposals={proposals}
-              onChanged={load} onProposals={() => setTab('proposals')} />
+              onChanged={load} onProposals={() => setTab('proposals')} seed={seed} clearSeed={() => setSeed('')} />
           )}
           {tab === 'settings' && status && (
             <Settings status={status} onStatus={setStatus} busy={busy} setBusy={setBusy} />
@@ -835,7 +849,8 @@ function RichText({ text }: { text: string }) {
 const ADVISOR_STARTERS = [
   { title: 'Jak si stojíme?', q: 'Jak si stojíme proti cíli za posledních 30 dní a co nás nejvíc brzdí?' },
   { title: 'Co prodělává', q: 'Které kampaně a produkty prodělávají a co s nimi udělat? Navrhni konkrétní změny.' },
-  { title: 'Plán na Vánoce', q: 'Naplánuj rozpočty na Vánoce — kdy a kolik přidat, kdy ubrat. Vytvoř kroky.' },
+  { title: 'Kampaň na Vánoce', q: 'Vymysli kampaň na Vánoce napříč Googlem, Sklikem a Metou — vyber produkty podle dat, nastav rozpočty a texty.' },
+  { title: 'Rozpočty na Vánoce', q: 'Naplánuj rozpočty stávajících kampaní na Vánoce — kdy a kolik přidat, kdy ubrat. Vytvoř kroky.' },
   { title: 'Zbytečné dotazy', q: 'Na jaké hledané dotazy utrácíme bez prodeje? Navrhni vylučující slova.' },
   { title: 'Minulý měsíc', q: 'Jak dopadl minulý měsíc proti předminulému a proč?' },
   { title: 'Kde přidat', q: 'Kde by přidané peníze vydělaly nejvíc? Navrhni, kam přidat rozpočet.' }
@@ -866,10 +881,17 @@ function ChatProposal({ snap, live, status, onChanged }: {
  * Poradce si data dohledá sám (vidět je, kam se díval) a změny navrhuje
  * jako obyčejné návrhy, které jdou použít přímo z odpovědi.
  */
-function Advisor({ chatId, setChatId, market, status, proposals, onChanged, onProposals }: {
+function Advisor({ chatId, setChatId, market, status, proposals, onChanged, onProposals, seed = '', clearSeed }: {
   chatId: string | null; setChatId: (id: string | null) => void; market: string; status: AdsStatus;
-  proposals: AdsProposals | null; onChanged: () => void; onProposals: () => void;
+  proposals: AdsProposals | null; onChanged: () => void; onProposals: () => void; seed?: string; clearSeed?: () => void;
 }) {
+  /* Plány kampaní z odpovědí — karta pod odpovědí se drží živého stavu */
+  const [plans, setPlans] = useState<Map<string, AdsCampaignPlan>>(new Map());
+  const loadPlans = useCallback(async () => {
+    try { setPlans(new Map((await api.ads.plans()).map(p => [p.id, p]))); } catch { /* příště */ }
+  }, []);
+  useEffect(() => { void loadPlans(); }, [loadPlans]);
+  useEffect(() => api.on('ads:changed', (p: any) => { if (p?.plans || p?.plan) void loadPlans(); }), [loadPlans]);
   const toast = useToast();
   const [list, setList] = useState<AdsChatSummary[]>([]);
   const [turns, setTurns] = useState<AdsChatTurn[]>([]);
@@ -915,6 +937,7 @@ function Advisor({ chatId, setChatId, market, status, proposals, onChanged, onPr
         setTurns(reply.chat.turns);
       }
       if (reply.proposals.length) onChanged();
+      if (reply.plans?.length) void loadPlans();
       void loadList();
     } catch (e: any) {
       setFailed(q);
@@ -930,6 +953,15 @@ function Advisor({ chatId, setChatId, market, status, proposals, onChanged, onPr
       if (id === chatId) setChatId(null);
     } catch (e: any) { toast(e.message, 'error'); }
   };
+
+  /* Otázka z jiné záložky: nový rozhovor a rovnou odeslat */
+  useEffect(() => {
+    if (!seed || pending) return;
+    const q = seed;
+    clearSeed?.();
+    void send(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed]);
 
   const empty = !turns.length && !pending && !failed;
   return (
@@ -994,6 +1026,12 @@ function Advisor({ chatId, setChatId, market, status, proposals, onChanged, onPr
                           <ChatProposal key={p.id} snap={p} live={liveOpen.get(p.id)} status={status} onChanged={onChanged} />
                         ))}
                       </div>
+                    )}
+                    {(t.plans ?? []).map(id => plans.get(id)).filter((p): p is AdsCampaignPlan => !!p && p.status !== 'dismissed').map(p => (
+                      <div key={p.id} className="ad-msg-plan"><PlanCard plan={p} onChanged={() => void loadPlans()} /></div>
+                    ))}
+                    {(t.plans ?? []).some(id => plans.get(id)?.status === 'dismissed') && (
+                      <div className="ad-chat-prop done"><Icon name="check" size={12} /> Starší návrh plánu — nahradil ho novější níž.</div>
                     )}
                     {!!t.notes?.length && (
                       <div className="ad-msg-notes">

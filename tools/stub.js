@@ -1045,11 +1045,62 @@
         createdAt: '', updatedAt: '', decidedBy: '' };
       var turns = [
         { role: 'user', text: 'Jak si stojíme proti cíli za posledních 30 dní a co nás nejvíc brzdí?' },
-        { role: 'assistant', text: answer, steps: ['Přehled období', 'Kampaně', 'Návrhy změn'], proposals: [prop],
+        { role: 'assistant', text: answer, steps: ['Přehled období', 'Kampaně', 'Návrhy změn'], proposals: [prop], plans: ['plan-1'],
           notes: ['„Brand" má sdílený rozpočet — změna by se týkala i jiných kampaní, proto ji nenavrhuji.'] }];
       return { chat: { id: 'c1', title: 'Jak si stojíme proti cíli', turns: turns, createdAt: '', updatedAt: new Date().toISOString() },
         answer: answer, proposals: [prop], notes: turns[1].notes };
     })(),
+    'ads:plans': (function () {
+      var d = function (n) { var x = new Date(Date.now() + n * 864e5); return x.toISOString().slice(0, 10); };
+      var img = function (c) { return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="' + c + '"/><path d="M10 25 L40 45 L70 25 L70 55 L40 40 L10 55Z" fill="#fff" opacity=".85"/></svg>'); };
+      var camp = function (o) { return Object.assign({ key: 'k', system: 'google', type: 'shopping', name: '', market: 'cz', budgetDay: 300, troas: 0, role: '', why: '',
+        keywords: [], negatives: [], headlines: [], descriptions: [], finalUrl: 'https://www.quentino.cz/darky/', primaryText: '', audience: '',
+        supported: true, note: '', status: 'planned', externalId: '', extra: {}, error: '' }, o); };
+      return [{
+        id: 'plan-1', chatId: 'c1', createdAt: new Date().toISOString(), updatedAt: '', status: 'draft', name: 'Vánoce 2026',
+        brief: 'Kampaň na Vánoce na kšandy a motýlky, hlavně Meta.',
+        summary: 'Vánoční dárky od 5. do 20. 12.: hlavní prodej přes Nákupy Googlu (vybrané kšandy a motýlky mají ROAS 6,3×), dárkové dotazy ve Vyhledávání a na Seznamu, na Metě nové publikum podobné zákazníkům a připomenutí košíku.',
+        start: d(3), end: d(18), market: 'cz',
+        products: { label: 'vanoce-2026', codes: ['PS120SR', 'PMVZBA03'], categories: ['Kšandy', 'Motýlky'], count: 64,
+          sample: ['#7b1e2b', '#1d3557', '#2a9d8f', '#e9c46a', '#264653', '#9b2226', '#6d597a', '#386641'].map(function (c, i) { return { code: 'P' + i, title: 'Produkt ' + (i + 1), image: img(c) }; }),
+          history: { cost: 18400, value: 116000, roas: 6.3, orders: 152 } },
+        campaigns: [
+          camp({ key: 'k1', name: 'Vánoce 2026 – Nákupy', budgetDay: 650, troas: 5, role: 'hlavní prodej', why: 'Vybrané produkty vrátily za 90 dní 6,3× útratu — tady je nejvíc zisku. Cíl 500 % drží zisk po reklamě nad 40 %.' }),
+          camp({ key: 'k2', type: 'search', name: 'Vánoce 2026 – Dárky (Vyhledávání)', budgetDay: 250, role: 'dárkové dotazy', why: 'Lidé hledají „dárek pro muže" a „kšandy dárek" — 2 400 hledání měsíčně, zatím na ně nemáme reklamu.',
+            keywords: [{ text: 'kšandy dárek', match: 'PHRASE' }, { text: 'dárek pro muže kšandy', match: 'PHRASE' }, { text: 'motýlek dárek', match: 'EXACT' }],
+            negatives: ['zdarma', 'bazar', 'návod'], headlines: ['Kšandy jako dárek', 'Doručíme do Vánoc', 'Přes 300 vzorů skladem'],
+            descriptions: ['Ručně šité kšandy a motýlky v dárkové krabičce. Objednejte do 18. 12. a doručíme do Vánoc.', 'Vrácení do 30 dní.'] }),
+          camp({ key: 'k3', system: 'sklik', type: 'sklik-search', name: 'Vánoce 2026 – Seznam', budgetDay: 150, role: 'Seznam', why: 'Na Seznamu hledá kšandy čtvrtina lidí; ROAS Skliku 4,1×.',
+            keywords: [{ text: 'kšandy', match: 'PHRASE' }], headlines: ['Kšandy na Vánoce', 'Doručíme včas'], descriptions: ['Dárek, který potěší — v krabičce.'] }),
+          camp({ key: 'k4', system: 'meta', type: 'meta-sales', name: 'Vánoce 2026 – Meta prodej', budgetDay: 300, role: 'noví zákazníci', why: 'Karusel s 10 nejprodávanějšími dárky na lidi podobné zákazníkům.', primaryText: 'Hledáte dárek pro muže? Kšandy a motýlky v dárkové krabičce — doručíme do Vánoc. 🎁', audience: 'pod' }),
+          camp({ key: 'k5', system: 'meta', type: 'meta-remarketing', name: 'Vánoce 2026 – Připomenutí košíku', budgetDay: 120, role: 'připomenutí', why: 'Košík bez nákupu za 30 dní: ~1 800 lidí. Nejlevnější prodej.', primaryText: 'Ještě to stihnete — doručíme do Vánoc.', audience: 'kosik' }),
+          camp({ key: 'k6', type: 'pmax', name: 'Performance Max', budgetDay: 200, supported: false, note: 'Typ „pmax" aplikace zakládat neumí — Nákupy, Vyhledávání a prodejní kampaně Mety ano.' })
+        ],
+        audiences: [
+          { key: 'kosik', system: 'meta', kind: 'cart', name: 'Quentino · Košík bez nákupu 30 d', days: 30, why: 'připomenutí', supported: true, note: '', status: 'planned', externalId: '', error: '' },
+          { key: 'pod', system: 'meta', kind: 'lookalike', name: 'Quentino · Podobní zákazníkům 1 %', days: 0, why: 'akvizice', supported: true, note: '', status: 'planned', externalId: '', error: '' },
+          { key: 'kup', system: 'ga4', kind: 'buyers', name: 'Quentino · Zákazníci 540 d', days: 540, why: 'vyloučit', supported: true, note: '', status: 'planned', externalId: '', error: '' }
+        ],
+        changes: [
+          { from: 'hlavně Meta', to: 'Hlavní prodej přes Nákupy Googlu, Meta jako doplněk', why: 'Nákupy mají u těchto produktů ROAS 6,3×, Meta 2,1× — stejné peníze tam přinesou trojnásobek.' },
+          { from: 'do 24. 12.', to: 'konec 20. 12.', why: 'Poslední den, kdy zboží dorazí do Vánoc (garance na webu do 18. 12. + 2 dny rezerva).' }
+        ],
+        risks: ['Kšandy PS120SR mají skladem jen 4 kusy — při výprodeji je feed sám vyřadí.'],
+        forecast: { cost: 23520, revenue: 131000, profit: 41800, orders: 187, basis: 'Kontrola z dat: ROAS vybraných produktů 6.3× (posledních 90 dní) × náklady 23 520 Kč → obrat ~148 000 Kč.' },
+        autoStart: true, steps: []
+      }];
+    })(),
+    'ads:audiences': [
+      { system: 'ga4', kind: 'cart', name: 'Quentino · Košík bez nákupu 30 d', days: 30, why: 'x', connected: true, exists: true, externalId: '1', error: '' },
+      { system: 'ga4', kind: 'viewers', name: 'Quentino · Prohlíželi produkty 14 d', days: 14, why: 'x', connected: true, exists: false, externalId: '', error: '' },
+      { system: 'ga4', kind: 'visitors', name: 'Quentino · Návštěvníci webu 90 d', days: 90, why: 'x', connected: true, exists: false, externalId: '', error: '' },
+      { system: 'ga4', kind: 'buyers', name: 'Quentino · Zákazníci 540 d', days: 540, why: 'x', connected: true, exists: true, externalId: '2', error: '' },
+      { system: 'meta', kind: 'cart', name: 'Quentino · Košík bez nákupu 30 d', days: 30, why: 'x', connected: true, exists: false, externalId: '', error: '' },
+      { system: 'meta', kind: 'lookalike', name: 'Quentino · Podobní zákazníkům 1 %', days: 0, why: 'x', connected: true, exists: false, externalId: '', error: '' },
+      { system: 'sklik', kind: 'cart', name: 'Quentino · Košík bez nákupu 30 d', days: 30, why: 'x', connected: false, exists: false, externalId: '', error: '' },
+      { system: 'sklik', kind: 'visitors', name: 'Quentino · Návštěvníci webu 90 d', days: 90, why: 'x', connected: false, exists: false, externalId: '', error: '' }
+    ],
+    'ads:audienceCreate': '9',
     'ads:chats': [{ id: 'c0', title: 'Plán na Vánoce', updatedAt: new Date(Date.now() - 86400e3).toISOString(), turns: 4 }],
     'ads:chat': { id: 'c0', title: 'Plán na Vánoce', turns: [{ role: 'user', text: 'Plán na Vánoce?' }, { role: 'assistant', text: 'Hotovo.' }], createdAt: '', updatedAt: '' },
     'ads:proposals': (function () {
@@ -2778,6 +2829,27 @@
       // Poradce: rozhovor podle ID — ten z odpovědi, ne ten ze seznamu
       if (channel === 'ads:chat') {
         return Promise.resolve({ ok: true, data: arg === 'c1' ? answers['ads:ask'].chat : answers['ads:chat'] });
+      }
+      /* Plán kampaní: detail, úprava rozpočtu, schválení (připraví vše) */
+      if (channel === 'ads:plan') return Promise.resolve({ ok: true, data: answers['ads:plans'][0] });
+      if (channel === 'ads:planUpdate') {
+        var pl = JSON.parse(JSON.stringify(answers['ads:plans'][0]));
+        var patch = arguments[2] || {};
+        (patch.campaigns || []).forEach(function (c) { pl.campaigns.forEach(function (k) { if (k.key === c.key) { if (c.budgetDay) k.budgetDay = c.budgetDay; if (typeof c.skip === 'boolean') k.status = c.skip ? 'skipped' : 'planned'; } }); });
+        if (typeof patch.autoStart === 'boolean') pl.autoStart = patch.autoStart;
+        answers['ads:plans'][0] = pl;
+        return Promise.resolve({ ok: true, data: pl });
+      }
+      if (channel === 'ads:planApprove') {
+        var hp = JSON.parse(JSON.stringify(answers['ads:plans'][0]));
+        hp.status = 'ready';
+        hp.campaigns.forEach(function (k) { if (k.supported && k.status !== 'skipped') { k.status = 'ready'; k.externalId = '1'; } });
+        hp.audiences.forEach(function (a) { a.status = 'ready'; });
+        hp.steps = [{ at: '', title: 'Štítek „vanoce-2026" u 64 produktů ve feedu', ok: true, detail: '' },
+          { at: '', title: 'Publikum Quentino · Košík bez nákupu 30 d (Meta)', ok: true, detail: '' },
+          { at: '', title: 'Kampaň Vánoce 2026 – Nákupy připravena (pozastavená)', ok: true, detail: '' }];
+        answers['ads:plans'][0] = hp;
+        return Promise.resolve({ ok: true, data: hp });
       }
       if (channel === 'tool:arg') {
         return Promise.resolve({ ok: true, data: window.__toolArg || '' });

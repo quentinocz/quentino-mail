@@ -457,6 +457,7 @@ for (const okno of OKNA) {
     { label: 'Produkty', must: '.ad-map', shot: 'reklamy-produkty' },
     { label: 'Objednávky', must: '.zdr-tabulka', shot: 'reklamy-objednavky' },
     { label: 'Návrhy', must: '.ad-prop', shot: 'reklamy-navrhy' },
+    { label: 'Plány', must: '.pl-card', shot: 'reklamy-plany' },
     { label: 'Report', must: '.ad-findings', shot: 'reklamy-report' },
     { label: 'Sezóny', must: '.ad-season-chart', shot: 'reklamy-sezony' },
     { label: 'Poradce', must: '.ad-advisor', shot: 'reklamy-poradce' },
@@ -540,7 +541,7 @@ for (const okno of OKNA) {
   await page.locator('.ad-tabs button', { hasText: 'Návrhy' }).click();
   await page.waitForSelector('.ad-proposals', { timeout: 4000 }).catch(() => {});
   say('Reklamy › Návrhy: počet u záložky, Použít u každé karty a Vrátit v historii',
-    (await page.locator('.ad-count').innerText().catch(() => '')) === '4'
+    (await page.locator('.ad-tabs button', { hasText: 'Návrhy' }).locator('.ad-count').innerText().catch(() => '')) === '4'
       && await page.locator('.ad-prop-list .ad-prop button', { hasText: 'Použít' }).count() === 4
       && await page.locator('.ad-history button', { hasText: 'Vrátit' }).count() === 2);
   say('  a naplánovaný krok z poradce je zvlášť, s datem a bez Použít',
@@ -548,7 +549,7 @@ for (const okno of OKNA) {
   // Poradce: otázka z nabídky → odpověď s tučným textem, odrážkami a vysvětlením, co neprošlo
   await page.locator('.ad-tabs button', { hasText: 'Poradce' }).click();
   say('Reklamy › Poradce: seznam rozhovorů a nabídka otázek', await page.locator('.ad-chats-item').count() === 1
-    && await page.locator('.ad-starter').count() === 6);
+    && await page.locator('.ad-starter').count() === 7);
   await page.locator('.ad-starter').first().click();
   await page.waitForSelector('.ad-msg.assistant .ad-rich ul', { timeout: 4000 }).catch(() => {});
   say('Reklamy › Poradce: odpověď s nadpisy, odrážkami, číslovaným seznamem, kam se díval, návrh s Použít a co neprošlo',
@@ -563,6 +564,35 @@ for (const okno of OKNA) {
   });
   say('  pole na otázku je přilepené dole v okně', vstup >= 0 && vstup <= 2, `${vstup} px od spodku`);
   await page.screenshot({ path: path.join(SHOTS, 'reklamy-poradce-odpoved.png') });
+  say('Reklamy › Poradce: plán kampaní z odpovědi je pod ní jako karta se Schválit',
+    await page.locator('.ad-msg-plan .pl-card').count() === 1 && await page.locator('.ad-msg-plan .pl-approve').count() === 1);
+  /* Plány: karta plánu čitelná pro laika — časová osa, čtyři čísla, rozdělení peněz, produkty, úpravy, kampaně s náhledem */
+  await page.locator('.ad-tabs button', { hasText: 'Plány' }).click();
+  await page.waitForSelector('.pl-tab .pl-card', { timeout: 4000 }).catch(() => {});
+  say('Reklamy › Plány: karta plánu — stav, osa, 4 čísla, rozdělení podle systémů, produkty, co jinak než v zadání, kampaně, publika, rizika',
+    await page.locator('.pl-tab .pl-status.draft').count() === 1 && await page.locator('.pl-tab .pl-timeline').count() === 1
+      && await page.locator('.pl-tab .pl-kpis > div').count() === 4 && await page.locator('.pl-tab .pl-split-bar i').count() === 3
+      && await page.locator('.pl-tab .pl-prod').count() === 9 && await page.locator('.pl-tab .pl-change').count() === 2
+      && await page.locator('.pl-tab .pl-camp').count() === 6 && await page.locator('.pl-tab .pl-camp.unsupported').count() === 1
+      && await page.locator('.pl-tab .pl-aud').count() === 3 && await page.locator('.pl-tab .pl-risks li').count() === 1);
+  await page.locator('.pl-tab .pl-camp-head', { hasText: 'Dárky (Vyhledávání)' }).click();
+  say('  rozbalená kampaň ukáže náhled reklamy, klíčová slova a vylučující slova',
+    await page.locator('.pl-tab .pl-ad-search .pl-ad-title').count() === 1 && await page.locator('.pl-tab .pl-kw em').count() >= 6);
+  await page.locator('.pl-tab .pl-camp-budget input').first().fill('800');
+  await page.locator('.pl-tab .pl-head h3').click();
+  await page.waitForTimeout(250);
+  const uprava = await page.evaluate(() => (window.__calls || []).filter(one => one[0] === 'ads:planUpdate').pop() || null);
+  say('  rozpočet kampaně jde přepsat přímo v kartě', !!uprava && uprava[2]?.campaigns?.[0]?.budgetDay === 800, uprava ? JSON.stringify(uprava.slice(1)) : 'nic');
+  say('  publika: tři systémy, co je a co chybí, Založit', await page.locator('.pl-auds-col').count() === 3
+    && await page.locator('.pl-auds-row.have').count() === 2 && await page.locator('.pl-auds-row button', { hasText: 'Založit' }).count() === 4);
+  await page.locator('.pl-tab').screenshot({ path: path.join(SHOTS, 'reklamy-plan-karta.png') });
+  await page.locator('.pl-tab .pl-camp').first().scrollIntoViewIfNeeded();
+  await page.evaluate(() => { const h = [...document.querySelectorAll('.pl-tab .pl-section h4')].find(x => x.textContent.includes('Kampaně')); h?.scrollIntoView({ block: 'start' }); });
+  await page.screenshot({ path: path.join(SHOTS, 'reklamy-plan-kampane.png') });
+  await page.locator('.pl-tab .pl-approve').click();
+  await page.waitForSelector('.pl-tab .pl-steps li', { timeout: 4000 }).catch(() => {});
+  say('  Schválit a připravit → stav, kroky a Zrušit plán', await page.locator('.pl-tab .pl-status.ready').count() === 1
+    && await page.locator('.pl-tab .pl-steps li.ok').count() === 3 && await page.locator('.pl-tab .pl-foot button', { hasText: 'Zrušit plán' }).count() === 1);
   // Report: zjištění s čísly, systémy, kampaně; přepnutí na měsíc a zpět
   await page.locator('.ad-tabs button', { hasText: 'Report' }).click();
   await page.waitForSelector('.ad-findings li', { timeout: 4000 }).catch(() => {});
