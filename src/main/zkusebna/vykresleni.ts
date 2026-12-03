@@ -1423,12 +1423,48 @@ export function motylekZFotky(fotky: Obraz[], sablona: Obraz, klic?: Klic): Obra
       if (a || b) zrcObe += 1;
     }
     if (!zrcObe || zrcSpolu / zrcObe < 0.8) continue;
+    /*
+     * Motýlek má uprostřed užší uzlík. Když je pod ním na fotce kapesníček
+     * (PMKV92, DRM…, Patrik 3. 12.), střed je vyšší než křídla — vyřízl by
+     * se i kapesníček. Takovou fotku nebrat.
+     */
+    const sloupec = (x: number) => { let a = -1; let b = -1; for (let y = o.y; y < o.y + o.h; y++) if (m[y * f.sirka + x]) { if (a < 0) a = y; b = y; } return { a, b }; };
+    const cx = o.x + (o.w >> 1);
+    const st = [cx - 2, cx, cx + 2].map(sloupec).filter(v => v.a >= 0);
+    const kr = [0.18, 0.25, 0.75, 0.82].map(q => sloupec(o.x + Math.round(o.w * q))).filter(v => v.a >= 0);
+    if (st.length && kr.length) {
+      /* Uzlík: shora i zdola je střed níž/výš než křídla — motýlek je nahoře i dole stejný */
+      const dipNahore = Math.min(...st.map(v => v.a)) - Math.min(...kr.map(v => v.a));
+      const dipDole = Math.max(...kr.map(v => v.b)) - Math.max(...st.map(v => v.b));
+      void dipNahore;
+      /*
+       * Pod uzlíkem musí být vidět zářez — u kapesníčku pod motýlkem je
+       * spodek rovný. Změřeno na katalogu: motýlky 0,29–0,46 výšky,
+       * s kapesníčkem pod sebou 0,05–0,06.
+       */
+      if (dipDole < o.h * 0.15) continue;
+    }
+    /* Shora dolů souměrný taky — kapesníček pod motýlkem souměrnost rozbije (DRM…, PMKJ01) */
+    let svSpolu = 0; let svObe = 0;
+    for (let y = o.y; y < o.y + o.h; y += 2) for (let x = o.x; x < o.x + o.w; x += 2) {
+      const a = m[y * f.sirka + x] > 0; const b = m[(o.y + o.h - 1 - (y - o.y)) * f.sirka + x] > 0;
+      if (a && b) svSpolu += 1;
+      if (a || b) svObe += 1;
+    }
+    if (!svObe || svSpolu / svObe < 0.7) continue;
     const skore = Math.abs(Math.log(pomer)) + Math.abs(plni - 0.75) * 0.3 + (1 - spolu / obe) + (1 - zrcSpolu / zrcObe) * 2;
     if (!nej || skore < nej.skore) nej = { f, m, o, skore };
   }
   if (!nej) return null;
   const { f, o } = nej;
-  const m = px.zuz(nej.m, f.sirka, f.vyska, Math.max(1, Math.round(o.w / 300)));
+  /* Okraj o kousek víc pryč — směs látky s bílým pozadím dělala světlou linku (Patrik, 3. 12.) */
+  /* Okraj fotky: krajní sloupce bývají světlé (JPEG, rámeček) — u uříznutých křídel dělaly svislou bílou linku */
+  const bezRamu = Uint8Array.from(nej.m);
+  const ram = 3;
+  for (let y = 0; y < f.vyska; y++) for (let x = 0; x < f.sirka; x++) {
+    if (x < ram || y < ram || x >= f.sirka - ram || y >= f.vyska - ram) bezRamu[y * f.sirka + x] = 0;
+  }
+  const m = px.zuz(bezRamu, f.sirka, f.vyska, Math.max(2, Math.round(o.w / 180)));
   const kus = novyObraz(o.w, o.h);
   for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) {
     const zi = ((o.y + y) * f.sirka + o.x + x) * 4; const ci = (y * o.w + x) * 4;
@@ -1467,9 +1503,24 @@ export function motylekZFotky(fotky: Obraz[], sablona: Obraz, klic?: Klic): Obra
   /* Zmenšuje se po polovinách s průměrem — rovnou z 700 na 200 bodů by se vzor rozzubatěl */
   while (hladky.sirka > dw * 2 && hladky.vyska > dh * 2) hladky = px.zmensi(hladky, 2);
   const mensi = px.prevzorkuj(hladky, dw, dh);
-  return px.vlozObdelnik(novyObraz(W, H), mensi, {
+  const out = px.vlozObdelnik(novyObraz(W, H), mensi, {
     x: Math.round(t.x + t.w / 2 - dw / 2), y: Math.round(t.y + t.h / 2 - dh / 2), w: dw, h: dh
   });
+  /*
+   * Konce křídel: fotky motýlků bývají oříznuté okrajem, takže křídlo
+   * končí rovnou svislou hranou s ostrými rohy (a v rohu zůstával kousek
+   * pozadí). Vnější pětina křídel se proto ořízne tvarem šablony
+   * (zaoblené rohy, mírně prohnutý konec), trochu rozšířeným, ať se
+   * skutečný tvar nezmenší.
+   */
+  const rozsirena = px.rozsir(ms, W, H, Math.max(1, Math.round(t.w * 0.025)));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const rel = Math.abs(x + 0.5 - (t.x + t.w / 2)) / (t.w / 2);
+    if (rel < 0.6) continue;
+    const i = y * W + x;
+    if (!rozsirena[i]) out.body[i * 4 + 3] = 0;
+  }
+  return out;
 }
 
 /**
