@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
 import { konceKsand, kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, pasky, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
-import { KoncovkaZFotky, koncovkyZFotky, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
+import { KoncovkaZFotky, koncovkyZFotky, orizniPruh, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
 import { barvaZNazvu, najdiLatku, rozdilBarev } from './latka';
 import { kapesnicekNaKarte, kapesnicekZRohu } from './kapesnicek';
 import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
@@ -942,9 +942,17 @@ export async function vykresliKus(
      * vzorek a kreslené koncovky.
      */
     const sirkaCm = SIRKA_KSAND[kus.varianta] ?? 3.5;
+    /* Koncovky z první fotky, kde jdou najít; pruh látky nejdelší z fotek (velký potisk bývá na první fotce jen kousek) */
     let kon: KoncovkaZFotky | null = null;
-    for (const f of (await fotkyVyrobku(row, moznosti.fotky)).slice(0, 3)) { kon = koncovkyZFotky(f); if (kon) break; }
-    const pruhJde = !!kon && kon.pruh.vyska >= kon.pruh.sirka * 1.2;
+    for (const f of (await fotkyVyrobku(row, moznosti.fotky)).slice(0, 4)) {
+      const k2 = koncovkyZFotky(f);
+      if (!k2) continue;
+      if (!kon) { kon = k2; continue; }
+      /* Jen když je to tatáž látka (zadní strana bývá jednobarevná) */
+      if (k2.pruh.vyska / k2.pruh.sirka > kon.pruh.vyska / kon.pruh.sirka * 1.3 && podobnePruhy(kon.pruh, k2.pruh) > 0.6) kon = { ...kon, pruh: k2.pruh };
+    }
+    if (kon) kon = { ...kon, pruh: orizniPruh(kon.pruh) };
+    const pruhJde = !!kon && kon.pruh.vyska >= kon.pruh.sirka * 0.8;
     const latka = pruhJde ? pruhemVeVyrezu(tvarV, pasky(tvarV), kon!.pruh, naCmV, sirkaCm)
       : kontrola.ok ? vzorkemVeVyrezu(tvarV, kus, row.meritko ?? 1, naCmV)
         : tkaninaPasku(tvarV, barvaPaskuPro(kus.hex, ocek), naCmV);
@@ -987,9 +995,9 @@ export async function vykresliKus(
   });
   if (zpusob === 'fotka' && druh === 'kapesnicek') {
     /* Složený na kartičce (KKDS): skutečný tvar z fotky; kapsa šablony ho ořízne zespodu (vrstva saka je nad ním jen u kapsy) */
-    const karta = kapesnicekNaKarte(tvarVyrezu, cele);
+    const karta = cast < 0 ? kapesnicekNaKarte(tvarVyrezu, cele) : null;
     if (karta) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, karta.obraz, '', 'fotka', moznosti);
-    const roh = kapesnicekZRohu(tvarVyrezu, cele, naCm * (r.W / r.w), rozmerProduktu(kod).sirkaCm || 23, /\blem(em|y|u)?\b/i.test(nazevProduktu(kod)));
+    const roh = kapesnicekZRohu(tvarVyrezu, cele, naCm * (r.W / r.w), rozmerProduktu(kod).sirkaCm || 23, cast < 0 && /\blem(em|y|u)?\b/i.test(nazevProduktu(kod)), cast >= 0);
     if (roh) {
       const kovR = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
       return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, kovR ? px.slozeni([{ obraz: roh.obraz }, { obraz: kovR }], r.W, r.H) : roh.obraz,
@@ -1145,6 +1153,19 @@ export function zpusobAutomaticky(kod: string, cast: number, druh: string, maVzo
    */
   if (druh === 'kapesnicek') return 'fotka';
   return 'ai';
+}
+
+/** Shoda dvou pruhů látky podle hrubého histogramu barev (0–1). */
+function podobnePruhy(a: Obraz, b: Obraz): number {
+  const hist = (o: Obraz) => {
+    const h = new Map<number, number>(); const n = o.sirka * o.vyska;
+    for (let i = 0; i < o.body.length; i += 4) { const k = ((o.body[i] >> 5) << 6) | ((o.body[i + 1] >> 5) << 3) | (o.body[i + 2] >> 5); h.set(k, (h.get(k) ?? 0) + 1 / n); }
+    return h;
+  };
+  const ha = hist(a); const hb = hist(b);
+  let s = 0;
+  for (const [k, v] of ha) s += Math.min(v, hb.get(k) ?? 0);
+  return s;
 }
 
 const SIRKA_KSAND: Record<string, number> = { uzke: 2.5, siroke: 3.5, extra: 4 };

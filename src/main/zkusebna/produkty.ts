@@ -13,8 +13,9 @@ import {
 } from '../../shared/zkusebna';
 import { getField, productParameters } from '../ptrans/xml';
 import { Obraz, nacti, novyObraz, uloz } from './png';
-import { barvaProduktu, okraje, pozadiOdKraje, zmensi } from './pixely';
+import { barvaProduktu, zmensi } from './pixely';
 import { najdiLatku } from './latka';
+import { kapesnicekZRohu } from './kapesnicek';
 import * as store from './store';
 
 /**
@@ -502,7 +503,8 @@ export function vzorekZFotky(
    * se na šablonu položí celý, ne po dlaždicích.
    */
   if (typ === 'kapesnicek') {
-    const roh = rohVyrobku(vetsi);
+    /* Plná fotka (ne zmenšená) — špička se bere ve skutečné velikosti jako při vykreslení */
+    const roh = rohVyrobku(obraz, /\blem(em|y|u)?\b/i.test(nazev));
     /* Záporné „cm" = roh, kreslí se přes celý tvar (a nečte se znovu jako starý vzorek) */
     if (roh) return { obraz: roh, cm: -1, roh: true };
   }
@@ -528,62 +530,40 @@ export function vzorekZFotky(
  */
 export const ROH_SABLONY = { apex: [0.62, 0], levy: [0, 1], pravy: [1, 0.92] } as const;
 
-function rohVyrobku(obraz: Obraz): Obraz | null {
-  const pozadi = pozadiOdKraje(obraz);
-  const maska = new Uint8Array(pozadi.length);
-  for (let i = 0; i < maska.length; i++) maska[i] = pozadi[i] ? 0 : 255;
-  const kde = okraje(maska, obraz.sirka, obraz.vyska);
-  if (kde.w < 40 || kde.h < 40) return null;
-  const S = obraz.sirka;
-  /* Nejvyšší bod výrobku — tam je špička (střed nejvyššího řádku) */
-  let od = -1; let doK = -1;
-  for (let x = kde.x; x < kde.x + kde.w; x++) {
-    if (maska[kde.y * S + x]) { if (od < 0) od = x; doK = x; }
-  }
-  const P = { x: od >= 0 ? (od + doK) / 2 : kde.x + kde.w / 2, y: kde.y + 2 };
-  /* Kus pod špičkou: z kapsy kouká zhruba šestina výšky kosočtverce */
-  const yd = Math.round(kde.y + kde.h * 0.16);
-  let lx = -1; let rx = -1;
-  for (let x = kde.x; x < kde.x + kde.w; x++) {
-    if (maska[yd * S + x]) { if (lx < 0) lx = x; rx = x; }
-  }
-  if (lx < 0 || rx - lx < 8) return null;
-  /* O kousek dovnitř, ať se nebere vyhlazený okraj s pozadím */
-  const vnitr = (rx - lx) * 0.03;
-  const Lp = { x: lx + vnitr, y: yd };
-  const Rp = { x: rx - vnitr, y: yd };
-  const W = 160; const H = 84;
+function rohVyrobku(obraz: Obraz, sLemem = false): Obraz | null {
+  /*
+   * Patrik (3. 12.): lem v náhledu „stále nějaký zkreslený". Dřív se roh
+   * přetahoval trojúhelníkem bez ohledu na pohled shora a složení na
+   * čtvrtinu — teď stejně jako při vykreslení (kapesnicekZRohu): pomocná
+   * šablona ve tvaru ROH_SABLONY o šířce 8,5 cm.
+   */
+  const W = 340; const H = Math.round(W * 84 / 160);
   const A = { x: ROH_SABLONY.apex[0] * W, y: ROH_SABLONY.apex[1] * H };
   const L = { x: ROH_SABLONY.levy[0] * W, y: ROH_SABLONY.levy[1] * H };
   const R = { x: ROH_SABLONY.pravy[0] * W, y: ROH_SABLONY.pravy[1] * H };
-  const det = (L.y - R.y) * (A.x - R.x) + (R.x - L.x) * (A.y - R.y);
-  const teziste = { x: (P.x + Lp.x + Rp.x) / 3, y: (P.y + Lp.y + Rp.y) / 3 };
-  const out = novyObraz(W, H);
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const px0 = x + 0.5; const py0 = y + 0.5;
-      const la = ((L.y - R.y) * (px0 - R.x) + (R.x - L.x) * (py0 - R.y)) / det;
-      const ll = ((R.y - A.y) * (px0 - R.x) + (A.x - R.x) * (py0 - R.y)) / det;
-      const lr = 1 - la - ll;
-      let sx = la * P.x + ll * Lp.x + lr * Rp.x;
-      let sy = la * P.y + ll * Lp.y + lr * Rp.y;
-      /* Mimo výrobek (rohy obdélníku mimo trojúhelník) → posun ke středu, ať tam není pozadí */
-      for (let krok = 0; krok < 8; krok++) {
-        const ix = Math.max(0, Math.min(S - 1, Math.round(sx)));
-        const iy = Math.max(0, Math.min(obraz.vyska - 1, Math.round(sy)));
-        if (maska[iy * S + ix]) break;
-        sx += (teziste.x - sx) * 0.25;
-        sy += (teziste.y - sy) * 0.25;
-      }
-      const ix = Math.max(0, Math.min(S - 1, Math.round(sx)));
-      const iy = Math.max(0, Math.min(obraz.vyska - 1, Math.round(sy)));
-      const z = (iy * S + ix) * 4;
-      const k = (y * W + x) * 4;
-      out.body[k] = obraz.body[z]; out.body[k + 1] = obraz.body[z + 1];
-      out.body[k + 2] = obraz.body[z + 2]; out.body[k + 3] = 255;
+  const tvar = novyObraz(W, H);
+  const strana = (p: { x: number; y: number }, q: { x: number; y: number }, x: number, y: number) => (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const px0 = x + 0.5; const py0 = y + 0.5;
+    const s1 = strana(A, L, px0, py0); const s2 = strana(L, R, px0, py0); const s3 = strana(R, A, px0, py0);
+    if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) {
+      const i = (y * W + x) * 4; tvar.body[i] = 128; tvar.body[i + 1] = 128; tvar.body[i + 2] = 128; tvar.body[i + 3] = 255;
     }
   }
-  return out;
+  const v = kapesnicekZRohu(tvar, [obraz], W / 8.5, 23, sLemem);
+  if (!v) return null;
+  /* Mimo trojúhelník barva z nejbližšího řádku, ať náhled nemá černé rohy */
+  const o = v.obraz;
+  for (let y = 0; y < H; y++) {
+    let posl = -1;
+    for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; if (o.body[i + 3]) posl = i; }
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (!o.body[i + 3] && posl >= 0) { o.body[i] = o.body[posl]; o.body[i + 1] = o.body[posl + 1]; o.body[i + 2] = o.body[posl + 2]; }
+      o.body[i + 3] = 255;
+    }
+  }
+  return o;
 }
 
 /** Dlaždice 2 × 2 ze zrcadlených kopií — navazuje na všech stranách, bez švů. */
@@ -603,7 +583,8 @@ export function zrcadli(o: Obraz): Obraz {
 }
 
 /** Verze způsobu, jakým se vzorek z fotky bere. Změna = při projití katalogu znovu. */
-const VERZE_VZORKU = '5';
+/* 6 (3. 12.): kapesníček — špička ve skutečné velikosti jako při vykreslení */
+const VERZE_VZORKU = '6';
 /* 3. 12.: znovu i sady — kapesníček sady dostane látku motýlku (byl šedý) */
 const VERZE_KSAND = '2026-12-03';
 

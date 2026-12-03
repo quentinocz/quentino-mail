@@ -199,7 +199,7 @@ export function spickaSablony(tvar: Obraz): { spicka: { x: number; y: number }; 
  * Šablona kapesníčku vyplněná špičkou z fotky. `naCm` = bodů šablony na
  * centimetr, `stranaCm` = velikost kapesníčku (čtverec).
  */
-export function kapesnicekZRohu(tvar: Obraz, fotky: Obraz[], naCm: number, stranaCm = 23, sLemem = false): { obraz: Obraz; jistota: number; foto: number; lemCm: number } | null {
+export function kapesnicekZRohu(tvar: Obraz, fotky: Obraz[], naCm: number, stranaCm = 23, sLemem = false, prisne = false): { obraz: Obraz; jistota: number; foto: number; lemCm: number } | null {
   const t = spickaSablony(tvar);
   if (!t) return null;
   let nej: { k: Kosoctverec; f: Obraz; i: number; skore: number } | null = null;
@@ -243,6 +243,27 @@ export function kapesnicekZRohu(tvar: Obraz, fotky: Obraz[], naCm: number, stran
    * kapesníčky se berou z fotky bod po bodu.
    */
   const lem = sLemem ? zmerLem(f, k, doFotky) : null;
+  /*
+   * Přísně (kapesníček v sadě): na fotce sady je víc věcí a „špička" bývá
+   * vršek motýlku nebo kravaty. Vzorkovaná plocha musí ležet celá na
+   * výrobku — padne-li víc než pár procent na pozadí, fotka se nebere.
+   */
+  if (prisne) {
+    if (k.jistota < 0.8) return null;
+    const m = maskaVyrobku(f, 14);
+    let mimo = 0; let vse = 0;
+    for (let y = 0; y < tvar.vyska; y += 3) for (let x = 0; x < tvar.sirka; x += 3) {
+      if (tvar.body[(y * tvar.sirka + x) * 4 + 3] < 128) continue;
+      const qx = x + 0.5 - t.spicka.x; const qy = y + 0.5 - t.spicka.y;
+      const a0 = Math.max(0, (qx * tR.y - qy * tR.x) / det / naCm) + odsaz;
+      const b0 = Math.max(0, (tL.x * qy - tL.y * qx) / det / naCm) + odsaz;
+      const p = doFotky(a0, b0);
+      vse += 1;
+      const ix = Math.round(p.x); const iy = Math.round(p.y);
+      if (ix < 0 || iy < 0 || ix >= f.sirka || iy >= f.vyska || !m[iy * f.sirka + ix]) mimo += 1;
+    }
+    if (!vse || mimo / vse > 0.03) return null;
+  }
   const sinT = Math.abs(det);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {

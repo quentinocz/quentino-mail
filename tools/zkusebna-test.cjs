@@ -1564,6 +1564,24 @@ const vykresleniZkouska = async () => {
       k ? `koncovka ${k.koncovka.sirka}×${k.koncovka.vyska} · kůže ${hnedych} b · pásek ${Math.round(k.sirkaPasku)} b · pruh ${k.pruh.sirka}×${k.pruh.vyska}` : 'nenalezeno');
   }
 
+  /* Pivní kšandy (Patrik, 3. 12.): pruh s velkým potiskem bez bílé příčky z kroužku, která se opakovala */
+  {
+    const kf = require(path.join(DIST, 'zkusebna/ksandyfoto.js'));
+    const pr = png.novyObraz(60, 200);
+    for (let y = 0; y < 200; y++) for (let x = 0; x < 60; x++) {
+      const i = (y * 60 + x) * 4; pr.body[i + 3] = 255;
+      /* Černý pás, žluté korbely s bílou pěnou (krátké), dole bílá linka přes celý pás */
+      let c = [25, 25, 28];
+      if (y % 50 > 10 && y % 50 < 35 && x > 17 && x < 43) c = y % 50 < 15 ? [250, 250, 250] : [230, 200, 40];
+      if (y > 150 && y < 156) c = [252, 252, 252];
+      pr.body[i] = c[0]; pr.body[i + 1] = c[1]; pr.body[i + 2] = c[2];
+    }
+    const o = kf.orizniPruh(pr);
+    let bile = 0;
+    for (let y = 0; y < o.vyska; y++) { let r = 0; for (let x = 0; x < 60; x++) if (o.body[(y * 60 + x) * 4] > 240) r++; if (r > 30) bile++; }
+    ok('kšandy: pruh látky bez bílé příčky, pěna potisku zůstane', o.vyska >= 120 && bile === 0, `${o.vyska} řádků · příček ${bile}`);
+  }
+
   /* KAPL09: kapesníček s lemem bez AI — barvy a šířka lemu z fotky */
   {
     const fk = png.novyObraz(320, 320);

@@ -25,6 +25,8 @@ import * as px from './pixely';
 export interface KoncovkaZFotky {
   /** Vyříznutá koncovka (RGBA), nahoře konec látky, dole spodek klipu */
   koncovka: Obraz;
+  /** Levá a pravá zvlášť, když se liší (otvírák jen na jedné) */
+  koncovky: [Obraz, Obraz] | null;
   /** Šířka pásku v bodech koncovky (kvůli měřítku) */
   sirkaPasku: number;
   /** Pruh látky nad koncovkou, srovnaný: šířka = šířka pásku */
@@ -203,26 +205,53 @@ export function koncovkyZFotky(fotka: Obraz): KoncovkaZFotky | null {
   const k = dobra(k2, v2) < dobra(k1, v1) ? k2 : k1;
   const vk = k.spodek - k.yKonec;
   if (vk > sirka * 6 || vk < sirka * 0.6) return null;
-  /* Výřez v plném rozlišení: od kousku nad koncem látky po spodek */
   const s = fotka.sirka / w;
-  /* Od konce látky (látka nad ním se kreslí z pruhu — jinak by byl vidět šev) */
-  const nad = -1;
-  const X0 = Math.max(0, Math.floor((k.x0 - sirka * 0.6) * s)); const X1 = Math.min(fotka.sirka - 1, Math.ceil((k.x1 + sirka * 0.6) * s));
-  const Y0 = Math.max(0, Math.floor((k.yKonec - nad) * s)); const Y1 = Math.min(fotka.vyska - 1, Math.ceil((k.spodek + 1) * s));
-  const W = X1 - X0 + 1; const H = Y1 - Y0 + 1;
   const plna = maskaPozadi(fotka);
-  let mk: Uint8Array = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) mk[y * W + x] = plna[(Y0 + y) * fotka.sirka + X0 + x];
-  mk = px.jenVelke(mk, W, H, 0.5);
-  mk = px.zuz(mk, W, H, Math.max(1, Math.round(sirka * s / 60)));
-  const koncovka = novyObraz(W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const zi = ((Y0 + y) * fotka.sirka + X0 + x) * 4; const ci = (y * W + x) * 4;
-    koncovka.body[ci] = fotka.body[zi]; koncovka.body[ci + 1] = fotka.body[zi + 1]; koncovka.body[ci + 2] = fotka.body[zi + 2];
-    koncovka.body[ci + 3] = mk[y * W + x];
-  }
+  /*
+   * Výřez koncovky v plném rozlišení od konce látky po spodek. Jen to, co
+   * souvisle visí z konce pásku (zaplavení od horní hrany v šířce pásku) —
+   * sousední koncovka (otvírák u pivních kšand) do výřezu nepatří.
+   */
+  const vyrizni = (q: typeof k1): Obraz => {
+    const X0 = Math.max(0, Math.floor((q.x0 - sirka * 0.6) * s)); const X1 = Math.min(fotka.sirka - 1, Math.ceil((q.x1 + sirka * 0.6) * s));
+    const Y0 = Math.max(0, Math.floor((q.yKonec + 1) * s)); const Y1 = Math.min(fotka.vyska - 1, Math.ceil((q.spodek + 1) * s));
+    const W = X1 - X0 + 1; const H = Y1 - Y0 + 1;
+    const m0 = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) m0[y * W + x] = plna[(Y0 + y) * fotka.sirka + X0 + x];
+    let mk: Uint8Array = new Uint8Array(W * H);
+    const fronta = new Int32Array(W * H); let hl = 0; let ko = 0;
+    const sx0 = Math.round(q.x0 * s - X0 + sirka * s * 0.15); const sx1 = Math.round(q.x1 * s - X0 - sirka * s * 0.15);
+    for (let x = Math.max(0, sx0); x <= Math.min(W - 1, sx1); x++) if (m0[x]) { mk[x] = 255; fronta[ko++] = x; }
+    while (hl < ko) {
+      const i = fronta[hl++]; const x = i % W;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i >= W ? i - W : -1, i < (H - 1) * W ? i + W : -1]) {
+        if (j < 0 || mk[j] || !m0[j]) continue;
+        mk[j] = 255; fronta[ko++] = j;
+      }
+    }
+    mk = px.vyplnDiry(mk, W, H, W * H);
+    mk = px.zuz(mk, W, H, Math.max(1, Math.round(sirka * s / 60)));
+    const o = novyObraz(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const zi = ((Y0 + y) * fotka.sirka + X0 + x) * 4; const ci = (y * W + x) * 4;
+      o.body[ci] = fotka.body[zi]; o.body[ci + 1] = fotka.body[zi + 1]; o.body[ci + 2] = fotka.body[zi + 2];
+      o.body[ci + 3] = mk[y * W + x];
+    }
+    return o;
+  };
+  const koncovka = vyrizni(k);
+  /* Levá a pravá zvlášť, když jsou obě v pořádku — pivní kšandy mají na jedné otvírák */
+  const vPoradku = (q: typeof k1, v: number) => q.spodek < h - 2 && v >= sirka * 0.6 && v <= sirka * 6;
+  const koncovky: [Obraz, Obraz] | null = vPoradku(k1, v1) && vPoradku(k2, v2) ? [vyrizni(k1), vyrizni(k2)] : null;
   /* Pruh látky: od horní desetiny po konec látky, srovnaný na šířku pásku */
-  const pY0 = Math.round(k.pruhOd * s); const pY1 = Math.round((k.yKonec - sirka * 0.3) * s);
+  /* Konec pruhu: první řádek odshora, kde se pásek zužuje (smyčka do kroužku) */
+  let pruhDo = k.yKonec;
+  for (let y = k.pruhOd; y < k.yKonec; y++) {
+    const us = useky(m, w, y).filter(u => Math.min(u.x1, k.x1) - Math.max(u.x0, k.x0) > 0);
+    const u = us.length ? us.reduce((a, b) => ((b.x1 - b.x0) > (a.x1 - a.x0) ? b : a)) : null;
+    if (!u || Math.abs(u.x1 - u.x0 + 1 - sirka) > sirka * 0.06) { pruhDo = y; break; }
+  }
+  const pY0 = Math.round(k.pruhOd * s); const pY1 = Math.round((pruhDo - 2) * s);
   const pW = Math.max(8, Math.round(sirka * s * 0.92)); const pH = Math.max(8, pY1 - pY0);
   const pruh = novyObraz(pW, pH);
   for (let y = 0; y < pH; y++) {
@@ -238,7 +267,7 @@ export function koncovkyZFotky(fotka: Obraz): KoncovkaZFotky | null {
     }
   }
   const jistota = Math.max(0, 1 - Math.abs(v1 - v2) / Math.max(v1, v2) * 2 - Math.abs(sA - sB) / Math.max(sA, sB) * 2);
-  return { koncovka, sirkaPasku: sirka * s, pruh, jistota };
+  return { koncovka, koncovky, sirkaPasku: sirka * s, pruh, jistota };
 }
 
 /**
@@ -249,23 +278,29 @@ export function polozKoncovky(tvar: Obraz, konce: { cx: number; y: number; hw: n
   const out = novyObraz(tvar.sirka, tvar.vyska);
   const naCmKoncovky = kon.sirkaPasku / sirkaCm;
   const meritko = naCm / naCmKoncovky;
-  const dw = Math.max(1, Math.round(kon.koncovka.sirka * meritko));
-  const dh = Math.max(1, Math.round(kon.koncovka.vyska * meritko));
-  let mensi = px.vyhladObrys(kon.koncovka, 1);
-  while (mensi.sirka > dw * 2 && mensi.vyska > dh * 2) mensi = px.zmensi(mensi, 2);
-  mensi = px.prevzorkuj(mensi, dw, dh);
-  for (const k of konce) {
+  const zmensena = (o: Obraz) => {
+    const dw = Math.max(1, Math.round(o.sirka * meritko)); const dh = Math.max(1, Math.round(o.vyska * meritko));
+    let mensi = px.vyhladObrys(o, 1);
+    while (mensi.sirka > dw * 2 && mensi.vyska > dh * 2) mensi = px.zmensi(mensi, 2);
+    return px.prevzorkuj(mensi, dw, dh);
+  };
+  const serazene = [...konce].sort((a, b) => a.cx - b.cx);
+  const obe = kon.koncovky ? kon.koncovky.map(zmensena) : null;
+  const jedna = obe ? null : zmensena(kon.koncovka);
+  serazene.forEach((k, i) => {
+    const mensi = obe ? obe[Math.min(i, 1)] : jedna!;
+    const dw = mensi.sirka; const dh = mensi.vyska;
     /* Koncovka navazuje na konec látky — přesně tam, kde na fotce látka končí */
     const y0 = Math.round(k.y - 0.15 * naCm);
     const kus = px.vlozObdelnik(novyObraz(tvar.sirka, tvar.vyska), mensi, { x: Math.round(k.cx - dw / 2), y: y0, w: dw, h: dh });
-    for (let i = 0; i < out.body.length; i += 4) {
-      const a = kus.body[i + 3];
+    for (let j = 0; j < out.body.length; j += 4) {
+      const a = kus.body[j + 3];
       if (!a) continue;
-      const A = a / 255; const B = out.body[i + 3] / 255; const na = A + B * (1 - A);
-      for (let c = 0; c < 3; c++) out.body[i + c] = Math.round((kus.body[i + c] * A + out.body[i + c] * B * (1 - A)) / na);
-      out.body[i + 3] = Math.round(na * 255);
+      const A = a / 255; const B = out.body[j + 3] / 255; const na = A + B * (1 - A);
+      for (let c = 0; c < 3; c++) out.body[j + c] = Math.round((kus.body[j + c] * A + out.body[j + c] * B * (1 - A)) / na);
+      out.body[j + 3] = Math.round(na * 255);
     }
-  }
+  });
   return out;
 }
 
@@ -305,5 +340,43 @@ export function pruhemVeVyrezu(tvar: Obraz, pasy: { top: number; bot: number; x0
       }
     }
   }
+  return out;
+}
+
+/**
+ * Pruh bez okrajových řádků, které látka nejsou (světlá linka pozadí nebo
+ * kovu nahoře či dole — při opakování pruhu dělala bílé příčky).
+ */
+export function orizniPruh(p: Obraz): Obraz {
+  const { sirka: W, vyska: H, body } = p;
+  const radky: number[][] = [];
+  for (let y = 0; y < H; y++) {
+    let r = 0; let g = 0; let b = 0; let svetlych = 0; let beh = 0; let nejBeh = 0;
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4; r += body[i]; g += body[i + 1]; b += body[i + 2];
+      const mx = Math.max(body[i], body[i + 1], body[i + 2]); const mn = Math.min(body[i], body[i + 1], body[i + 2]);
+      const sv = mn > 200 && mx - mn < 25;
+      if (sv) svetlych += 1;
+      beh = sv ? beh + 1 : 0; if (beh > nejBeh) nejBeh = beh;
+    }
+    radky.push([r / W, g / W, b / W, svetlych / W, nejBeh / W]);
+  }
+  const svetlaLatka = radky.map(v => v[3]).sort((a, c) => a - c)[H >> 1] > 0.3;
+  if (svetlaLatka) return p;
+  /* Nejdelší souvislý úsek řádků bez světlé linky (okraj pásku přes kroužek, kov, pozadí) */
+  /* Linka přes pás: souvislý světlý úsek přes polovinu šířky (bílá pěna na potisku je kratší) */
+  const spatny = (y: number) => radky[y][4] > 0.5;
+  let od = 0; let doY = -1; let start = -1;
+  for (let y = 0; y <= H; y++) {
+    if (y < H && !spatny(y)) { if (start < 0) start = y; continue; }
+    if (start >= 0 && y - 1 - start > doY - od) { od = start; doY = y - 1; }
+    start = -1;
+  }
+  /* Kousek od kraje úseku pryč (stín u linky) */
+  const okraj = Math.round(W * 0.04);
+  if (doY - od > 4 * okraj) { od += okraj; doY -= okraj; }
+  if (doY - od < W * 0.8) return p;
+  const out = novyObraz(W, doY - od + 1);
+  out.body.set(body.subarray(od * W * 4, (doY + 1) * W * 4));
   return out;
 }

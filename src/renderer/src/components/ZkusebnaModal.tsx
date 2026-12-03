@@ -1185,6 +1185,8 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   const [filtr, setFiltr] = useState<FiltrFronty>('vse');
   const [kod, setKod] = useState('');
   const [detail, setDetail] = useState<ZkProduktRadek | null>(null);
+  /* Kus, který jde z fotky bez AI (motýlek, kapesníček, kšandy) — tlačítko to má říct */
+  const zdarmaZFotky = !!detail && ((detail.zpusob || detail.zpusobAuto) ?? 'ai') !== 'ai';
   const [nahledy, setNahledy] = useState<Record<string, { obraz: string; vykresleno: boolean } | string>>({});
   const [velke, setVelke] = useState<Record<string, string>>({});
   const [jenSchvalene, setJenSchvalene] = useState(false);
@@ -1382,8 +1384,10 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
               </button>
             )}
             <button className={`btn ${ted.kresba === 'zadne' ? 'primary' : 'ghost'}`} disabled={!!ted.kresliSe} onClick={() => void vykresli('vse', [ted.kod])}
-              data-tip={`AI nakreslí kus podle fotek výrobku (jeden obrázek${cena(1)}); ostatní postavy dostanou kresbu zadarmo`}>
-              {ted.kresliSe ? <span className="spin" /> : <Icon name="image" size={13} />} {ted.kresba === 'zadne' ? 'Vykreslit AI' : 'Vykreslit znovu'} <kbd>R</kbd>
+              data-tip={zdarmaZFotky
+                ? 'Nakreslí se z fotky výrobku, bez AI a zdarma; když fotka nejde použít, kreslí AI'
+                : `AI nakreslí kus podle fotek výrobku (jeden obrázek${cena(1)}); ostatní postavy dostanou kresbu zadarmo`}>
+              {ted.kresliSe ? <span className="spin" /> : <Icon name="image" size={13} />} {ted.kresba === 'zadne' ? (zdarmaZFotky ? 'Vykreslit z fotky' : 'Vykreslit AI') : 'Vykreslit znovu'} <kbd>R</kbd>
             </button>
             {ted.kresba !== 'zadne' && ted.kresba !== 'zamitnuto' && (
               <button className="btn ghost" onClick={() => void schval('zamitnout')}>Zamítnout</button>
@@ -1392,7 +1396,9 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
           </div>
           {ted.potiz && <p className="zk-potiz">{ted.potiz}</p>}
           {ted.kresba === 'zadne' && !ted.kresliSe && !ted.potiz && (
-            <p className="desc">Zatím je na modelu šablona v barvě výrobku. „Vykreslit AI" nakreslí skutečný kus podle fotek.</p>
+            <p className="desc">{zdarmaZFotky
+              ? 'Zatím je na modelu náhled z fotky. „Vykreslit z fotky" ho uloží jako hotové vykreslení (zdarma, bez AI).'
+              : 'Zatím je na modelu šablona v barvě výrobku. „Vykreslit AI" nakreslí skutečný kus podle fotek.'}</p>
           )}
         </div>
 
