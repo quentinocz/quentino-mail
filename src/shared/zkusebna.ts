@@ -348,7 +348,7 @@ export const ZK_SABLONY: Record<string, ZkSablona> = {
   'ksandy:uzke': { tvar: 'ksandy', sirkaCm: 2.5 },
   'ksandy:siroke': { tvar: 'ksandy', sirkaCm: 3.5 },
   'ksandy:extra': { tvar: 'ksandy', sirkaCm: 4 },
-  'kapesnicek:spicka': { tvar: 'kapesnicek', sirkaCm: 7, vyskaCm: 3.6 }
+  'kapesnicek:spicka': { tvar: 'kapesnicek', sirkaCm: 8.5, vyskaCm: 4.4 }
 };
 
 export function sablonaPro(typ: ZkVrstvaTyp, varianta: string): ZkSablona | null {

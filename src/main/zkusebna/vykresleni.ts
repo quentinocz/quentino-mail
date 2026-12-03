@@ -2,6 +2,7 @@ import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
 import { kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
 import { barvaZNazvu, najdiLatku, rozdilBarev } from './latka';
+import { kapesnicekNaKarte, kapesnicekZRohu } from './kapesnicek';
 import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
 import { Obraz, nacti, novyObraz, uloz } from './png';
 import * as px from './pixely';
@@ -969,7 +970,18 @@ export async function vykresliKus(
     const k = Math.min(1, 1024 / Math.max(one.obraz.sirka, one.obraz.vyska));
     return k < 1 ? px.prevzorkuj(one.obraz, Math.round(one.obraz.sirka * k), Math.round(one.obraz.vyska * k)) : one.obraz;
   });
-  if (zpusob === 'lem') {
+  if (zpusob === 'fotka' && druh === 'kapesnicek') {
+    /* Složený na kartičce (KKDS): skutečný tvar z fotky; kapsa šablony ho ořízne zespodu (vrstva saka je nad ním jen u kapsy) */
+    const karta = kapesnicekNaKarte(tvarVyrezu, cele);
+    if (karta) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, karta.obraz, '', 'fotka', moznosti);
+    const roh = kapesnicekZRohu(tvarVyrezu, cele, naCm * (r.W / r.w), rozmerProduktu(kod).sirkaCm || 23, /\blem(em|y|u)?\b/i.test(nazevProduktu(kod)));
+    if (roh) {
+      const kovR = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
+      return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, kovR ? px.slozeni([{ obraz: roh.obraz }, { obraz: kovR }], r.W, r.H) : roh.obraz,
+        roh.jistota < 0.5 ? 'Špička z fotky — kosočtverec na fotce nebyl zřetelný, zkontroluj.' : '', 'fotka', moznosti);
+    }
+  }
+  if (zpusob === 'lem' || (zpusob === 'fotka' && druh === 'kapesnicek' && /\blem(em|y|u)?\b/i.test(nazevProduktu(kod)))) {
     const lem = kapesnicekSLemem(tvarVyrezu, cele, naCm * (r.W / r.w), rozmerProduktu(kod).sirkaCm || 24);
     if (lem) {
       const kovL = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
@@ -977,7 +989,10 @@ export async function vykresliKus(
     }
     if (moznosti.bezAi) return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
   }
-  if (zpusob === 'fotka') {
+  if (zpusob === 'fotka' && druh === 'kapesnicek') {
+    if (moznosti.bezAi) return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
+    /* Fotka kosočtverec nebyla — kreslí AI (níž) */
+  } else if (zpusob === 'fotka') {
     const primo = sada ? null : motylekZFotky(cele, tvarVyrezu);
     if (primo) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, primo, '', 'fotka', moznosti);
     if (moznosti.bezAi) return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
@@ -1108,7 +1123,12 @@ export function zpusobAutomaticky(kod: string, cast: number, druh: string, maVzo
   /* Kšandy vždy bez AI: vzorek z fotky, nebo úplet v barvě výrobku; spony a kůže nakreslené */
   if (druh === 'ksandy') return 'vzorek';
   void maVzorek;
-  if (druh === 'kapesnicek' && cast < 0 && /\blem(em|y|u)?\b/i.test(nazevProduktu(kod))) return 'lem';
+  /*
+   * Kapesníček (3. 12.): špička z fotky kosočtverce ve skutečné velikosti
+   * — lem, vzor i potisk přesně jako na fotce. Kde fotka kosočtverec není,
+   * kreslí se lemem (podle názvu) nebo AI.
+   */
+  if (druh === 'kapesnicek') return 'fotka';
   return 'ai';
 }
 
@@ -1782,7 +1802,7 @@ function jdeBezAi(row: store.ZkProduktRow | undefined, kod: string, cast: number
   const kus = !row ? null : cast < 0 ? row : row.casti?.[cast];
   if (!row || !kus || !kus.typ) return false;
   const z = zpusobKresleni(kod, cast, druhKusu(kus.typ as ZkVrstvaTyp, kus.varianta), !!kus.vzorek);
-  return z === 'vzorek' || z === 'lem' || (z === 'fotka' && !(row.casti?.length));
+  return z === 'vzorek' || z === 'lem' || (z === 'fotka' && (!(row.casti?.length) || kus.typ === 'kapesnicek'));
 }
 
 export function odhad(rozsah: 'chybi' | 'vse'): { kusu: number; usd: number; zdarma: number } {

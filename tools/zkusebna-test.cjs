@@ -1493,6 +1493,50 @@ const vykresleniZkouska = async () => {
       `${rK.stav} ${rK.potiz} · ${vK && vK.model} · AI ${volaniK}× · vzorek ${novy ? novy.sirka + '×' + novy.vyska : '—'} r=${st}`);
   }
 
+  /*
+   * Patrik (3. 12.): lem kapesníčku „některé to pozná a jiné ne… moc
+   * silný". Kapesníček z fotky: složený na čtvrtinu, focený šikmo
+   * (kosočtverec nižší než širší), boční rohy uříznuté — špička a lem
+   * ve skutečné velikosti, šalvějový lem na bílé se pozná taky.
+   */
+  {
+    const kap = require(path.join(DIST, 'zkusebna/kapesnicek.js'));
+    /* Fotka 1000×1000: strana 11,5 cm (čtvrtina 23 cm) = 700 bodů, zkrácení svisle 0,55, lem 0,65 cm */
+    const F = 1000; const fot = png.novyObraz(F, F);
+    const naCmF = 700 / 11.5; const cS = 0.55; const ax = 520; const ay = 150;
+    for (let y = 0; y < F; y++) for (let x = 0; x < F; x++) {
+      const i = (y * F + x) * 4; fot.body[i + 3] = 255;
+      /* Zpět do roviny kapesníčku: u podél levé hrany, v podél pravé (cm) */
+      const rx = (x - ax) / naCmF; const ry = (y - ay) / (naCmF * cS);
+      const u = (-rx + ry) / Math.SQRT2; const v = (rx + ry) / Math.SQRT2;
+      const uvnitr = u >= 0 && v >= 0 && u <= 11.5 && v <= 11.5;
+      const c = !uvnitr ? [255, 255, 255] : (Math.min(u, v) < 0.65 ? [150, 172, 150] : [250, 250, 248]);
+      fot.body[i] = c[0]; fot.body[i + 1] = c[1]; fot.body[i + 2] = c[2];
+    }
+    const tv = png.novyObraz(260, 160);
+    for (let y = 0; y < 160; y++) for (let x = 0; x < 260; x++) {
+      if (y > 10 + Math.abs(x - 140) * 0.62 && y < 150 && x > 10 && x < 250) { const i = (y * 260 + x) * 4; tv.body[i] = 128; tv.body[i + 1] = 128; tv.body[i + 2] = 128; tv.body[i + 3] = 255; }
+    }
+    const v = kap.kapesnicekZRohu(tv, [fot], 20, 23, true);
+    const b = (x, y) => v ? Array.from(v.obraz.body.slice((y * 260 + x) * 4, (y * 260 + x) * 4 + 3)) : [0, 0, 0];
+    ok('kapesníček z fotky: šikmo focený a uříznutý kosočtverec se najde, lem šalvějový změřený ve skutečné šíři',
+      !!v && Math.abs(v.lemCm - 0.65) < 0.15 && b(140, 16)[0] < 200 && b(140, 110)[0] > 220,
+      v ? `lem ${v.lemCm.toFixed(2)} cm · špička ${b(140, 16)} · vnitřek ${b(140, 110)}` : 'nenalezen');
+    /* Kapesníček na kartičce (KKDS): tvar nad kartičkou, kartička ne */
+    const fk = png.novyObraz(400, 400);
+    for (let y = 0; y < 400; y++) for (let x = 0; x < 400; x++) {
+      const i = (y * 400 + x) * 4; fk.body[i + 3] = 255;
+      let c = [255, 255, 255];
+      if (x > 100 && x < 300 && y > 250 && y < 360) c = [238, 238, 238];
+      else if (y > 60 && y <= 250 && Math.abs(x - 200) < (y - 60) * 0.55 && Math.abs(x - 200) < 100) c = [30, 60, 170];
+      fk.body[i] = c[0]; fk.body[i + 1] = c[1]; fk.body[i + 2] = c[2];
+    }
+    const kk = kap.kapesnicekNaKarte(tv, [fk]);
+    let modrych = 0; let svetlych = 0;
+    if (kk) for (let i = 0; i < kk.obraz.body.length; i += 4) { if (kk.obraz.body[i + 3] < 128) continue; if (kk.obraz.body[i + 2] > 140 && kk.obraz.body[i] < 80) modrych++; else if (kk.obraz.body[i] > 200) svetlych++; }
+    ok('  kapesníček složený na kartičce: tvar z fotky bez kartičky', !!kk && modrych > 500 && svetlych < modrych * 0.03, `${kk ? 'ano' : 'ne'} · modrých ${modrych} · světlých ${svetlych}`);
+  }
+
   /* KAPL09: kapesníček s lemem bez AI — barvy a šířka lemu z fotky */
   {
     const fk = png.novyObraz(320, 320);

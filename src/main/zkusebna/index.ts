@@ -122,9 +122,25 @@ export function prekresliMotylky(): number {
   return hotovo;
 }
 
+/**
+ * Šablona kapesníčku větší (3. 12.): špička 8,5 × 4,4 cm místo 7 × 3,6
+ * a až tři čtvrtiny kapsy — lem z fotky v ní pak má skutečný poměr.
+ */
+export function prekresliKapesnicky(): number {
+  if (getSetting('zkKapesnickyV2', '') === '1') return 0;
+  let hotovo = 0;
+  for (const p of store.postavy().filter(one => one.hotovo)) {
+    if (!store.vrstvy(p.id).some(one => one.typ === 'kapesnicek')) continue;
+    try { hotovo += sablony.vygenerujSablony(p.id, { typ: 'kapesnicek', varianta: 'spicka' }).length; } catch { /* postava bez měření se přeskočí */ }
+  }
+  setSetting('zkKapesnickyV2', '1');
+  return hotovo;
+}
+
 export function vrstvyPostavy(postavaId: string, sirkaNahledu = 150): ZkVrstvaProOkno[] {
   opravDiryVrstev();
   prekresliMotylky();
+  prekresliKapesnicky();
   const chci = new Map<string, ZkVrstva>();
   for (const one of store.vrstvy(postavaId)) chci.set(`${one.typ}:${one.varianta}`, one);
   const out: ZkVrstvaProOkno[] = [];
@@ -504,6 +520,7 @@ export function produktyPrehled(limit = 300): ZkProduktRadek[] {
  */
 export function fronta(): ZkFrontaRadek[] {
   prekresliMotylky();
+  prekresliKapesnicky();
   const vKabine = new Map(produkty.proKabinu(5000, true, true).map(one => [one.kod, one]));
   const vykreslene = new Set(vykresleniModul.doKabiny().keys());
   const rozpracovane = new Map(vykresleniModul.rozpracovane().map(one => [one.kod, one.od]));
@@ -601,6 +618,7 @@ export function upravProdukt(kod: string, co: { typ?: ZkVrstvaTyp | ''; varianta
 export function nahledKabiny(): ZkNahled {
   opravDiryVrstev();
   prekresliMotylky();
+  prekresliKapesnicky();
   const hotove = store.vrstvy().filter(one => one.stav === 'hotovo' || one.stav === 'schvaleno');
   const klicovac = new Map(hotove.map(one => [`${one.postava}:${one.typ}:${one.varianta}`, one]));
   const { url, data } = stashKabinu(

@@ -924,10 +924,15 @@ function ksandy(obraz: Obraz, k: Kotvy, s: ZkSablona, silueta: Uint8Array, kovy?
 function kapesnicek(obraz: Obraz, k: Kotvy, s: ZkSablona): void {
   const c = k.naCm;
   const plna = s.sirkaCm * c;
-  /* Ramena dospělého kolem 44 cm → 7 cm kapesníčku; kojenec kolem 20 cm → přes 3 cm */
-  let w = k.ramena ? Math.min(plna, Math.max(2.2 * c, k.ramena * 0.16)) : plna;
-  /* Do kapsy se musí vejít: nejvýš dvě třetiny její šířky */
-  if (k.kapsaSirka) w = Math.min(w, k.kapsaSirka * 0.68);
+  /*
+   * Ramena dospělého kolem 44 cm → 8,5 cm kapesníčku; kojenec kolem 20 cm
+   * → přes 3 cm. Patrik (3. 12.): lem „moc silný… neodpovídá realitě" —
+   * špička byla 5 × 3,5 cm a 7mm lem z ní zabral třetinu. Na fotkách
+   * Quentina na modelu kouká kapesníček přes tři čtvrtiny šířky kapsy.
+   */
+  let w = k.ramena ? Math.min(plna, Math.max(2.2 * c, k.ramena * 0.19)) : plna;
+  /* Do kapsy se musí vejít: nejvýš tři čtvrtiny její šířky */
+  if (k.kapsaSirka) w = Math.min(w, k.kapsaSirka * 0.78);
   const h = (s.vyskaCm ?? 3.6) * c * (w / plna);
   const { x, y } = k.kapsa;
   const sklon = k.kapsaSklon ?? -0.04;
