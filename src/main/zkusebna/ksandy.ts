@@ -128,6 +128,11 @@ function radek(p: Pasek, y: number): { cx: number; hw: number } {
   return { cx: (p.x0[yy] + p.x1[yy] + 1) / 2, hw: Math.max(1, (p.x1[yy] - p.x0[yy] + 1) / 2) };
 }
 
+/** Konce obou pásků (střed, řádek konce, polovina šířky) — sem přijdou koncovky. */
+export function konceKsand(tvar: Obraz): { cx: number; y: number; hw: number }[] {
+  return pasky(tvar).map(p => { const r = radek(p, p.bot - 3); return { cx: r.cx, y: p.bot, hw: r.hw }; });
+}
+
 /* ---------------------------------------------------------- kreslení */
 
 const smooth = (a: number, b: number, x: number) => {
@@ -168,7 +173,7 @@ const KUZE: Record<Exclude<Kuze, null>, [number, number, number]> = {
  * Kovové díly (a kožená poutka) pro oba přední pásky. Vrací průhlednou
  * vrstvu velikosti tvaru, která jde přes látku. `naCm` = bodů na cm.
  */
-export function kovKsand(tvar: Obraz, naCm: number, kuze: Kuze = null): Obraz {
+export function kovKsand(tvar: Obraz, naCm: number, kuze: Kuze = null, koncovky = true): Obraz {
   const out = novyObraz(tvar.sirka, tvar.vyska);
   const cm = (n: number) => n * naCm;
   for (const p of pasky(tvar)) {
@@ -202,6 +207,8 @@ export function kovKsand(tvar: Obraz, naCm: number, kuze: Kuze = null): Obraz {
       }
     }
 
+    /* Koncovky z fotky výrobku (ksandyfoto) — tady jen přezka */
+    if (!koncovky) continue;
     /* Dole: kožené poutko (volitelně), kroužek, klip */
     const y0 = p.bot;
     const { cx: bx, hw: bhw } = radek(p, y0 - cm(0.3));

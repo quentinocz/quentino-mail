@@ -1,6 +1,7 @@
 import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
-import { kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
+import { konceKsand, kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, pasky, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
+import { KoncovkaZFotky, koncovkyZFotky, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
 import { barvaZNazvu, najdiLatku, rozdilBarev } from './latka';
 import { kapesnicekNaKarte, kapesnicekZRohu } from './kapesnicek';
 import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
@@ -933,11 +934,25 @@ export async function vykresliKus(
         kontrola = { ok: true, duvod: '' };
       }
     }
-    const latka = kontrola.ok ? vzorkemVeVyrezu(tvarV, kus, row.meritko ?? 1, naCmV)
-      : tkaninaPasku(tvarV, barvaPaskuPro(kus.hex, ocek), naCmV);
-    const kuze = kuzeKsand(kod);
-    const hotovy = px.slozeni([{ obraz: latka }, { obraz: kovKsand(tvarV, naCmV, kuze) }], r.W, r.H);
-    return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, '', kontrola.ok ? 'vzorek' : 'uplet', moznosti);
+    /*
+     * Koncovky a pruh látky z první fotky (Patrik, 3. 12.: kožená poutka
+     * „špatně rozeznává", „složitější vzory nezvládá"): koncovka vyříznutá
+     * tak, jak je — kůže, klip, otvírák, zlatá —, látka jako pruh pásku ve
+     * skutečném měřítku (potisk i s motivy). Kde fotka nesedí, zůstává
+     * vzorek a kreslené koncovky.
+     */
+    const sirkaCm = SIRKA_KSAND[kus.varianta] ?? 3.5;
+    let kon: KoncovkaZFotky | null = null;
+    for (const f of (await fotkyVyrobku(row, moznosti.fotky)).slice(0, 3)) { kon = koncovkyZFotky(f); if (kon) break; }
+    const pruhJde = !!kon && kon.pruh.vyska >= kon.pruh.sirka * 1.2;
+    const latka = pruhJde ? pruhemVeVyrezu(tvarV, pasky(tvarV), kon!.pruh, naCmV, sirkaCm)
+      : kontrola.ok ? vzorkemVeVyrezu(tvarV, kus, row.meritko ?? 1, naCmV)
+        : tkaninaPasku(tvarV, barvaPaskuPro(kus.hex, ocek), naCmV);
+    const kovy = kon
+      ? px.slozeni([{ obraz: kovKsand(tvarV, naCmV, null, false) }, { obraz: polozKoncovky(tvarV, konceKsand(tvarV), kon, naCmV, sirkaCm) }], r.W, r.H)
+      : kovKsand(tvarV, naCmV, kuzeKsand(kod));
+    const hotovy = px.slozeni([{ obraz: latka }, { obraz: kovy }], r.W, r.H);
+    return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, '', pruhJde || kontrola.ok ? 'vzorek' : 'uplet', moznosti);
   }
   if (zpusob === 'vzorek' && kus.vzorek) {
     const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
@@ -1130,6 +1145,16 @@ export function zpusobAutomaticky(kod: string, cast: number, druh: string, maVzo
    */
   if (druh === 'kapesnicek') return 'fotka';
   return 'ai';
+}
+
+const SIRKA_KSAND: Record<string, number> = { uzke: 2.5, siroke: 3.5, extra: 4 };
+
+/** Fotky výrobku: podvržené (zkoušky), nebo z mezipaměti na disku / CDN. */
+async function fotkyVyrobku(row: store.ZkProduktRow, podvrzene?: Obraz[]): Promise<Obraz[]> {
+  if (podvrzene) return podvrzene;
+  const zk = fotkyNaZkousku?.(row.kod);
+  if (zk) return zk;
+  return (await Promise.all(fotkyProduktu(row.kod, 6).map(url => stahniFotku(url)))).filter((one): one is Obraz => !!one);
 }
 
 /** Látka kšand znovu z fotek výrobku (mezipaměť na disku); projde-li kontrolou, uloží se k výrobku. */
@@ -1839,13 +1864,14 @@ export function plan(rozsah: 'chybi' | 'vse', kody?: string[], bezAi = false): P
 const ZDARMA = new Set(['fotka', 'izolace', 'vzorek', 'uplet', 'lem']);
 
 /**
- * Kšandy nakreslené vzorkem před 2. 12. mají spony ze šablony a často
- * vzorek, který nebyl látka — „Bez AI" je nakreslí znovu (zdarma).
+ * Vykreslení bez AI starší než tahle verze kreslení se při „Bez AI"
+ * nakreslí znovu (zdarma): 3. 12. přibyl kapesníček ze špičky fotky,
+ * čistší výřez motýlku a koncovky kšand z fotky.
  */
-const KSANDY_OD = '2026-12-02T12:00:00.000Z';
+const ZDARMA_OD = '2026-12-03T18:00:00.000Z';
 function staraKsanda(row: store.ZkProduktRow | undefined, cast: number, mam: { model: string; kdy: string }): boolean {
-  const kus = !row ? null : cast < 0 ? row : row.casti?.[cast];
-  return !!kus && kus.typ === 'ksandy' && mam.model === 'vzorek' && String(mam.kdy ?? '') < KSANDY_OD;
+  void row; void cast;
+  return ZDARMA.has(mam.model) && mam.model !== 'izolace' && String(mam.kdy ?? '') < ZDARMA_OD;
 }
 
 /** Kus, který se (nejspíš) nakreslí bez AI: kšandy vzorkem, kapesníček s lemem, samostatný motýlek z fotky. */
@@ -2026,34 +2052,57 @@ export function nahledProduktu(kod: string, postavaId?: string, vyska = 560): { 
   for (const k of kusy) {
     if (k.cast >= 0 && k.typ === 'kapesnicek' && !k.vzorek && !k.hex && motylekSady) Object.assign(k, { hex: motylekSady.hex, vzorek: motylekSady.vzorek, vzorekCm: motylekSady.vzorekCm });
   }
-  const scena = kulisa(postava, kusy.some(one => one.typ === 'kapesnicek'), p.sirka, p.vyska);
+  /*
+   * Patrik (3. 12.): „set s kapesníčkem se zobrazuje přes sako… na modelu
+   * by mělo být zobrazení s/bez saka a podle toho vidět nebo ne". Jako
+   * v kabině: kšandy jsou pod sakem (bez saka vidět), kapesníček jen
+   * v saku, motýlek vždy nahoře. Sada s kšandami i kapesníčkem se proto
+   * v náhledu ukáže dvakrát vedle sebe — bez saka a se sakem.
+   */
+  const scena = kulisa(postava, false, p.sirka, p.vyska);
   if (!scena) throw new Error('Postava nemá základ.');
-  const vrstvy: { obraz: Obraz }[] = [{ obraz: scena }];
   const kde = new Uint8Array(p.sirka * p.vyska);
   let vykresleno = false;
   const hotova = store.vykresleni(kod).filter(one => one.postava === postava && (one.stav === 'hotovo' || one.stav === 'schvaleno'));
-  /* Kšandy pod kravatou, kapesníček nakonec — stejně jako v kabině */
-  const poradi = (t: string) => (t === 'ksandy' ? 0 : t === 'kapesnicek' ? 2 : 1);
-  for (const k of [...kusy].sort((a, b) => poradi(a.typ) - poradi(b.typ))) {
+  const poradi = (t: string, v = '') => (t === 'ksandy' ? 0 : t === 'kapesnicek' ? 3 : t === 'kravata' && v.startsWith('motylek') ? 2 : 1);
+  const vrstvyKusu: { typ: string; motylek: boolean; obrazy: Obraz[] }[] = [];
+  for (const k of [...kusy].sort((a, b) => poradi(a.typ, a.varianta) - poradi(b.typ, b.varianta))) {
     const sablona = sablonaKusu(postava, k.typ, k.varianta, kod, k.cast);
     if (!sablona) continue;
     for (let i = 0; i < kde.length; i++) if (sablona.body[i * 4 + 3] > 8) kde[i] = 255;
+    const obrazy: Obraz[] = [];
     const v = hotova.find(one => one.cast === k.cast && one.varianta === k.varianta && one.soubor && fs.existsSync(one.soubor));
     if (v) {
       const maly = px.prevzorkuj(nacti(fs.readFileSync(v.soubor)), v.w, v.h);
-      vrstvy.push({ obraz: px.vlozObdelnik(novyObraz(p.sirka, p.vyska), maly, { x: v.x, y: v.y, w: v.w, h: v.h }) });
+      obrazy.push(px.vlozObdelnik(novyObraz(p.sirka, p.vyska), maly, { x: v.x, y: v.y, w: v.w, h: v.h }));
       vykresleno = true;
-      continue;
+    } else {
+      obrazy.push(oblecVzorkem(sablona, k, row.meritko ?? 1, naCm));
+      const kov = nactKovBezpecne(postava, k.typ, k.varianta);
+      if (kov) obrazy.push(kov);
     }
-    vrstvy.push({ obraz: oblecVzorkem(sablona, k, row.meritko ?? 1, naCm) });
-    const kov = nactKovBezpecne(postava, k.typ, k.varianta);
-    if (kov) vrstvy.push({ obraz: kov });
+    vrstvyKusu.push({ typ: k.typ, motylek: k.typ === 'kravata' && k.varianta.startsWith('motylek'), obrazy });
   }
-  /* Regata se nosí pod vestou — jako v kabině (vestaKRegate) */
-  if (kusy.some(one => one.typ === 'kravata' && one.varianta === 'regata')) {
-    const vesta = nactiVrstvu(postava, 'vesta', 'klasicka');
-    if (vesta) vrstvy.push({ obraz: px.slozeni([{ obraz: vesta, hex: ZK_PODKLAD_HEX.vesta }], p.sirka, p.vyska) });
-  }
+  const sKapesnickem = vrstvyKusu.some(one => one.typ === 'kapesnicek');
+  const sKsandami = vrstvyKusu.some(one => one.typ === 'ksandy');
+  const sako = sKapesnickem ? nactiVrstvu(postava, 'sako', 'jednoradove') : null;
+  const regata = kusy.some(one => one.typ === 'kravata' && one.varianta === 'regata');
+  const scenaS = (sakem: boolean): Obraz => {
+    const vrstvy: { obraz: Obraz }[] = [{ obraz: scena }];
+    let sakoUz = !sakem || !sako;
+    for (const k of vrstvyKusu) {
+      if (!sakem && k.typ === 'kapesnicek') continue;
+      if (!sakoUz && (k.typ === 'kapesnicek' || k.motylek)) { vrstvy.push({ obraz: px.slozeni([{ obraz: sako!, hex: ZK_PODKLAD_HEX.sako }], p.sirka, p.vyska) }); sakoUz = true; }
+      for (const o2 of k.obrazy) vrstvy.push({ obraz: o2 });
+    }
+    if (!sakoUz && sako) vrstvy.push({ obraz: px.slozeni([{ obraz: sako, hex: ZK_PODKLAD_HEX.sako }], p.sirka, p.vyska) });
+    /* Regata se nosí pod vestou — jako v kabině (vestaKRegate) */
+    if (regata) {
+      const vesta = nactiVrstvu(postava, 'vesta', 'klasicka');
+      if (vesta) vrstvy.splice(vrstvy.length - (sakem ? 0 : 0), 0, { obraz: px.slozeni([{ obraz: vesta, hex: ZK_PODKLAD_HEX.vesta }], p.sirka, p.vyska) });
+    }
+    return px.slozeni(vrstvy, p.sirka, p.vyska);
+  };
   const o = px.okraje(kde, p.sirka, p.vyska);
   if (!o.w) throw new Error('Postava nemá šablonu pro tenhle kus — překresli šablony ve Vizuálech.');
   /* Výřez: kus s okrajem, aspoň 22 cm na šířku, poměr 3 : 4 */
@@ -2063,8 +2112,17 @@ export function nahledProduktu(kod: string, postavaId?: string, vyska = 560): { 
   w = Math.min(w, p.sirka); h = Math.min(h, p.vyska);
   const x = Math.max(0, Math.min(p.sirka - w, o.x + o.w / 2 - w / 2));
   const y = Math.max(0, Math.min(p.vyska - h, o.y + o.h / 2 - h / 2));
-  const r = { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
-  const slozene = px.vyrizniObdelnik(px.slozeni(vrstvy, p.sirka, p.vyska), r);
+  const r0 = { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+  let slozene: Obraz;
+  let r = r0;
+  if (sKsandami && sKapesnickem && sako) {
+    const a1 = px.vyrizniObdelnik(scenaS(false), r0); const a2 = px.vyrizniObdelnik(scenaS(true), r0);
+    const mezera = Math.round(r0.w * 0.03);
+    slozene = px.vlozObdelnik(px.vlozObdelnik(novyObraz(r0.w * 2 + mezera, r0.h), a1, { x: 0, y: 0, w: r0.w, h: r0.h }), a2, { x: r0.w + mezera, y: 0, w: r0.w, h: r0.h });
+    r = { ...r0, w: r0.w * 2 + mezera };
+  } else {
+    slozene = px.vyrizniObdelnik(scenaS(sKapesnickem), r0);
+  }
   /* Velký náhled (okno nad mřížkou) v plném rozlišení výřezu, malý pro mřížku zmenšený */
   const cil = Math.max(200, Math.min(2400, vyska));
   const k = Math.min(1, cil / r.h);

@@ -1537,6 +1537,33 @@ const vykresleniZkouska = async () => {
     ok('  kapesníček složený na kartičce: tvar z fotky bez kartičky', !!kk && modrych > 500 && svetlych < modrych * 0.03, `${kk ? 'ano' : 'ne'} · modrých ${modrych} · světlých ${svetlych}`);
   }
 
+  /*
+   * Patrik (3. 12.): kožená poutka „špatně rozeznává", složité vzory
+   * „nezvládá". Koncovka (kůže + klip) se vyřízne z fotky výrobku a pruh
+   * látky nad ní se vezme ve skutečném měřítku.
+   */
+  {
+    const kf = require(path.join(DIST, 'zkusebna/ksandyfoto.js'));
+    const F = 600; const fot = png.novyObraz(F, F);
+    for (let y = 0; y < F; y++) for (let x = 0; x < F; x++) {
+      const i = (y * F + x) * 4; fot.body[i + 3] = 255;
+      let c = [255, 255, 255];
+      for (const x0 of [180, 360]) {
+        const u = x - x0;
+        if (u >= 0 && u < 60 && y < 400) c = (Math.floor(y / 15) % 2) ? [200, 30, 40] : [30, 30, 160];
+        else if (u >= 5 && u < 55 && y >= 400 && y < 470) c = [96, 60, 36];
+        else if (u >= 18 && u < 42 && y >= 470 && y < 540) c = [190, 190, 196];
+      }
+      fot.body[i] = c[0]; fot.body[i + 1] = c[1]; fot.body[i + 2] = c[2];
+    }
+    const k = kf.koncovkyZFotky(fot);
+    const hnedych = k ? Array.from({ length: k.koncovka.sirka * k.koncovka.vyska }, (_, i) => i * 4).filter(i => k.koncovka.body[i + 3] > 128 && Math.abs(k.koncovka.body[i] - 96) < 20 && Math.abs(k.koncovka.body[i + 2] - 36) < 20).length : 0;
+    const pruhPruhovany = k ? new Set(Array.from({ length: k.pruh.vyska }, (_, y) => k.pruh.body[(y * k.pruh.sirka + (k.pruh.sirka >> 1)) * 4] > 100)).size === 2 : false;
+    ok('kšandy z fotky: koncovka s kůží vyříznutá, pruh látky s potiskem nad ní, šířka pásku změřená',
+      !!k && hnedych > 1500 && pruhPruhovany && Math.abs(k.sirkaPasku - 60) < 4,
+      k ? `koncovka ${k.koncovka.sirka}×${k.koncovka.vyska} · kůže ${hnedych} b · pásek ${Math.round(k.sirkaPasku)} b · pruh ${k.pruh.sirka}×${k.pruh.vyska}` : 'nenalezeno');
+  }
+
   /* KAPL09: kapesníček s lemem bez AI — barvy a šířka lemu z fotky */
   {
     const fk = png.novyObraz(320, 320);
