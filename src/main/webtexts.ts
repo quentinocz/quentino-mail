@@ -464,7 +464,8 @@ export function payload(plans: WebPlan[] = listPlans(), xmas: WebSeason = season
       if (one.links.on) row.links = { on: true, mode: one.links.mode, items: one.links.items };
       if (one.button.on && filled(one.button.text)) row.button = { on: true, text: one.button.text };
       if (one.promo.on) {
-        const { look: _l, countTo: _c, ...pr } = one.promo;
+        /* Vzhled zůstává v souboru — při natažení z webu se podle něj pozná předvolba */
+        const { countTo: _c, ...pr } = one.promo;
         /* Odpočet do konce změny = do jejího konce; prohlížeč dostane rovnou čas */
         row.promo = { ...pr, countToMs: pr.countdown === 'end' ? one.toMs : pr.countdown === 'date' ? pr.countToMs : 0 };
       }
@@ -568,17 +569,31 @@ export async function pull(): Promise<string> {
   if (data.xmas) setSetting('webTextsSeason', JSON.stringify(season(data.xmas)));
 
   const known = new Map(readPlans().map(one => [one.id, one]));
+  /*
+   * Patrik (4. 12.): akční box se uložil a ukázal na webu, ale po znovu-
+   * otevření byl v aplikaci prázdný a další uložení ho smazalo — při
+   * natažení z webu se oblast `promo` vůbec nepřebírala. Teď se bere
+   * každá oblast: vystavená z webu, a co na webu není (vypnutá oblast
+   * s rozepsaným textem), zůstane z aplikace.
+   */
+  const oblast = (z: any, mam: any) => (z ? { ...(mam ?? {}), ...z, on: true } : mam ? { ...mam, on: false } : undefined);
   const merged = data.plans.map((row: any) => {
     const mine = known.get(String(row.id));
+    const promoZWebu = row.promo ? {
+      ...row.promo,
+      look: row.promo.look ?? mine?.promo.look ?? 'vlastni',
+      countTo: row.promo.countdown === 'date' && Number(row.promo.countToMs) ? czLocal(Number(row.promo.countToMs)) : ''
+    } : null;
     const plan = normalize({
       id: row.id,
       name: mine?.name ?? '',
       from: czLocal(Number(row.fromMs)),
       to: czLocal(Number(row.toMs)),
-      product: row.product ? { ...row.product, on: true } : undefined,
-      topbar: row.topbar,
-      links: row.links,
-      button: row.button
+      product: oblast(row.product, mine?.product),
+      topbar: oblast(row.topbar, mine?.topbar),
+      links: oblast(row.links, mine?.links),
+      button: oblast(row.button, mine?.button),
+      promo: oblast(promoZWebu, mine?.promo)
     });
     return plan;
   });

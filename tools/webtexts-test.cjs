@@ -492,8 +492,9 @@ if (compiled) {
    * Garance na webu. Zkouší se přes dnešek — období se zadává dnem
    * a měsícem, takže se dá nastavit tak, aby zrovna platilo.
    */
-  const dnes = new Date();
-  const dnesni = { day: dnes.getDate(), month: dnes.getMonth() + 1 };
+  /* Dnešek v Praze — skript na webu počítá pražský čas; kolem půlnoci se UTC liší o den */
+  const [, mPraha, dPraha] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).split('-').map(Number);
+  const dnesni = { day: dPraha, month: mPraha };
   const sGaranci = (extra) => run([], Object.assign({ xmas: Object.assign({
     on: true, fromDay: dnesni.day, fromMonth: dnesni.month,
     toDay: dnesni.day, toMonth: dnesni.month,
@@ -704,6 +705,40 @@ for (const field of ['fromMs', 'toMs', 'product', 'topbar', 'links', 'button',
   ev.dropEventOfPlan('a');
   check('smazaná změna si odnese událost',
     ev.listEvents().some(one => one.title === 'Doprava zdarma'), false);
+
+  /*
+   * Patrik (4. 12.): akční box se vystavil, ale po znovuotevření byl
+   * v aplikaci prázdný (natažení z webu oblast promo zahodilo) a další
+   * uložení ho smazalo i z webu.
+   */
+  {
+    const { setSetting } = require(path.join(DIST, 'db.js'));
+    setSetting('webTextsUrl', 'https://proj.supabase.co'); setSetting('webTextsKey', 'klic');
+    setSetting('webTextsPublicUrl', 'https://proj.supabase.co/storage/v1/object/public/web/plan.json');
+    let ulozeno = null;
+    const puvodni = global.fetch;
+    global.fetch = async (url, init = {}) => {
+      if (init.method === 'POST' || init.method === 'PUT') { ulozeno = String(init.body); return { ok: true, status: 200, text: async () => '', json: async () => ({}) }; }
+      if (String(url).includes('plan.json')) return ulozeno ? { ok: true, status: 200, json: async () => JSON.parse(ulozeno), text: async () => ulozeno } : { ok: false, status: 404, text: async () => '' };
+      return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+    };
+    answer = JSON.stringify({ kind: 'akce', title: 'Black Friday', note: '' });
+    const t = (cz) => ({ cz, sk: '', en: '' });
+    const za = (d) => webtexts.czLocal(Date.now() + d * 86_400_000);
+    await webtexts.saveWebPlan({ id: 'bf', name: 'Black Friday', from: za(-1), to: za(5),
+      topbar: { on: false, text: t('rozepsáno, zatím vypnuté') },
+      promo: { on: true, look: 'blackfriday', title: t('Black Friday'), text: t('-25 % na vše'), code: t('BLACK25'), countdown: 'date', countTo: za(3).slice(0, 16) } });
+    const st = await webtexts.loadWebTexts();
+    const bf = st.plans.find(one => one.id === 'bf');
+    check('akční box po natažení z webu zůstane (nadpis, kód, vzhled, odpočet)',
+      [bf && bf.promo.on, bf && bf.promo.title.cz, bf && bf.promo.code.cz, bf && bf.promo.look, bf && !!bf.promo.countTo],
+      [true, 'Black Friday', 'BLACK25', 'blackfriday', true]);
+    check('  vypnutá oblast s rozepsaným textem taky', [bf && bf.topbar.on, bf && bf.topbar.text.cz], [false, 'rozepsáno, zatím vypnuté']);
+    /* Opětovné uložení beze změny box nesmaže */
+    await webtexts.saveWebPlan(bf);
+    check('  a uložení ho nesmaže z webu', !!JSON.parse(ulozeno).plans.find(one => one.id === 'bf' && one.promo && one.promo.code.cz === 'BLACK25'), true);
+    global.fetch = puvodni;
+  }
 
   console.log(failed === 0 ? '\nvše sedí\n' : `\n${failed} nesedí\n`);
   process.exit(failed === 0 ? 0 : 1);
