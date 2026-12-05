@@ -13,7 +13,7 @@ import {
 } from '../../shared/zkusebna';
 import { getField, productParameters } from '../ptrans/xml';
 import { Obraz, nacti, novyObraz, uloz } from './png';
-import { barvaProduktu, zmensi } from './pixely';
+import { barvaProduktu, prevzorkuj, zmensi } from './pixely';
 import { najdiLatku } from './latka';
 import { kapesnicekZRohu } from './kapesnicek';
 import * as store from './store';
@@ -497,11 +497,55 @@ export async function zFotky(
 
 /** Adresy fotek produktu z katalogu — hlavní a pár dalších. */
 export function fotkyProduktu(kod: string, kolik = 3): string[] {
+  /* Vlastní fotky pro kabinu napřed — člověk je nahrál právě proto, že fotky z e-shopu nestačí */
+  const vlastni = vlastniFotky(kod).map(one => one.url);
   try {
     const row = getDb().prepare('SELECT image, images FROM products WHERE code = ?').get(kod) as { image?: string; images?: string } | undefined;
     const vse = [row?.image ?? '', ...String(row?.images ?? '').split('\n')].map(one => one.trim()).filter(Boolean);
-    return [...new Set(vse)].slice(0, kolik);
+    return [...new Set([...vlastni, ...vse])].slice(0, Math.max(kolik, vlastni.length + 1));
+  } catch { return vlastni.slice(0, kolik); }
+}
+
+/* ------------------------------------------------- vlastní fotky pro kabinu */
+
+/**
+ * Fotka výrobku pro kabinu, kterou nahrál člověk (Patrik, 5. 12.: „přidej
+ * i možnost dodat další foto jen k vytvoření vzoru pro kabinu, kdyby
+ * použité foto z eshopu nějak nedostačovalo"). Leží na disku u kabiny,
+ * na e-shop nejde; ve všem čtení fotek (rozpoznání, výřez, vzor, koncovky
+ * kšand, kontrola AI) je první.
+ */
+const VLASTNI = 'vlastni:';
+
+function slozkaVlastnich(kod: string): string {
+  return path.join(store.zkDir(), 'vlastni-fotky', String(kod).replace(/[^\w.-]+/g, '_'));
+}
+
+export function vlastniFotky(kod: string): { id: string; url: string; soubor: string }[] {
+  try {
+    const dir = slozkaVlastnich(kod);
+    if (!fs.existsSync(dir)) return [];
+    return fs.readdirSync(dir).filter(one => /\.(png|jpe?g|webp)$/i.test(one)).sort()
+      .map(one => ({ id: one, url: `${VLASTNI}${kod}/${one}`, soubor: path.join(dir, one) }));
   } catch { return []; }
+}
+
+export function pridejVlastniFotku(kod: string, data: Buffer): string {
+  const obraz = dekoduj(data);
+  if (obraz.sirka < 80 || obraz.vyska < 80) throw new Error('Fotka je moc malá — nahraj aspoň 300 × 300 bodů.');
+  const dir = slozkaVlastnich(kod);
+  fs.mkdirSync(dir, { recursive: true });
+  /* Uloží se jako PNG (čte se bez Electronu i ve zkouškách), zmenšená na rozumnou velikost */
+  const k = Math.min(1, 1600 / Math.max(obraz.sirka, obraz.vyska));
+  const mensi = k < 1 ? prevzorkuj(obraz, Math.round(obraz.sirka * k), Math.round(obraz.vyska * k)) : obraz;
+  const id = `${Date.now()}.png`;
+  fs.writeFileSync(path.join(dir, id), uloz(mensi));
+  return id;
+}
+
+export function smazVlastniFotku(kod: string, id: string): void {
+  const f = vlastniFotky(kod).find(one => one.id === id);
+  if (f) fs.unlinkSync(f.soubor);
 }
 
 /**
@@ -514,6 +558,11 @@ export function fotkyProduktu(kod: string, kolik = 3): string[] {
  */
 const fotkyVPameti = new Map<string, Obraz>();
 export async function stahniFotku(url: string): Promise<Obraz | null> {
+  if (url.startsWith(VLASTNI)) {
+    const [kod, id] = url.slice(VLASTNI.length).split('/');
+    const f = vlastniFotky(kod).find(one => one.id === id);
+    try { return f ? dekoduj(fs.readFileSync(f.soubor)) : null; } catch { return null; }
+  }
   const mam = fotkyVPameti.get(url);
   if (mam) return mam;
   const soubor = path.join(store.zkDir(), 'fotky', crypto.createHash('sha1').update(url).digest('hex'));

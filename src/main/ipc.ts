@@ -909,6 +909,12 @@ export function registerIpc() {
     zkusebna.vykresleni.nahledProduktu(String(kod ?? ''), postava ? String(postava) : undefined, Number(vyska) || undefined));
   handle('zk:produkty', (limit: number) => zkusebna.produktyPrehled(Number(limit) || 300));
   handle('zk:produkt', (kod: string, co: any) => zkusebna.upravProdukt(String(kod ?? ''), co ?? {}));
+  // Fotka pro kabinu od člověka (vzor, detail) — má přednost před fotkami z e-shopu
+  handle('zk:fotka-pridat', (kod: string, data: string) => zkusebna.pridejFotku(String(kod ?? ''), String(data ?? '')));
+  handle('zk:fotka-smazat', (kod: string, id: string) => zkusebna.smazFotku(String(kod ?? ''), String(id ?? '')));
+  // Kontrola AI u už vykreslených (bez nového kreslení)
+  handle('zk:kontrola-ai', (kody?: string[]) =>
+    zkusebna.zkontrolujAi(Array.isArray(kody) ? kody.map(String) : [], krok => emit('zk:katalog-krok', krok)));
   handle('zk:latka', (kod: string, cast: number, data: string) =>
     zkusebna.nahrajLatku(String(kod ?? ''), Number(cast ?? -1), String(data ?? '')));
   // Náhled běží na tomtéž skriptu, který se vkládá do e-shopu

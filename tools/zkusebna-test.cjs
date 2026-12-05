@@ -1938,6 +1938,54 @@ const vykresleniZkouska = async () => {
     vyk.nastavStavProduktu('REV1', 'schvaleno');
     ok('  schválení produktu platí pro všechny jeho kresby',
       store.vykresleni('REV1').filter(one => one.cast === -1).every(one => one.stav === 'schvaleno'));
+
+    /*
+     * Kontrola AI (Patrik, 5. 12.: „stále to není vůbec spolehlivé…
+     * jen rychle schvalování"): AI s viděním porovná výsledek s fotkami;
+     * co nesedí, se jednou nakreslí znovu s její výtkou.
+     */
+    const kontrola = require(path.join(DIST, 'zkusebna/kontrola.js'));
+    const odpovedi = [
+      { sedi: false, skore: 4, problemy: [{ kus: 'kravata', co: 'proužky jsou dvakrát širší než na fotce' }], oprava: 'Draw the stripes half as wide.' },
+      { sedi: true, skore: 8, problemy: [], oprava: '' }
+    ];
+    const dotazy = [];
+    kontrola.nastavZeptani(async (obrazky, text) => { dotazy.push({ obrazky: obrazky.length, text }); return { text: JSON.stringify(odpovedi[Math.min(dotazy.length - 1, 1)]), model: 'test' }; });
+    volani = 0; const zadani = [];
+    vyk.nastavKreslire(async (z, vstup, maska) => { volani += 1; zadani.push(z); return maluj(vstup, maska, vinovaSPruhy); });
+    vyk.nastavFotky(() => [fotka]);
+    const rk = await vyk.vykresliVse('vse', () => {}, ['REV1']);
+    const k1 = kontrola.platnaKontrola('REV1');
+    ok('kontrola AI: nesedí → jednou znovu s výtkou v zadání, pak sedí a výrobek je „ověřený"',
+      volani === 2 && dotazy.length === 2 && /REVIEW OF THE PREVIOUS ATTEMPT/.test(zadani[1] || '') && /stripes half as wide/.test(zadani[1] || '')
+        && rk.overeno === 1 && !!k1 && k1.sedi && dotazy[0].obrazky === 2,
+      `${volani} kresby, ${dotazy.length} kontroly, ověřeno ${rk.overeno} · ${k1 ? k1.skore : '-'}`);
+    ok('  kontrola zná složení a název výrobku', /consists of: necktie/.test(dotazy[0].text), dotazy[0].text.slice(0, 120));
+    /* Bez AI (zdarma): jen kontrola, nic se nepřekresluje */
+    dotazy.length = 0; volani = 0;
+    odpovedi[1] = odpovedi[0];
+    await new Promise(res => setTimeout(res, 5));
+    await vyk.vykresliKus('REV1', -1, 'dospely-bezny', { fotky: [fotka], nahradit: true });
+    volani = 0;
+    const kv = await vyk.zkontrolujVykreslene(['REV1']);
+    ok('  „Zkontrolovat AI" u vykresleného: nesedící se jen označí, nic se nekreslí',
+      dotazy.length === 1 && volani === 0 && kv.neoverena === 1 && !kontrola.platnaKontrola('REV1').sedi, `${dotazy.length} kontroly, ${volani} kreseb`);
+    await new Promise(res => setTimeout(res, 5));
+    /* Oprava dopadne hůř → zůstane původní kresba */
+    const pred = fs.readFileSync(store.vykresleni('REV1').find(one => one.postava === 'dospely-bezny' && one.cast === -1).soubor);
+    odpovedi[0] = { sedi: false, skore: 5, problemy: [{ kus: 'kravata', co: 'jiná barva' }], oprava: 'Use the burgundy colour.' };
+    odpovedi[1] = { sedi: false, skore: 2, problemy: [{ kus: 'kravata', co: 'úplně jiný vzor' }], oprava: 'x' };
+    dotazy.length = 0;
+    await vyk.vykresliVse('vse', () => {}, ['REV1']);
+    const po = fs.readFileSync(store.vykresleni('REV1').find(one => one.postava === 'dospely-bezny' && one.cast === -1).soubor);
+    const kp = kontrola.platnaKontrola('REV1');
+    ok('  oprava dopadla hůř → zůstává lepší původní kresba a její kontrola', !!kp && kp.skore === 5 && dotazy.length === 2,
+      `${dotazy.length} kontroly · skóre ${kp ? kp.skore : '-'} · soubor ${pred.length === po.length ? 'stejně velký' : 'jiný'}`);
+    vyk.nastavFotky(null);
+    kontrola.nastavZeptani(async () => { throw new Error('bez AI'); });
+    ok('kontrola AI: „sedí" jen s rozumným skóre', !kontrola.rozeberKontrolu('{"sedi":true,"skore":5,"problemy":[]}', 'm').sedi
+      && kontrola.rozeberKontrolu('{"sedi":true,"skore":8}', 'm').sedi && !kontrola.rozeberKontrolu('nesmysl', 'm').sedi);
+    vyk.nastavStavProduktu('REV1', 'schvaleno');
     ok('  stav pro mřížku podle hlavní postavy', vyk.stavKresby('REV1').stav === 'schvaleno');
     /* Přenos na jinou postavu = přetvarování podle šablon (tady na posunutou šablonu té samé) */
     const v = store.vykresleni('REV1').find(one => one.postava === 'dospely-bezny' && one.cast === -1);

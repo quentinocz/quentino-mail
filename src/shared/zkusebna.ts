@@ -1735,6 +1735,8 @@ export interface ZkNastaveni {
   kvalita: string;
   maska: boolean;
   strop: number;
+  /** Po vykreslení AI s viděním porovná výsledek s fotkami (a jednou opraví, co nesedí). */
+  kontrolaAi: boolean;
   kontakt: { text: string; telefon: string; mail: string };
   /** Odkaz na kategorii pro každý typ zboží a jazykovou verzi. */
   kategorie: Record<string, Record<string, string>>;
@@ -1769,6 +1771,8 @@ export interface ZkProduktRadek {
   ai: ZkRozpoznani | null;
   /** Fotky výrobku z katalogu (detail ve schvalování). */
   fotky?: string[];
+  /** Fotky pro kabinu, které nahrál člověk (vzor, detail) — mají přednost před fotkami z e-shopu. */
+  vlastniFotky?: { id: string; obraz: string }[];
   /** Poznámka pro AI kreslení (jeden pruh, lem…) */
   poznamka?: string;
   /** Jak se kreslí: určeno ručně ('' = automaticky) a co by bylo automaticky */
@@ -1810,6 +1814,8 @@ export interface ZkFrontaRadek {
   /** Má vykreslení od AI v kabině. */
   vykresleno: boolean;
   sada: boolean;
+  /** Kontrola AI s viděním (sedí na modelu k fotkám?) — jen platná, novější než vykreslení. */
+  kontrolaAi?: { sedi: boolean; skore: number; problemy: { kus: string; co: string }[] } | null;
 }
 
 /** Produkt vykreslený na modelu — řádek do okna (mřížka ke kontrole). */

@@ -979,7 +979,7 @@ export const api = {
     zadaniZpet: (klic: string) => call<void>('zk:zadani-zpet', klic),
     nastaveni: () => call<ZkNastaveni>('zk:nastaveni'),
     nastav: (co: Partial<{
-      klic: string; model: string; strop: number; kvalita: string; maska: boolean;
+      klic: string; model: string; strop: number; kvalita: string; maska: boolean; kontrolaAi: boolean;
       kategorie: Record<string, Record<string, string>>; ksandyDil: number;
       vyber: { detail?: string[]; karta?: string[]; kartaObrazek?: string[]; souvisejici?: string[] };
     }>) => call<void>('zk:nastav', co),
@@ -998,7 +998,7 @@ export const api = {
     vykresleni: () => call<ZkVykresleniProOkno[]>('zk:vykresleni'),
     vykresleniOdhad: (rozsah: 'chybi' | 'vse') => call<{ kusu: number; usd: number; zdarma?: number }>('zk:vykresleni-odhad', rozsah),
     vykresli: (rozsah: 'chybi' | 'vse', kody?: string[], bezAi = false) =>
-      call<{ hotovo: number; nesedi: number; chyb: number; posledniChyba: string; preskoceno?: number }>('zk:vykresli', rozsah, kody ?? [], bezAi),
+      call<{ hotovo: number; nesedi: number; chyb: number; posledniChyba: string; preskoceno?: number; overeno?: number; neoverena?: number }>('zk:vykresli', rozsah, kody ?? [], bezAi),
     vykresleniStav: (kod: string, cast: number, postava: string, stav: 'schvaleno' | 'zamitnuto' | 'hotovo') =>
       call<void>('zk:vykresleni-stav', kod, cast, postava, stav),
     /** Šablona dokreslená AI realisticky — jednou za postavu, látka dál z fotky. */
@@ -1032,6 +1032,12 @@ export const api = {
     produkt: (kod: string, co: Partial<{ typ: ZkVrstvaTyp | ''; varianta: string; hex: string; schvaleno: boolean; meritko: number }>) =>
       call<void>('zk:produkt', kod, co),
     /** Látka z nahrané fotky — `cast` −1 je hlavní kus, jinak kus sady. */
+    /** Fotka pro kabinu (vzor, detail), kterou nahrál člověk — vrací všechny vlastní fotky výrobku. */
+    fotkaPridat: (kod: string, data: string) => call<{ id: string; obraz: string }[]>('zk:fotka-pridat', kod, data),
+    fotkaSmazat: (kod: string, id: string) => call<{ id: string; obraz: string }[]>('zk:fotka-smazat', kod, id),
+    /** Kontrola AI u vykreslených výrobků bez nového kreslení (prázdné = všechny bez platné kontroly). */
+    kontrolaAi: (kody?: string[]) =>
+      call<{ overeno: number; neoverena: number; chyb: number; posledniChyba: string }>('zk:kontrola-ai', kody ?? []),
     latka: (kod: string, cast: number, data: string) =>
       call<{ hex: string; vzorek: string }>('zk:latka', kod, cast, data),
     nahled: () => call<ZkNahled>('zk:nahled'),

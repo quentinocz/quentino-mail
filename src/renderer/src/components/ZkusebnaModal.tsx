@@ -883,6 +883,23 @@ export default function ZkusebnaModal({ onClose }: { onClose: () => void }) {
             </section>
 
             <section>
+              <h3>Kontrola AI po vykreslení</h3>
+              <p className="desc">
+                AI s viděním porovná každý vykreslený výrobek s jeho fotkami — druh a tvar, barvy, vzor
+                a jeho velikost, kůži a kov kšand, kapesníček. Co sedí, je „Ověřené AI" a schválí se
+                jedním tlačítkem; co ne, se jednou nakreslí znovu s konkrétní výtkou a jinak zůstane
+                ke kontrole s důvodem. Stojí jen čtení obrázků, pár haléřů za výrobek.
+              </p>
+              <label className="zk-zaskrt">
+                <input type="checkbox" checked={nastaveni.kontrolaAi} onChange={async e => {
+                  await api.zk.nastav({ kontrolaAi: e.target.checked });
+                  setNastaveni(await api.zk.nastaveni());
+                }} />
+                kontrolovat výsledek AI
+              </label>
+            </section>
+
+            <section>
               <h3>Rádi poradíme osobně</h3>
               <p className="desc">
                 Tahle věta je v kabině vidět pořád. Kdo si není jistý, je přesně ten, kdo zavolá —
@@ -1100,7 +1117,7 @@ const KRESBA: Record<ZkFrontaRadek['kresba'], { nazev: string; trida: string }> 
   zamitnuto: { nazev: 'zamítnuto', trida: 'pryc' }
 };
 
-type FiltrFronty = 'kontrola' | 'nesedi' | 'nevykresleno' | 'schvalene' | 'vse';
+type FiltrFronty = 'kontrola' | 'overeno' | 'nesedi' | 'nevykresleno' | 'schvalene' | 'vse';
 
 const bezDiakritiky = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -1113,6 +1130,22 @@ function Odpocet({ od }: { od: string }) {
 }
 
 /** Karta v mřížce: náhled na modelu se načte, až když je karta vidět. */
+/**
+ * Výsledek kontroly AI (Patrik, 5. 12.: „chci se co nejvíce vyhnout ruční
+ * kontrole… jen rychle schvalování"): AI s viděním porovnala výrobek na
+ * modelu s fotkami. Ověřené se dají schválit naráz, nesedící mají důvod.
+ */
+const NAZEV_KUSU: Record<string, string> = {
+  kravata: 'Kravata', regata: 'Regata', motylek: 'Motýlek', ksandy: 'Kšandy', kapesnicek: 'Kapesníček', celek: 'Celkově'
+};
+
+function OdznakKontroly({ k }: { k: ZkFrontaRadek['kontrolaAi'] }) {
+  if (!k) return null;
+  return k.sedi
+    ? <em className="zk-odznak zk-odznak-ai-ok" data-tip={`AI porovnala výrobek na modelu s fotkami a sedí (${k.skore}/10)`}>AI: sedí</em>
+    : <em className="zk-odznak zk-odznak-ai-ne" data-tip={k.problemy.map(one => one.co).join(' · ') || 'AI: neodpovídá fotkám'}>AI: nesedí</em>;
+}
+
 function KartaProduktu({ p, nahled, vybrany, onVyber, onNacti, onOtevri }: {
   p: ZkFrontaRadek;
   nahled: { obraz: string; vykresleno: boolean } | string | undefined;
@@ -1159,8 +1192,12 @@ function KartaProduktu({ p, nahled, vybrany, onVyber, onNacti, onOtevri }: {
           <em className={`zk-odznak ${stav.trida}`}>{p.kresliSe ? 'kreslí se…' : stav.nazev}</em>
           {p.sada && <em className="zk-odznak">sada</em>}
           {p.zdroj && ZDROJ[p.zdroj] && p.kresba !== 'zadne' && <em className="zk-odznak" data-tip={ZDROJ[p.zdroj].tip}>{ZDROJ[p.zdroj].nazev}</em>}
+          <OdznakKontroly k={p.kontrolaAi} />
         </span>
         {p.potiz && p.kresba === 'nesedi' && !p.kresliSe && <span className="zk-karta-potiz" title={p.potiz}>{p.potiz}</span>}
+        {!p.potiz && p.kontrolaAi && !p.kontrolaAi.sedi && p.kontrolaAi.problemy[0] && !p.kresliSe && (
+          <span className="zk-karta-potiz" title={p.kontrolaAi.problemy.map(one => one.co).join(' · ')}>{p.kontrolaAi.problemy[0].co}</span>
+        )}
       </div>
     </div>
   );
@@ -1236,7 +1273,8 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
       (!q || bezDiakritiky(`${one.nazev} ${one.kod}`).includes(q)) && (
         filtr === 'vse' ? true
           : filtr === 'kontrola' ? one.kresba === 'hotovo'
-            : filtr === 'nesedi' ? one.kresba === 'nesedi'
+            : filtr === 'overeno' ? one.kresba === 'hotovo' && !!one.kontrolaAi?.sedi
+            : filtr === 'nesedi' ? one.kresba === 'nesedi' || (one.kresba === 'hotovo' && !!one.kontrolaAi && !one.kontrolaAi.sedi)
               : filtr === 'nevykresleno' ? one.kresba === 'zadne'
                 : one.kresba === 'schvaleno' || one.schvaleno));
   }, [fronta, filtr, hledat]);
@@ -1279,8 +1317,20 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
     setBehu(n => n + 1);
     try {
       const r = await api.zk.vykresli(rozsah, kody, bezAi);
-      toast(`Vykresleno ${r.hotovo}${r.nesedi ? `, ${r.nesedi} ke kontrole` : ''}${r.preskoceno ? `, ${r.preskoceno} potřebuje AI (vynecháno)` : ''}${r.chyb ? `, ${r.chyb} chyb: ${r.posledniChyba}` : ''}.`,
+      toast(`Vykresleno ${r.hotovo}${r.nesedi ? `, ${r.nesedi} ke kontrole` : ''}${r.preskoceno ? `, ${r.preskoceno} potřebuje AI (vynecháno)` : ''}${r.chyb ? `, ${r.chyb} chyb: ${r.posledniChyba}` : ''}.`
+        + (r.overeno || r.neoverena ? ` Kontrola AI: ${r.overeno ?? 0} sedí, ${r.neoverena ?? 0} nesedí.` : ''),
         r.chyb ? 'error' : 'info');
+    } catch (e: any) { toast(e.message, 'error'); }
+    setBehu(n => n - 1);
+    setPracuje('');
+    await nactiFrontu();
+  };
+
+  const kontrolujAi = async (kody?: string[]) => {
+    setBehu(n => n + 1);
+    try {
+      const r = await api.zk.kontrolaAi(kody);
+      toast(`Kontrola AI: ${r.overeno} sedí, ${r.neoverena} nesedí${r.chyb ? `, ${r.chyb} chyb: ${r.posledniChyba}` : ''}.`, r.chyb ? 'error' : 'info');
     } catch (e: any) { toast(e.message, 'error'); }
     setBehu(n => n - 1);
     setPracuje('');
@@ -1334,7 +1384,9 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
     vse: fronta.length,
     schvaleno: fronta.filter(one => one.kresba === 'schvaleno').length,
     kontrola: fronta.filter(one => one.kresba === 'hotovo').length,
-    nesedi: fronta.filter(one => one.kresba === 'nesedi').length,
+    overeno: fronta.filter(one => one.kresba === 'hotovo' && one.kontrolaAi?.sedi).length,
+    bezKontroly: fronta.filter(one => (one.kresba === 'hotovo' || one.kresba === 'nesedi') && !one.kontrolaAi && !one.kresliSe).length,
+    nesedi: fronta.filter(one => one.kresba === 'nesedi' || (one.kresba === 'hotovo' && one.kontrolaAi && !one.kontrolaAi.sedi)).length,
     nevykresleno: fronta.filter(one => one.kresba === 'zadne').length,
     kresli: fronta.filter(one => one.kresliSe).length
   };
@@ -1342,6 +1394,41 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   const cena = (n: number) => (zaKus ? ` · ~${(Math.round(n * zaKus * 100) / 100).toLocaleString('cs-CZ')} $` : '');
   const nahled = ted ? nahledy[ted.kod] : undefined;
   const def = ted?.typ ? vrstvaDef(ted.typ) : null;
+
+  const [nahravamFotku, setNahravamFotku] = useState(false);
+  const pridejFotku = () => {
+    if (!ted) return;
+    const kodTed = ted.kod;
+    const vstup = document.createElement('input');
+    vstup.type = 'file';
+    vstup.accept = 'image/png,image/jpeg,image/webp';
+    vstup.onchange = () => {
+      const soubor = vstup.files?.[0];
+      if (!soubor) return;
+      const cteni = new FileReader();
+      cteni.onload = async () => {
+        setNahravamFotku(true);
+        try {
+          const vlastni = await api.zk.fotkaPridat(kodTed, String(cteni.result || ''));
+          setDetail(d => (d && d.kod === kodTed ? { ...d, vlastniFotky: vlastni } : d));
+          zahodNahled(kodTed);
+          toast('Fotka pro kabinu je uložená — Vykreslit znovu (R) ji použije jako první.', 'info');
+        } catch (e: any) { toast(e.message, 'error'); }
+        setNahravamFotku(false);
+      };
+      cteni.readAsDataURL(soubor);
+    };
+    vstup.click();
+  };
+  const smazFotku = async (id: string) => {
+    if (!ted) return;
+    const kodTed = ted.kod;
+    try {
+      const vlastni = await api.zk.fotkaSmazat(kodTed, id);
+      setDetail(d => (d && d.kod === kodTed ? { ...d, vlastniFotky: vlastni } : d));
+      zahodNahled(kodTed);
+    } catch (e: any) { toast(e.message, 'error'); }
+  };
 
   const ulozPoznamku = async (text: string) => {
     if (!ted || text === (detail?.poznamka ?? '')) return;
@@ -1376,6 +1463,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             <span className="desc">{ted.kod}{ted.sada ? ' · sada' : ''}{!ted.skladem ? ' · není skladem' : ''}</span>
             <em className={`zk-odznak ${KRESBA[ted.kresba].trida}`}>{ted.kresliSe ? 'kreslí se…' : KRESBA[ted.kresba].nazev}</em>
             {ted.zdroj && ZDROJ[ted.zdroj] && ted.kresba !== 'zadne' && <em className="zk-odznak" data-tip={ZDROJ[ted.zdroj].tip}>{ZDROJ[ted.zdroj].nazev}</em>}
+            <OdznakKontroly k={ted.kontrolaAi} />
           </div>
           <div className="zk-schvaleni-tlacitka">
             {ted.kresba !== 'zadne' && (
@@ -1395,6 +1483,11 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             {ted.kresba === 'schvaleno' && <button className="btn ghost" onClick={() => void schval('zrusit')}>Zrušit schválení</button>}
           </div>
           {ted.potiz && <p className="zk-potiz">{ted.potiz}</p>}
+          {ted.kontrolaAi && !ted.kontrolaAi.sedi && ted.kontrolaAi.problemy.length > 0 && (
+            <ul className="zk-kontrola-ai">
+              {ted.kontrolaAi.problemy.map((one, i) => <li key={i}><b>{NAZEV_KUSU[one.kus] ?? one.kus}:</b> {one.co}</li>)}
+            </ul>
+          )}
           {ted.kresba === 'zadne' && !ted.kresliSe && !ted.potiz && (
             <p className="desc">{zdarmaZFotky
               ? 'Zatím je na modelu náhled z fotky. „Vykreslit z fotky" ho uloží jako hotové vykreslení (zdarma, bez AI).'
@@ -1436,13 +1529,24 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             )}
           </div>
 
-          {(detail?.fotky?.length ?? 0) > 0 && (
-            <div className="zk-schvaleni-fotky">
-              {detail!.fotky!.map((url, i) => (
-                <figure key={i}><img src={url} alt="" loading="lazy" /><figcaption>fotka {i + 1}</figcaption></figure>
-              ))}
-            </div>
-          )}
+          <div className="zk-schvaleni-fotky">
+            {/* Patrik (5. 12.): „možnost dodat další foto jen k vytvoření vzoru pro kabinu" */}
+            {(detail?.vlastniFotky ?? []).map(one => (
+              <figure key={one.id} className="zk-vlastni-fotka">
+                <img src={one.obraz} alt="" />
+                <figcaption>pro kabinu</figcaption>
+                <button className="icon-btn" data-tip="Odebrat fotku pro kabinu" onClick={() => void smazFotku(one.id)}><Icon name="x" size={12} /></button>
+              </figure>
+            ))}
+            {(detail?.fotky ?? []).map((url, i) => (
+              <figure key={i}><img src={url} alt="" loading="lazy" /><figcaption>fotka {i + 1}</figcaption></figure>
+            ))}
+            <button className="zk-pridat-fotku" disabled={nahravamFotku} onClick={pridejFotku}
+              data-tip="Fotka jen pro kabinu (na e-shop nejde): rozložená látka, detail vzoru, kšandy celé i s koncovkami. Použije se jako první — pro vzor, jeho velikost, koncovky i kontrolu AI. Pak dej Vykreslit znovu.">
+              {nahravamFotku ? <span className="spin" /> : <Icon name="upload" size={16} />}
+              <span>Fotka pro kabinu</span>
+            </button>
+          </div>
         </div>
 
         {!otevreno && (
@@ -1463,7 +1567,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
         <div className="zk-lista-radek">
           <div className="pk-seg zk-filtry" role="group" aria-label="Které produkty">
             {([['vse', 'Vše', pocty.vse], ['nevykresleno', 'Nevykreslené', pocty.nevykresleno], ['kontrola', 'Ke kontrole', pocty.kontrola],
-              ['nesedi', 'Nesedí', pocty.nesedi], ['schvalene', 'Schválené', pocty.schvaleno]] as [FiltrFronty, string, number][]).map(([id, nazev, n]) => (
+              ['overeno', 'Ověřené AI', pocty.overeno], ['nesedi', 'Nesedí', pocty.nesedi], ['schvalene', 'Schválené', pocty.schvaleno]] as [FiltrFronty, string, number][]).map(([id, nazev, n]) => (
               <button key={id} className={`pk-seg-btn ${filtr === id ? 'on' : ''}`} onClick={() => { setFiltr(id); setKod(''); }}>
                 {nazev} <span className="zk-pocet">{n}</span>
               </button>
@@ -1505,6 +1609,18 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             <button className="btn ghost" disabled={!odhad?.zdarma} onClick={() => void vykresli('chybi', undefined, true)}
               data-tip="Nakreslí hned a zdarma všechno, co jde bez AI: motýlky z fotky, kšandy vzorkem, kapesníčky s lemem — i ty, které dřív (neschválené) kreslila AI. Zbytek nechá na AI.">
               <Icon name="image" size={13} /> Bez AI{odhad?.zdarma ? ` (${odhad.zdarma})` : ''} · zdarma
+            </button>
+          )}
+          {!(vybrane.size > 0 && pohled === 'mrizka') && pocty.overeno > 0 && (
+            <button className="btn ghost" onClick={() => void schval('schvalit', fronta.filter(one => one.kresba === 'hotovo' && one.kontrolaAi?.sedi).map(one => one.kod))}
+              data-tip="Schválí naráz všechno, co AI porovnala s fotkami výrobku a sedí (druh, barvy, vzor, velikost vzoru, kůže a kov). Nesedící zůstanou ke kontrole s důvodem.">
+              <Icon name="check" size={13} /> Schválit ověřené AI ({pocty.overeno})
+            </button>
+          )}
+          {!(vybrane.size > 0 && pohled === 'mrizka') && pocty.bezKontroly > 0 && (
+            <button className="btn ghost" onClick={() => void kontrolujAi()}
+              data-tip="AI porovná už vykreslené výrobky s jejich fotkami (jen čtení obrázků, pár haléřů za výrobek, nic se nekreslí). Nové vykreslení se kontroluje samo.">
+              <Icon name="eye" size={13} /> Zkontrolovat AI ({pocty.bezKontroly})
             </button>
           )}
           <label className="zk-naraz" data-tip="Kolik kusů kreslí AI současně. Při hlášce o limitu (rate limit) uber.">

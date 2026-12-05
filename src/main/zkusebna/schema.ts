@@ -128,6 +128,19 @@ CREATE TABLE IF NOT EXISTS zk_zpusob (
   PRIMARY KEY (kod, dil)
 );
 
+-- Kontrola výsledku AI s viděním: sedí vykreslení na modelu k fotkám
+-- výrobku? Co nesedí, je česky v „problemy" (JSON), anglicky v „oprava"
+-- (pro další pokus kreslení). Platí pro vykreslení starší než „kdy".
+CREATE TABLE IF NOT EXISTS zk_kontrola (
+  kod TEXT PRIMARY KEY,
+  sedi INTEGER NOT NULL DEFAULT 0,
+  skore REAL NOT NULL DEFAULT 0,
+  problemy TEXT NOT NULL DEFAULT '',
+  oprava TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  kdy TEXT NOT NULL DEFAULT ''
+);
+
 -- Uložené vzhledy. V aplikaci kvůli ukázkám a zkoušení; zákazníkovy vzhledy
 -- zůstávají v jeho prohlížeči, do aplikace neputují.
 CREATE TABLE IF NOT EXISTS zk_vzhledy (

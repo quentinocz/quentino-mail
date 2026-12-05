@@ -870,7 +870,13 @@ export async function vykresliKus(
   kod: string,
   cast: number,
   postavaId: string,
-  moznosti: { fotky?: Obraz[]; nahradit?: boolean; bezPrenosu?: boolean; bezAi?: boolean; opravaVzoru?: number } = {}
+  moznosti: {
+    fotky?: Obraz[]; nahradit?: boolean; bezPrenosu?: boolean; bezAi?: boolean; opravaVzoru?: number;
+    /** Co kontrola AI vytkla minulému pokusu (anglicky, pro kreslíře) */
+    oprava?: string;
+    /** Způsob kreslení pro tenhle pokus (kontrola: z fotky nesedí → AI) */
+    zpusob?: store.ZkZpusob;
+  } = {}
 ): Promise<VykresleniVysledek> {
   let row = store.produktyRows().find(one => one.kod === kod);
   if (!row || !row.typ) throw new Error('Produkt v kabině není zařazený.');
@@ -904,7 +910,7 @@ export async function vykresliKus(
    *  - ostatní: AI do tvaru šablony.
    * Člověk to může u výrobku přepnout (Způsob v detailu).
    */
-  const zpusob = zpusobKresleni(kod, cast, druh, !!kus.vzorek);
+  const zpusob = moznosti.zpusob || zpusobKresleni(kod, cast, druh, !!kus.vzorek);
 
   if (zpusob === 'vzorek' && druh === 'ksandy') {
     /*
@@ -1163,7 +1169,8 @@ export async function vykresliKus(
     }) + (moznosti.opravaVzoru && rozpoznany?.mira?.motivu
       ? ` CORRECTION: in the previous attempt the pattern motifs came out ${Math.round(moznosti.opravaVzoru * 10) / 10} times too ${moznosti.opravaVzoru > 1 ? 'LARGE' : 'SMALL'}.`
         + ` Draw them ${moznosti.opravaVzoru > 1 ? 'smaller' : 'larger'}: exactly ${rozpoznany.mira.motivu} motif repeats across the blade width (${rozpoznany.mira.cm} cm), each repeat about ${Math.round((rozpoznany.mira.cm / rozpoznany.mira.motivu) * 10) / 10} cm, as on the product photo.`
-      : '');
+      : '')
+    + (moznosti.oprava ? ` REVIEW OF THE PREVIOUS ATTEMPT — it did not match the product photos, fix exactly this: ${moznosti.oprava.slice(0, 600)}` : '');
   const W = r.W; const H = r.H;
   /*
    * Motýlek: skutečná fotka výrobku, vyříznutá a srovnaná na velikost
@@ -2133,7 +2140,7 @@ export async function vykresliVse(
   kody?: string[],
   /** Jen to, co jde bez AI (fotka, vzorek, lem) — zdarma a hned */
   bezAi = false
-): Promise<{ hotovo: number; nesedi: number; chyb: number; posledniChyba: string; preskoceno: number }> {
+): Promise<{ hotovo: number; nesedi: number; chyb: number; posledniChyba: string; preskoceno: number; overeno: number; neoverena: number }> {
   /* Co má kresbu na hlavní postavě a chybí jinde, se dopočítá hned a zadarmo */
   const katalog = new Map(proKabinu(5000, true, true).map(one => [one.kod, one]));
   for (const v of store.vykresleni()) {
@@ -2182,8 +2189,93 @@ export async function vykresliVse(
       }
     });
   } catch { /* chyba je v posledniChyba */ }
+  /* Kontrola AI: sedí výsledek k fotkám? Co ne, jednou znovu s výtkou */
+  let overeno = 0; let neoverena = 0;
+  const kontrola = await import('./kontrola');
+  if (kontrola.zapnuta()) {
+    const kodyKontroly = [...new Set(ukoly.map(one => one.kod))];
+    let i = 0;
+    await poSkupinach(kodyKontroly, soubezne(), async kod => {
+      i += 1;
+      hlas?.({ hotovo: dokonceno, celkem: ukoly.length, co: `Kontroluji výsledek AI (${i} z ${kodyKontroly.length})`, kod, faze: 'kresli' });
+      try {
+        const k = await kontrolaAOprava(kod, katalog.get(kod)?.proVek, bezAi, kontrola);
+        if (k) { if (k.sedi) overeno += 1; else neoverena += 1; }
+      } catch { /* kontrola je nadstavba — bez ní zůstává výsledek ke kontrole člověkem */ }
+    });
+  }
   setSetting('zkVykreslenoKdy', new Date().toISOString());
-  return { hotovo, nesedi, chyb, posledniChyba, preskoceno };
+  return { hotovo, nesedi, chyb, posledniChyba, preskoceno, overeno, neoverena };
+}
+
+/** Kontrola AI u už vykreslených výrobků, bez nového kreslení (to, co se kreslilo dřív, než kontrola byla). */
+export async function zkontrolujVykreslene(
+  kody: string[], hlas?: (p: { hotovo: number; celkem: number; co: string }) => void
+): Promise<{ overeno: number; neoverena: number; chyb: number; posledniChyba: string }> {
+  const kontrola = await import('./kontrola');
+  const katalog = new Map(proKabinu(5000, true, true).map(one => [one.kod, one]));
+  const seznam = (kody.length ? kody : store.produktyRows().map(one => one.kod))
+    .filter(kod => store.vykresleni(kod).some(one => one.soubor && fs.existsSync(one.soubor)) && !kontrola.platnaKontrola(kod));
+  let overeno = 0; let neoverena = 0; let chyb = 0; let posledniChyba = ''; let hotovo = 0;
+  await poSkupinach(seznam, soubezne(), async kod => {
+    try {
+      const k = await kontrolaAOprava(kod, katalog.get(kod)?.proVek, true, kontrola);
+      if (k) { if (k.sedi) overeno += 1; else neoverena += 1; }
+    } catch (e: any) { chyb += 1; posledniChyba = String(e?.message ?? e); }
+    hotovo += 1;
+    hlas?.({ hotovo, celkem: seznam.length, co: `Kontrola AI ${hotovo} z ${seznam.length}` });
+  });
+  return { overeno, neoverena, chyb, posledniChyba };
+}
+
+/**
+ * Kontrola jednoho výrobku a — když nesedí a smí se kreslit AI — jeden
+ * opravný pokus u kusů, kterých se výtka týká. Lepší z obou zůstane:
+ * když AI dopadne hůř než původní výřez z fotky, vrátí se původní.
+ * Kšandy se znovu nekreslí (AI dělá spony obří a vzor dvakrát větší) —
+ * zůstanou ke kontrole s důvodem.
+ */
+async function kontrolaAOprava(
+  kod: string, proVek: ZkVek[] | undefined, bezAi: boolean, kontrola: typeof import('./kontrola')
+): Promise<import('./kontrola').ZkKontrolaAi | null> {
+  const hlavni = hlavniPostava(proVek);
+  if (!hlavni) return null;
+  const naHlavni = () => store.vykresleni(kod).filter(one => one.postava === hlavni && one.soubor && fs.existsSync(one.soubor));
+  if (!naHlavni().length) return null;
+  const nahled = () => nacti(Buffer.from(nahledProduktu(kod, hlavni, 720).obraz.split(',')[1], 'base64'));
+  const podklad = fotkyNaZkousku?.(kod) ?? undefined;
+  let k = await kontrola.zkontrolujProdukt(kod, nahled(), podklad);
+  if (k.sedi || bezAi || !k.oprava) return k;
+  const row = store.produktyRows().find(one => one.kod === kod);
+  if (!row) return k;
+  const zaloha: { v: store.ZkVykresleniRow; soubory: [string, Buffer][] }[] = [];
+  let znovu = 0;
+  for (const cast of kontrola.kusySProblemem(row, k)) {
+    const kus = cast < 0 ? row : row.casti?.[cast];
+    if (!kus || druhKusu(kus.typ as ZkVrstvaTyp, kus.varianta) === 'ksandy') continue;
+    const v = naHlavni().find(one => one.cast === cast);
+    if (v) {
+      zaloha.push({ v, soubory: [v.soubor, v.nahled, cestaTvaru(v.soubor)].filter(f => f && fs.existsSync(f)).map(f => [f, fs.readFileSync(f)] as [string, Buffer]) });
+    }
+    try {
+      await vykresliKus(kod, cast, hlavni, { nahradit: true, oprava: k.oprava, zpusob: 'ai' });
+      znovu += 1;
+    } catch { /* pokus nevyšel — zůstává původní */ }
+  }
+  if (!znovu) return k;
+  const druha = await kontrola.zkontrolujProdukt(kod, nahled(), podklad);
+  if (druha.skore < k.skore && zaloha.length) {
+    /* Oprava dopadla hůř — zpátky původní kresby, kontrola k nim */
+    for (const z of zaloha) {
+      for (const [f, data] of z.soubory) fs.writeFileSync(f, data);
+      store.zapisVykresleni(z.v);
+      prenesNaDalsi(kod, z.v.cast, hlavni);
+    }
+    k = { ...k, kdy: new Date().toISOString() };
+    kontrola.ulozKontrolu(kod, k);
+    return k;
+  }
+  return druha;
 }
 
 /**

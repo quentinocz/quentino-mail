@@ -272,13 +272,20 @@ export const ZKUSEBNA: HelpTopic = {
       + 'produkty naráz. U jedné šablony tlačítko [Realisticky]; zpět na kreslenou [Vrátit kreslenou].',
     'AI kreslí jen to, co jinak nejde. Motýlek se vezme rovnou z fotky výrobku (skutečný tvar i vzor, velikost '
       + 'z e-shopu); z fotky sady ho AI jen vystřihne. Kšandy: látka z fotky pásku ve skutečné velikosti (když na fotce '
-      + 'pásek není čistý, úplet v barvě výrobku), přezka a klipy nakreslené, koncovky (kožené poutko, klip, otvírák, zlatý klip) i pruh látky s potiskem se berou přímo z první fotky výrobku ve skutečné velikosti; kde fotka nejde, kreslí se a kožená poutka jen u kšand „s pravou kůží“. Kapesníček bez AI: horní špička z fotky výrobku ve skutečné velikosti (lem i vzor jako na fotce), složený na kartičce vyříznutý celý. Náhled sady s kšandami a kapesníčkem ukáže model bez saka i se sakem. Kapesníček sady dostane látku motýlku; motýlek ze sady AI vystřihne na klíčovací barvě, ať bílá látka nesplyne s pozadím. '
+      + 'pásek není čistý, úplet v barvě výrobku), přezka a klipy nakreslené, koncovky (kožené poutko, klip, otvírák, zlatý klip) i pruh látky s potiskem se berou přímo z první fotky výrobku ve skutečné velikosti; kde fotka nejde, kreslí se a kožená poutka jen u kšand „s pravou kůží“. Kapesníček bez AI: horní špička z fotky výrobku ve skutečné velikosti (lem i vzor jako na fotce), složený na kartičce vyříznutý celý. Náhled sady s kšandami a kapesníčkem ukáže model bez saka i se sakem. Co je v sadě, se pozná z názvu i nadpisu popisu na e-shopu (regata s kapesníčkem, motýlek včetně kapesníčku); kus, o kterém e-shop nepíše, se nepřidá. Kus sady, který z fotky vystřihnout nejde (motýlek ležící na kšandách, kapesníček pod motýlkem), má tvar šablony a vlastní látku z místa, kde ho na fotce našlo rozpoznání. '
       + 'Kapesníček s lemem má barvy a šířku lemu změřené z fotky. Kravaty, regaty a ostatní '
       + 'kapesníčky kreslí AI přesně do tvaru šablony. Štítek na kartě říká, odkud kresba je.',
     '[Bez AI] nakreslí hned a zdarma všechno, co jde bez AI. V detailu jde u výrobku přepnout, jak se kreslí '
       + '(třeba kravatu vzorkem, když AI netrefí velikost vzoru). Nesedící jde [Přesto použít].',
+    'Kontrola AI: po vykreslení AI s viděním porovná výrobek na modelu s jeho fotkami (druh a tvar, barvy, vzor '
+      + 'a jeho velikost, kůže a kov kšand, kapesníček). Co sedí, má štítek „AI: sedí" a [Schválit ověřené AI] to schválí '
+      + 'naráz; co nesedí, se jednou nakreslí znovu s její výtkou (lepší z obou zůstane) a jinak má štítek „AI: nesedí" '
+      + 's důvodem. U dřív vykreslených spustíš kontrolu tlačítkem [Zkontrolovat AI]. Vypnout jde v nastavení kabiny.',
     'V detailu produktu je Poznámka pro AI — napiš, co z fotek není poznat (jeden pruh ve třetině délky, '
       + 'zlatý lem kapesníčku, velikost motivu). Použije se při dalším vykreslení.',
+    'Když fotky z e-shopu nestačí (vzor je jen kousek, kšandy bez koncovek), přidej v detailu [Fotka pro kabinu] — '
+      + 'rozloženou látku, detail vzoru, kšandy celé. Na e-shop nejde; vzor, jeho velikost, koncovky i kontrola AI '
+      + 'ji vezmou jako první. Pak R (Vykreslit znovu).',
     'Body pro šablony doladíš přes [Upravit ve velkém]: model přes celé okno, bod chytíš myší nebo ho po '
       + 'kliknutí posouváš šipkami. Uloží se jen bod, se kterým jsi hýbal; [Vrátit poslední změnu] ho vrátí.'
   ]

@@ -2936,6 +2936,10 @@ for (const okno of OKNA) {
       nazev: el?.querySelector('.zk-schvaleni-nazev h3')?.textContent ?? '',
       model: !!el?.querySelector('.zk-schvaleni-model img'),
       fotek: el?.querySelectorAll('.zk-schvaleni-fotky figure').length ?? 0,
+      vlastni: el?.querySelectorAll('.zk-schvaleni-fotky .zk-vlastni-fotka').length ?? 0,
+      pridat: /Fotka pro kabinu/.test(el?.querySelector('.zk-pridat-fotku')?.textContent ?? ''),
+      odznakAi: el?.querySelector('.zk-odznak-ai-ok')?.textContent ?? '',
+      overitVse: [...document.querySelectorAll('.zk-lista button')].map(one => one.textContent.replace(/\s+/g, ' ').trim()).find(one => /ověřené AI/.test(one)) ?? '',
       tlacitka: [...(el?.querySelectorAll('.zk-schvaleni-tlacitka .btn') ?? [])].map(one => one.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
       /* Akce hned pod názvem, nad poznámkou a fotkami */
       nahore: !!el?.querySelector('.zk-detail-hlava .zk-schvaleni-tlacitka'),
@@ -2943,8 +2947,11 @@ for (const okno of OKNA) {
     };
   });
   say('  klik na kartu: velký náhled na modelu, fotky výrobku, schválit / znovu / zamítnout',
-    /květy/.test(schvaleni.nazev) && schvaleni.model && schvaleni.fotek === 3 && /Schválit a další/.test(schvaleni.tlacitka)
+    /květy/.test(schvaleni.nazev) && schvaleni.model && schvaleni.fotek === 4 && /Schválit a další/.test(schvaleni.tlacitka)
       && /Vykreslit znovu/.test(schvaleni.tlacitka) && /Zamítnout/.test(schvaleni.tlacitka) && schvaleni.nahore, schvaleni.tlacitka);
+  say('  fotka pro kabinu: nahraná je mezi fotkami první, tlačítko na další; kontrola AI má štítek a hromadné schválení',
+    schvaleni.vlastni === 1 && schvaleni.pridat && /AI: sedí/.test(schvaleni.odznakAi) && /Schválit ověřené AI \(1\)/.test(schvaleni.overitVse),
+    `${schvaleni.vlastni} vlastní · ${schvaleni.odznakAi} · ${schvaleni.overitVse}`);
   await page.locator('.zk-poznamka textarea').fill('jeden vodorovný pruh ve třetině délky');
   await page.locator('.zk-schvaleni-nazev h3').click();
   await page.waitForTimeout(300);
@@ -3020,7 +3027,7 @@ for (const okno of OKNA) {
       .find(one => /120 cm →/.test(one)) ?? ''
   }));
   say('nastavení drží klíč, model, strop i větu o osobní radě',
-    nastaveni.sekci.length === 10 && nastaveni.sekci.includes('Revize podkladů') && nastaveni.modely >= 2,
+    nastaveni.sekci.length === 11 && nastaveni.sekci.includes('Revize podkladů') && nastaveni.sekci.includes('Kontrola AI po vykreslení') && nastaveni.modely >= 2,
     nastaveni.sekci.join(' · '));
   /*
    * Cena za obrázek musí být vidět u každé kvality. Projet řetěz nízkou

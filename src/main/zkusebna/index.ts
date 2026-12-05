@@ -6,7 +6,8 @@ import {
   vrstvaDef, vzhledDoTextu, vzhledZTextu
 } from '../../shared/zkusebna';
 import { nacti, uloz } from './png';
-import { zalepDiryVrstvy, zmensi } from './pixely';
+import { prevzorkuj, zalepDiryVrstvy, zmensi } from './pixely';
+import * as kontrola from './kontrola';
 import * as store from './store';
 import * as vrstvy from './vrstvy';
 import * as obrazky from './obrazky';
@@ -376,8 +377,9 @@ export function zadaniZpet(klic: string): void {
 export function nastav(co: {
   klic?: string; model?: string; strop?: number; kvalita?: string; maska?: boolean;
   kategorie?: Record<string, Record<string, string>>; ksandyDil?: number;
-  vyber?: Partial<KabinaVyber>;
+  vyber?: Partial<KabinaVyber>; kontrolaAi?: boolean;
 }): void {
+  if (co.kontrolaAi !== undefined) setSetting('zkAiKontrola', co.kontrolaAi ? '1' : '0');
   if (co.klic !== undefined) setSetting('openaiApiKey', co.klic ? encrypt(co.klic) : '');
   if (co.model !== undefined) {
     setSetting('obrazkovyModel', co.model);
@@ -402,6 +404,7 @@ export function nastaveni() {
     kvalita: getSetting('obrazkyKvalita', 'high')!,
     maska: getSetting('zkMaska', '1') === '1',
     strop: Number(getSetting('obrazkyStrop', '40')) || 40,
+    kontrolaAi: kontrola.zapnuta(),
     kontakt: kontakt(),
     kategorie: kategorie(),
     ksandyDil: ksandyDil(),
@@ -534,9 +537,68 @@ export function fronta(): ZkFrontaRadek[] {
       kresliSe: rozpracovane.get(row.kod) ?? '',
       skladem: !!p && !p.vyprodano,
       vykresleno: vykreslene.has(row.kod),
-      sada: (row.casti?.length ?? 0) > 0
+      sada: (row.casti?.length ?? 0) > 0,
+      kontrolaAi: (() => { const k = kontrola.platnaKontrola(row.kod); return k ? { sedi: k.sedi, skore: k.skore, problemy: k.problemy } : null; })()
     };
   });
+}
+
+/**
+ * Fotka pro kabinu od člověka. Rozpoznání se zahodí (počítalo s jinými
+ * fotkami) a látka kusů se přečte znovu i z ní — příští vykreslení ji
+ * použije jako první.
+ */
+export async function pridejFotku(kod: string, data: string): Promise<{ id: string; obraz: string }[]> {
+  const surova = String(data || '').replace(/^data:[^,]*,/, '');
+  if (!surova) throw new Error('Fotka je prázdná.');
+  produkty.pridejVlastniFotku(kod, Buffer.from(surova, 'base64'));
+  await poZmeneFotek(kod);
+  return vlastniFotkyProOkno(kod);
+}
+
+export async function smazFotku(kod: string, id: string): Promise<{ id: string; obraz: string }[]> {
+  produkty.smazVlastniFotku(kod, id);
+  await poZmeneFotek(kod);
+  return vlastniFotkyProOkno(kod);
+}
+
+async function poZmeneFotek(kod: string): Promise<void> {
+  const row = store.produktyRows().find(one => one.kod === kod);
+  if (!row || !row.typ) return;
+  try {
+    const n = await produkty.zFotky(produkty.fotkyProduktu(kod, 6), row.typ, row.varianta, produkty.nazevProduktu(kod),
+      (row.casti ?? []).map(c => ({ typ: c.typ, varianta: c.varianta })));
+    const nahrane = produkty.nahraneLatky();
+    store.zapisProdukt({
+      ...row,
+      hex: row.rucne ? row.hex : (n.hex || row.hex),
+      vzorek: nahrane.has(kod) ? row.vzorek : (n.vzorek || row.vzorek),
+      vzorekCm: nahrane.has(kod) ? row.vzorekCm : (n.vzorek ? n.vzorekCm : row.vzorekCm),
+      casti: (row.casti ?? []).map((c, i) => {
+        const x = n.casti[i];
+        return x && x.vzorek && !nahrane.has(`${kod}~${i}`) ? { ...c, hex: x.hex || c.hex, vzorek: x.vzorek, vzorekCm: x.vzorekCm } : c;
+      }),
+      ai: null
+    });
+  } catch {
+    store.zapisProdukt({ ...row, ai: null });
+  }
+}
+
+function vlastniFotkyProOkno(kod: string): { id: string; obraz: string }[] {
+  return produkty.vlastniFotky(kod).map(one => {
+    try {
+      const o = produkty.dekoduj(fs.readFileSync(one.soubor));
+      const k = Math.min(1, 240 / Math.max(o.sirka, o.vyska));
+      const m = k < 1 ? prevzorkuj(o, Math.max(1, Math.round(o.sirka * k)), Math.max(1, Math.round(o.vyska * k))) : o;
+      return { id: one.id, obraz: `data:image/png;base64,${uloz(m).toString('base64')}` };
+    } catch { return { id: one.id, obraz: '' }; }
+  });
+}
+
+/** Kontrola AI u už vykreslených výrobků (bez nového kreslení) — pro to, co se kreslilo před kontrolou. */
+export async function zkontrolujAi(kody: string[], hlas?: (p: { hotovo: number; celkem: number; co: string }) => void) {
+  return vykresleniModul.zkontrolujVykreslene(kody, hlas);
 }
 
 export function produktDetail(kod: string): ZkProduktRadek | null {
@@ -544,7 +606,8 @@ export function produktDetail(kod: string): ZkProduktRadek | null {
   if (!row) return null;
   return {
     ...radekProduktu(row, produkty.proKabinu(5000, true, true).find(one => one.kod === kod)),
-    fotky: produkty.fotkyProduktu(kod, 6),
+    fotky: produkty.fotkyProduktu(kod, 6).filter(url => !url.startsWith('vlastni:')),
+    vlastniFotky: vlastniFotkyProOkno(kod),
     poznamka: store.poznamka(kod),
     zpusob: store.zpusob(kod, -1),
     zpusobAuto: row.typ ? vykresleniModul.zpusobAutomaticky(kod, -1, vykresleniModul.druhKusu(row.typ, row.varianta), !!row.vzorek) : 'ai'

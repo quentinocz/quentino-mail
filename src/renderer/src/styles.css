@@ -10763,6 +10763,18 @@ html[data-form-factor="phone"] .kat-preview { --kat-zoom: 0.38; }
 .zk-schvaleni-fotky img, .zk-schvaleni-fotky .zk-chybi { width: 92px; height: 92px; object-fit: contain; border-radius: 8px;
   background: #fff; border: 1px solid var(--border); display: block; }
 .zk-schvaleni-fotky figcaption { font-size: 10.5px; color: var(--text-3); text-align: center; }
+.zk-schvaleni-fotky .zk-vlastni-fotka { position: relative; }
+.zk-schvaleni-fotky .zk-vlastni-fotka img { border-color: var(--accent); }
+.zk-schvaleni-fotky .zk-vlastni-fotka figcaption { color: var(--accent-dark); font-weight: 600; }
+.zk-schvaleni-fotky .zk-vlastni-fotka .icon-btn { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; background: var(--surface); border-radius: 50%; }
+.zk-pridat-fotku { flex: 0 0 auto; width: 92px; height: 92px; border: 1px dashed var(--border-strong, var(--border)); border-radius: 8px;
+  background: transparent; color: var(--text-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font-size: 11px; cursor: pointer; text-align: center; padding: 4px; }
+.zk-pridat-fotku:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-dark); }
+.zk-kontrola-ai { margin: 0; padding: 8px 10px 8px 26px; border-radius: 8px; background: var(--danger-soft, rgba(220, 38, 38, 0.08));
+  color: var(--text-1, inherit); font-size: 12.5px; display: flex; flex-direction: column; gap: 3px; }
+.zk-odznak.zk-odznak-ai-ok { background: var(--ok-soft, #e6f6ec); color: var(--ok); }
+.zk-odznak.zk-odznak-ai-ne { background: var(--danger-soft, rgba(220, 38, 38, 0.12)); color: var(--danger, #b91c1c); }
 .zk-schvaleni-kus { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border: 1px solid var(--border); border-radius: 10px; }
 .zk-schvaleni-kus > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12.5px; }
 .zk-schvaleni-kus .desc { font-size: 11.5px; }

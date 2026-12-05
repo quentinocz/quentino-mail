@@ -170,18 +170,21 @@
   /* Příprava a schválení: jeden připravený ke schválení, jeden schválený, jeden bez přípravy */
   'zk:fronta': [
     { kod: 'KRA1', nazev: 'Barevná pánská bavlněná kravata s květy', obrazek: '', typ: 'kravata', varianta: 'kravata',
-      schvaleno: false, kontrola: '', kresba: 'hotovo', potiz: '', kresliSe: '', skladem: true, vykresleno: true, sada: false },
+      schvaleno: false, kontrola: '', kresba: 'hotovo', potiz: '', kresliSe: '', skladem: true, vykresleno: true, sada: false,
+      kontrolaAi: { sedi: true, skore: 8, problemy: [] } },
     { kod: 'MOT1', nazev: 'Motýlek kostkovaný', obrazek: '', typ: 'kravata', varianta: 'motylek',
       schvaleno: true, kontrola: '', kresba: 'schvaleno', potiz: '', kresliSe: '', skladem: true, vykresleno: true, sada: false },
     { kod: 'KS1', nazev: 'Kšandy béžové', obrazek: '', typ: 'ksandy', varianta: 'siroke',
       schvaleno: false, kontrola: '', kresba: 'zadne', potiz: '', kresliSe: new Date(Date.now() - 42000).toISOString(), skladem: true, vykresleno: false, sada: false },
     { kod: 'KAP1', nazev: 'Kapesníček bílý s lemem', obrazek: '', typ: 'kapesnicek', varianta: 'spicka',
-      schvaleno: false, kontrola: '', kresba: 'nesedi', potiz: 'Barvy se odchylují od fotky výrobku (shoda 21 %).', kresliSe: '', skladem: true, vykresleno: true, sada: false }
+      schvaleno: false, kontrola: '', kresba: 'nesedi', potiz: 'Barvy se odchylují od fotky výrobku (shoda 21 %).', kresliSe: '', skladem: true, vykresleno: true, sada: false,
+      kontrolaAi: { sedi: false, skore: 3, problemy: [{ kus: 'kapesnicek', co: 'lem je třikrát širší než na fotce' }] } }
   ],
   'zk:produkt-detail': { kod: 'KRA1', typ: 'kravata', varianta: 'kravata', hex: '#fcfdf7',
     vzorek: 'data:image/gif;base64,R0lGODlhAQABAIAAAMLCwgAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==',
     rucne: false, velikosti: false, schvaleno: false, nazev: 'Barevná pánská bavlněná kravata s květy', obrazek: '', cena: '599 Kč',
     vKabine: true, kontrola: '', meritko: 1, casti: [], fotky: ['', '', ''],
+    vlastniFotky: [{ id: '1.png', obraz: 'data:image/gif;base64,R0lGODlhAQABAIAAAMLCwgAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==' }],
     ai: { kdy: '2026-11-25T17:00:00.000Z', model: 'claude', verze: 2, poznamky: [],
       fotky: [{ url: '', druh: 'cely' }, { url: '', druh: 'detail' }, { url: '', druh: 'na_modelu' }],
       kusy: [{ druh: 'kravata', popis: 'bílá kravata s barevnými květy', typ: 'kravata', cast: -1, jistota: 0.9, zdroj: 'fotka',
