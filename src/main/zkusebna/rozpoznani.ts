@@ -484,6 +484,16 @@ async function latkaKusu(
       const celyKus = px.vyrizniObdelnik(fotka, ram);
       for (const strana of [96, 72, 52, 36]) {
         const kousek = px.vzorekLatky(celyKus, strana, 0.03, 'prumer');
+        /*
+         * Čtverec z celého rámečku může ležet na jiném kusu sady (krémový
+         * kapesníček pod puntíkovaným motýlkem, PMKV92). Barva musí sedět
+         * k tomu, co AI o kusu řekla — jinak radši jen barva.
+         */
+        if (kousek && hex) {
+          const [a, b, c] = prumer(kousek);
+          const [x, y, z] = hexNa(hex);
+          if (Math.abs(a - x) + Math.abs(b - y) + Math.abs(c - z) > (kus.vzor === 'jednobarevny' ? 90 : 200)) break;
+        }
         if (kousek) {
           vyrez = kousek;
           const naCm = m ? m.bodyNaCm : (kus.latka[2] * fotka.sirka) / Math.max(0.5, kus.latkaCm);

@@ -2,7 +2,7 @@ import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
 import { konceKsand, kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, pasky, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
 import { KoncovkaZFotky, bezLatkyPodKoncovkou, koncovkyZFotky, orizniPruh, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
-import { barvaZNazvu, najdiLatku, rozdilBarev } from './latka';
+import { barvaZNazvu, hexNaRgb, najdiLatku, rozdilBarev } from './latka';
 import { kapesnicekNaKarte, kapesnicekZRohu } from './kapesnicek';
 import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
 import { Obraz, nacti, novyObraz, uloz } from './png';
@@ -980,7 +980,12 @@ export async function vykresliKus(
    * kravatou, co dalšího je na fotce (kapesníček u motýlku). Kreslí se
    * pak s mírou vzoru a výsledek se proti ní zkontroluje.
    */
-  if (!row.ai && !moznosti.bezAi && !moznosti.fotky && !fotkyNaZkousku && zpusob !== 'vzorek' && zpusob !== 'lem') {
+  /*
+   * U sady se čte vždy, i „bez AI" (jen čtení fotek, pár haléřů, žádný
+   * obrázek): bez toho se nedá poznat, která látka je motýlek a která
+   * kapesníček — u PMKV92 se motýlek obarvil krémovým kapesníčkem pod ním.
+   */
+  if (!row.ai && (!moznosti.bezAi || sada) && !moznosti.fotky && !fotkyNaZkousku && zpusob !== 'vzorek' && zpusob !== 'lem') {
     try {
       const { rozpoznej } = await import('./rozpoznani');
       await rozpoznej(kod, { dokreslit: false });
@@ -1027,15 +1032,40 @@ export async function vykresliKus(
         roh.jistota < 0.5 ? 'Špička z fotky — kosočtverec na fotce nebyl zřetelný, zkontroluj.' : '', 'fotka', moznosti);
     }
   }
-  if (zpusob === 'lem' || (zpusob === 'fotka' && druh === 'kapesnicek' && /\blem(em|y|u)?\b/i.test(nazevProduktu(kod)))) {
+  /*
+   * Kus, který se z fotky vystřihnout nedá (motýlek ležící na kšandách,
+   * kapesníček složený pod motýlkem): tvar šablony a jeho vlastní látka
+   * z místa, kde ho na fotce našlo rozpoznání. Tvar tak vždycky sedí
+   * a vzor je ten pravý ve skutečném měřítku — místo přeskočení nebo
+   * AI, která tvar „dotvářela" (Patrik, 5. 12.: „tvar neodpovídá").
+   */
+  const sablonouSLatkou = (): VykresleniVysledek | null => {
+    const rozp = row.ai?.kusy.find(one => one.cast === cast);
+    const nahrana = nahraneLatky().has(cast < 0 ? kod : `${kod}~${cast}`);
+    /* Látka z místa, kde kus našlo rozpoznání; jednobarevný kus (krémový kapesníček pod motýlkem) stačí barvou */
+    const jde = kus.vzorek ? (!sada || nahrana || (!!rozp && rozp.zdroj !== 'barva')) : (!!rozp && !!kus.hex);
+    if (!jde) return null;
+    const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
+    const kovV = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
+    const vzorkem = vzorkemVeVyrezu(tvarV, kus, cast < 0 ? (row.meritko ?? 1) : 1, naCm * (r.W / r.w));
+    const hotovy = kovV ? px.slozeni([{ obraz: vzorkem }, { obraz: kovV }], r.W, r.H) : vzorkem;
+    return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, '', 'vzorek', moznosti);
+  };
+  /* „Lem" v názvu patří ke kapesníčku jen u samotného kapesníčku — „motýlek s béžovým lemem" (PMKV92) má lem na motýlku */
+  if (zpusob === 'lem' || (zpusob === 'fotka' && druh === 'kapesnicek' && cast < 0 && /\blem(em|y|u)?\b/i.test(nazevProduktu(kod)))) {
     const lem = kapesnicekSLemem(tvarVyrezu, cele, naCm * (r.W / r.w), rozmerProduktu(kod).sirkaCm || 24);
     if (lem) {
       const kovL = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
       return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, kovL ? px.slozeni([{ obraz: lem }, { obraz: kovL }], r.W, r.H) : lem, '', 'lem', moznosti);
     }
-    if (moznosti.bezAi) return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
+    if (moznosti.bezAi) return sablonouSLatkou() ?? { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
   }
   if (zpusob === 'fotka' && druh === 'kapesnicek') {
+    if (sada || moznosti.bezAi) {
+      /* Kapesníček složený pod jiným kusem — tvar šablony, látka z fotky */
+      const s2 = sablonouSLatkou();
+      if (s2) return s2;
+    }
     if (moznosti.bezAi) return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
     /* Fotka kosočtverec nebyla — kreslí AI (níž) */
   } else if (zpusob === 'fotka') {
@@ -1044,8 +1074,30 @@ export async function vykresliKus(
       /* Motýlek ze sady: výřez z místa, kde ho na fotce našla AI (sám, bez kšand a kapesníčku kolem) */
       const vyrez = await vyrezZRamu(row, cast, podvrzene);
       if (vyrez) primo = motylekZFotky([vyrez], tvarVyrezu);
+      /*
+       * Motýlek ležící na kšandách (LXS120V89): výřez s sebou vezme kusy
+       * pásků nad a pod uzlem. Je-li v něm znát barva jiného kusu sady,
+       * nebere se — nakreslí se tvarem šablony s vlastní látkou.
+       */
+      if (primo && sada) {
+        const cizi = [{ hex: row.hex, cast: -1 }, ...(row.casti ?? []).map((c, i) => ({ hex: c.hex, cast: i }))]
+          .filter(one => one.cast !== cast && /^#[0-9a-f]{6}$/i.test(one.hex ?? '') && rozdilBarev(hexNaRgb(one.hex), hexNaRgb(kus.hex || '#808080')) > 60);
+        let ciziBodu = 0; let bodu = 0;
+        for (let i = 0; i < primo.body.length; i += 4) {
+          if (primo.body[i + 3] < 200) continue;
+          bodu += 1;
+          const c: [number, number, number] = [primo.body[i], primo.body[i + 1], primo.body[i + 2]];
+          if (cizi.some(one => rozdilBarev(c, hexNaRgb(one.hex)) < 40)) ciziBodu += 1;
+        }
+        if (bodu && ciziBodu / bodu > 0.04) primo = null;
+      }
     }
     if (primo) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, primo, '', 'fotka', moznosti);
+    if (sada || moznosti.bezAi) {
+      /* Motýlek ležící na jiném kusu — tvar šablony, látka z fotky */
+      const s2 = sablonouSLatkou();
+      if (s2) return s2;
+    }
     if (moznosti.bezAi) return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
     /*
      * Fotka sama nejde (sada, krabička, motýlek přes kapesníček): AI ho

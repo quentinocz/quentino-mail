@@ -54,7 +54,7 @@ export interface Latka {
 
 /* ------------------------------------------------------------- barvy */
 
-const hexNaRgb = (hex: string): [number, number, number] =>
+export const hexNaRgb = (hex: string): [number, number, number] =>
   [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 
 export function rgbNaHex(rgb: number[]): string {
