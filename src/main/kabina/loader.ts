@@ -104,9 +104,9 @@ const TEMPLATE = String.raw`
   }
 
   var SLOVA = {
-    cz: { zkusit: "Vyzkoušet na modelu", karta: "Zkusit na modelu", kabina: "Zkušební kabina" },
-    sk: { zkusit: "Vyskúšať na modeli", karta: "Skúsiť na modeli", kabina: "Skúšobná kabína" },
-    en: { zkusit: "See it on the model", karta: "Try on model", kabina: "Fitting room" }
+    cz: { zkusit: "Vyzkoušet na modelu", karta: "Zkusit na modelu", kartaKratce: "Vyzkoušet", kabina: "Zkušební kabina" },
+    sk: { zkusit: "Vyskúšať na modeli", karta: "Skúsiť na modeli", kartaKratce: "Vyskúšať", kabina: "Skúšobná kabína" },
+    en: { zkusit: "See it on the model", karta: "Try on model", kartaKratce: "Try on", kabina: "Fitting room" }
   };
   var JAZYK = jazyk();
   function slovo(klic) { return (SLOVA[JAZYK] || SLOVA.cz)[klic] || SLOVA.cz[klic]; }
@@ -251,13 +251,30 @@ const TEMPLATE = String.raw`
     + "opacity:0;transform:translateY(4px);transition:opacity .16s,transform .16s}"
     + ".qkbz-obal:hover .qkbz-karta,.qkbz-karta:focus-visible{opacity:1;transform:none}"
     + ".qkbz-karta span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}"
-    + "@media (hover:none){.qkbz-karta{opacity:.92;transform:none;padding:8px;font-size:0}"
-    + ".qkbz-karta span{display:none}}"
+    /*
+     * Na dotyku (Patrik, 5. 12.): samotný panáček bez textu nikdo
+     * nepoznal. Teď je to malý oválek „Vyzkoušet" — srozumitelný na první
+     * pohled, ale do obrázku nezasahuje víc než štítek slevy.
+     */
+    + "@media (hover:none){.qkbz-karta{opacity:1;transform:none;right:6px;bottom:6px;padding:6px 9px 6px 7px;"
+    + "font-size:11.5px;font-weight:600;gap:4px;box-shadow:0 1px 4px rgba(0,0,0,.2)}"
+    + ".qkbz-karta svg{width:13px;height:13px}}"
     + ".qkbz-bublina{position:fixed;left:14px;bottom:14px;z-index:99998;display:inline-flex;"
     + "align-items:center;gap:8px;padding:10px 14px;border:0;border-radius:999px;"
     + "background:#18181b;color:#fff;cursor:pointer;font:inherit;font-size:14px;"
     + "box-shadow:0 6px 20px rgba(0,0,0,.28)}"
     + "html[data-qkb-otevreno] .qkbz-bublina{display:none}"
+    /*
+     * Minimalizovaná kabina na mobilu (Patrik, 5. 12.: „na mobilu je už
+     * víc plovoucích tlačítek, aby to nebylo přeplácané"): ne další
+     * kulatý knoflík v rohu vedle chatu a košíku, ale úzký jazýček
+     * u levého okraje — je vidět, nic nepřekrývá a palcem se na něj
+     * dosáhne.
+     */
+    + "@media (max-width:719px){.qkbz-bublina{left:0;bottom:118px;gap:4px;padding:9px 9px 9px 8px;border-radius:0 14px 14px 0;"
+    + "flex-direction:column;font-size:0;box-shadow:0 4px 14px rgba(0,0,0,.25)}"
+    + ".qkbz-bublina svg{width:18px;height:18px}"
+    + ".qkbz-bublina b{font-size:11px;min-width:18px;height:18px}}"
     + ".qkbz-bublina b{display:inline-flex;align-items:center;justify-content:center;"
     + "min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#fff;"
     + "color:#18181b;font-size:12px}"
@@ -327,7 +344,9 @@ const TEMPLATE = String.raw`
       obrazek.parentNode.insertBefore(obal, obrazek);
       obal.appendChild(obrazek);
     }
-    var b = tlacitko("qkbz-karta", slovo("karta"), slovo("karta"));
+    /* Na dotyku kratší text — oválek nesmí zakrýt půl obrázku */
+    var dotyk = !!(window.matchMedia && window.matchMedia("(hover:none)").matches);
+    var b = tlacitko("qkbz-karta", slovo("karta"), dotyk ? slovo("kartaKratce") : slovo("karta"));
     b.__qkbAkce = function () { otevri(produkt, b); };
     obal.appendChild(b);
   }

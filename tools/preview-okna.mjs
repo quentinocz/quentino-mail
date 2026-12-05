@@ -3269,6 +3269,23 @@ for (const okno of OKNA) {
    * barva, byl by kostkovaný motýlek na modelu jednobarevný flek — a
    * zákazník by si koupil něco jiného, než co viděl.
    */
+  /*
+   * Na mobilu je výběr doplňků samostatné okno (Patrik, 5. 12.: „vyhledávání
+   * kliknutím, vyskočí okno, ne vše pod sebou") — otevře ho „Přidat doplněk".
+   */
+  const predVyberem = await page.evaluate(() => ({
+    skryty: getComputedStyle(document.querySelector('.qkb-hledani-blok')).display === 'none',
+    tlacitko: !!document.querySelector('.qkb-pridat') && getComputedStyle(document.querySelector('.qkb-pridat')).display !== 'none'
+  }));
+  await page.locator('.qkb-pridat').click();
+  await page.waitForTimeout(300);
+  const vyberOkno = await page.evaluate(() => {
+    const b = document.querySelector('.qkb-hledani-blok').getBoundingClientRect();
+    const o = document.querySelector('.qkb').getBoundingClientRect();
+    return { pres: b.width >= o.width - 2 && b.height >= o.height - 2, hotovo: !!document.querySelector('.qkb-vyber-zavrit') };
+  });
+  say('na mobilu je výběr doplňků schovaný za „Přidat doplněk" a otevře se přes kabinu',
+    predVyberem.skryty && predVyberem.tlacitko && vyberOkno.pres && vyberOkno.hotovo, JSON.stringify({ ...predVyberem, ...vyberOkno }));
   await page.evaluate(() => {
     const pole = document.querySelector('.qkb-hledani input');
     pole.value = 'motýlek';
@@ -3280,7 +3297,24 @@ for (const okno of OKNA) {
   say('doplněk se dá najít rovnou v kabině',
     hledani.length === 1 && /Motýlek/.test(hledani[0]), hledani.join(', ') || 'nic');
   await page.locator('.qkb-mrizka .qkb-karta').first().click();
+  await page.waitForTimeout(400);
+  /* Na modelu už je kravata → kabina se zeptá, jestli vyměnit, nebo nechat oba */
+  const dotaz = await page.evaluate(() => ({
+    nadpis: document.querySelector('.qkb-dotaz h3')?.textContent ?? '',
+    volby: [...document.querySelectorAll('.qkb-dotaz button')].map(one => one.textContent.trim())
+  }));
+  say('druhý kus stejného druhu: kabina se zeptá — vyměnit, nebo nechat oba',
+    /už je/.test(dotaz.nadpis) && dotaz.volby.join('|') === 'Vyměnit|Nechat oba|Zrušit', `${dotaz.nadpis} · ${dotaz.volby.join(' | ')}`);
+  await page.locator('.qkb-dotaz-hlavni').click();
   await page.waitForTimeout(700);
+  const poVyberu = await page.evaluate(() => ({
+    vyberZavren: !document.querySelector('.qkb').classList.contains('qkb-hledam'),
+    kusy: [...document.querySelectorAll('.qkb-kusy .qkb-kus:not(.qkb-kus-schovany) .qkb-kus-nazev')].map(one => one.textContent.trim()),
+    odlozene: document.querySelectorAll('.qkb-kus-schovany').length
+  }));
+  say('  „Vyměnit": nový na modelu, starý pryč, výběr se zavře a je vidět model',
+    poVyberu.vyberZavren && poVyberu.kusy.some(one => /Motýlek/.test(one)) && !poVyberu.kusy.some(one => /burgundská/.test(one))
+      && poVyberu.odlozene === 0, JSON.stringify(poVyberu));
   const vzorNaModelu = await page.evaluate(() => {
     const c = document.querySelector('.qkb-platno canvas');
     const ctx = c.getContext('2d');
@@ -3301,6 +3335,9 @@ for (const okno of OKNA) {
    * ten je v klopě saka, takže se to musí dát přebít.
    */
   await page.evaluate(() => {
+    /* Výběr je na mobilu samostatné okno — otevře se „Přidat doplněk" */
+    const qkbOkno = document.querySelector('.qkb');
+    if (!qkbOkno.classList.contains('qkb-hledam') && getComputedStyle(document.querySelector('.qkb-hledani-blok')).display === 'none') document.querySelector('.qkb-pridat').click();
     const pole = document.querySelector('.qkb-hledani input');
     pole.value = 'kšandy hnědé';
     pole.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3407,14 +3444,21 @@ for (const okno of OKNA) {
       && getComputedStyle(document.querySelector('.qkb-pozadi') || document.body).display !== 'none'));
 
   /* Další vzhled k porovnání */
-  await page.locator('.qkb-varianty .qkb-chip', { hasText: 'Další vzhled' }).click();
+  /* Vzhledy jsou v hlavičce pod jedním tlačítkem (Patrik, 5. 12.: „nahoře, úsporně, pod dropdownem") */
+  await page.locator('.qkb-vzhled-tlac').click();
+  await page.waitForTimeout(200);
+  await page.locator('.qkb-vzhled-novy').click();
   await page.waitForTimeout(500);
-  const varianty = await page.evaluate(() =>
-    [...document.querySelectorAll('.qkb-varianty .qkb-chip[aria-pressed]')]
-      .map(one => one.textContent.trim() + (one.getAttribute('aria-pressed') === 'true' ? '*' : '')));
-  say('vzhledů může být víc a dá se mezi nimi přepínat',
-    varianty.length === 2 && varianty[1].endsWith('*'), varianty.join(' · '));
-  await page.locator('.qkb-varianty .qkb-chip').first().click();
+  await page.locator('.qkb-vzhled-tlac').click();
+  await page.waitForTimeout(200);
+  const varianty = await page.evaluate(() => ({
+    vHlavicce: !!document.querySelector('.qkb-hlava .qkb-vzhled-tlac'),
+    polozky: [...document.querySelectorAll('.qkb-vzhled-menu [role="menuitemradio"]')]
+      .map(one => one.textContent.trim() + (one.getAttribute('aria-checked') === 'true' ? '*' : ''))
+  }));
+  say('vzhledů může být víc a dá se mezi nimi přepínat (nabídka v hlavičce)',
+    varianty.vHlavicce && varianty.polozky.length === 2 && varianty.polozky[1].endsWith('*'), varianty.polozky.join(' · '));
+  await page.locator('.qkb-vzhled-menu [role="menuitemradio"]').first().click();
   await page.waitForTimeout(500);
 
   await page.screenshot({ path: path.join(SHOTS, 'kabina-mobil.png') });
@@ -3466,6 +3510,9 @@ for (const okno of OKNA) {
    * musí přiznat a nabídnout doptání.
    */
   await page.evaluate(() => {
+    /* Výběr je na mobilu samostatné okno — otevře se „Přidat doplněk" */
+    const qkbOkno = document.querySelector('.qkb');
+    if (!qkbOkno.classList.contains('qkb-hledam') && getComputedStyle(document.querySelector('.qkb-hledani-blok')).display === 'none') document.querySelector('.qkb-pridat').click();
     const pole = document.querySelector('.qkb-hledani input');
     pole.value = 'dětské';
     pole.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3487,7 +3534,7 @@ for (const okno of OKNA) {
    * Na modelu už jsou pánské kusy — dětské kšandy se proto nedají na
    * dítě s pánským motýlkem, ale na nový vzhled s dětským modelem.
    */
-  const vzhledyPoDetskem = await page.evaluate(() => [...document.querySelectorAll('.qkb-varianty .qkb-chip[aria-pressed]')].length);
+  const vzhledyPoDetskem = await page.evaluate(() => Number((/\/(\d+)\)/.exec(document.querySelector('.qkb-vzhled-tlac')?.textContent ?? '') || [])[1] || 1));
   say('dětský kus k pánským dá kabina na nový vzhled s dětským modelem',
     /nový vzhled/i.test(detske.hlaska) && vzhledyPoDetskem === 3, `${detske.hlaska || 'bez hlášky'} · vzhledů ${vzhledyPoDetskem}`);
   say('  a nabídne velikosti i s tím, co není skladem',
@@ -3510,6 +3557,9 @@ for (const okno of OKNA) {
   await page.waitForTimeout(250);
   /* Kapesníček k tomu — produkt bez velikostí, ať se zkusí obojí */
   await page.evaluate(() => {
+    /* Výběr je na mobilu samostatné okno — otevře se „Přidat doplněk" */
+    const qkbOkno = document.querySelector('.qkb');
+    if (!qkbOkno.classList.contains('qkb-hledam') && getComputedStyle(document.querySelector('.qkb-hledani-blok')).display === 'none') document.querySelector('.qkb-pridat').click();
     const pole = document.querySelector('.qkb-hledani input');
     pole.value = 'kapesníček';
     pole.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3619,7 +3669,12 @@ for (const okno of OKNA) {
 
   /* Sada: oba kusy na modelu, v seznamu jednou, kov přes pásek neobarvený */
   await siroka.evaluate(() => window.quentinoKabina.pridej({ url: '/p/sada-ksandy-motyl', nazev: 'Sada kšandy a motýl vínová' }));
-  await siroka.waitForTimeout(1200);
+  await siroka.waitForTimeout(700);
+  /* Na modelu už jsou kšandy a kravata — kabina se zeptá; tady vyměnit */
+  const dotazSady = await siroka.evaluate(() => (document.querySelector('.qkb-dotaz p')?.textContent ?? ''));
+  say('sada přes obsazená místa: kabina se zeptá jednou za celou sadu', /Sada kšandy a motýl/.test(dotazSady), dotazSady.slice(0, 120));
+  await siroka.locator('.qkb-dotaz-hlavni').click();
+  await siroka.waitForTimeout(900);
   const sada = await siroka.evaluate(() => {
     const c = document.querySelector('.qkb-platno canvas');
     const ctx = c.getContext('2d');
@@ -3644,6 +3699,15 @@ for (const okno of OKNA) {
 
   /* Vykreslený produkt: na modelu přesně jeho obrázek, ne šablona obarvená vzorkem */
   await siroka.evaluate(() => window.quentinoKabina.pridej({ url: '/p/kravata-salvejova', nazev: 'Kravata šalvějová' }));
+  await siroka.waitForTimeout(600);
+  /* Motýlek ze sady: kabina řekne, že sada zůstane, a ukáže kravatu */
+  const dotazDilu = await siroka.evaluate(() => ({
+    text: document.querySelector('.qkb-dotaz p')?.textContent ?? '',
+    volby: [...document.querySelectorAll('.qkb-dotaz button')].map(one => one.textContent.trim())
+  }));
+  say('  kus ze sady: kabina řekne, že sada zůstane, a nabídne ukázat nový',
+    /ze sady/.test(dotazDilu.text) && dotazDilu.volby[0] === 'Ukázat nový', `${dotazDilu.text.slice(0, 100)} · ${dotazDilu.volby.join(' | ')}`);
+  await siroka.locator('.qkb-dotaz-hlavni').click();
   await siroka.waitForTimeout(1000);
   const vykreslena = await siroka.evaluate(() => {
     const c = document.querySelector('.qkb-platno canvas');
@@ -3665,7 +3729,7 @@ for (const okno of OKNA) {
     hlaska: (document.querySelector('.qkb-hlaska')?.textContent ?? '').trim()
   }));
   say('dva kusy stejného druhu: sada zůstane, motýlek ze sady je schovaný a hláška to řekne',
-    /ne na modelu/.test(dvaKusy.nadpis) && dvaKusy.schovane.some(one => /ze sady/.test(one)) && dvaKusy.sadaVeSeznamu && /ze sady/.test(dvaKusy.hlaska),
+    /nejsou na modelu/.test(dvaKusy.nadpis) && dvaKusy.schovane.some(one => /ze sady/.test(one)) && dvaKusy.sadaVeSeznamu && /ze sady/.test(dvaKusy.hlaska),
     JSON.stringify(dvaKusy).slice(0, 200));
   await siroka.locator('.qkb-kus-schovany .qkb-odkaz', { hasText: 'Ukázat na modelu' }).first().click();
   await siroka.waitForTimeout(900);
@@ -3695,12 +3759,12 @@ for (const okno of OKNA) {
   say('  a pod ním podobné kusy (tady kravaty)',
     nezname.nabidka.length >= 1 && nezname.nabidka.every(one => /Kravata/.test(one)), nezname.nabidka.join(' · '));
 
-  /* Vzhledy se na počítači zalamují, ne posouvají do strany */
-  const zalom = await siroka.evaluate(() => {
-    const pas = document.querySelector('.qkb-varianty .qkb-pas');
-    return pas ? getComputedStyle(pas).flexWrap : '';
-  });
-  say('vzhledy se na počítači zalamují', zalom === 'wrap', zalom || 'žádné vzhledy');
+  /* Na počítači je výběr doplňků rovnou vidět (žádné okno navíc) a vzhledy jsou v hlavičce */
+  const pocitac = await siroka.evaluate(() => ({
+    vyber: getComputedStyle(document.querySelector('.qkb-hledani-blok')).display !== 'none',
+    pridat: getComputedStyle(document.querySelector('.qkb-pridat') || document.body).display === 'none'
+  }));
+  say('na počítači je výběr doplňků vidět hned, tlačítko „Přidat doplněk" jen na mobilu', pocitac.vyber && pocitac.pridat, JSON.stringify(pocitac));
   await siroka.screenshot({ path: path.join(SHOTS, 'kabina-sada.png') });
   await siroka.close();
 }

@@ -97,7 +97,7 @@ const TEMPLATE = String.raw`
       porovnat: "Porovnat", poslat: "Poslat na mail", odkaz: "Zkopírovat odkaz",
       zkopirovano: "Odkaz je ve schránce.", sdilet: "Sdílet",
       upravit: "Upravit model", upravitDelsi: "Kdo to zkouší a v čem — oblek si nastavte podle svého",
-      motylekKus: "Motýlek", kravataKus: "Kravata", schovane: "Ve vzhledu, ale ne na modelu", ukazatNaModelu: "Ukázat na modelu", zeSady: "ze sady", jeTakyHidden: "Ve vzhledu je i %n — schovaný.", schovanoSada: "%n ze sady zůstává ve vzhledu, na modelu je teď %m.", schovanoKus: "%n je schovaný pod seznamem — dá se vrátit nebo koupit taky.",
+      motylekKus: "Motýlek", kravataKus: "Kravata", schovane: "Odložené — nejsou na modelu", ukazatNaModelu: "Ukázat na modelu", zeSady: "ze sady", jeTakyHidden: "Odložený: %n.", schovanoSada: "%n ze sady zůstává ve vzhledu, na modelu je teď %m.", schovanoKus: "%n je odložený pod seznamem — dá se vrátit na model nebo koupit taky.",
       hotovo: "Hotovo", zacitZnovu: "Začít znovu", vybrat: "Vybrat doplněk", vse: "Vše",
       kravaty: "Kravaty", motylky: "Motýlky", regaty: "Regaty", ksandyMn: "Kšandy", kapesnicky: "Kapesníčky",
       bez: "Bez", smazatVzhled: "Smazat vzhled", naModelu: "Na modelu",
@@ -109,7 +109,14 @@ const TEMPLATE = String.raw`
       priblizit: "Přiblížit", oddalit: "Oddálit", celyModel: "Celý model",
       velkyObrazek: "Velký obrázek celého modelu", velkyRada: "Klepnutím přiblížíte, dalším vrátíte",
       chybiVrstva: "Pro tenhle model zatím není připravená vrstva — dokresli ji v aplikaci ve Vizuálech.",
-      regataVesta: "Regata se nosí pod vestou — bez vesty ji nechat nejde."
+      regataVesta: "Regata se nosí pod vestou — bez vesty ji nechat nejde.",
+      pridatDoplnek: "Přidat doplněk", dotazNadpis: "Na modelu už je %d",
+      dotazText: "Vyměnit „%n“ za „%m“, nebo si nechat oba? Odložený zůstane v kabině pod seznamem — na model ho vrátíte jedním klepnutím, koupit ho můžete taky.",
+      dotazSada: "„%n“ je ze sady „%s“. Sada zůstane v kabině, na modelu se ukáže „%m“.",
+      dotazVice: "Na modelu už je %n. Vyměnit za kusy ze sady „%m“, nebo si nechat i to, co tam je?",
+      nechatOba: "Nechat oba", ukazatNovy: "Ukázat nový", zrusit: "Zrušit",
+      tip: "Další doplněk přidáte přes ＋ na modelu.", vzhledMenu: "Vzhledy — porovnejte víc kombinací",
+      novyVzhled: "Nový vzhled", vymenenoZa: "Vyměněno za %m."
     },
     sk: {
       kabina: "Skúšobná kabína", podnadpis: "Vyberte si doplnky a pozrite sa, ako sadnú.",
@@ -135,7 +142,7 @@ const TEMPLATE = String.raw`
       porovnat: "Porovnať", poslat: "Poslať na mail", odkaz: "Skopírovať odkaz",
       zkopirovano: "Odkaz je v schránke.", sdilet: "Zdieľať",
       upravit: "Upraviť model", upravitDelsi: "Kto to skúša a v čom — oblek si nastavte podľa seba",
-      motylekKus: "Motýlik", kravataKus: "Kravata", schovane: "Vo vzhľade, ale nie na modeli", ukazatNaModelu: "Ukázať na modeli", zeSady: "zo sady", jeTakyHidden: "Vo vzhľade je aj %n — skrytý.", schovanoSada: "%n zo sady zostáva vo vzhľade, na modeli je teraz %m.", schovanoKus: "%n je skrytý pod zoznamom — dá sa vrátiť alebo kúpiť tiež.",
+      motylekKus: "Motýlik", kravataKus: "Kravata", schovane: "Odložené — nie sú na modeli", ukazatNaModelu: "Ukázať na modeli", zeSady: "zo sady", jeTakyHidden: "Odložený: %n.", schovanoSada: "%n zo sady zostáva vo vzhľade, na modeli je teraz %m.", schovanoKus: "%n je odložený pod zoznamom — dá sa vrátiť na model alebo kúpiť tiež.",
       hotovo: "Hotovo", zacitZnovu: "Začať odznova", vybrat: "Vybrať doplnok", vse: "Všetko",
       kravaty: "Kravaty", motylky: "Motýliky", regaty: "Regaty", ksandyMn: "Traky", kapesnicky: "Vreckovky",
       bez: "Bez", smazatVzhled: "Zmazať vzhľad", naModelu: "Na modeli",
@@ -147,7 +154,14 @@ const TEMPLATE = String.raw`
       priblizit: "Priblížiť", oddalit: "Oddialiť", celyModel: "Celý model",
       velkyObrazek: "Veľký obrázok celého modelu", velkyRada: "Ťuknutím priblížite, ďalším vrátite",
       chybiVrstva: "Pre tento model zatiaľ nie je pripravená vrstva.",
-      regataVesta: "Regata sa nosí pod vestou — bez vesty ju nechať nejde."
+      regataVesta: "Regata sa nosí pod vestou — bez vesty ju nechať nejde.",
+      pridatDoplnek: "Pridať doplnok", dotazNadpis: "Na modeli už je %d",
+      dotazText: "Vymeniť „%n“ za „%m“, alebo si nechať oba? Odložený zostane v kabíne pod zoznamom — na model ho vrátite jedným ťuknutím, kúpiť ho môžete tiež.",
+      dotazSada: "„%n“ je zo sady „%s“. Sada zostane v kabíne, na modeli sa ukáže „%m“.",
+      dotazVice: "Na modeli už je %n. Vymeniť za kusy zo sady „%m“, alebo si nechať aj to, čo tam je?",
+      nechatOba: "Nechať oba", ukazatNovy: "Ukázať nový", zrusit: "Zrušiť",
+      tip: "Ďalší doplnok pridáte cez ＋ na modeli.", vzhledMenu: "Vzhľady — porovnajte viac kombinácií",
+      novyVzhled: "Nový vzhľad", vymenenoZa: "Vymenené za %m."
     },
     en: {
       kabina: "Fitting room", podnadpis: "Pick the accessories and see how they look.",
@@ -173,7 +187,7 @@ const TEMPLATE = String.raw`
       porovnat: "Compare", poslat: "Send by e-mail", odkaz: "Copy link",
       zkopirovano: "Link copied.", sdilet: "Share",
       upravit: "Adjust the model", upravitDelsi: "Who is trying and what he wears — set the suit like your own",
-      motylekKus: "Bow tie", kravataKus: "Tie", schovane: "In the look, not on the model", ukazatNaModelu: "Show on the model", zeSady: "from the set", jeTakyHidden: "The look also has %n — hidden.", schovanoSada: "%n from the set stays in the look, the model now wears %m.", schovanoKus: "%n is kept below the list — swap it back or buy both.",
+      motylekKus: "Bow tie", kravataKus: "Tie", schovane: "Kept aside — not on the model", ukazatNaModelu: "Show on the model", zeSady: "from the set", jeTakyHidden: "Kept aside: %n.", schovanoSada: "%n from the set stays in the look, the model now wears %m.", schovanoKus: "%n is kept below the list — swap it back or buy both.",
       hotovo: "Done", zacitZnovu: "Start over", vybrat: "Choose an accessory", vse: "All",
       kravaty: "Ties", motylky: "Bow ties", regaty: "Cravats", ksandyMn: "Braces", kapesnicky: "Pocket squares",
       bez: "None", smazatVzhled: "Delete look", naModelu: "On the model",
@@ -185,7 +199,14 @@ const TEMPLATE = String.raw`
       priblizit: "Zoom in", oddalit: "Zoom out", celyModel: "Whole model",
       velkyObrazek: "Large image of the whole model", velkyRada: "Tap to zoom in, tap again to fit",
       chybiVrstva: "This layer is not ready for this model yet.",
-      regataVesta: "An ascot is worn under a waistcoat — it cannot go without one."
+      regataVesta: "An ascot is worn under a waistcoat — it cannot go without one.",
+      pridatDoplnek: "Add an accessory", dotazNadpis: "The model already wears %d",
+      dotazText: "Swap “%n” for “%m”, or keep both? The one kept aside stays in the fitting room below the list — one tap puts it back on the model, and you can buy it too.",
+      dotazSada: "“%n” is part of the set “%s”. The set stays in the fitting room, the model will show “%m”.",
+      dotazVice: "The model already wears %n. Swap for the pieces of the set “%m”, or keep what is there too?",
+      nechatOba: "Keep both", ukazatNovy: "Show the new one", zrusit: "Cancel",
+      tip: "Add another accessory with ＋ on the model.", vzhledMenu: "Looks — compare more combinations",
+      novyVzhled: "New look", vymenenoZa: "Swapped for %m."
     }
   };
 
@@ -1575,7 +1596,7 @@ const TEMPLATE = String.raw`
     + ".qkb-scena[data-lupa='1'] .qkb-lupa{left:auto;right:10px;top:10px}"
     + ".qkb-platno[data-lupa='1']:active canvas{cursor:grabbing}"
     + ".qkb-prepinac .qkb-chip{border:0;padding:6px 11px}"
-    + ".qkb-upravuji .qkb-pravy>:not(.qkb-zavoj),.qkb-upravuji .qkb-varianty,.qkb-upravuji .qkb-pata,"
+    + ".qkb-upravuji .qkb-pravy>:not(.qkb-zavoj),.qkb-upravuji .qkb-vzhledy,.qkb-upravuji .qkb-pata,"
     + ".qkb-upravuji .qkb-chip-hlavni,.qkb-upravuji .qkb-bod{display:none}"
     + ".qkb-zavoj{display:flex;flex-direction:column;min-height:100%;background:#fff}"
     + ".qkb-panel-hlava{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #f0f0f2}"
@@ -1599,8 +1620,62 @@ const TEMPLATE = String.raw`
      * sloupec, takže po prvním posunu model zmizel nahoru. Levý sloupec
      * se proto na mobilu „rozpustí" a model se lepí k celému oknu.
      */
+    /* Vzhledy v hlavičce: jedno tlačítko, pod ním nabídka */
+    + ".qkb-vzhledy{position:relative;flex:0 1 auto;min-width:0}"
+    + ".qkb-vzhled-tlac{display:inline-flex;align-items:center;gap:6px;max-width:46vw;height:36px;padding:0 12px;"
+    + "border:1px solid #d4d4d8;border-radius:999px;background:#fff;color:#18181b;cursor:pointer;font:inherit;"
+    + "font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    + ".qkb-vzhled-tlac::after{content:'';flex:0 0 auto;width:7px;height:7px;margin-top:-3px;border-right:1.6px solid currentColor;"
+    + "border-bottom:1.6px solid currentColor;transform:rotate(45deg)}"
+    + ".qkb-vzhled-tlac[aria-expanded='true']{border-color:#18181b}"
+    + ".qkb-vzhled-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:220px;max-width:80vw;padding:6px;"
+    + "border:1px solid #e4e4e7;border-radius:14px;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.16);display:flex;flex-direction:column}"
+    + ".qkb-vzhled-menu-nadpis{padding:6px 10px 8px;font-size:11.5px;color:#71717a}"
+    + ".qkb-vzhled-polozka{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:9px;"
+    + "background:transparent;color:#18181b;cursor:pointer;font:inherit;font-size:14px;text-align:left}"
+    + ".qkb-vzhled-polozka:hover{background:#f4f4f5}"
+    + ".qkb-vzhled-polozka[aria-checked='true']{font-weight:600}"
+    + ".qkb-vzhled-polozka[aria-checked='true']::after{content:'✓';margin-left:auto}"
+    + ".qkb-vzhled-novy{margin-top:4px;border-top:1px solid #f0f0f2;border-radius:0 0 9px 9px;font-weight:600}"
+    + ".qkb-vzhled-smazat{color:#b91c1c}"
+    /* Otázka na druhý kus stejného druhu */
+    + ".qkb-dotaz{position:absolute;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;"
+    + "background:rgba(24,24,27,.42)}"
+    + ".qkb-dotaz-karta{width:100%;max-width:440px;margin:0;padding:18px 16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));"
+    + "border-radius:18px 18px 0 0;background:#fff;box-shadow:0 -6px 30px rgba(0,0,0,.18)}"
+    + ".qkb-dotaz h3{margin:0 0 6px;font-size:17px;font-weight:700;text-transform:none;letter-spacing:0;color:#18181b}"
+    + ".qkb-dotaz p{margin:0 0 14px;font-size:14px;line-height:1.45;color:#3f3f46}"
+    + ".qkb-dotaz-volby{display:flex;flex-direction:column;gap:8px}"
+    + ".qkb-dotaz-hlavni,.qkb-dotaz-vedlejsi{width:100%;min-height:48px;border-radius:12px;cursor:pointer;font:inherit;font-size:15px;font-weight:600}"
+    + ".qkb-dotaz-hlavni{border:0;background:#18181b;color:#fff}"
+    + ".qkb-dotaz-vedlejsi{border:1px solid #d4d4d8;background:#fff;color:#18181b}"
+    + ".qkb-dotaz-vedlejsi:last-child{border:0;min-height:40px;font-weight:500;color:#52525b}"
+    /* Tlačítko „Přidat doplněk" a tip — výběr na mobilu jako okno */
+    + ".qkb-pridat{display:none;width:100%;align-items:center;justify-content:center;gap:8px;margin-top:10px;padding:13px 16px;"
+    + "border:1.5px dashed #a1a1aa;border-radius:12px;background:#fafafa;color:#18181b;font:inherit;font-size:15px;font-weight:600;cursor:pointer}"
+    + ".qkb-pridat:active{background:#f0f0f2}"
+    + ".qkb-tip{display:flex;align-items:center;gap:8px;margin:0 0 6px;padding:8px 6px 8px 12px;border-radius:10px;background:#f4f4f5;"
+    + "font-size:13px;color:#3f3f46}"
+    + ".qkb-tip span{flex:1 1 auto}"
+    + ".qkb-tip-x{flex:0 0 auto;width:28px;height:28px;border:0;background:transparent;cursor:pointer;font-size:16px;color:#71717a}"
+    + ".qkb-vyber-hlava{display:flex;align-items:center;gap:8px;margin-bottom:8px}"
+    + ".qkb-vyber-hlava h3{flex:1 1 auto;margin:0}"
+    + ".qkb-vyber-zavrit{display:none;flex:0 0 auto;height:36px;padding:0 16px;border:0;border-radius:999px;background:#18181b;color:#fff;"
+    + "cursor:pointer;font:inherit;font-size:14px;font-weight:600}"
     + "@media (max-width:719px){.qkb-levy{display:contents}"
-    + ".qkb-hlava .qkb-sub{display:none}.qkb-hlava{padding:10px 12px}}"
+    + ".qkb-hlava .qkb-sub{display:none}.qkb-hlava{padding:10px 12px}"
+    + ".qkb-hlava h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    + ".qkb-pridat{display:flex}"
+    + ".qkb-hledani-blok{display:none}"
+    + ".qkb-hledam .qkb-hledani-blok{display:block;position:absolute;inset:0;z-index:25;margin:0;padding:0 14px 14px;"
+    + "border:0;background:#fff;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}"
+    + ".qkb-hledam .qkb-vyber-hlava{position:sticky;top:0;z-index:2;margin:0 -14px 8px;padding:12px 14px 10px;background:#fff;"
+    + "border-bottom:1px solid #f0f0f2}"
+    + ".qkb-hledam .qkb-vyber-zavrit{display:inline-flex;align-items:center}"
+    + ".qkb-hledam .qkb-mrizka{grid-template-columns:repeat(2,1fr)}"
+    + ".qkb-hledam .qkb-mrizka .qkb-karta img,.qkb-hledam .qkb-mrizka .qkb-bezobrazku{height:120px}"
+    + "}"
+    + "@media (min-width:720px){.qkb-dotaz{align-items:center}.qkb-dotaz-karta{border-radius:16px;padding-bottom:18px}}"
     + "@media (min-width:720px){"
     + ".qkb-pozadi{align-items:center;padding:20px}"
     + ".qkb{max-width:1060px;max-height:88vh;border-radius:16px}"
@@ -1871,39 +1946,75 @@ const TEMPLATE = String.raw`
 
   /* -------------------------------------------------------- varianty */
 
+  /*
+   * Vzhledy v hlavičce, schované pod jedním tlačítkem (Patrik, 5. 12.:
+   * „na mobilu by vytvořené vzhledy mohly být spíš nahoře a úsporně,
+   * schované pod dropdownem"). Dřív to byla řada oválků pod modelem,
+   * která na mobilu zabrala půl obrazovky a odsunula výběr doplňků.
+   */
   function vykresliVarianty() {
-    var blok = okno.querySelector(".qkb-varianty");
-    blok.innerHTML = "";
+    var misto = okno.querySelector(".qkb-vzhledy");
+    if (!misto) return;
+    var bylOtevren = !!misto.querySelector(".qkb-vzhled-menu");
+    misto.innerHTML = "";
     /* Dokud na modelu žádný doplněk není, je nabídka dalšího vzhledu k ničemu */
     if (varianty.length < 2 && kNakupu().length === 0) return;
-    blok.appendChild(el("h3", null, t("vzhledy")));
-    /* Zalamují se: na počítači byly ve vodorovném posuvníku a „Další vzhled" utíkal z okna */
-    var pas = el("div", "qkb-pas qkb-pas-zalom");
-    for (var i = 0; i < varianty.length; i++) {
-      var chip = tlac("qkb-chip", varianty[i].nazev || (t("vzhled") + " " + (i + 1)), (function (index) {
-        return function () { kde = index; vykresliScenu(); prekresli(); };
-      })(i));
-      chip.setAttribute("aria-pressed", i === kde ? "true" : "false");
-      pas.appendChild(chip);
-    }
-    pas.appendChild(tlac("qkb-chip", "+ " + t("novy"), function () {
-      var kopie = JSON.parse(JSON.stringify(vzhled()));
-      kopie.nazev = t("vzhled") + " " + (varianty.length + 1);
-      varianty.push(kopie);
-      kde = varianty.length - 1;
-      vykresliScenu();
-      prekresli();
-    }));
-    if (varianty.length > 1) {
-      pas.appendChild(tlac("qkb-chip", t("smazatVzhled"), function () {
-        varianty.splice(kde, 1);
-        kde = Math.max(0, kde - 1);
+    var jmeno = function (i) { return varianty[i].nazev || (t("vzhled") + " " + (i + 1)); };
+    var tlacitko = tlac("qkb-vzhled-tlac", jmeno(kde) + (varianty.length > 1 ? " (" + (kde + 1) + "/" + varianty.length + ")" : ""), function (e) {
+      e.stopPropagation();
+      var menu = misto.querySelector(".qkb-vzhled-menu");
+      if (menu) { menu.parentNode.removeChild(menu); tlacitko.setAttribute("aria-expanded", "false"); return; }
+      ukazMenu();
+    });
+    tlacitko.setAttribute("aria-haspopup", "true");
+    tlacitko.setAttribute("aria-expanded", "false");
+    tlacitko.setAttribute("title", t("vzhledMenu"));
+    misto.appendChild(tlacitko);
+
+    function ukazMenu() {
+      var menu = el("div", "qkb-vzhled-menu");
+      menu.setAttribute("role", "menu");
+      menu.appendChild(el("div", "qkb-vzhled-menu-nadpis", t("vzhledMenu")));
+      for (var i = 0; i < varianty.length; i++) {
+        var polozka = tlac("qkb-vzhled-polozka", jmeno(i), (function (index) {
+          return function () { kde = index; vykresliScenu(); prekresli(); };
+        })(i));
+        polozka.setAttribute("role", "menuitemradio");
+        polozka.setAttribute("aria-checked", i === kde ? "true" : "false");
+        menu.appendChild(polozka);
+      }
+      menu.appendChild(tlac("qkb-vzhled-polozka qkb-vzhled-novy", "+ " + t("novyVzhled"), function () {
+        var kopie = JSON.parse(JSON.stringify(vzhled()));
+        kopie.nazev = t("vzhled") + " " + (varianty.length + 1);
+        varianty.push(kopie);
+        kde = varianty.length - 1;
         vykresliScenu();
         prekresli();
       }));
+      if (varianty.length > 1) {
+        menu.appendChild(tlac("qkb-vzhled-polozka qkb-vzhled-smazat", t("smazatVzhled"), function () {
+          varianty.splice(kde, 1);
+          kde = Math.max(0, kde - 1);
+          vykresliScenu();
+          prekresli();
+        }));
+      }
+      misto.appendChild(menu);
+      tlacitko.setAttribute("aria-expanded", "true");
     }
-    blok.appendChild(pas);
+    if (bylOtevren) ukazMenu();
   }
+
+  /* Klik kamkoli jinam menu vzhledů zavře */
+  document.addEventListener("click", function (e) {
+    if (!okno) return;
+    var menu = okno.querySelector(".qkb-vzhled-menu");
+    if (menu && !menu.contains(e.target)) {
+      menu.parentNode.removeChild(menu);
+      var tl = okno.querySelector(".qkb-vzhled-tlac");
+      if (tl) tl.setAttribute("aria-expanded", "false");
+    }
+  });
 
   /* ------------------------------------------------------- kusy */
 
@@ -2018,6 +2129,14 @@ const TEMPLATE = String.raw`
     var blok = okno.querySelector(".qkb-kusy");
     blok.innerHTML = "";
     blok.appendChild(el("h3", null, t("kusy")));
+    if (!tipVidel()) {
+      var tip = el("div", "qkb-tip");
+      tip.appendChild(el("span", null, t("tip")));
+      var tipX = tlac("qkb-tip-x", "×", zapamatujTip);
+      tipX.setAttribute("aria-label", t("zavrit"));
+      tip.appendChild(tipX);
+      blok.appendChild(tip);
+    }
     var poradi = katalog().poradi || [];
     var mam = 0;
     for (var i = 0; i < poradi.length; i++) {
@@ -2065,10 +2184,14 @@ const TEMPLATE = String.raw`
         })(schovane[js]);
       }
     }
+    /* Hlavní cesta k dalšímu doplňku na mobilu: jedno velké tlačítko, výběr se otevře zvlášť */
+    var pridat = tlac("qkb-pridat", "＋ " + t("pridatDoplnek"), function () { otevriVyber(""); });
     if (mam === 0 && !schovane.length) {
       blok.appendChild(el("div", "qkb-sub", t("nic")));
+      blok.appendChild(pridat);
       return;
     }
+    blok.appendChild(pridat);
     /*
      * Začít znovu je tady, ne pod křížkem. Křížek dřív zavřel kabinu
      * **i se vším, co v ní bylo** — a kdo chtěl jen zavřít okno, přišel
@@ -2214,8 +2337,11 @@ const TEMPLATE = String.raw`
   function vykresliHledani() {
     var blok = okno.querySelector(".qkb-hledani-blok");
     blok.innerHTML = "";
-    var nadpis = el("h3", null, hledanyTyp ? nazevVrstvy(hledanyTyp) : t("vybrat"));
-    blok.appendChild(nadpis);
+    /* Na mobilu je výběr samostatné okno přes kabinu — nahoře nadpis a Hotovo */
+    var hlavaVyberu = el("div", "qkb-vyber-hlava");
+    hlavaVyberu.appendChild(el("h3", null, hledanyTyp ? nazevVrstvy(hledanyTyp) : t("vybrat")));
+    hlavaVyberu.appendChild(tlac("qkb-vyber-zavrit", t("hotovo"), zavriVyber));
+    blok.appendChild(hlavaVyberu);
 
     /*
      * Kategorie jako řada voleb nad hledáním. Dřív byla kategorie vidět
@@ -2295,7 +2421,59 @@ const TEMPLATE = String.raw`
     hledanaRodina = rodinaVyberu || "";
     vykresliHledani();
     var blok = okno.querySelector(".qkb-hledani-blok");
+    zapamatujTip();
+    if (jeMobil()) { otevriVyberMobil(); return; }
     if (blok && blok.scrollIntoView) blok.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /*
+   * Výběr doplňků na mobilu jako samostatné okno (Patrik, 5. 12.:
+   * „vyhledávání produktů by mohlo být kliknutím a vyskočí okno, ne že
+   * bude vše pod sebou"). Kabina pod ním zůstane: model, co je na něm
+   * a košík. Po výběru se okno samo zavře a zákazník vidí výsledek.
+   * Zpět v telefonu ho zavře, ne kabinu.
+   */
+  function jeMobil() {
+    return !(window.matchMedia && window.matchMedia("(min-width:720px)").matches);
+  }
+
+  function vyberOtevren() {
+    return !!okno && /(^|\s)qkb-hledam(\s|$)/.test(okno.className);
+  }
+
+  function otevriVyberMobil() {
+    if (!okno) return;
+    if (!vyberOtevren()) {
+      okno.className += " qkb-hledam";
+      try { history.pushState({ qkb: ((history.state && history.state.qkb) || 0) + 1, vyber: 1 }, ""); } catch (e) { /* nic */ }
+    }
+    var blok = okno.querySelector(".qkb-hledani-blok");
+    if (blok) blok.scrollTop = 0;
+  }
+
+  function zavriVyberHned() {
+    if (!okno) return;
+    okno.className = okno.className.replace(/\s*qkb-hledam/g, "");
+  }
+
+  function zavriVyber() {
+    if (!vyberOtevren()) return;
+    if (history.state && history.state.vyber) {
+      ignorujPopstate = true;
+      history.back();
+    }
+    zavriVyberHned();
+  }
+
+  /* Tip pro prvního návštěvníka: kde se přidává další doplněk */
+  var TIP_KLIC = "quentino-kabina-tip";
+  function tipVidel() {
+    try { return localStorage.getItem(TIP_KLIC) === "1"; } catch (e) { return true; }
+  }
+  function zapamatujTip() {
+    try { localStorage.setItem(TIP_KLIC, "1"); } catch (e) { /* nic */ }
+    var tip = okno && okno.querySelector(".qkb-tip");
+    if (tip && tip.parentNode) tip.parentNode.removeChild(tip);
   }
 
   /* ------------------------------------------------- nasazení kusu */
@@ -2321,7 +2499,101 @@ const TEMPLATE = String.raw`
     }
   }
 
-  function nasad(p) {
+  /** Kusy na modelu, které by nový produkt (i s kusy své sady) vytlačil. */
+  function konfliktyPro(v, p) {
+    var out = [];
+    var typy = [p.typ];
+    var casti = p.casti || [];
+    for (var i = 0; i < casti.length; i++) typy.push(casti[i].typ);
+    for (var j = 0; j < typy.length; j++) {
+      var k = v.kusy[typy[j]];
+      if (k && k.produkt && String(k.produkt).split("~")[0] !== p.kod) out.push({ typ: typy[j], kus: k });
+    }
+    return out;
+  }
+
+  /*
+   * Druhý kus stejného druhu (Patrik, 5. 12.: „bude lepší UX, když se to
+   * zeptá při pokusu o přidání třeba druhého motýlka, zda jej vyměnit nebo
+   * uložit bokem"). Dřív se původní kus potichu schoval a hláška zmizela
+   * dřív, než ji kdo přečetl. Teď se kabina zeptá — jednou větou a dvěma
+   * jasnými tlačítky; „Vyměnit" je hlavní, protože to chce většina.
+   */
+  function zeptejSeNaDvojici(p, konflikty) {
+    var prvni = konflikty[0];
+    var druh = nazevDruhu(prvni.typ, prvni.kus).toLowerCase();
+    var stary = nazevKusu(prvni.kus, prvni.typ);
+    var text;
+    var volby;
+    if (konflikty.length === 1 && jeDilSady(prvni.kus)) {
+      var sada = produkt(String(prvni.kus.produkt).split("~")[0]);
+      text = t("dotazSada", { n: stary, s: sada ? sada.nazev : "", m: p.nazev });
+      volby = [{ text: t("ukazatNovy"), hlavni: true, akce: function () { nasad(p, "oba"); } }];
+    } else if (konflikty.length === 1) {
+      text = t("dotazText", { n: stary, m: p.nazev });
+      volby = [
+        { text: t("vymenit"), hlavni: true, akce: function () { nasad(p, "vymenit"); } },
+        { text: t("nechatOba"), akce: function () { nasad(p, "oba"); } }
+      ];
+    } else {
+      text = t("dotazVice", { n: konflikty.map(function (c) { return nazevKusu(c.kus, c.typ); }).join(", "), m: p.nazev });
+      volby = [
+        { text: t("vymenit"), hlavni: true, akce: function () { nasad(p, "vymenit"); } },
+        { text: t("nechatOba"), akce: function () { nasad(p, "oba"); } }
+      ];
+    }
+    volby.push({ text: t("zrusit"), akce: function () { /* nic */ } });
+    zeptejSe(t("dotazNadpis", { d: druh }), text, volby);
+  }
+
+  function nazevDruhu(typ, kus) {
+    if (typ === "kravata") {
+      var r = rodina(typ, (kus && kus.varianta) || "");
+      return r === "motylek" ? t("motylekKus") : t("kravataKus");
+    }
+    return nazevVrstvy(typ);
+  }
+
+  /** Otázka uvnitř kabiny (na mobilu zespodu): nadpis, věta, tlačítka. */
+  function zeptejSe(nadpis, text, volby) {
+    if (!okno) return;
+    var stary = okno.querySelector(".qkb-dotaz");
+    if (stary && stary.parentNode) stary.parentNode.removeChild(stary);
+    var zavoj = el("div", "qkb-dotaz");
+    zavoj.setAttribute("role", "alertdialog");
+    zavoj.setAttribute("aria-modal", "true");
+    var karta = el("div", "qkb-dotaz-karta");
+    var h = el("h3", null, nadpis);
+    h.id = "qkb-dotaz-nadpis";
+    zavoj.setAttribute("aria-labelledby", h.id);
+    karta.appendChild(h);
+    karta.appendChild(el("p", null, text));
+    var radek = el("div", "qkb-dotaz-volby");
+    var zavri = function () { if (zavoj.parentNode) zavoj.parentNode.removeChild(zavoj); };
+    for (var i = 0; i < volby.length; i++) {
+      (function (o) {
+        var b = tlac(o.hlavni ? "qkb-dotaz-hlavni" : "qkb-dotaz-vedlejsi", o.text, function () { zavri(); o.akce(); });
+        radek.appendChild(b);
+      })(volby[i]);
+    }
+    karta.appendChild(radek);
+    zavoj.appendChild(karta);
+    zavoj.addEventListener("click", function (e) { if (e.target === zavoj) zavri(); });
+    okno.appendChild(zavoj);
+    var prvni = radek.querySelector("button");
+    if (prvni) { try { prvni.focus({ preventScroll: true }); } catch (e) { /* nic */ } }
+  }
+
+  function dotazOtevren() {
+    return !!(okno && okno.querySelector(".qkb-dotaz"));
+  }
+
+  function zavriDotaz() {
+    var d = okno && okno.querySelector(".qkb-dotaz");
+    if (d && d.parentNode) d.parentNode.removeChild(d);
+  }
+
+  function nasad(p, volba) {
     if (!p) return;
     var v = vzhled();
     if (p.proVek && p.proVek.indexOf(v.vek) < 0) {
@@ -2345,21 +2617,36 @@ const TEMPLATE = String.raw`
         hlaska(cil === "dospely" ? t("prepnutoDospely") : t("prepnutoDite"));
       }
     }
-    var stary = v.kusy[p.typ];
+    var konflikty = konfliktyPro(v, p);
+    if (konflikty.length && !volba) {
+      /* Na otázku je potřeba vidět model: na mobilu se zavře výběr */
+      zavriVyberHned();
+      zeptejSeNaDvojici(p, konflikty);
+      return;
+    }
     var hlasky = [];
     var novyNazev = p.nazev;
-    if (stary && stary.produkt && String(stary.produkt).split("~")[0] === p.kod) stary = null;
-    else if (stary && stary.produkt) {
+    for (var ik = 0; ik < konflikty.length; ik++) {
+      var c = konflikty[ik];
+      var nazevC = nazevKusu(c.kus, c.typ);
+      if (volba === "vymenit" && !jeDilSady(c.kus)) {
+        /* Vyměnit = pryč i s kusy jeho sady; kus ze sady sadu nerozbije, jen se schová */
+        var kodC = String(c.kus.produkt).split("~")[0];
+        delete v.kusy[c.typ];
+        odeberSadu(v, kodC);
+        continue;
+      }
       /*
-       * Na místě už něco je. Dřív to odešlo i s celou sadou — kdo chtěl
-       * motýlek ze sady a k němu jiný kapesníček, přišel o sadu. Teď se
-       * původní kus schová a zůstane ve vzhledu, prohodit se dá v seznamu.
+       * Nechat oba: původní kus se schová a zůstane ve vzhledu, prohodit
+       * se dá v seznamu. Dřív to odešlo i s celou sadou — kdo chtěl motýlek
+       * ze sady a k němu jiný kapesníček, přišel o sadu.
        */
-      var nazevStary = nazevKusu(stary, p.typ);
-      var sch = schovejKus(v, p.typ);
-      if (sch) hlasky.push(t(sch.sada ? "schovanoSada" : "schovanoKus", { n: nazevStary, m: novyNazev }));
-      stary = null;
+      var sch = v.kusy[c.typ] ? schovejKus(v, c.typ) : null;
+      if (sch) hlasky.push(t(sch.sada ? "schovanoSada" : "schovanoKus", { n: nazevC, m: c.typ === p.typ ? novyNazev : nazevVrstvy(c.typ) + " " + t("zeSady") }));
     }
+    if (volba === "vymenit" && !hlasky.length) hlasky.push(t("vymenenoZa", { m: novyNazev }));
+    var stary = v.kusy[p.typ];
+    if (stary && stary.produkt && String(stary.produkt).split("~")[0] !== p.kod) stary = null;
     v.kusy[p.typ] = {
       varianta: p.varianta || (stary && stary.varianta) || "",
       hex: p.hex || "#808080",
@@ -2369,12 +2656,6 @@ const TEMPLATE = String.raw`
     };
     var casti = p.casti || [];
     for (var ic = 0; ic < casti.length; ic++) {
-      var jiny = v.kusy[casti[ic].typ];
-      if (jiny && jiny.produkt && String(jiny.produkt).split("~")[0] !== p.kod) {
-        var nazevJiny = nazevKusu(jiny, casti[ic].typ);
-        var schJ = schovejKus(v, casti[ic].typ);
-        if (schJ) hlasky.push(t(schJ.sada ? "schovanoSada" : "schovanoKus", { n: nazevJiny, m: nazevVrstvy(casti[ic].typ) + " " + t("zeSady") }));
-      }
       v.kusy[casti[ic].typ] = {
         varianta: casti[ic].varianta, hex: casti[ic].hex || "#808080",
         produkt: p.kod + "~" + ic, pocet: 0, velikost: ""
@@ -2394,6 +2675,19 @@ const TEMPLATE = String.raw`
     vykresliHledani();
     prekresli();
     if (hlasky.length) hlaska(hlasky.join(" "));
+    /* Na mobilu se výběr zavře — zákazník chce hned vidět, jak to sedí */
+    if (vyberOtevren()) {
+      zavriVyber();
+      var teloM = okno.querySelector(".qkb-telo");
+      if (teloM) teloM.scrollTop = 0;
+      return;
+    }
+    /* Na mobilu je model nalepený nahoře — řádek by se schoval pod něj; stačí začátek seznamu */
+    if (jeMobil()) {
+      var teloN = okno.querySelector(".qkb-telo");
+      if (teloN) teloN.scrollTop = 0;
+      return;
+    }
     var radek = okno.querySelector(".qkb-kus[data-typ='" + p.typ + "']");
     if (radek && radek.scrollIntoView) radek.scrollIntoView({ behavior: "smooth", block: "center" });
   }
@@ -2781,6 +3075,7 @@ const TEMPLATE = String.raw`
     text.appendChild(el("h2", null, t("kabina")));
     text.appendChild(el("div", "qkb-sub", t("podnadpis")));
     hlava.appendChild(text);
+    hlava.appendChild(el("div", "qkb-vzhledy"));
     /*
      * Jen jedno tlačítko: zavřít. Dřív byly dvě — „nechat na později"
      * a „zavřít", a zavřít zahodilo celý vzhled. Rozdíl nikdo neviděl.
@@ -2796,10 +3091,10 @@ const TEMPLATE = String.raw`
     var telo = el("div", "qkb-telo");
     var levy = el("div", "qkb-levy");
     levy.appendChild(el("div", "qkb-scena"));
-    levy.appendChild(el("div", "qkb-blok qkb-varianty"));
     var pravy = el("div", "qkb-pravy");
-    pravy.appendChild(el("div", "qkb-blok qkb-rady"));
+    /* Napřed co je na modelu (a tlačítko přidat), pak doporučení */
     pravy.appendChild(el("div", "qkb-blok qkb-kusy"));
+    pravy.appendChild(el("div", "qkb-blok qkb-rady"));
     pravy.appendChild(el("div", "qkb-blok qkb-hledani-blok"));
     pravy.appendChild(el("div", "qkb-kontakt"));
     telo.appendChild(levy);
@@ -2812,7 +3107,9 @@ const TEMPLATE = String.raw`
     document.body.appendChild(pozadi);
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Escape" || !pozadi || pozadi.style.display === "none") return;
+      if (dotazOtevren()) { zavriDotaz(); return; }
       if (velkyOtevren()) { zavriVelky(); return; }
+      if (vyberOtevren()) { zavriVyber(); return; }
       if (panelOtevren()) { zavriPanel(); return; }
       zavrit();
     });
@@ -2825,7 +3122,9 @@ const TEMPLATE = String.raw`
     window.addEventListener("popstate", function () {
       if (ignorujPopstate) { ignorujPopstate = false; return; }
       if (!pozadi || pozadi.style.display === "none") return;
+      if (dotazOtevren()) zavriDotaz();
       if (velkyOtevren()) { skryjVelky(); return; }
+      if (vyberOtevren()) { zavriVyberHned(); return; }
       if (panelOtevren()) { zavriPanelHned(); return; }
       schovej();
     });
@@ -2926,6 +3225,8 @@ const TEMPLATE = String.raw`
     if (!pozadi) return;
     skryjVelky();
     zavriPanelHned();
+    zavriVyberHned();
+    zavriDotaz();
     ulozStav();
     pozadi.style.display = "none";
     document.documentElement.removeAttribute("data-qkb-otevreno");
