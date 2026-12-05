@@ -11,7 +11,7 @@ import * as store from './store';
 import { naZmenuSablony } from './sablony';
 import { maskaVyrobku } from './meritko';
 import * as obrazky from './obrazky';
-import { fotkyProduktu, nahraneLatky, nazevProduktu, popisKusuSady, proKabinu, rozmerProduktu, stahniFotku } from './produkty';
+import { fotkyProduktu, nahraneLatky, nazevProduktu, popisKusuSady, proKabinu, rozmerProduktu, samostatnyKus, stahniFotku } from './produkty';
 
 /**
  * Produkt vykreslený na modelu — celý, ne jako dlaždice vzoru.
@@ -876,6 +876,8 @@ export async function vykresliKus(
     oprava?: string;
     /** Způsob kreslení pro tenhle pokus (kontrola: z fotky nesedí → AI) */
     zpusob?: store.ZkZpusob;
+    /** Nekreslit z výrobku prodávaného samostatně (vnitřní — zabrání zacyklení) */
+    bezSamostatneho?: boolean;
   } = {}
 ): Promise<VykresleniVysledek> {
   let row = store.produktyRows().find(one => one.kod === kod);
@@ -889,6 +891,18 @@ export async function vykresliKus(
   const sablona = sablonaKusu(postavaId, kus.typ, kus.varianta, kod, cast);
   if (!sablona) throw new Error(`Postava nemá šablonu ${kus.typ} ${kus.varianta} — nejdřív ji překresli ve Vizuálech.`);
   const kov = nactiKov(postavaId, kus.typ, kus.varianta);
+
+  /*
+   * Kus sady prodávaný i samostatně (PST120BA03 → motýlek PMVZBA03): kresba
+   * se vezme z něj. Samostatný má čistou fotku jen té jedné věci; ze sady
+   * se motýlek ležící na páscích vyřezává špatně. Jen při běžném kreslení —
+   * když člověk zvolil způsob ručně nebo kontrola AI chce opravu, kreslí se
+   * normálně ze sady.
+   */
+  if (!moznosti.bezSamostatneho && !moznosti.zpusob && !moznosti.oprava && !moznosti.opravaVzoru) {
+    const prevzato = await zeSamostatneho(kod, cast, postavaId, kus, moznosti);
+    if (prevzato) return prevzato;
+  }
 
   const naCm = (p.podrazka - p.temeno) / Math.max(40, p.vyskaCm);
   const maska0 = new Uint8Array(p.sirka * p.vyska);
@@ -1837,6 +1851,47 @@ export function dorovnejVelikost(kus: Obraz, sablona: Obraz, druh: string): { ob
 
 function cestaTvaru(soubor: string): string { return soubor.replace(/\.png$/, '-tvar.png'); }
 
+/**
+ * Kresba kusu sady převzatá z výrobku, který se prodává samostatně.
+ * Když samostatný ještě nakreslený není, nakreslí se nejdřív on (a zůstane
+ * mu — hodí se i jeho vlastní kartě). Vrací null, když převzít nejde.
+ */
+async function zeSamostatneho(
+  kod: string, cast: number, postavaId: string, kus: { typ: ZkVrstvaTyp; varianta: string },
+  moznosti: { nahradit?: boolean; bezPrenosu?: boolean; bezAi?: boolean }
+): Promise<VykresleniVysledek | null> {
+  const dvojce = samostatnyKus(kod, cast);
+  if (!dvojce) return null;
+  const najdi = () => store.vykresleni(dvojce.kod).find(one => one.cast === dvojce.cast && one.postava === postavaId
+    && (one.stav === 'hotovo' || one.stav === 'schvaleno') && one.varianta === kus.varianta
+    && !!one.soubor && fs.existsSync(one.soubor));
+  let jeho = najdi();
+  if (!jeho) {
+    try {
+      await vykresliKus(dvojce.kod, dvojce.cast, postavaId, { bezAi: moznosti.bezAi, bezPrenosu: true, bezSamostatneho: true });
+    } catch { /* samostatný nejde nakreslit — kreslí se ze sady */ }
+    jeho = najdi();
+  }
+  if (!jeho) return null;
+  const stare = store.vykresleni(kod).find(one => one.cast === cast && one.postava === postavaId);
+  if (stare && stare.stav === 'schvaleno' && !moznosti.nahradit) {
+    return { kod, cast, postava: postavaId, stav: 'schvaleno', potiz: '' };
+  }
+  const soubor = store.cestaVykresleni(postavaId, kod, cast);
+  const nahled = store.cestaVykresleni(postavaId, kod, cast, true);
+  fs.copyFileSync(jeho.soubor, soubor);
+  if (jeho.nahled && fs.existsSync(jeho.nahled)) fs.copyFileSync(jeho.nahled, nahled);
+  if (fs.existsSync(cestaTvaru(jeho.soubor))) fs.copyFileSync(cestaTvaru(jeho.soubor), cestaTvaru(soubor));
+  zapomenPoSablone(kod, cast, postavaId);
+  store.zapisVykresleni({
+    kod, cast, postava: postavaId, typ: kus.typ, varianta: kus.varianta, soubor, nahled,
+    x: jeho.x, y: jeho.y, w: jeho.w, h: jeho.h, stav: 'hotovo', potiz: '',
+    model: `samostatny:${dvojce.kod}`, kdy: new Date().toISOString()
+  });
+  if (!moznosti.bezPrenosu) prenesNaDalsi(kod, cast, postavaId);
+  return { kod, cast, postava: postavaId, stav: 'hotovo', potiz: '' };
+}
+
 /** Uloží šablonu (průhlednost) ve výřezu, podle kterého se kreslilo. */
 function ulozTvarSablony(soubor: string, sablona: Obraz, r: { x: number; y: number; w: number; h: number }): void {
   try { fs.writeFileSync(cestaTvaru(soubor), uloz(px.vyrizniObdelnik(sablona, r))); } catch { /* bez tvaru se přizpůsobí podle kresby */ }
@@ -2486,8 +2541,9 @@ export function stavKresby(kod: string, proVek?: ZkVek[]): { stav: 'zadne' | 'ho
   const rows = store.vykresleni(kod).filter(one => one.cast === -1 && one.soubor);
   const v = rows.find(one => one.postava === hlavni) ?? rows[0];
   if (!v) return { stav: 'zadne', potiz: '', zFotky: false, zdroj: '' };
-  const zdroj: ZkZdrojKresby = v.model === 'fotka' || v.model === 'izolace' || v.model === 'vzorek' || v.model === 'lem' || v.model === 'uplet' ? v.model : 'ai';
-  return { stav: v.stav as 'hotovo' | 'nesedi' | 'schvaleno' | 'zamitnuto', potiz: v.potiz, zFotky: zdroj === 'fotka' || zdroj === 'izolace', zdroj };
+  const zdroj: ZkZdrojKresby = v.model === 'fotka' || v.model === 'izolace' || v.model === 'vzorek' || v.model === 'lem' || v.model === 'uplet' ? v.model
+    : String(v.model).startsWith('samostatny') ? 'samostatny' : 'ai';
+  return { stav: v.stav as 'hotovo' | 'nesedi' | 'schvaleno' | 'zamitnuto', potiz: v.potiz, zFotky: zdroj === 'fotka' || zdroj === 'izolace' || zdroj === 'samostatny', zdroj };
 }
 
 /* ------------------------------------------------------- schvalování */

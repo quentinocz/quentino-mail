@@ -512,7 +512,11 @@ function radekProduktu(row: store.ZkProduktRow, p: { nazev: string; obrazek?: st
     rucne: row.rucne, velikosti: row.velikosti, schvaleno: row.schvaleno,
     kontrola: row.kontrola || '',
     meritko: row.meritko || 1,
-    casti: (row.casti ?? []).map(c => ({ typ: c.typ, varianta: c.varianta, hex: c.hex, vzorek: c.vzorek })),
+    casti: (row.casti ?? []).map((c, i) => ({
+      typ: c.typ, varianta: c.varianta, hex: c.hex, vzorek: c.vzorek,
+      ...(() => { const d = produkty.samostatnyKus(row.kod, i); return d ? { samostatne: d.kod } : {}; })()
+    })),
+    ...(() => { const d = (row.casti?.length ?? 0) > 0 ? produkty.samostatnyKus(row.kod, -1) : null; return d ? { samostatne: d.kod } : {}; })(),
     ai: row.ai ?? null,
     nazev: p?.nazev ?? row.kod,
     obrazek: p?.obrazek ?? '',

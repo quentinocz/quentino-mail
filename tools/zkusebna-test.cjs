@@ -2887,6 +2887,27 @@ console.log('\nskript pro e-shop');
       && lat.maVzorPodleNazvu('Smaragdově zelená pánská kravata KŮŇ')
       && !lat.maVzorPodleNazvu('Světlounce růžová (blush pink) pánská kravata') && !lat.maVzorPodleNazvu('Levandulová pánská kravata matná'));
 
+  /* Kus sady prodávaný i samostatně: jen ověřené řady kódů */
+  {
+    const st = require(path.join(DIST, 'zkusebna/store.js'));
+    const zaklad = { hex: '#808080', vzorek: '', vzorekCm: 0, rucne: false, velikosti: false, schvaleno: false };
+    st.zapisProdukt({ ...zaklad, kod: 'PST120BA03', typ: 'ksandy', varianta: 'uzke', casti: [{ typ: 'kravata', varianta: 'motylek', hex: '', vzorek: '' }] });
+    st.zapisProdukt({ ...zaklad, kod: 'PMVZBA03', typ: 'kravata', varianta: 'motylek' });
+    st.zapisProdukt({ ...zaklad, kod: 'PMSK39M', typ: 'kravata', varianta: 'motylek', casti: [{ typ: 'kapesnicek', varianta: 'spicka', hex: '', vzorek: '' }] });
+    st.zapisProdukt({ ...zaklad, kod: 'PIOMJ39M', typ: 'kravata', varianta: 'motylek' });
+    st.zapisProdukt({ ...zaklad, kod: 'KKDS39M', typ: 'kapesnicek', varianta: 'spicka' });
+    st.zapisProdukt({ ...zaklad, kod: 'PMKV17', typ: 'kravata', varianta: 'motylek', casti: [{ typ: 'kapesnicek', varianta: 'spicka', hex: '', vzorek: '' }] });
+    st.zapisProdukt({ ...zaklad, kod: 'KAPV17', typ: 'kapesnicek', varianta: 'spicka' });
+    prod.zapomenRadkySamostatnych();
+    const s1 = prod.samostatnyKus('PST120BA03', 0);
+    const s2 = prod.samostatnyKus('PMSK39M', -1);
+    const s3 = prod.samostatnyKus('PMSK39M', 0);
+    ok('kus sady prodávaný samostatně: motýlek z kšand BA03, motýlek i kapesníček jednobarevné sady',
+      s1 && s1.kod === 'PMVZBA03' && s2 && s2.kod === 'PIOMJ39M' && s3 && s3.kod === 'KKDS39M', JSON.stringify([s1, s2, s3]));
+    ok('  shoda čísla v jiné řadě nic neznamená (PMKV17 ≠ KAPV17), kšandy se nepřebírají',
+      prod.samostatnyKus('PMKV17', 0) === null && prod.samostatnyKus('PST120BA03', -1) === null);
+  }
+
   /* Kravata s řídkým motivem: látka musí motiv obsahovat */
   const motiv = png.novyObraz(600, 600);
   for (let y = 0; y < 600; y++) for (let x = 0; x < 600; x++) {

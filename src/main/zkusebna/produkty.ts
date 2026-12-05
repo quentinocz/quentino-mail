@@ -473,6 +473,80 @@ export function castNazvu(nazev: string, typ: ZkVrstvaTyp | '', varianta = ''): 
   return kusy.find(one => re.test(bezDiakritiky(one))) ?? nazev;
 }
 
+/**
+ * Kus sady, který se prodává i samostatně.
+ *
+ * Patrik (5. 12.): „v sadách často bývají produkty, které jsou i samostatně,
+ * a mohlo by to pomoct s generováním". Prověřeno na celém katalogu: kód
+ * nese látku (BA03 = bavlna s kvítky č. 3, 39M = cihlová matná, V89…),
+ * ale jen v některých řadách. Spolehlivé jsou tyhle — u ostatních shoda
+ * čísla nic neznamená (KAPV17 a PMKV17 jsou úplně jiné látky):
+ *
+ *  - kšandy s bavlněným motýlkem PST120BA03 / DST70BA03 → PMVZBA03, PMBA03 /
+ *    DMBA03, MINIBA03; kapesníček PKSBA03,
+ *  - jednobarevné (satén, mat): PMSK39M, PMKV19L, PST120K70L, PST120M39,
+ *    DST70L05 → PIOMJ / PIODJ + číslo a lesk; kapesníček KKDS,
+ *  - kšandy s motýlkem Q01 → PMQ01 / DMQ01,
+ *  - sety kšandy + motýlek + kapesníček LXS120V89 → PMKV89, LXS120VL08 →
+ *    PMVL08, LXS120J04 → PMKJ04 a KAPJ04.
+ *
+ * Samostatný výrobek má čistou fotku jen té jedné věci — motýlek z ní jde
+ * vyříznout celý a ve skutečném tvaru. Ze sady se vyřezává těžko (leží na
+ * páscích, kapesníček je pod ním). Vrací kód a díl (−1 = hlavní kus).
+ */
+const RADY_SAMOSTATNYCH = /^((PST120|DST70)BA\d+R?|(PMSK|PMKV)N?\d+[ML]|PST120KN?\d+[ML]|(PST120|DST70)[MLQ]\d+|LXS120(VL|V|J)\d+)$/;
+let radkyNaChvili: { kdy: number; mapa: Map<string, store.ZkProduktRow> } | null = null;
+function radekVyrobku(kod: string): store.ZkProduktRow | undefined {
+  /* Okno se ptá za každý výrobek — celou tabulku stačí načíst jednou za pár vteřin */
+  if (!radkyNaChvili || Date.now() - radkyNaChvili.kdy > 3000) {
+    radkyNaChvili = { kdy: Date.now(), mapa: new Map(store.produktyRows().map(one => [one.kod, one])) };
+  }
+  return radkyNaChvili.mapa.get(kod);
+}
+
+/** Po zápisu výrobků (testy, katalog) — ať se nečte stará tabulka. */
+export function zapomenRadkySamostatnych(): void { radkyNaChvili = null; }
+
+export function samostatnyKus(kod: string, cast: number): { kod: string; cast: number } | null {
+  if (!RADY_SAMOSTATNYCH.test(String(kod).toUpperCase())) return null;
+  const row = radekVyrobku(kod);
+  if (!row || !row.typ) return null;
+  const kus = cast < 0 ? { typ: row.typ, varianta: row.varianta } : row.casti?.[cast];
+  if (!kus) return null;
+  const motylek = kus.typ === 'kravata' && String(kus.varianta).startsWith('motylek');
+  const kapesnicek = kus.typ === 'kapesnicek';
+  if (!motylek && !kapesnicek) return null;
+  const K = String(kod).toUpperCase();
+  let mot: string[] = [];
+  let kap: string[] = [];
+  let m: RegExpExecArray | null;
+  if ((m = /^(PST120|DST70)BA(\d+R?)$/.exec(K))) {
+    mot = m[1] === 'DST70' ? [`DMBA${m[2]}`, `MINIBA${m[2]}`] : [`PMVZBA${m[2]}`, `PMBA${m[2]}`];
+    kap = [`PKSBA${m[2]}`];
+  } else if ((m = /^(?:PMSK|PMKV)(N?\d+[ML])$/.exec(K)) || (m = /^PST120K(N?\d+[ML])$/.exec(K))) {
+    mot = [`PIOMJ${m[1]}`];
+    kap = [`KKDS${m[1]}`];
+  } else if ((m = /^(PST120|DST70)([ML])(\d+)$/.exec(K))) {
+    mot = [`${m[1] === 'DST70' ? 'PIODJ' : 'PIOMJ'}${m[3]}${m[2]}`];
+  } else if ((m = /^(PST120|DST70)Q(\d+)$/.exec(K))) {
+    mot = [`${m[1] === 'DST70' ? 'DMQ' : 'PMQ'}${m[2]}`];
+  } else if ((m = /^LXS120(VL|V|J)(\d+)$/.exec(K))) {
+    mot = [`${m[1] === 'VL' ? 'PMVL' : m[1] === 'V' ? 'PMKV' : 'PMKJ'}${m[2]}`];
+    kap = m[1] === 'J' ? [`KAPJ${m[2]}`] : [];
+  }
+  for (const k of motylek ? mot : kap) {
+    const r = radekVyrobku(k);
+    if (!r || !r.typ) continue;
+    if (motylek && r.typ === 'kravata' && r.varianta === kus.varianta) return { kod: k, cast: -1 };
+    if (kapesnicek) {
+      if (r.typ === 'kapesnicek') return { kod: k, cast: -1 };
+      const i = (r.casti ?? []).findIndex(c => c.typ === 'kapesnicek');
+      if (i >= 0) return { kod: k, cast: i };
+    }
+  }
+  return null;
+}
+
 export async function zFotky(
   urls: string | string[],
   typ: ZkVrstvaTyp | '' = '',
@@ -1046,6 +1120,11 @@ export async function projdiKatalog(
         casti: (row.casti ?? []).map((c, ci) => {
           const n = nalez.casti[ci];
           if (nahrane.has(`${row.kod}~${ci}`) || (row.ai && c.vzorek)) return c;
+          /* Kus prodávaný i samostatně: látka z jeho čisté fotky, ne ze sady */
+          const dvojce = samostatnyKus(row.kod, ci);
+          const jeho = dvojce ? store.produktyRows().find(one => one.kod === dvojce.kod) : undefined;
+          const jehoKus = jeho ? (dvojce!.cast < 0 ? jeho : jeho.casti?.[dvojce!.cast]) : undefined;
+          if (jehoKus?.vzorek) return { ...c, hex: jehoKus.hex || c.hex, vzorek: jehoKus.vzorek, vzorekCm: jehoKus.vzorekCm };
           if (n?.vzorek) return { ...c, hex: n.hex || c.hex, vzorek: n.vzorek, vzorekCm: n.vzorekCm };
           if (n?.hex && !c.vzorek && !c.hex) return { ...c, hex: n.hex };
           return c.vzorek || c.hex ? c : { ...c, hex };

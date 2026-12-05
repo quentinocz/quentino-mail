@@ -1768,7 +1768,9 @@ export interface ZkProduktRadek {
   /** Ruční doladění velikosti vzoru (1 = jak se odhadlo z fotky). */
   meritko: number;
   /** Další kusy sady — každý potřebuje vlastní látku. */
-  casti: { typ: ZkVrstvaTyp; varianta: string; hex: string; vzorek: string }[];
+  casti: { typ: ZkVrstvaTyp; varianta: string; hex: string; vzorek: string; samostatne?: string }[];
+  /** Hlavní kus sady prodávaný i samostatně — kód toho výrobku (kresba se bere z něj). */
+  samostatne?: string;
   /** Co na fotkách poznala AI — null, dokud se nerozpoznávalo. */
   ai: ZkRozpoznani | null;
   /** Fotky výrobku z katalogu (detail ve schvalování). */
@@ -1790,7 +1792,7 @@ export interface ZkProduktRadek {
  */
 export type ZkZpusobKresleni = 'fotka' | 'vzorek' | 'lem' | 'ai';
 /** Odkud je hotová kresba: fotka, izolace (AI vystřihla z fotky), vzorek, lem, ai. */
-export type ZkZdrojKresby = 'fotka' | 'izolace' | 'vzorek' | 'uplet' | 'lem' | 'ai' | '';
+export type ZkZdrojKresby = 'fotka' | 'izolace' | 'vzorek' | 'uplet' | 'lem' | 'samostatny' | 'ai' | '';
 
 /** Řádek fronty ke schválení — jen to, co je potřeba na seznam. */
 export interface ZkFrontaRadek {

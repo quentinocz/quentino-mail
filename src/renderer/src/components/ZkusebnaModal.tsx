@@ -1104,7 +1104,8 @@ const ZDROJ: Record<string, { nazev: string; tip: string }> = {
   izolace: { nazev: 'z fotky (AI výřez)', tip: 'AI motýlek z fotky jen vystřihla na bílé, tvar a vzor jsou z fotky' },
   vzorek: { nazev: 'vzorek', tip: 'Šablona s látkou z fotky ve skutečné velikosti a skutečnými sponami — bez AI' },
   uplet: { nazev: 'úplet v barvě', tip: 'Látka z fotky nešla vzít (spona, kůže nebo pozadí ve výřezu) — pásek je úplet v barvě výrobku, spony nakreslené. Lepší vzorek: nahraj fotku pásku.' },
-  lem: { nazev: 'látka + lem', tip: 'Barva látky a lemu i šířka lemu změřené z fotky — bez AI' }
+  lem: { nazev: 'látka + lem', tip: 'Barva látky a lemu i šířka lemu změřené z fotky — bez AI' },
+  samostatny: { nazev: 'ze samostatného', tip: 'Kus sady se prodává i samostatně — kresba je převzatá z jeho čisté fotky (třeba motýlek ze sady s kšandami)' }
 };
 const ZPUSOBY: [string, string][] = [
   ['fotka', 'z fotky výrobku (motýlek vyříznutý, kapesníček špička), bez AI'],
@@ -1737,7 +1738,7 @@ function SadaProduktu({ p, onZmena }: {
   const toast = useToast();
   const [nahravam, setNahravam] = useState<number | null>(null);
   const kusy = [
-    { cast: -1, typ: p.typ, varianta: p.varianta, hex: p.hex, vzorek: p.vzorek },
+    { cast: -1, typ: p.typ, varianta: p.varianta, hex: p.hex, vzorek: p.vzorek, samostatne: p.samostatne },
     ...p.casti.map((c, i) => ({ cast: i, ...c }))
   ].filter(one => one.typ);
   const nahraj = (cast: number) => {
@@ -1792,6 +1793,12 @@ function SadaProduktu({ p, onZmena }: {
                 {vrstvaDef(k.typ as ZkVrstvaTyp).varianty.find(v => v.id === k.varianta)?.nazev ?? k.varianta}
                 {k.cast < 0 ? ' · hlavní kus' : ''}
               </span>
+              {k.samostatne && (
+                <span className="desc zk-sada-samostatne"
+                  data-tip="Stejná látka se prodává i samostatně — kresba i látka se berou z jeho čisté fotky. Ruční „Nahrát fotku“ má přednost.">
+                  prodává se i samostatně ({k.samostatne}) — kreslí se z něj
+                </span>
+              )}
             </span>
             <button className="btn ghost" disabled={nahravam !== null} onClick={() => nahraj(k.cast)}>
               {nahravam === k.cast ? <span className="spin" /> : <Icon name="upload" size={13} />} Nahrát fotku
