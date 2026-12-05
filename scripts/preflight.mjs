@@ -557,14 +557,14 @@ function checkChannels() {
   const api = fs.readFileSync(path.join(ROOT, 'src/renderer/src/api.ts'), 'utf8');
   const preload = fs.readFileSync(path.join(ROOT, 'src/preload/preload.ts'), 'utf8');
 
-  const used = [...new Set([...api.matchAll(/call<[^>]*>\('([a-zA-Z:]+)'/g)].map((m) => m[1]))];
+  const used = [...new Set([...api.matchAll(/call(?:<[^(]*?>)?\(\s*'([a-zA-Z]+:[a-zA-Z-]+)'/g)].map((m) => m[1]))];
   if (used.length === 0) {
     warn('Kanály se nepodařilo z api.ts vyčíst — kontrola přeskočena.');
     return;
   }
 
   const allowed = new Set(
-    [...preload.matchAll(/'([a-zA-Z]+:[a-zA-Z]+)'/g)].map((m) => m[1])
+    [...preload.matchAll(/'([a-zA-Z]+:[a-zA-Z-]+)'/g)].map((m) => m[1])
   );
   const missing = used.filter((channel) => !allowed.has(channel));
   if (missing.length) {
@@ -580,7 +580,7 @@ function checkChannels() {
     .map((file) => fs.readFileSync(file, 'utf8'))
     .join('\n');
   const handled = new Set(
-    [...mainSrc.matchAll(/(?:handle|register)\(\s*'([a-zA-Z:]+)'/g)].map((m) => m[1])
+    [...mainSrc.matchAll(/(?:handle|register)\(\s*'([a-zA-Z]+:[a-zA-Z-]+)'/g)].map((m) => m[1])
   );
   const orphans = used.filter((channel) => !handled.has(channel));
   if (orphans.length) {
@@ -651,6 +651,11 @@ const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:',
   'zdroje:'];
 const DESKTOP_ONLY = [
   'app:version',
+  /*
+   * Úklid schránky (mazání velkých příloh) běží jen na počítači; kontrola
+   * ho dřív neviděla, protože volání je zalomené na dva řádky.
+   */
+  'mail:cleanupRun',
   /*
    * Plánovač příspěvků: měsíc dopředu se sestavuje u počítače, kde jsou
    * po ruce prodeje, katalog i fotky. Na telefonu se příspěvky dodělávají

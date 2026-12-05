@@ -3594,7 +3594,7 @@ for (const okno of OKNA) {
     kdeJe: document.querySelector('.qkbz-vlozit')?.closest('.AddToCart') ? 'u košíku' : 'jinde'
   }));
   say('na detailu je tlačítko vedle „do košíku"',
-    /Vyzkoušet na modelu/.test(naDetailu.tlacitko) && naDetailu.kdeJe === 'u košíku',
+    /Zobrazit na modelu/.test(naDetailu.tlacitko) && naDetailu.kdeJe === 'u košíku',
     `${naDetailu.tlacitko} (${naDetailu.kdeJe})`);
   say('  a kabina zůstala k otevření i na jiné stránce',
     /Zkušební kabina/.test(naDetailu.bublina), naDetailu.bublina);
@@ -3729,9 +3729,9 @@ for (const okno of OKNA) {
     hlaska: (document.querySelector('.qkb-hlaska')?.textContent ?? '').trim()
   }));
   say('dva kusy stejného druhu: sada zůstane, motýlek ze sady je schovaný a hláška to řekne',
-    /nejsou na modelu/.test(dvaKusy.nadpis) && dvaKusy.schovane.some(one => /ze sady/.test(one)) && dvaKusy.sadaVeSeznamu && /ze sady/.test(dvaKusy.hlaska),
+    /Odložené/.test(dvaKusy.nadpis) && dvaKusy.schovane.some(one => /ze sady/.test(one)) && dvaKusy.sadaVeSeznamu && /ze sady/.test(dvaKusy.hlaska),
     JSON.stringify(dvaKusy).slice(0, 200));
-  await siroka.locator('.qkb-kus-schovany .qkb-odkaz', { hasText: 'Ukázat na modelu' }).first().click();
+  await siroka.locator('.qkb-kus-schovany .qkb-odkaz', { hasText: 'Vrátit na model' }).first().click();
   await siroka.waitForTimeout(900);
   const prohozeno = await siroka.evaluate(() => {
     const c = document.querySelector('.qkb-platno canvas');
@@ -3741,10 +3741,10 @@ for (const okno of OKNA) {
       schovane: [...document.querySelectorAll('.qkb-kus-schovany .qkb-kus-nazev')].map(one => one.textContent.trim())
     };
   });
-  say('  „Ukázat na modelu" vrátí motýlek ze sady a schová kravatu',
+  say('  „Vrátit na model" vrátí motýlek ze sady a schová kravatu',
     prohozeno.motylek[0] > prohozeno.motylek[1] + 40 && prohozeno.schovane.some(one => /šalvějová/.test(one)),
     `${prohozeno.motylek.join(',')} · ${prohozeno.schovane.join(' | ')}`);
-  await siroka.locator('.qkb-kus-schovany .qkb-odkaz', { hasText: 'Ukázat na modelu' }).first().click();
+  await siroka.locator('.qkb-kus-schovany .qkb-odkaz', { hasText: 'Vrátit na model' }).first().click();
   await siroka.waitForTimeout(600);
 
   /* Produkt, který kabina nezná (ještě neprošel kontrolou): slušná zpráva a podobné */

@@ -104,9 +104,14 @@ const TEMPLATE = String.raw`
   }
 
   var SLOVA = {
-    cz: { zkusit: "Vyzkoušet na modelu", karta: "Zkusit na modelu", kartaKratce: "Vyzkoušet", kabina: "Zkušební kabina" },
-    sk: { zkusit: "Vyskúšať na modeli", karta: "Skúsiť na modeli", kartaKratce: "Vyskúšať", kabina: "Skúšobná kabína" },
-    en: { zkusit: "See it on the model", karta: "Try on model", kartaKratce: "Try on", kabina: "Fitting room" }
+    /*
+     * Patrik (5. 12.): lepší popis tlačítka. „Vyzkoušet" sliboval zkoušení
+     * zboží (zaslání na zkoušku); „Zobrazit na modelu" říká přesně, co se
+     * stane — kus se ukáže na postavě a jde k němu přidat další.
+     */
+    cz: { zkusit: "Zobrazit na modelu", karta: "Zobrazit na modelu", kartaKratce: "Na modelu", kabina: "Zkušební kabina" },
+    sk: { zkusit: "Zobraziť na modeli", karta: "Zobraziť na modeli", kartaKratce: "Na modeli", kabina: "Skúšobná kabína" },
+    en: { zkusit: "See it on a model", karta: "See it on a model", kartaKratce: "On a model", kabina: "Fitting room" }
   };
   var JAZYK = jazyk();
   function slovo(klic) { return (SLOVA[JAZYK] || SLOVA.cz)[klic] || SLOVA.cz[klic]; }
@@ -247,9 +252,9 @@ const TEMPLATE = String.raw`
     + ".qkbz-karta{position:absolute;right:8px;bottom:8px;z-index:30;display:inline-flex;"
     + "align-items:center;gap:6px;max-width:calc(100% - 16px);padding:7px 10px;border:0;"
     + "border-radius:999px;background:rgba(255,255,255,.94);color:#18181b;cursor:pointer;"
-    + "font:inherit;font-size:12px;line-height:1;box-shadow:0 1px 6px rgba(0,0,0,.18);"
-    + "opacity:0;transform:translateY(4px);transition:opacity .16s,transform .16s}"
-    + ".qkbz-obal:hover .qkbz-karta,.qkbz-karta:focus-visible{opacity:1;transform:none}"
+    + "font:inherit;font-size:12px;font-weight:600;line-height:1;box-shadow:0 1px 6px rgba(0,0,0,.18);transition:background .15s,color .15s}"
+    /* Vidět pořád, ne až po najetí myší (Patrik, 5. 12.) — najetí jen zvýrazní */
+    + ".qkbz-obal:hover .qkbz-karta,.qkbz-karta:hover,.qkbz-karta:focus-visible{background:#18181b;color:#fff}"
     + ".qkbz-karta span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}"
     /*
      * Na dotyku (Patrik, 5. 12.): samotný panáček bez textu nikdo
