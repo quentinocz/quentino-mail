@@ -61,6 +61,11 @@ export function zapisVykresleni(v: ZkVykresleniRow): void {
   ).run(v.kod, v.cast, v.postava, v.typ, v.varianta, v.soubor, v.nahled, v.x, v.y, v.w, v.h, v.stav, v.potiz, v.model, v.kdy);
 }
 
+/** Vykreslení výrobku pryč (změnilo se, z čeho se skládá — staré kusy nesedí). */
+export function smazVykresleni(kod: string): void {
+  getDb().prepare('DELETE FROM zk_vykresleni WHERE kod = ?').run(kod);
+}
+
 export function nastavStavVykresleni(kod: string, cast: number, postava: string, stav: ZkVykresleniRow['stav']): void {
   getDb().prepare('UPDATE zk_vykresleni SET stav = ? WHERE kod = ? AND dil = ? AND postava = ?').run(stav, kod, cast, postava);
 }

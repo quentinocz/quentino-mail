@@ -124,6 +124,65 @@ export function nazevProduktu(kod: string): string {
   }
 }
 
+/**
+ * Nadpis popisu výrobku z feedu (první h1–h4 nebo tučný první odstavec)
+ * — „Bílá svatební kravata se stříbrnými ornamenty – regata s kapesníčkem".
+ */
+export function nadpisProduktu(kod: string): string {
+  try {
+    const row = getDb().prepare('SELECT raw_xml FROM ptrans_products WHERE code = ?').get(kod) as { raw_xml?: string } | undefined;
+    return nadpisZPopisu(getField(row?.raw_xml ?? '', 'cz', 'long') ?? '');
+  } catch {
+    return '';
+  }
+}
+
+export function nadpisZPopisu(popis: string): string {
+  const m = /<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>|<p>\s*<strong>([\s\S]*?)<\/strong>/i.exec(String(popis ?? ''));
+  if (!m) return '';
+  return (m[1] ?? m[2] ?? '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+/**
+ * Složení výrobků podle názvu **a nadpisu popisu** — jednou po aktualizaci.
+ *
+ * Dřív se sada poznala jen z názvu: regaty („svatební kravata") se kreslily
+ * jako obyčejná kravata bez kapesníčku, motýlky „včetně kapesníčku" bez něj.
+ * A rozpoznání z fotky přidávalo kusy, které na fotce „viděla" AI (u bavlněného
+ * motýlku kapesníček z krabičky). Tady se složení srovná s textem e-shopu;
+ * co se změnilo, jde znovu ke kontrole a vykreslí se znovu.
+ */
+export function opravSlozeniSad(): number {
+  if (getSetting('zkSlozeniV1', '') === '1') return 0;
+  let zmeneno = 0;
+  try {
+    for (const row of store.produktyRows()) {
+      if (!row.typ) continue;
+      const p = getDb().prepare('SELECT title_cz, category FROM products WHERE code = ?').get(row.kod) as { title_cz?: string; category?: string } | undefined;
+      if (!p?.title_cz) continue;
+      const nalez = zarad(p.title_cz, p.category ?? '', rozmerProduktu(row.kod), nadpisProduktu(row.kod));
+      if (nalez.typ !== row.typ) continue;
+      const chci = nalez.casti ?? [];
+      const mam = row.casti ?? [];
+      const varianta = !row.variantaRucne && nalez.varianta === 'regata' ? 'regata' : row.varianta;
+      const stejne = chci.length === mam.length && chci.every((c, i) => c.typ === mam[i].typ);
+      if (stejne && varianta === row.varianta) continue;
+      const casti = chci.map(c => mam.find(one => one.typ === c.typ) ?? { ...c, hex: row.hex, vzorek: '' });
+      store.zapisProdukt({
+        ...row, varianta, casti,
+        kontrola: nalez.kontrola || (casti.length ? row.kontrola || 'Sada — zkontroluj kusy.' : ''),
+        schvaleno: false,
+        /* Rozpoznání mluví o kusech podle pořadí — se změnou složení neplatí */
+        ai: undefined
+      });
+      store.smazVykresleni(row.kod);
+      zmeneno += 1;
+    }
+  } catch { /* bez katalogu (zkoušky) nic */ }
+  setSetting('zkSlozeniV1', '1');
+  return zmeneno;
+}
+
 export function rozmerProduktu(kod: string): Rozmer {
   try {
     const row = getDb().prepare('SELECT raw_xml FROM ptrans_products WHERE code = ?').get(kod) as { raw_xml?: string } | undefined;
@@ -148,9 +207,17 @@ export function rozmerProduktu(kod: string): Rozmer {
  * bez rozměru se bere ona; dětská kravata je vždy šestka (všech 53 na
  * e-shopu), dětský motýlek a „MINI" mají vlastní menší šablonu.
  */
-export function zarad(nazev: string, kategorie: string, rozmer: Rozmer = {}): Zarazeni {
+export function zarad(nazev: string, kategorie: string, rozmer: Rozmer = {}, nadpis = ''): Zarazeni {
   const text = `${bezDiakritiky(nazev)} ${bezDiakritiky(kategorie)}`;
   const jmeno = bezDiakritiky(nazev);
+  /*
+   * Nadpis popisu doplňuje, co v názvu chybí (Patrik, 5. 12.: svatební
+   * kravaty jsou regaty s kapesníčkem, „vázací motýlek" si kapesníček
+   * vymyslel). Na e-shopu ho mají všechny regaty („… – regata
+   * s kapesníčkem"), motýlky „včetně kapesníčku" i sety s dřevěným
+   * motýlkem; v celém katalogu přidal jen kusy, které v balení opravdu jsou.
+   */
+  const sNadpisem = nadpis ? `${jmeno} ${bezDiakritiky(nadpis)}` : jmeno;
   const nalezy: { typ: ZkVrstvaTyp; delka: number }[] = [];
   /*
    * Hledá se jen mezi **zbožím**. Oblek a košile jsou v kabině kulisa,
@@ -186,8 +253,10 @@ export function zarad(nazev: string, kategorie: string, rozmer: Rozmer = {}): Za
   /* Jisté, když jiný typ nemá stejně silnou shodu (dvě slova téhož typu nevadí) */
   const jiny = nalezy.find(one => one.typ !== typ);
   const jiste = !jiny || nalezy[0].delka > jiny.delka;
-  const varianta = variantaHlavniho(typ, jmeno, text, rozmer);
-  const { casti, kontrola } = sada(jmeno, typ);
+  let varianta = variantaHlavniho(typ, jmeno, text, rozmer);
+  /* „Svatební kravata – regata s kapesníčkem": regata má jiný uzel i tvar (REGBS) */
+  if (typ === 'kravata' && !/^motylek/.test(varianta) && /regat/.test(sNadpisem)) varianta = 'regata';
+  const { casti, kontrola } = sada(sNadpisem, typ);
   return { typ, varianta, jiste, ...(casti.length ? { casti } : {}), ...(kontrola ? { kontrola } : {}) };
 }
 
@@ -732,7 +801,7 @@ export async function projdiKatalog(
          * a „motýlek", a dětská kravata tak na modelu vyšla jako sedmička.
          */
         if (stare.typ && !stare.variantaRucne) {
-          const nalez = zarad(produkt.title?.cz ?? '', produkt.category ?? '', rozmerProduktu(produkt.code));
+          const nalez = zarad(produkt.title?.cz ?? '', produkt.category ?? '', rozmerProduktu(produkt.code), nadpisProduktu(produkt.code));
           const novaSada = !!nalez.typ && (!!nalez.casti?.length || !!nalez.kontrola)
             && !stare.casti?.length && !stare.kontrola;
           if (novaSada) {
@@ -755,7 +824,7 @@ export async function projdiKatalog(
         if (staryVzorek && produkt.image) kBarve.push({ kod: produkt.code, url: produkt.image });
         continue;
       }
-      const nalez = zarad(produkt.title?.cz ?? '', produkt.category ?? '', rozmerProduktu(produkt.code));
+      const nalez = zarad(produkt.title?.cz ?? '', produkt.category ?? '', rozmerProduktu(produkt.code), nadpisProduktu(produkt.code));
       if (!nalez.typ) {
         kAi.push({ kod: produkt.code, nazev: produkt.title?.cz ?? '', kategorie: produkt.category ?? '' });
         continue;

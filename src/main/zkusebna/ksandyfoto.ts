@@ -78,6 +78,59 @@ function maskaPozadi(f: Obraz, mez = 34): Uint8Array {
   return m;
 }
 
+/** Průměrná barva neprůhledných bodů v řádcích od–do (null, když tam nic není). */
+function prumerBarvy(o: Obraz, od: number, doY: number): number[] | null {
+  let r = 0; let g = 0; let b = 0; let n = 0;
+  for (let y = Math.max(0, od); y < Math.min(o.vyska, doY); y++) for (let x = 0; x < o.sirka; x++) {
+    const i = (y * o.sirka + x) * 4;
+    if (o.body[i + 3] < 200) continue;
+    r += o.body[i]; g += o.body[i + 1]; b += o.body[i + 2]; n += 1;
+  }
+  return n ? [r / n, g / n, b / n] : null;
+}
+
+/** Řádky v barvě a šířce látky nad prvním kovovým řádkem koncovky pryč (kus pásku nad kroužkem). */
+export function bezLatkyNahore(o: Obraz, latka: number[], sirkaPx: number): Obraz {
+  const { sirka: W, vyska: H, body } = o;
+  let latkovych = 0; let prvni = -1; let prechod = 0;
+  for (let y = 0; y < H * 0.6; y++) {
+    let r = 0; let g = 0; let b = 0; let n = 0; let x0 = W; let x1 = -1;
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (body[i + 3] < 128) continue;
+      r += body[i]; g += body[i + 1]; b += body[i + 2]; n += 1;
+      if (x < x0) x0 = x; x1 = x;
+    }
+    if (!n) continue;
+    if (prvni < 0) prvni = y;
+    r /= n; g /= n; b /= n;
+    const odLatky = Math.abs(r - latka[0]) + Math.abs(g - latka[1]) + Math.abs(b - latka[2]);
+    if (!prechod && odLatky < 45 && Math.abs(x1 - x0 + 1 - sirkaPx) <= sirkaPx * 0.15) { latkovych += 1; continue; }
+    const jas = (r + g + b) / 3; const syt = Math.max(r, g, b) - Math.min(r, g, b);
+    const kov = jas > 70 && syt < 40 && odLatky > 60;
+    if (kov && latkovych >= sirkaPx * 0.25 && latkovych >= (y - prvni - prechod) * 0.8) {
+      /* Řez kousek nad kovem — přechod (stín, okraj smyčky) patří ke koncovce */
+      const rez = Math.max(prvni, y - prechod);
+      const out = novyObraz(W, H - rez);
+      out.body.set(body.subarray(rez * W * 4));
+      return out;
+    }
+    /* Pár řádků přechodu mezi látkou a kovem (stín, smyčka) se toleruje */
+    if (latkovych >= sirkaPx * 0.25 && prechod < sirkaPx * 0.2) { prechod += 1; continue; }
+    break;
+  }
+  return o;
+}
+
+/** Barva pozadí — medián bodů na okraji fotky. */
+function barvaKraje(f: Obraz): number[] {
+  const { sirka: w, vyska: h, body } = f;
+  const kraj: number[] = [];
+  for (let x = 0; x < w; x += 2) kraj.push(x, (h - 1) * w + x);
+  for (let y = 1; y < h - 1; y += 2) kraj.push(y * w, y * w + w - 1);
+  return [0, 1, 2].map(c => kraj.map(i => body[i * 4 + c]).sort((a, b) => a - b)[kraj.length >> 1]);
+}
+
 /**
  * Najde na fotce dva pásky a jejich koncovky. `fotka` v plném rozlišení;
  * hledá se na zmenšené, vyřezává z plné.
@@ -133,18 +186,24 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
    */
   const kos = (r: number, g: number, b: number) => ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
   const konce: { x0: number; x1: number; yKonec: number; spodek: number; pruhOd: number }[] = [];
-  for (const P of [A, B]) {
+  const yPal = Math.round(h * 0.4);
+  /* Úsek, který se s páskem nejvíc překrývá (ne největší — to by mohl být sousední pásek) */
+  const radekU = (y: number, x0: number, x1: number) => {
+    const prekryv = (u: Sloupec) => Math.min(u.x1, x1) - Math.max(u.x0, x0);
+    const us = useky(m, w, y).filter(u => prekryv(u) > 0);
+    return us.length ? us.reduce((a, b) => (prekryv(b) > prekryv(a) ? b : a)) : null;
+  };
+  /*
+   * Paleta látky z horní části obou pásků (6–40 % výšky fotky). Platí jen
+   * barvy, které má **každý** z pásků: u pivních kšand (PSK120PCR) začíná
+   * otvírák na jednom pásku už ve čtvrtině výšky a jeho kov se jinak stal
+   * „látkou" — konec látky vyšel v půlce otvíráku, bez horní hrany.
+   */
+  const palety = [A, B].map(P => {
     const paleta = new Map<number, number>();
-    const yPal = Math.round(h * 0.4);
     let x0 = P.x0; let x1 = P.x1;
-    /* Úsek, který se s páskem nejvíc překrývá (ne největší — to by mohl být sousední pásek) */
-    const radekPasku = (y: number) => {
-      const prekryv = (u: Sloupec) => Math.min(u.x1, x1) - Math.max(u.x0, x0);
-      const us = useky(m, w, y).filter(u => prekryv(u) > 0);
-      return us.length ? us.reduce((a, b) => (prekryv(b) > prekryv(a) ? b : a)) : null;
-    };
     for (let y = yH; y < yPal; y++) {
-      const u = radekPasku(y);
+      const u = radekU(y, x0, x1);
       if (!u || Math.abs(u.x1 - u.x0 + 1 - sirka) > sirka * 0.14) continue;
       x0 = u.x0; x1 = u.x1;
       for (let x = Math.round(u.x0 + sirka * 0.12); x <= u.x1 - sirka * 0.12; x++) {
@@ -152,7 +211,46 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
         paleta.set(k, (paleta.get(k) ?? 0) + 1);
       }
     }
+    return { paleta, x0, x1 };
+  });
+  const maSoused = (p: Map<number, number>, k: number) => {
+    const R = k >> 10; const G = (k >> 5) & 31; const B2 = k & 31;
+    for (let dr = -1; dr <= 1; dr++) for (let dg = -1; dg <= 1; dg++) for (let db = -1; db <= 1; db++) {
+      if ((p.get(((R + dr) << 10) | ((G + dg) << 5) | (B2 + db)) ?? 0) >= 3) return true;
+    }
+    return false;
+  };
+  const spolecna = new Map<number, number>();
+  for (const [ja, on] of [[palety[0].paleta, palety[1].paleta], [palety[1].paleta, palety[0].paleta]]) {
+    for (const [k, n] of ja) if (n >= 3 && maSoused(on, k)) spolecna.set(k, (spolecna.get(k) ?? 0) + n);
+  }
+  for (const [pi, P] of [A, B].entries()) {
+    /* Bez společných barev (jeden pásek zakrytý) zůstává paleta vlastní */
+    const paleta = spolecna.size ? spolecna : palety[pi].paleta;
+    let x0 = palety[pi].x0; let x1 = palety[pi].x1;
+    void P;
+    const radekPasku = (y: number) => radekU(y, x0, x1);
     if (paleta.size < 1) return null;
+    /*
+     * Hlavní barvy látky (nejčastější přihrádky do poloviny všech bodů —
+     * u pivních kšand černý podklad). Kov otvíráku se do palety vejde
+     * (pěna, korbel, odlesky jsou šedé a bílé), hlavní barvu ale nemá —
+     * bez ní se konec látky našel až v půlce otvíráku (Patrik, 5. 12.).
+     */
+    const hlavni = new Set<number>();
+    {
+      const vse = [...paleta.entries()].sort((a, b) => b[1] - a[1]);
+      const celkem = vse.reduce((a, b) => a + b[1], 0);
+      let suma = 0;
+      for (const [k, n] of vse) { hlavni.add(k); suma += n; if (suma >= celkem * 0.5) break; }
+    }
+    const vHlavni = (r: number, g: number, b: number) => {
+      const R = r >> 3; const G = g >> 3; const B2 = b >> 3;
+      for (let dr = -1; dr <= 1; dr++) for (let dg = -1; dg <= 1; dg++) for (let db = -1; db <= 1; db++) {
+        if (hlavni.has(((R + dr) << 10) | ((G + dg) << 5) | (B2 + db))) return true;
+      }
+      return false;
+    };
     const zPalety = (r: number, g: number, b: number) => {
       const R = r >> 3; const G = g >> 3; const B2 = b >> 3;
       for (let dr = -1; dr <= 1; dr++) for (let dg = -1; dg <= 1; dg++) for (let db = -1; db <= 1; db++) {
@@ -166,12 +264,13 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
       const u = radekPasku(y);
       if (!u) return null;
       const s = u.x1 - u.x0 + 1;
-      let dobre = 0; let n = 0;
+      let dobre = 0; let n = 0; let zHlavni = 0;
       for (let x = Math.round(u.x0 + s * 0.12); x <= u.x1 - s * 0.12; x++) {
         const i = (y * w + x) * 4; n += 1;
         if (zPalety(f.body[i], f.body[i + 1], f.body[i + 2])) dobre += 1;
+        if (vHlavni(f.body[i], f.body[i + 1], f.body[i + 2])) zHlavni += 1;
       }
-      return { u, latka: n > 0 && dobre / n >= podil && Math.abs(s - sirka) <= sirka * 0.07 };
+      return { u, latka: n > 0 && dobre / n >= podil && zHlavni / n >= 0.2 && Math.abs(s - sirka) <= sirka * 0.07 };
     };
     /* Spodek: dolů pod páskem, dokud je něco (u sad přes motýlek — ten je výš, pásek pod ním pokračuje) */
     let spodek = -1;
@@ -236,6 +335,7 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
   if (vk > sirka * 6 || vk < sirka * 0.6) return null;
   const s = fotka.sirka / w;
   const plna = maskaPozadi(fotka, mez);
+  const barvaPozadi = barvaKraje(fotka);
   /*
    * Výřez koncovky v plném rozlišení od konce látky po spodek. Jen to, co
    * souvisle visí z konce pásku (zaplavení od horní hrany v šířce pásku) —
@@ -258,8 +358,37 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
         mk[j] = 255; fronta[ko++] = j;
       }
     }
-    mk = px.vyplnDiry(mk, W, H, W * H);
-    mk = px.zuz(mk, W, H, Math.max(1, Math.round(sirka * s / 60)));
+    const plny = px.vyplnDiry(mk, W, H, W * H);
+    /*
+     * Díry v kovu (otvor otvíráku, štěrbina pod hranou, oko kroužku) jsou
+     * na fotce bílé pozadí — na modelu skrz ně má být vidět košile, ne
+     * bílá ploška. Malé světlé body (odlesk kovu) zůstanou.
+     */
+    const dira = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (!plny[i]) continue;
+      const zi = ((Y0 + y) * fotka.sirka + X0 + x) * 4;
+      if (!m0[i] || Math.abs(fotka.body[zi] - barvaPozadi[0]) + Math.abs(fotka.body[zi + 1] - barvaPozadi[1]) + Math.abs(fotka.body[zi + 2] - barvaPozadi[2]) <= 9) dira[i] = 1;
+    }
+    const minPlocha = (sirka * s * 0.2) ** 2; const minStrana = sirka * s * 0.06;
+    const videno = new Uint8Array(W * H); const fr2 = new Int32Array(W * H);
+    for (let st = 0; st < W * H; st++) {
+      if (!dira[st] || videno[st]) continue;
+      let h2 = 0; let k2 = 0; fr2[k2++] = st; videno[st] = 1;
+      let ax = W; let bx = 0; let ay = H; let by = 0;
+      while (h2 < k2) {
+        const i = fr2[h2++]; const x = i % W; const y = (i / W) | 0;
+        if (x < ax) ax = x; if (x > bx) bx = x; if (y < ay) ay = y; if (y > by) by = y;
+        for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i >= W ? i - W : -1, i < (H - 1) * W ? i + W : -1]) {
+          if (j < 0 || videno[j] || !dira[j]) continue;
+          videno[j] = 1; fr2[k2++] = j;
+        }
+      }
+      const otvor = k2 >= minPlocha && bx - ax >= minStrana && by - ay >= minStrana;
+      for (let q = 0; q < k2; q++) plny[fr2[q]] = otvor ? 0 : 255;
+    }
+    mk = px.zuz(plny, W, H, Math.max(1, Math.round(sirka * s / 60)));
     const o = novyObraz(W, H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const zi = ((Y0 + y) * fotka.sirka + X0 + x) * 4; const ci = (y * W + x) * 4;
@@ -270,8 +399,9 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
   };
   const koncovka = vyrizni(k);
   /* Levá a pravá zvlášť, když jsou obě v pořádku — pivní kšandy mají na jedné otvírák */
-  const vPoradku = (q: typeof k1, v: number) => q.spodek < h - 2 && v >= sirka * 0.6 && v <= sirka * 6;
-  const koncovky: [Obraz, Obraz] | null = vPoradku(k1, v1) && vPoradku(k2, v2) ? [vyrizni(k1), vyrizni(k2)] : null;
+  /* Klip uříznutý spodním okrajem o pár bodů nevadí (PSK120PCR2 — otvírák by se jinak ztratil) */
+  const vPoradku = (q: typeof k1, v: number) => q.spodek < h - 2 + Math.round(sirka * 0.05) && v >= sirka * 0.6 && v <= sirka * 6;
+  let koncovky: [Obraz, Obraz] | null = vPoradku(k1, v1) && vPoradku(k2, v2) ? [vyrizni(k1), vyrizni(k2)] : null;
   /* Pruh látky: od horní desetiny po konec látky, srovnaný na šířku pásku */
   /* Konec pruhu: první řádek odshora, kde se pásek zužuje (smyčka do kroužku) */
   let pruhDo = k.yKonec;
@@ -286,8 +416,11 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
   for (let y = 0; y < pH; y++) {
     /* Okraje pásku v tomhle řádku (na zmenšené fotce) */
     const yy = Math.min(h - 1, Math.round((pY0 + y) / s));
-    const us = useky(m, w, yy).filter(u => u.x1 >= k.x0 - sirka * 0.3 && u.x0 <= k.x1 + sirka * 0.3);
-    const u = us.length ? us.reduce((a, b) => ((b.x1 - b.x0) > (a.x1 - a.x0) ? b : a)) : { x0: k.x0, x1: k.x1 };
+    /* Úsek, který se s páskem nejvíc překrývá — ne nejširší: vedle je otvírák a z pruhu byla jeho horní hrana */
+    const prekryv = (u: Sloupec) => Math.min(u.x1, k.x1) - Math.max(u.x0, k.x0);
+    const us = useky(m, w, yy).filter(u => prekryv(u) > 0);
+    const u0 = us.length ? us.reduce((a, b) => (prekryv(b) > prekryv(a) ? b : a)) : null;
+    const u = u0 && Math.abs(u0.x1 - u0.x0 + 1 - sirka) <= sirka * 0.15 ? u0 : { x0: k.x0, x1: k.x1 };
     const a = (u.x0 + (u.x1 - u.x0) * 0.04) * s; const b = (u.x1 - (u.x1 - u.x0) * 0.04 + 1) * s;
     for (let x = 0; x < pW; x++) {
       const sx = Math.min(fotka.sirka - 1, Math.max(0, Math.round(a + (b - a) * (x + 0.5) / pW)));
@@ -296,7 +429,31 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
     }
   }
   const jistota = Math.max(0, 1 - Math.abs(v1 - v2) / Math.max(v1, v2) * 2 - Math.abs(sA - sB) / Math.max(sA, sB) * 2);
-  return { koncovka, koncovky, sirkaPasku: sirka * s, pruh, jistota };
+  /*
+   * Kus pásku nad kroužkem (konec látky se našel moc vysoko — sady táta
+   * a syn, PST120M11): řádky v barvě látky a šířce pásku nad prvním
+   * kovovým řádkem pryč.
+   */
+  const latkaBarva = prumerBarvy(pruh, 0, pruh.vyska);
+  let jedna = latkaBarva ? bezLatkyNahore(koncovka, latkaBarva, sirka * s) : koncovka;
+  if (koncovky && latkaBarva) koncovky = [bezLatkyNahore(koncovky[0], latkaBarva, sirka * s), bezLatkyNahore(koncovky[1], latkaBarva, sirka * s)];
+  if (koncovky && Math.abs(v1 - v2) > Math.max(v1, v2) * 0.25) {
+    /*
+     * Jedna výrazně delší: buď je na ní něco jiného (otvírák), nebo se
+     * u ní konec látky našel moc vysoko a nahoře je kus pásku (PST120M12,
+     * sady táta a syn). To druhé se pozná podle barvy horního okraje —
+     * je jako látka. Pak se vezme kratší na obě strany.
+     */
+    const delsi = v1 > v2 ? 0 : 1;
+    const o = koncovky[delsi];
+    const horni = prumerBarvy(o, 0, Math.round(sirka * s * 0.4));
+    if (!latkaBarva) return { koncovka: jedna, koncovky, sirkaPasku: sirka * s, pruh, jistota };
+    if (horni && latkaBarva && Math.abs(horni[0] - latkaBarva[0]) + Math.abs(horni[1] - latkaBarva[1]) + Math.abs(horni[2] - latkaBarva[2]) < 45) {
+      jedna = koncovky[1 - delsi];
+      koncovky = null;
+    }
+  }
+  return { koncovka: jedna, koncovky, sirkaPasku: sirka * s, pruh, jistota };
 }
 
 /**

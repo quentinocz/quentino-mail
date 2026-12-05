@@ -9,7 +9,7 @@ import { Obraz, novyObraz, uloz } from './png';
 import * as px from './pixely';
 import * as store from './store';
 import * as obrazky from './obrazky';
-import { ROH_SABLONY, Rozmer, fotkyProduktu, nahraneLatky, rozmerProduktu, stahniFotku } from './produkty';
+import { ROH_SABLONY, Rozmer, fotkyProduktu, nadpisProduktu, nahraneLatky, rozmerProduktu, stahniFotku } from './produkty';
 import { Mereni, latkaZListu, maskaVyrobku, vyrizniOtocene, zmerMeritko } from './meritko';
 import { poSkupinach } from './vykresleni';
 import { bezSvu, vyrovnejSvetlo } from './latka';
@@ -41,6 +41,8 @@ import { bezSvu, vyrovnejSvetlo } from './latka';
  * kontroly"). AI kontrolu zkracuje na jeden pohled — u každého kusu je
  * výřez, ze kterého se látka vzala, a věta, co AI viděla.
  */
+
+const bezDiakritiky = (t: string) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 const SYSTEM = `You look at product photos of a men's accessories e-shop (ties, bow ties,
 cravats, braces/suspenders, pocket squares, gift sets) for a virtual fitting room.
@@ -635,6 +637,20 @@ export async function rozpoznej(
     const l = await latkaKusu(kus, c.typ, znamyRozmer(c.typ, c.varianta), fotky, pozadi, dokreslit);
     casti.push({ ...c, hex: l.hex || c.hex, vzorek: l.vzorek, vzorekCm: l.vzorekCm });
     shrnuti.push(souhrn(kus, c.typ, i, l));
+  }
+  /*
+   * Kus navíc jen tehdy, když o něm mluví e-shop (název nebo nadpis
+   * popisu, případně „sada/set"). Patrik (5. 12.): u bavlněného motýlku
+   * PMVZBA03 si AI z fotky krabičky „vymyslela" kapesníček.
+   */
+  const textEshopu = bezDiakritiky(`${nazev} ${moznosti.fotky ? '' : nadpisProduktu(kod)}`);
+  const zminka: Record<string, RegExp> = { kapesnicek: /kapesn|vreckov/, ksandy: /ksand|\bsle\b|traky/, kravata: /kravat|motyl|regat/ };
+  for (const n of [...nove]) {
+    if ((zminka[n.typ] ?? /^$/).test(textEshopu)) continue;
+    nove.splice(nove.indexOf(n), 1);
+    const i = poznamky.findIndex(one => one.startsWith('Na fotce je navíc') && one.includes(n.kus.popis || NAZVY[n.kus.druh]));
+    const veta = `Na fotce je možná i ${n.kus.popis || NAZVY[n.kus.druh]}, ale e-shop o něm nepíše — nepřidala jsem ho.`;
+    if (i >= 0) poznamky[i] = veta; else poznamky.push(veta);
   }
   for (const n of nove) {
     const l = await latkaKusu(n.kus, n.typ, znamyRozmer(n.typ, n.varianta), fotky, pozadi, dokreslit);

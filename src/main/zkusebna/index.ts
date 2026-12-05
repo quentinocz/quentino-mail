@@ -521,6 +521,7 @@ export function produktyPrehled(limit = 300): ZkProduktRadek[] {
 export function fronta(): ZkFrontaRadek[] {
   prekresliMotylky();
   prekresliKapesnicky();
+  produkty.opravSlozeniSad();
   const vKabine = new Map(produkty.proKabinu(5000, true, true).map(one => [one.kod, one]));
   const vykreslene = new Set(vykresleniModul.doKabiny().keys());
   const rozpracovane = new Map(vykresleniModul.rozpracovane().map(one => [one.kod, one.od]));

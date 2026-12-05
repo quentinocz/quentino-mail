@@ -1582,6 +1582,61 @@ const vykresleniZkouska = async () => {
     ok('kšandy: pruh látky bez bílé příčky, pěna potisku zůstane', o.vyska >= 120 && bile === 0, `${o.vyska} řádků · příček ${bile}`);
   }
 
+  /* Otvírák (Patrik, 5. 12.: „spona s otvírákem je stále nepřesná"): horní hrana patří ke koncovce, otvor je průhledný */
+  {
+    const kf = require(path.join(DIST, 'zkusebna/ksandyfoto.js'));
+    const F = 600; const fot = png.novyObraz(F, F);
+    for (let y = 0; y < F; y++) for (let x = 0; x < F; x++) {
+      const i = (y * F + x) * 4; fot.body[i + 3] = 255;
+      let c = [255, 255, 255];
+      for (const [x0, otvirak] of [[160, true], [360, false]]) {
+        const u = x - x0;
+        /* Černá látka s bílými a žlutými korbely */
+        const latka = (Math.floor(y / 20) + Math.floor(u / 20)) % 3 === 0 ? [235, 235, 230] : (Math.floor(y / 20) + Math.floor(u / 20)) % 3 === 1 ? [220, 180, 40] : [15, 15, 18];
+        if (otvirak) {
+          if (u >= 0 && u < 70 && y < 180) c = latka;
+          /* Kovový otvírák od 180: plech s otvorem 205–240, pod ním kůže a klip */
+          else if (u >= -4 && u < 74 && y >= 180 && y < 300) c = (u >= 15 && u < 55 && y >= 205 && y < 240) ? [255, 255, 255] : [185, 185, 190];
+          else if (u >= 10 && u < 60 && y >= 300 && y < 370) c = [20, 20, 20];
+          else if (u >= 20 && u < 50 && y >= 370 && y < 440) c = [170, 170, 175];
+        } else {
+          if (u >= 0 && u < 70 && y < 300) c = latka;
+          else if (u >= 6 && u < 64 && y >= 300 && y < 370) c = [20, 20, 20];
+          else if (u >= 20 && u < 50 && y >= 370 && y < 440) c = [170, 170, 175];
+        }
+      }
+      fot.body[i] = c[0]; fot.body[i + 1] = c[1]; fot.body[i + 2] = c[2];
+    }
+    const k = kf.koncovkyZFotky(fot);
+    const ot = k && k.koncovky ? k.koncovky[0] : null;
+    let pruhledne = 0; let kovNahore = 0;
+    if (ot) {
+      const s = ot.sirka; const stred = s >> 1;
+      for (let y = 0; y < ot.vyska; y++) {
+        const i = (y * s + stred) * 4;
+        if (ot.body[i] === 255 && ot.body[i + 1] === 255 && ot.body[i + 3] === 0) pruhledne += 1;
+        if (y < 12 && ot.body[i + 3] > 200 && Math.abs(ot.body[i] - 185) < 12) kovNahore += 1;
+      }
+    }
+    ok('kšandy: otvírák celý od horní hrany, otvor v něm průhledný, druhá koncovka zvlášť',
+      !!ot && kovNahore >= 6 && pruhledne >= 20 && !!k.koncovky && k.koncovky[1].vyska < ot.vyska,
+      ot ? `otvírák ${ot.sirka}×${ot.vyska} · kov nahoře ${kovNahore} · průhledných ${pruhledne}` : 'nenalezeno');
+  }
+
+  /* Složení podle nadpisu popisu (Patrik, 5. 12.: svatební kravaty jsou regaty s kapesníčkem) */
+  {
+    const produkty = require(path.join(DIST, 'zkusebna/produkty.js'));
+    const zarad = produkty.__test.zarad;
+    const nad = produkty.nadpisZPopisu('<h3>Bílá svatební kravata se stříbrnými ornamenty – regata s kapesníčkem</h3> <p>Bílá regata…</p>');
+    const r = zarad('Bílá svatební kravata se stříbrnými ornamenty', 'Svatební kravaty', {}, nad);
+    ok('svatební kravata s nadpisem „regata s kapesníčkem" → regata + kapesníček',
+      r.varianta === 'regata' && (r.casti || []).length === 1 && r.casti[0].typ === 'kapesnicek', `${r.varianta} ${JSON.stringify(r.casti)}`);
+    const m = zarad('Bílý bavlněný vázací motýlek s vínově růžovými kvítky', 'Motýlky', {}, produkty.nadpisZPopisu('<p><strong>Bílý vázací bavlněný motýlek s vínově růžovými kvítky</strong></p>'));
+    ok('motýlek bez zmínky o kapesníčku zůstane sám', m.varianta === 'motylek' && !(m.casti || []).length, JSON.stringify(m));
+    const v = zarad('Bordó pánský motýlek s béžovým lemem a puntíky', 'Motýlky', {}, produkty.nadpisZPopisu('<p><strong>Pánský motýlek Quentino – vínový s béžovými puntíky, včetně kapesníčku</strong></p>'));
+    ok('motýlek „včetně kapesníčku" v nadpisu → sada s kapesníčkem', (v.casti || []).some(c => c.typ === 'kapesnicek'), JSON.stringify(v.casti));
+  }
+
   /* Velikost vzoru kravaty (Patrik, 5. 12.: buldočci, proužky): perioda vzoru na listu se změří */
   {
     const tv = png.novyObraz(200, 600); const o = png.novyObraz(200, 600);
