@@ -1928,6 +1928,46 @@ const vykresleniZkouska = async () => {
       `y ${pred.y} → ${po.y}, shoda tvaru ${(oba / jeden).toFixed(2)}, vínová ${vinove}, bílá ${bile}`);
     sablony.ulozRucneKotvy('dospely-bezny', null);
     sablony.vygenerujSablony('dospely-bezny', { typ: 'kravata', varianta: 'kravata' });
+
+    /*
+     * Patrik (5. 12.): „když přegeneruju šablonu, rozhodí to některé
+     * produkty — schválených se to nesmí dotknout". Schválená kresba
+     * zůstane, výrobek se jen označí; přizpůsobit jde ručně.
+     */
+    vyk.nastavStavProduktu('REV1', 'schvaleno');
+    const schvalena = store.vykresleni('REV1').find(one => one.postava === 'dospely-bezny' && one.cast === -1);
+    const predData = fs.readFileSync(schvalena.soubor);
+    sablony.ulozRucneKotvy('dospely-bezny', { limec: [(k0.limec.x + 2 * k0.naCm) / p0.sirka, (k0.limec.y + 3 * k0.naCm) / p0.vyska] });
+    sablony.vygenerujSablony('dospely-bezny', { typ: 'kravata', varianta: 'kravata' });
+    const poSchv = store.vykresleni('REV1').find(one => one.postava === 'dospely-bezny' && one.cast === -1);
+    ok('změna šablony: schválená kresba zůstane beze změny a výrobek se označí',
+      Buffer.compare(predData, fs.readFileSync(poSchv.soubor)) === 0 && poSchv.y === schvalena.y && vyk.poZmeneSablony().has('REV1'),
+      `y ${schvalena.y} → ${poSchv.y}, označeno ${vyk.poZmeneSablony().has('REV1')}`);
+    const n = vyk.prizpusobProdukt('REV1');
+    const poRucne = store.vykresleni('REV1').find(one => one.postava === 'dospely-bezny' && one.cast === -1);
+    ok('  „Přizpůsobit nové šabloně" ji ručně přetvaruje a značka zmizí', n === 1 && poRucne.y > schvalena.y && !vyk.poZmeneSablony().has('REV1'),
+      `${n} · y ${schvalena.y} → ${poRucne.y}`);
+    sablony.ulozRucneKotvy('dospely-bezny', null);
+    sablony.vygenerujSablony('dospely-bezny', { typ: 'kravata', varianta: 'kravata' });
+    vyk.prizpusobProdukt('REV1');
+    vyk.nastavStavProduktu('REV1', 'hotovo');
+  }
+
+  /* Kostrbatý výřez (bílý motýlek na bílém pozadí) se pozná */
+  {
+    const elipsa = (zuby) => {
+      const o = png.novyObraz(200, 100);
+      for (let y = 0; y < 100; y++) for (let x = 0; x < 200; x++) {
+        const d = ((x - 100) / 90) ** 2 + ((y - 50) / 40) ** 2;
+        let uvnitr = d < 1;
+        if (zuby && uvnitr && d > 0.6 && ((x * 7 + y * 13) % 11) < 4) uvnitr = false;
+        if (zuby && !uvnitr && d < 1.25 && ((x * 5 + y * 3) % 9) < 2) uvnitr = true;
+        if (uvnitr) { const i = (y * 200 + x) * 4; o.body[i] = 240; o.body[i + 1] = 240; o.body[i + 2] = 240; o.body[i + 3] = 255; }
+      }
+      return o;
+    };
+    const ciste = vyk.drsnostObrysu(elipsa(false)).drsnost; const zubate = vyk.drsnostObrysu(elipsa(true)).drsnost;
+    ok('výřez motýlku: čistý obrys projde, zubatý se pozná', ciste < 0.008 && zubate > 0.02, `${ciste.toFixed(4)} / ${zubate.toFixed(4)}`);
   }
 
   /*
@@ -2022,6 +2062,11 @@ const vykresleniZkouska = async () => {
       store.ulozZpusob('REV1', -1, '');
       store.zapisProdukt({ ...store.produktyRows().find(one => one.kod === 'REV1'), meritko: 1 });
     }
+    ok('kontrola AI: JSON se najde i za větou se závorkou, s čárkou navíc a v uříznuté odpovědi',
+      kontrola.najdiJson('Here {is} it: {"kusy":[{"kus":"motylek"},],"navic":[]}').kusy.length === 1
+        && kontrola.najdiJson('{"kusy":[{"kus":"ksandy","druh_sedi":true},{"kus":"motylek","vzor_fotka":"drob').kusy.length === 2);
+    const neuplna = kontrola.rozeberKontrolu('{"kusy":[{"kus":"ksandy","druh_sedi":true,"barvy_sedi":true,"vzor_sedi":true,"vady":[]}],"navic":[],"chybi":[]}', 'm', [{ cast: -1, kus: 'ksandy' }, { cast: 0, kus: 'motylek' }]);
+    ok('  neúplná odpověď (posoudila jen jeden ze dvou kusů) nesedí', !neuplna.sedi, neuplna.problemy.map(one => one.co).join(' · '));
     vyk.nastavFotky(null);
     kontrola.nastavZeptani(async () => { throw new Error('bez AI'); });
     ok('kontrola AI: „sedí" jen s rozumným skóre (starší tvar odpovědi)', !kontrola.rozeberKontrolu('{"sedi":true,"skore":5,"problemy":[]}', 'm').sedi

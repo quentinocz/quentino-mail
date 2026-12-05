@@ -545,6 +545,7 @@ export function fronta(): ZkFrontaRadek[] {
   const vKabine = new Map(produkty.proKabinu(5000, true, true).map(one => [one.kod, one]));
   const vykreslene = new Set(vykresleniModul.doKabiny().keys());
   const rozpracovane = new Map(vykresleniModul.rozpracovane().map(one => [one.kod, one.od]));
+  const poSablone = vykresleniModul.poZmeneSablony();
   return store.produktyRows().filter(one => one.typ).map(row => {
     const p = vKabine.get(row.kod);
     return {
@@ -555,7 +556,8 @@ export function fronta(): ZkFrontaRadek[] {
       skladem: !!p && !p.vyprodano,
       vykresleno: vykreslene.has(row.kod),
       sada: (row.casti?.length ?? 0) > 0,
-      kontrolaAi: (() => { const k = kontrola.platnaKontrola(row.kod); return k ? { sedi: k.sedi, skore: k.skore, problemy: k.problemy } : null; })()
+      kontrolaAi: (() => { const k = kontrola.platnaKontrola(row.kod); return k ? { sedi: k.sedi, skore: k.skore, problemy: k.problemy } : null; })(),
+      poSablone: poSablone.has(row.kod)
     };
   });
 }

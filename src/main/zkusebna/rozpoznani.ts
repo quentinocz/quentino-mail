@@ -315,10 +315,22 @@ function overenyObdelnik(fotka: Obraz, pozadi: Uint8Array, r: number[]): px.Obde
     };
     if (kde.w < 10 || kde.h < 10) return null;
     let naPozadi = 0;
+    /* Látka ve čtvrtinách obdélníku — bílá bavlna s kytičkami má bílou jako pozadí (PST120BA03) */
+    const latkyCtvrt = [0, 0, 0, 0]; const ctvrt = [0, 0, 0, 0];
     for (let yy = kde.y; yy < kde.y + kde.h; yy++) {
-      for (let xx = kde.x; xx < kde.x + kde.w; xx++) if (jePozadi(yy * fotka.sirka + xx)) naPozadi += 1;
+      for (let xx = kde.x; xx < kde.x + kde.w; xx++) {
+        const q = (yy - kde.y < kde.h / 2 ? 0 : 2) + (xx - kde.x < kde.w / 2 ? 0 : 1);
+        ctvrt[q] += 1;
+        if (jePozadi(yy * fotka.sirka + xx)) naPozadi += 1; else latkyCtvrt[q] += 1;
+      }
     }
     if (naPozadi / (kde.w * kde.h) <= 0.04) return kde;
+    /*
+     * Vzor na bílém podkladu: „pozadí" je rozsypané po celém obdélníku
+     * a látka (kytičky) je v každé čtvrtině. Kdyby obdélník ležel kusem
+     * mimo výrobek, aspoň jedna čtvrtina by byla skoro celá prázdná.
+     */
+    if (naPozadi / (kde.w * kde.h) <= 0.75 && latkyCtvrt.every((n, i) => n / Math.max(1, ctvrt[i]) >= 0.22)) return kde;
     x += w * 0.125; y += h * 0.125; w *= 0.75; h *= 0.75;
   }
   return null;

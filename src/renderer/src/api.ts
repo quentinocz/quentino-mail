@@ -1033,6 +1033,8 @@ export const api = {
       call<void>('zk:produkt', kod, co),
     /** Látka z nahrané fotky — `cast` −1 je hlavní kus, jinak kus sady. */
     /** Fotka pro kabinu (vzor, detail), kterou nahrál člověk — vrací všechny vlastní fotky výrobku. */
+    /** Schválenou kresbu výrobku přizpůsobit nové šabloně (bez kreslení). */
+    prizpusobit: (kod: string) => call<number>('zk:prizpusobit', kod),
     fotkaPridat: (kod: string, data: string) => call<{ id: string; obraz: string }[]>('zk:fotka-pridat', kod, data),
     fotkaSmazat: (kod: string, id: string) => call<{ id: string; obraz: string }[]>('zk:fotka-smazat', kod, id),
     /** Kontrola AI u vykreslených výrobků bez nového kreslení (prázdné = všechny bez platné kontroly). */

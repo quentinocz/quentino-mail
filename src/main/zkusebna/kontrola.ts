@@ -90,7 +90,7 @@ let zeptej: Zeptej = async (obrazky, text) => {
   const model = getSetting('zkVisionModel', '') || getSettings().draftModel;
   const res = await client().messages.create({
     model,
-    max_tokens: 900,
+    max_tokens: 2000,
     system: SYSTEM,
     messages: [{
       role: 'user',
@@ -123,6 +123,55 @@ function proAi(o: Obraz, strana = 768): { b64: string; mime: string } {
   return { b64: uloz(m).toString('base64'), mime: 'image/png' };
 }
 
+export const NECITELNA = 'Kontrola AI nevrátila čitelnou odpověď.';
+
+/**
+ * JSON z odpovědi modelu. Patrik (5. 12.): „Kontrola AI nevrátila
+ * čitelnou odpověď" — model občas před JSON napíše větu se závorkou,
+ * přidá komentář nebo čárku navíc. Hledá se vyvážený objekt (s ohledem
+ * na řetězce) a zkouší se i po odstranění komentářů a koncových čárek.
+ */
+export function najdiJson(text: string): any {
+  const t = String(text ?? '').replace(/```json/gi, '').replace(/```/g, '');
+  const kandidati: string[] = [];
+  for (let start = t.indexOf('{'); start >= 0; start = t.indexOf('{', start + 1)) {
+    let hloubka = 0; let vRetezci = false; let unik = false;
+    for (let i = start; i < t.length; i++) {
+      const c = t[i];
+      if (vRetezci) { if (unik) unik = false; else if (c === '\\') unik = true; else if (c === '"') vRetezci = false; continue; }
+      if (c === '"') vRetezci = true;
+      else if (c === '{') hloubka += 1;
+      else if (c === '}') { hloubka -= 1; if (hloubka === 0) { kandidati.push(t.slice(start, i + 1)); break; } }
+    }
+    if (kandidati.length > 6) break;
+  }
+  /* Uříznutá odpověď: i zbytek od první závorky, s doplněnými závorkami */
+  if (t.indexOf('{') >= 0) kandidati.push(t.slice(t.indexOf('{')));
+  /* Napřed ty, které mluví o kusech, pak delší */
+  kandidati.sort((a, b) => Number(/"kusy"/.test(b)) - Number(/"kusy"/.test(a)) || b.length - a.length);
+  const oprav = (x: string) => x.replace(/\/\/[^\n"]*$/gm, '').replace(/,\s*([}\]])/g, '$1');
+  const dovri = (x: string) => {
+    /* Odřízne nedopsaný poslední prvek a zavře závorky v pořadí, v jakém byly otevřené */
+    let y = x.replace(/,\s*"[^"]*$/, '').replace(/,\s*"[^"]*"\s*:\s*("[^"]*)?$/, '').replace(/,\s*$/, '');
+    const zasobnik: string[] = []; let vRetezci = false; let unik = false;
+    for (const c of y) {
+      if (vRetezci) { if (unik) unik = false; else if (c === '\\') unik = true; else if (c === '"') vRetezci = false; continue; }
+      if (c === '"') vRetezci = true;
+      else if (c === '{') zasobnik.push('}');
+      else if (c === '[') zasobnik.push(']');
+      else if (c === '}' || c === ']') zasobnik.pop();
+    }
+    if (vRetezci) y += '"';
+    return oprav(y.replace(/,\s*$/, '') + zasobnik.reverse().join(''));
+  };
+  for (const k of kandidati) {
+    for (const varianta of [k, oprav(k), dovri(k)]) {
+      try { return JSON.parse(varianta); } catch { /* další */ }
+    }
+  }
+  return null;
+}
+
 /** Jak moc smí počet motivů na modelu a na fotce nesedět (víc = nesedí). */
 const ODCHYLKA_VZORU = 1.35;
 
@@ -140,12 +189,9 @@ const KUS_ANGLICKY: Record<string, string> = {
  */
 export function rozeberKontrolu(text: string, model: string, kusy: { cast: number; kus: string }[] = []): ZkKontrolaAi {
   const kdy = new Date().toISOString();
-  let j: any;
-  try {
-    const cisty = text.replace(/```json/gi, '').replace(/```/g, '');
-    j = JSON.parse(cisty.slice(cisty.indexOf('{'), cisty.lastIndexOf('}') + 1));
-  } catch {
-    return { sedi: false, skore: 0, problemy: [{ kus: 'celek', co: 'Kontrola AI nevrátila čitelnou odpověď.' }], oprava: '', model, kdy };
+  const j: any = najdiJson(text);
+  if (!j) {
+    return { sedi: false, skore: 0, problemy: [{ kus: 'celek', co: NECITELNA }], oprava: '', model, kdy };
   }
   /* Starší tvar odpovědi (sedi/skore) — jen pro jistotu, nový se ptá na kusy */
   if (!Array.isArray(j?.kusy)) {
@@ -208,6 +254,10 @@ export function rozeberKontrolu(text: string, model: string, kusy: { cast: numbe
   for (const n of (Array.isArray(j.chybi) ? j.chybi : []).slice(0, 3)) {
     if (!String(n ?? '').trim()) continue;
     body -= 4; problemy.push({ kus: 'celek', co: `Na modelu chybí: ${String(n).slice(0, 120)}.` });
+  }
+  /* Uříznutá nebo neúplná odpověď nesmí projít jako „sedí" */
+  if (kusy.length && j.kusy.length < kusy.length) {
+    problemy.push({ kus: 'celek', co: 'Kontrola AI neposoudila všechny kusy — zkontroluj ručně, nebo spusť kontrolu znovu.' });
   }
   const sedi = !problemy.length && j.kusy.length > 0;
   return {
@@ -297,8 +347,14 @@ export async function zkontrolujProdukt(
     + `Image 1: the whole model. `
     + poslane.map((one, i) => `Image ${i + 2}: the ${one.kus} as drawn on the model, enlarged. `).join('')
     + `Images ${poslane.length + 2}–${poslane.length + 1 + Math.min(4, podklad.length)}: the real product photos.`;
-  const odpoved = await zeptej([proAi(naModelu, 900), ...poslane.map(one => proAi(one.obraz, 700)), ...podklad.slice(0, 4).map(one => proAi(one))], text);
-  const k = rozeberKontrolu(odpoved.text, odpoved.model, poslane.map(one => ({ cast: one.cast, kus: one.kus })));
+  const obrazky = [proAi(naModelu, 900), ...poslane.map(one => proAi(one.obraz, 700)), ...podklad.slice(0, 4).map(one => proAi(one))];
+  let odpoved = await zeptej(obrazky, text);
+  let k = rozeberKontrolu(odpoved.text, odpoved.model, poslane.map(one => ({ cast: one.cast, kus: one.kus })));
+  /* Nečitelná odpověď: ještě jednou, s důrazem na čistý JSON */
+  if (k.problemy.length === 1 && k.problemy[0].co === NECITELNA) {
+    odpoved = await zeptej(obrazky, text + ' Your previous answer was not valid JSON. Answer with the JSON object ONLY — no text before or after it.');
+    k = rozeberKontrolu(odpoved.text, odpoved.model, poslane.map(one => ({ cast: one.cast, kus: one.kus })));
+  }
   ulozKontrolu(kod, k);
   return k;
 }

@@ -1385,7 +1385,8 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
     schvaleno: fronta.filter(one => one.kresba === 'schvaleno').length,
     kontrola: fronta.filter(one => one.kresba === 'hotovo').length,
     overeno: fronta.filter(one => one.kresba === 'hotovo' && one.kontrolaAi?.sedi).length,
-    bezKontroly: fronta.filter(one => (one.kresba === 'hotovo' || one.kresba === 'nesedi') && !one.kontrolaAi && !one.kresliSe).length,
+    bezKontroly: fronta.filter(one => (one.kresba === 'hotovo' || one.kresba === 'nesedi') && !one.kresliSe
+      && (!one.kontrolaAi || one.kontrolaAi.problemy.some(p => /nečitelnou|neposoudila všechny/.test(p.co)))).length,
     nesedi: fronta.filter(one => one.kresba === 'nesedi' || (one.kresba === 'hotovo' && one.kontrolaAi && !one.kontrolaAi.sedi)).length,
     nevykresleno: fronta.filter(one => one.kresba === 'zadne').length,
     kresli: fronta.filter(one => one.kresliSe).length
@@ -1483,6 +1484,21 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             {ted.kresba === 'schvaleno' && <button className="btn ghost" onClick={() => void schval('zrusit')}>Zrušit schválení</button>}
           </div>
           {ted.potiz && <p className="zk-potiz">{ted.potiz}</p>}
+          {ted.poSablone && (
+            <p className="zk-po-sablone">
+              <span>Šablona se od schválení změnila — schválená kresba zůstala, jak byla.</span>
+              <button className="btn ghost" onClick={async () => {
+                try {
+                  const n = await api.zk.prizpusobit(ted.kod);
+                  toast(n ? 'Kresba je přizpůsobená nové šabloně.' : 'Kresba už k šabloně sedí.', 'info');
+                  zahodNahled(ted.kod);
+                  await nactiFrontu();
+                } catch (e: any) { toast(e.message, 'error'); }
+              }} data-tip="Přetvaruje schválenou kresbu na novou šablonu, nic se nekreslí. Nebo Vykreslit znovu (R) nakreslí kus od začátku.">
+                Přizpůsobit nové šabloně
+              </button>
+            </p>
+          )}
           {ted.kontrolaAi && !ted.kontrolaAi.sedi && ted.kontrolaAi.problemy.length > 0 && (
             <ul className="zk-kontrola-ai">
               {ted.kontrolaAi.problemy.map((one, i) => <li key={i}><b>{NAZEV_KUSU[one.kus] ?? one.kus}:</b> {one.co}</li>)}

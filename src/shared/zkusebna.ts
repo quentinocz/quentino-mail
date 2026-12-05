@@ -1818,6 +1818,8 @@ export interface ZkFrontaRadek {
   sada: boolean;
   /** Kontrola AI s viděním (sedí na modelu k fotkám?) — jen platná, novější než vykreslení. */
   kontrolaAi?: { sedi: boolean; skore: number; problemy: { kus: string; co: string }[] } | null;
+  /** Schválená kresba je ze starší šablony (šablona se mezitím změnila, kresba zůstala). */
+  poSablone?: boolean;
 }
 
 /** Produkt vykreslený na modelu — řádek do okna (mřížka ke kontrole). */

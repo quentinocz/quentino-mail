@@ -1106,6 +1106,17 @@ export async function vykresliKus(
         if (bodu && ciziBodu / bodu > 0.04) primo = null;
       }
     }
+    /*
+     * Kostrbatý obrys (Patrik, 5. 12.: bílý motýlek s kytičkami na
+     * kšandách PST120BA03 — bílá látka splývá s bílým pozadím, výřez má
+     * zuby a díry). U sady je pak lepší tvar šablony s látkou z fotky,
+     * u samotného motýlku se obrys uhladí.
+     */
+    if (primo) {
+      const d = drsnostObrysu(primo);
+      if (sada && d.drsnost > 0.012) primo = null;
+      else if (d.drsnost > 0.012) primo = px.vyhladObrys(d.uhlazeny, 1.5);
+    }
     if (primo) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, primo, '', 'fotka', moznosti);
     if (sada || moznosti.bezAi) {
       /* Motýlek ležící na jiném kusu — tvar šablony, látka z fotky */
@@ -1434,6 +1445,7 @@ function ulozVykresleni(
   const zm = Math.min(1, 320 / Math.max(r.w, r.h));
   fs.writeFileSync(nahled, uloz(px.prevzorkuj(maly, Math.max(1, Math.round(r.w * zm)), Math.max(1, Math.round(r.h * zm)))));
 
+  zapomenPoSablone(kod, cast, postavaId);
   store.zapisVykresleni({
     kod, cast, postava: postavaId, typ: kus.typ, varianta: kus.varianta, soubor, nahled,
     x: r.x, y: r.y, w: r.w, h: r.h, stav: potiz ? 'nesedi' : 'hotovo', potiz,
@@ -1442,6 +1454,29 @@ function ulozVykresleni(
   /* Ostatní postavy stejného věku dostanou kresbu přetvarovanou bez AI */
   if (!moznosti.bezPrenosu) prenesNaDalsi(kod, cast, postavaId);
   return { kod, cast, postava: postavaId, stav: potiz ? 'nesedi' : 'hotovo', potiz };
+}
+
+/**
+ * Jak moc je obrys výřezu zubatý: podíl bodů, které změní uzavření
+ * a otevření masky (poloměr ~2 % šířky). Čisté výřezy motýlků z fotky
+ * mají pod 0,8 %; zuby a díry bílé látky na bílém pozadí jsou výš.
+ */
+export function drsnostObrysu(o: Obraz): { drsnost: number; uhlazeny: Obraz } {
+  const { sirka: w, vyska: h } = o;
+  const m = new Uint8Array(w * h);
+  let plocha = 0;
+  for (let i = 0; i < m.length; i++) if (o.body[i * 4 + 3] > 128) { m[i] = 255; plocha += 1; }
+  const ram = px.okraje(m, w, h);
+  if (!plocha || !ram.w) return { drsnost: 0, uhlazeny: o };
+  const r = Math.max(2, Math.round(ram.w / 50));
+  const uzavrena = px.zuz(px.rozsir(m, w, h, r), w, h, r);
+  const otevrena = px.rozsir(px.zuz(uzavrena, w, h, r), w, h, r);
+  let jinak = 0;
+  for (let i = 0; i < m.length; i++) if ((m[i] > 0) !== (otevrena[i] > 0)) jinak += 1;
+  /* Uhlazený: jen ubrat výběžky a drobky; díry se nedoplňují (byla by v nich barva pozadí) */
+  const out: Obraz = { sirka: w, vyska: h, body: Uint8Array.from(o.body) };
+  for (let i = 0; i < m.length; i++) if (!otevrena[i]) out.body[i * 4 + 3] = 0;
+  return { drsnost: jinak / plocha, uhlazeny: out };
 }
 
 /** Kolik centimetrů kolem šablony smí model kreslit — dost na jiný tvar, málo na cizí věci. */
@@ -1997,26 +2032,90 @@ export function prizpusobKresbu(
  * Po změně šablony přizpůsobí všechna vykreslení té šablony na postavě.
  * Volá se samo (sablony.naZmenuSablony); vrací počet přizpůsobených.
  */
+/*
+ * Patrik (5. 12.): „když přegeneruju šablonu, tak to některé produkty
+ * rozhodí — zajisti, že již schválených se to nedotkne, a případně až
+ * možnost ručně přegenerovat". Po změně šablony:
+ *  - schválená kresba zůstane, jak je, jen se zapamatuje, že šablona je
+ *    jiná (v detailu výrobku pak „Přizpůsobit nové šabloně"),
+ *  - neschválená kresba bez AI (z fotky, vzorkem) se nekřiví, ale
+ *    nakreslí znovu — zdarma a přesně,
+ *  - neschválená kresba od AI se přizpůsobí jako dřív (kreslit znovu by
+ *    stálo peníze).
+ */
+const PO_SABLONE = 'zkPoSablone';
+function poSabloneKlice(): string[] {
+  try { return JSON.parse(getSetting(PO_SABLONE, '[]') || '[]'); } catch { return []; }
+}
+function ulozPoSablone(klice: string[]): void { setSetting(PO_SABLONE, JSON.stringify([...new Set(klice)])); }
+/** Výrobky, jejichž schválená kresba je ze starší šablony. */
+export function poZmeneSablony(): Set<string> {
+  return new Set(poSabloneKlice().map(one => one.split('|')[0]));
+}
+
+function prizpusobJednu(v: store.ZkVykresleniRow, postavaId: string, typ: ZkVrstvaTyp, varianta: string, jenZmerit: boolean): { zmeneno: boolean; jine: boolean } {
+  const sablona = sablonaKusu(postavaId, typ, varianta, v.kod, v.cast);
+  if (!sablona) return { zmeneno: false, jine: false };
+  const stara = nacti(fs.readFileSync(v.soubor));
+  const staryTvar = fs.existsSync(cestaTvaru(v.soubor)) ? nacti(fs.readFileSync(cestaTvaru(v.soubor))) : null;
+  const r = prizpusobKresbu(stara, { x: v.x, y: v.y, w: v.w, h: v.h }, staryTvar, sablona, stara.sirka / Math.max(1, v.w));
+  if (!r || r.shoda > 0.985) return { zmeneno: false, jine: false };
+  if (jenZmerit) return { zmeneno: false, jine: true };
+  fs.writeFileSync(v.soubor, uloz(r.obraz));
+  ulozTvarSablony(v.soubor, sablona, r);
+  if (v.nahled) ulozNahled(postavaId, typ, r, v.nahled);
+  store.zapisVykresleni({ ...v, x: r.x, y: r.y, w: r.w, h: r.h });
+  return { zmeneno: true, jine: true };
+}
+
 export function prizpusobVykresleni(postavaId: string, typ: ZkVrstvaTyp, varianta: string): number {
   if (!nactiVrstvu(postavaId, typ, varianta)) return 0;
   let hotovo = 0;
+  const klice = poSabloneKlice();
+  const znovu: string[] = [];
   for (const v of store.vykresleni().filter(one => one.postava === postavaId && one.typ === typ && one.varianta === varianta)) {
     if (!v.soubor || !fs.existsSync(v.soubor)) continue;
     try {
-      const sablona = sablonaKusu(postavaId, typ, varianta, v.kod, v.cast);
-      if (!sablona) continue;
-      const stara = nacti(fs.readFileSync(v.soubor));
-      const staryTvar = fs.existsSync(cestaTvaru(v.soubor)) ? nacti(fs.readFileSync(cestaTvaru(v.soubor))) : null;
-      const r = prizpusobKresbu(stara, { x: v.x, y: v.y, w: v.w, h: v.h }, staryTvar, sablona, stara.sirka / Math.max(1, v.w));
-      if (!r || r.shoda > 0.985) continue;
-      fs.writeFileSync(v.soubor, uloz(r.obraz));
-      ulozTvarSablony(v.soubor, sablona, r);
-      if (v.nahled) ulozNahled(postavaId, typ, r, v.nahled);
-      store.zapisVykresleni({ ...v, x: r.x, y: r.y, w: r.w, h: r.h });
-      hotovo += 1;
+      if (v.stav === 'schvaleno') {
+        if (prizpusobJednu(v, postavaId, typ, varianta, true).jine) klice.push(`${v.kod}|${v.cast}|${v.postava}`);
+        continue;
+      }
+      if (ZDARMA.has(v.model) && v.model !== 'izolace' && v.stav !== 'zamitnuto') {
+        if (prizpusobJednu(v, postavaId, typ, varianta, true).jine) znovu.push(v.kod);
+        continue;
+      }
+      if (prizpusobJednu(v, postavaId, typ, varianta, false).zmeneno) hotovo += 1;
     } catch { /* poškozená kresba zůstane, jak byla */ }
   }
+  ulozPoSablone(klice);
+  if (znovu.length) {
+    /* Na pozadí a bez kontroly AI (stála by peníze za každou změnu šablony) */
+    const kody = [...new Set(znovu)];
+    setTimeout(() => { vykresliVse('vse', undefined, kody, true, { bezKontroly: true }).catch(() => { /* zůstane ke kontrole */ }); }, 50);
+  }
   return hotovo;
+}
+
+/** Ručně: schválenou kresbu výrobku přizpůsobit nové šabloně (bez kreslení). */
+export function prizpusobProdukt(kod: string): number {
+  const klice = poSabloneKlice();
+  let hotovo = 0;
+  for (const klic of klice.filter(one => one.startsWith(`${kod}|`))) {
+    const [, cast, postava] = klic.split('|');
+    const v = store.vykresleni(kod).find(one => one.cast === Number(cast) && one.postava === postava);
+    if (v && v.soubor && fs.existsSync(v.soubor)) {
+      try { if (prizpusobJednu(v, postava, v.typ as ZkVrstvaTyp, v.varianta, false).zmeneno) hotovo += 1; } catch { /* zůstane */ }
+    }
+  }
+  ulozPoSablone(klice.filter(one => !one.startsWith(`${kod}|`)));
+  return hotovo;
+}
+
+/** Nová kresba výrobku = už není ze staré šablony. */
+function zapomenPoSablone(kod: string, cast: number, postava: string): void {
+  const klice = poSabloneKlice();
+  const klic = `${kod}|${cast}|${postava}`;
+  if (klice.includes(klic)) ulozPoSablone(klice.filter(one => one !== klic));
 }
 
 naZmenuSablony((postava, typ, varianta) => { prizpusobVykresleni(postava, typ, varianta); });
@@ -2072,9 +2171,23 @@ const ZDARMA = new Set(['fotka', 'izolace', 'vzorek', 'uplet', 'lem']);
  * čistší výřez motýlku a koncovky kšand z fotky.
  */
 const ZDARMA_OD = '2026-12-03T18:00:00.000Z';
+/*
+ * Verze kreslení bez AI. Při první spuštění nové verze se zapamatuje
+ * čas — „Bez AI" pak neschválené kresby starší než ten čas nakreslí
+ * znovu novým postupem (5. 12.: sady šablonou s látkou, kostrbaté
+ * výřezy, otvíráky). Schválené se nekreslí nikdy.
+ */
+const VERZE_ZDARMA = '2026-12-05b';
+function zdarmaOd(): string {
+  if (getSetting('zkZdarmaVerze', '') !== VERZE_ZDARMA) {
+    setSetting('zkZdarmaVerze', VERZE_ZDARMA);
+    setSetting('zkZdarmaOd', new Date().toISOString());
+  }
+  return getSetting('zkZdarmaOd', ZDARMA_OD) || ZDARMA_OD;
+}
 function staraKsanda(row: store.ZkProduktRow | undefined, cast: number, mam: { model: string; kdy: string }): boolean {
   void row; void cast;
-  return ZDARMA.has(mam.model) && mam.model !== 'izolace' && String(mam.kdy ?? '') < ZDARMA_OD;
+  return ZDARMA.has(mam.model) && mam.model !== 'izolace' && String(mam.kdy ?? '') < zdarmaOd();
 }
 
 /** Kus, který se (nejspíš) nakreslí bez AI: kšandy vzorkem, kapesníček s lemem, samostatný motýlek z fotky. */
@@ -2147,7 +2260,8 @@ export async function vykresliVse(
   hlas?: (p: KrokVykresleni) => void,
   kody?: string[],
   /** Jen to, co jde bez AI (fotka, vzorek, lem) — zdarma a hned */
-  bezAi = false
+  bezAi = false,
+  moznostiBehu: { bezKontroly?: boolean } = {}
 ): Promise<{ hotovo: number; nesedi: number; chyb: number; posledniChyba: string; preskoceno: number; overeno: number; neoverena: number }> {
   /* Co má kresbu na hlavní postavě a chybí jinde, se dopočítá hned a zadarmo */
   const katalog = new Map(proKabinu(5000, true, true).map(one => [one.kod, one]));
@@ -2200,7 +2314,7 @@ export async function vykresliVse(
   /* Kontrola AI: sedí výsledek k fotkám? Co ne, jednou znovu s výtkou */
   let overeno = 0; let neoverena = 0;
   const kontrola = await import('./kontrola');
-  if (kontrola.zapnuta()) {
+  if (kontrola.zapnuta() && !moznostiBehu.bezKontroly) {
     const kodyKontroly = [...new Set(ukoly.map(one => one.kod))];
     let i = 0;
     await poSkupinach(kodyKontroly, soubezne(), async kod => {
@@ -2223,7 +2337,12 @@ export async function zkontrolujVykreslene(
   const kontrola = await import('./kontrola');
   const katalog = new Map(proKabinu(5000, true, true).map(one => [one.kod, one]));
   const seznam = (kody.length ? kody : store.produktyRows().map(one => one.kod))
-    .filter(kod => store.vykresleni(kod).some(one => one.soubor && fs.existsSync(one.soubor)) && !kontrola.platnaKontrola(kod));
+    .filter(kod => {
+      if (!store.vykresleni(kod).some(one => one.soubor && fs.existsSync(one.soubor))) return false;
+      const k = kontrola.platnaKontrola(kod);
+      /* Nečitelná nebo neúplná odpověď se zkusí znovu */
+      return !k || k.problemy.some(p => p.co === kontrola.NECITELNA || /neposoudila všechny/.test(p.co));
+    });
   let overeno = 0; let neoverena = 0; let chyb = 0; let posledniChyba = ''; let hotovo = 0;
   await poSkupinach(seznam, soubezne(), async kod => {
     try {

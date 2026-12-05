@@ -910,6 +910,8 @@ export function registerIpc() {
   handle('zk:produkty', (limit: number) => zkusebna.produktyPrehled(Number(limit) || 300));
   handle('zk:produkt', (kod: string, co: any) => zkusebna.upravProdukt(String(kod ?? ''), co ?? {}));
   // Fotka pro kabinu od člověka (vzor, detail) — má přednost před fotkami z e-shopu
+  // Schválenou kresbu přizpůsobit nové šabloně (ručně, bez kreslení)
+  handle('zk:prizpusobit', (kod: string) => zkusebna.vykresleni.prizpusobProdukt(String(kod ?? '')));
   handle('zk:fotka-pridat', (kod: string, data: string) => zkusebna.pridejFotku(String(kod ?? ''), String(data ?? '')));
   handle('zk:fotka-smazat', (kod: string, id: string) => zkusebna.smazFotku(String(kod ?? ''), String(id ?? '')));
   // Kontrola AI u už vykreslených (bez nového kreslení)
