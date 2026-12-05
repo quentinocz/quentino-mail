@@ -1582,6 +1582,21 @@ const vykresleniZkouska = async () => {
     ok('kšandy: pruh látky bez bílé příčky, pěna potisku zůstane', o.vyska >= 120 && bile === 0, `${o.vyska} řádků · příček ${bile}`);
   }
 
+  /* Velikost vzoru kravaty (Patrik, 5. 12.: buldočci, proužky): perioda vzoru na listu se změří */
+  {
+    const tv = png.novyObraz(200, 600); const o = png.novyObraz(200, 600);
+    for (let y = 0; y < 600; y++) for (let x = 0; x < 200; x++) {
+      const sirka = 30 + y * 0.12;
+      if (Math.abs(x - 100) > sirka) continue;
+      const i = (y * 200 + x) * 4; tv.body[i + 3] = 255; tv.body[i] = 128;
+      const v = ((x + y * 0.4) % 18) < 9 ? 200 : 60;
+      o.body[i] = v; o.body[i + 1] = v; o.body[i + 2] = v; o.body[i + 3] = 255;
+    }
+    const per = vyk.periodaVzoru(o, tv);
+    const plna = png.novyObraz(200, 600); for (let i = 0; i < plna.body.length; i += 4) { plna.body[i] = 90; plna.body[i + 1] = 20; plna.body[i + 2] = 30; plna.body[i + 3] = 255; }
+    ok('velikost vzoru kravaty: perioda proužků změřená, u jednobarevné žádná', per !== null && Math.abs(per - 18) <= 2 && vyk.periodaVzoru(plna, tv) === null, `perioda ${per}`);
+  }
+
   /* KAPL09: kapesníček s lemem bez AI — barvy a šířka lemu z fotky */
   {
     const fk = png.novyObraz(320, 320);

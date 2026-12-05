@@ -511,6 +511,8 @@ export interface ZkRozpoznanyKus {
   vyrez: string;
   /** Pořadí fotky, ze které je látka. */
   foto?: number;
+  /** Kde na té fotce celý kus leží: [x, y, w, h] v podílech 0–1 (sady: motýlek, kapesníček). */
+  ram?: number[];
   /**
    * Měřítko vzoru: přes co se měřilo (cm), kolik to bylo bodů fotky,
    * jestli změřeno z pixelů (jinak jen čára od AI) a kolik opakování

@@ -870,9 +870,9 @@ export async function vykresliKus(
   kod: string,
   cast: number,
   postavaId: string,
-  moznosti: { fotky?: Obraz[]; nahradit?: boolean; bezPrenosu?: boolean; bezAi?: boolean } = {}
+  moznosti: { fotky?: Obraz[]; nahradit?: boolean; bezPrenosu?: boolean; bezAi?: boolean; opravaVzoru?: number } = {}
 ): Promise<VykresleniVysledek> {
-  const row = store.produktyRows().find(one => one.kod === kod);
+  let row = store.produktyRows().find(one => one.kod === kod);
   if (!row || !row.typ) throw new Error('Produkt v kabině není zařazený.');
   const kus = cast < 0
     ? { typ: row.typ as ZkVrstvaTyp, varianta: row.varianta, hex: row.hex, vzorek: row.vzorek, vzorekCm: row.vzorekCm }
@@ -973,6 +973,21 @@ export async function vykresliKus(
     return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, '', 'vzorek', moznosti);
   }
 
+  /*
+   * Patrik (5. 12.): velikost vzoru „stále neodpovídá" (buldočci, proužky),
+   * u sad motýlek a kapesníček. Než se zaplatí obrázek, přečte AI fotky
+   * (levné, text): kde který kus leží, kolikrát se motiv vejde napříč
+   * kravatou, co dalšího je na fotce (kapesníček u motýlku). Kreslí se
+   * pak s mírou vzoru a výsledek se proti ní zkontroluje.
+   */
+  if (!row.ai && !moznosti.bezAi && !moznosti.fotky && !fotkyNaZkousku && zpusob !== 'vzorek' && zpusob !== 'lem') {
+    try {
+      const { rozpoznej } = await import('./rozpoznani');
+      await rozpoznej(kod, { dokreslit: false });
+      row = store.produktyRows().find(one => one.kod === kod) ?? row;
+    } catch { /* bez rozpoznání se kreslí jako dřív */ }
+  }
+
   /* Fotky se stahují dřív než cokoli se zaplatí — bez fotky se nekreslí */
   const podvrzene = moznosti.fotky ?? fotkyNaZkousku?.(kod);
   const vybrane = podvrzene
@@ -1000,7 +1015,12 @@ export async function vykresliKus(
     /* Složený na kartičce (KKDS): skutečný tvar z fotky; kapsa šablony ho ořízne zespodu (vrstva saka je nad ním jen u kapsy) */
     const karta = cast < 0 ? kapesnicekNaKarte(tvarVyrezu, cele) : null;
     if (karta) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, karta.obraz, '', 'fotka', moznosti);
-    const roh = kapesnicekZRohu(tvarVyrezu, cele, naCm * (r.W / r.w), rozmerProduktu(kod).sirkaCm || 23, cast < 0 && /\blem(em|y|u)?\b/i.test(nazevProduktu(kod)), cast >= 0);
+    let roh = kapesnicekZRohu(tvarVyrezu, cele, naCm * (r.W / r.w), rozmerProduktu(kod).sirkaCm || 23, cast < 0 && /\blem(em|y|u)?\b/i.test(nazevProduktu(kod)), cast >= 0);
+    if (!roh && cast >= 0) {
+      /* Kapesníček v sadě: z místa, kde ho na fotce sady našla AI */
+      const vyrez = await vyrezZRamu(row, cast, podvrzene);
+      if (vyrez) roh = kapesnicekZRohu(tvarVyrezu, [vyrez], naCm * (r.W / r.w), rozmerProduktu(kod).sirkaCm || 23, false, true);
+    }
     if (roh) {
       const kovR = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
       return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, kovR ? px.slozeni([{ obraz: roh.obraz }, { obraz: kovR }], r.W, r.H) : roh.obraz,
@@ -1019,7 +1039,12 @@ export async function vykresliKus(
     if (moznosti.bezAi) return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
     /* Fotka kosočtverec nebyla — kreslí AI (níž) */
   } else if (zpusob === 'fotka') {
-    const primo = sada ? null : motylekZFotky(cele, tvarVyrezu);
+    let primo = sada ? null : motylekZFotky(cele, tvarVyrezu);
+    if (!primo && (sada || row.ai)) {
+      /* Motýlek ze sady: výřez z místa, kde ho na fotce našla AI (sám, bez kšand a kapesníčku kolem) */
+      const vyrez = await vyrezZRamu(row, cast, podvrzene);
+      if (vyrez) primo = motylekZFotky([vyrez], tvarVyrezu);
+    }
     if (primo) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, primo, '', 'fotka', moznosti);
     if (moznosti.bezAi) return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
     /*
@@ -1083,7 +1108,10 @@ export async function vykresliKus(
       klic, pevnyTvar: true,
       ostatniVSade: sada ? [{ typ: row.typ as ZkVrstvaTyp, varianta: row.varianta, cast: -1 }, ...(row.casti ?? []).map((c, i) => ({ ...c, cast: i }))]
         .filter(one => one.cast !== cast).map(one => NAZVY_PRO_MODEL[druhKusu(one.typ, one.varianta)] ?? 'accessory') : []
-    });
+    }) + (moznosti.opravaVzoru && rozpoznany?.mira?.motivu
+      ? ` CORRECTION: in the previous attempt the pattern motifs came out ${Math.round(moznosti.opravaVzoru * 10) / 10} times too ${moznosti.opravaVzoru > 1 ? 'LARGE' : 'SMALL'}.`
+        + ` Draw them ${moznosti.opravaVzoru > 1 ? 'smaller' : 'larger'}: exactly ${rozpoznany.mira.motivu} motif repeats across the blade width (${rozpoznany.mira.cm} cm), each repeat about ${Math.round((rozpoznany.mira.cm / rozpoznany.mira.motivu) * 10) / 10} cm, as on the product photo.`
+      : '');
   const W = r.W; const H = r.H;
   /*
    * Motýlek: skutečná fotka výrobku, vyříznutá a srovnaná na velikost
@@ -1131,7 +1159,25 @@ export async function vykresliKus(
     }
   }
   const k = zkontroluj(vstup, vysledek, kusSAlfou, paletaFotek(fotky.filter(one => one.druh !== 'na_modelu').map(one => one.obraz)), sada);
-  const potiz = [k.potiz, potizTvaru].filter(Boolean).join(' ');
+  /*
+   * Velikost vzoru proti fotce (Patrik, 5. 12.: buldočci a proužky
+   * neodpovídají, „může být až zavádějící"). Kolikrát se motiv vejde
+   * napříč kravatou, spočítala AI z fotky; tady se změří perioda vzoru
+   * na nakreslené kravatě. Když nesedí o víc než čtvrtinu, kreslí se
+   * jednou znovu s konkrétní opravou, a když ani pak, jde ke kontrole.
+   */
+  let potizVzoru = '';
+  const mira = rozpoznany?.mira;
+  if ((druh === 'kravata' || druh === 'pletena') && mira?.motivu && mira.cm > 0) {
+    const ocekavano = (mira.cm * naCm * (r.W / r.w)) / mira.motivu;
+    const zmereno = periodaVzoru(kusSAlfou, tvarVyrezu);
+    const pomer = zmereno ? zmereno / ocekavano : 0;
+    if (pomer && (pomer > 1.28 || pomer < 0.78)) {
+      if (!moznosti.opravaVzoru) return vykresliKus(kod, cast, postavaId, { ...moznosti, nahradit: true, opravaVzoru: pomer });
+      potizVzoru = `Vzor vyšel ${pomer > 1 ? 'větší' : 'menší'} než na fotce (${String(Math.round(pomer * 10) / 10).replace('.', ',')}×) — zkontroluj, případně dopiš velikost motivu do poznámky.`;
+    }
+  }
+  const potiz = [k.potiz, potizTvaru, potizVzoru].filter(Boolean).join(' ');
   return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, kusSAlfou, potiz, obrazky.model().id, moznosti);
 }
 
@@ -1169,6 +1215,72 @@ function podobnePruhy(a: Obraz, b: Obraz): number {
   let s = 0;
   for (const [k, v] of ha) s += Math.min(v, hb.get(k) ?? 0);
   return s;
+}
+
+/**
+ * Výřez kusu z fotky podle rámečku z rozpoznání AI, s bílým okrajem
+ * (ořez podle okraje fotky by kus „uřízl"). Null, když rámeček není.
+ */
+async function vyrezZRamu(row: store.ZkProduktRow, cast: number, podvrzene?: Obraz[]): Promise<Obraz | null> {
+  const k = row.ai?.kusy.find(one => one.cast === cast && Array.isArray(one.ram) && one.ram.length === 4 && one.foto !== undefined);
+  if (!k || k.foto === undefined || !k.ram) return null;
+  const url = row.ai?.fotky?.[k.foto]?.url;
+  const f = podvrzene ? podvrzene[k.foto] : url ? await stahniFotku(url) : null;
+  if (!f) return null;
+  const [rx, ry, rw, rh] = k.ram;
+  const x0 = Math.max(0, Math.floor((rx - rw * 0.04) * f.sirka)); const y0 = Math.max(0, Math.floor((ry - rh * 0.04) * f.vyska));
+  const x1 = Math.min(f.sirka, Math.ceil((rx + rw * 1.04) * f.sirka)); const y1 = Math.min(f.vyska, Math.ceil((ry + rh * 1.04) * f.vyska));
+  if (x1 - x0 < 40 || y1 - y0 < 30) return null;
+  const okraj = Math.round(Math.max(x1 - x0, y1 - y0) * 0.08);
+  const out = novyObraz(x1 - x0 + 2 * okraj, y1 - y0 + 2 * okraj);
+  out.body.fill(255);
+  for (let y = y0; y < y1; y++) out.body.set(f.body.subarray((y * f.sirka + x0) * 4, (y * f.sirka + x1) * 4), ((y - y0 + okraj) * out.sirka + okraj) * 4);
+  return out;
+}
+
+/**
+ * Vodorovná perioda vzoru na listu kravaty (v bodech): autokorelace jasu
+ * po řádcích ve spodní části (list, ne uzel), bez okrajů. Null, když se
+ * vzor neopakuje (jednobarevná, jeden pruh).
+ */
+export function periodaVzoru(o: Obraz, tvar: Obraz): number | null {
+  const { sirka: W, vyska: H } = tvar;
+  let top = H; let bot = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (tvar.body[(y * W + x) * 4 + 3] > 200) { if (y < top) top = y; bot = y; break; }
+  if (bot < 0) return null;
+  const radky: Float64Array[] = [];
+  for (let y = Math.round(top + (bot - top) * 0.5); y < top + (bot - top) * 0.88; y += 2) {
+    let x0 = -1; let x1 = -1;
+    for (let x = 0; x < W; x++) if (tvar.body[(y * W + x) * 4 + 3] > 200 && o.body[(y * W + x) * 4 + 3] > 200) { if (x0 < 0) x0 = x; x1 = x; }
+    if (x0 < 0) continue;
+    const od = Math.round(x0 + (x1 - x0) * 0.12); const doX = Math.round(x1 - (x1 - x0) * 0.12);
+    if (doX - od < 24) continue;
+    const r = new Float64Array(doX - od);
+    let suma = 0;
+    for (let x = od; x < doX; x++) { const i = (y * W + x) * 4; r[x - od] = 0.299 * o.body[i] + 0.587 * o.body[i + 1] + 0.114 * o.body[i + 2]; suma += r[x - od]; }
+    const prumer = suma / r.length;
+    let rozptyl = 0;
+    for (let j = 0; j < r.length; j++) { r[j] -= prumer; rozptyl += r[j] * r[j]; }
+    /* Řádek bez vzoru (jednobarevná látka) se nepočítá */
+    if (Math.sqrt(rozptyl / r.length) < 4) continue;
+    radky.push(r);
+  }
+  if (radky.length < 5) return null;
+  const maxLag = Math.floor(Math.min(...radky.map(r => r.length)) * 0.6);
+  const kor: number[] = [];
+  for (let lag = 0; lag <= maxLag; lag++) {
+    let c = 0; let n0 = 0; let n1 = 0;
+    for (const r of radky) for (let j = 0; j + lag < r.length; j++) { c += r[j] * r[j + lag]; n0 += r[j] * r[j]; n1 += r[j + lag] * r[j + lag]; }
+    kor.push(n0 && n1 ? c / Math.sqrt(n0 * n1) : 0);
+  }
+  /* První výrazný vrchol za prvním poklesem */
+  let lag = 2;
+  while (lag < maxLag && kor[lag] > kor[lag + 1]) lag++;
+  let nej = -1; let nejK = 0.2;
+  for (; lag < maxLag; lag++) {
+    if (kor[lag] > nejK && kor[lag] >= kor[lag - 1] && kor[lag] >= kor[lag + 1]) { nej = lag; break; }
+  }
+  return nej > 0 ? nej : null;
 }
 
 const SIRKA_KSAND: Record<string, number> = { uzke: 2.5, siroke: 3.5, extra: 4 };

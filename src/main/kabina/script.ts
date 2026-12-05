@@ -97,6 +97,7 @@ const TEMPLATE = String.raw`
       porovnat: "Porovnat", poslat: "Poslat na mail", odkaz: "Zkopírovat odkaz",
       zkopirovano: "Odkaz je ve schránce.", sdilet: "Sdílet",
       upravit: "Upravit model", upravitDelsi: "Kdo to zkouší a v čem — oblek si nastavte podle svého",
+      motylekKus: "Motýlek", kravataKus: "Kravata", schovane: "Ve vzhledu, ale ne na modelu", ukazatNaModelu: "Ukázat na modelu", zeSady: "ze sady", jeTakyHidden: "Ve vzhledu je i %n — schovaný.", schovanoSada: "%n ze sady zůstává ve vzhledu, na modelu je teď %m.", schovanoKus: "%n je schovaný pod seznamem — dá se vrátit nebo koupit taky.",
       hotovo: "Hotovo", zacitZnovu: "Začít znovu", vybrat: "Vybrat doplněk", vse: "Vše",
       kravaty: "Kravaty", motylky: "Motýlky", regaty: "Regaty", ksandyMn: "Kšandy", kapesnicky: "Kapesníčky",
       bez: "Bez", smazatVzhled: "Smazat vzhled", naModelu: "Na modelu",
@@ -134,6 +135,7 @@ const TEMPLATE = String.raw`
       porovnat: "Porovnať", poslat: "Poslať na mail", odkaz: "Skopírovať odkaz",
       zkopirovano: "Odkaz je v schránke.", sdilet: "Zdieľať",
       upravit: "Upraviť model", upravitDelsi: "Kto to skúša a v čom — oblek si nastavte podľa seba",
+      motylekKus: "Motýlik", kravataKus: "Kravata", schovane: "Vo vzhľade, ale nie na modeli", ukazatNaModelu: "Ukázať na modeli", zeSady: "zo sady", jeTakyHidden: "Vo vzhľade je aj %n — skrytý.", schovanoSada: "%n zo sady zostáva vo vzhľade, na modeli je teraz %m.", schovanoKus: "%n je skrytý pod zoznamom — dá sa vrátiť alebo kúpiť tiež.",
       hotovo: "Hotovo", zacitZnovu: "Začať odznova", vybrat: "Vybrať doplnok", vse: "Všetko",
       kravaty: "Kravaty", motylky: "Motýliky", regaty: "Regaty", ksandyMn: "Traky", kapesnicky: "Vreckovky",
       bez: "Bez", smazatVzhled: "Zmazať vzhľad", naModelu: "Na modeli",
@@ -171,6 +173,7 @@ const TEMPLATE = String.raw`
       porovnat: "Compare", poslat: "Send by e-mail", odkaz: "Copy link",
       zkopirovano: "Link copied.", sdilet: "Share",
       upravit: "Adjust the model", upravitDelsi: "Who is trying and what he wears — set the suit like your own",
+      motylekKus: "Bow tie", kravataKus: "Tie", schovane: "In the look, not on the model", ukazatNaModelu: "Show on the model", zeSady: "from the set", jeTakyHidden: "The look also has %n — hidden.", schovanoSada: "%n from the set stays in the look, the model now wears %m.", schovanoKus: "%n is kept below the list — swap it back or buy both.",
       hotovo: "Done", zacitZnovu: "Start over", vybrat: "Choose an accessory", vse: "All",
       kravaty: "Ties", motylky: "Bow ties", regaty: "Cravats", ksandyMn: "Braces", kapesnicky: "Pocket squares",
       bez: "None", smazatVzhled: "Delete look", naModelu: "On the model",
@@ -401,6 +404,48 @@ const TEMPLATE = String.raw`
       var k = v.kusy[typ];
       if (k && k.produkt && String(k.produkt).indexOf(kod + "~") === 0) delete v.kusy[typ];
     }
+    var sk = v.skryte || {};
+    for (var typS in sk) {
+      if (!Object.prototype.hasOwnProperty.call(sk, typS)) continue;
+      var h = sk[typS];
+      if (h && h.produkt && (String(h.produkt) === kod || String(h.produkt).indexOf(kod + "~") === 0)) delete sk[typS];
+    }
+  }
+
+  /*
+   * Dva kusy stejného druhu ve vzhledu (Patrik, 5. 12.): třeba motýlek ze
+   * sady, ale jiný kapesníček. Na model se vejde jen jeden — druhý zůstává
+   * ve vzhledu „schovaný" (v.skryte) a dá se jedním klepnutím prohodit.
+   * Schovaný kus ze sady sadu nerozbije; schovaný samostatný kus se
+   * nekupuje (0 ks), dokud si ho zákazník nepřidá — jinak by se mu do
+   * košíku tiše dostávalo všechno, co zkoušel.
+   */
+  function schovejKus(v, typ) {
+    var k = v.kusy[typ];
+    if (!k || !k.produkt) return null;
+    v.skryte = v.skryte || {};
+    var predtim = v.skryte[typ];
+    if (predtim && predtim.produkt && !jeDilSady(predtim)) odeberSadu(v, predtim.produkt);
+    var p = produkt(String(k.produkt).split("~")[0]);
+    var jeSada = jeDilSady(k) || !!(p && p.casti && p.casti.length);
+    if (!jeSada) k.pocet = 0;
+    v.skryte[typ] = k;
+    delete v.kusy[typ];
+    return { kus: k, sada: jeSada };
+  }
+  function prohod(v, typ) {
+    var schovany = v.skryte && v.skryte[typ];
+    if (!schovany) return;
+    var na = v.kusy[typ];
+    v.kusy[typ] = schovany;
+    if (na) v.skryte[typ] = na; else delete v.skryte[typ];
+    if (!jeDilSady(schovany) && pocetKusu(schovany) === 0) schovany.pocet = 1;
+  }
+  function nazevKusu(kus, typ) {
+    var hlavni = produkt(String(kus.produkt).split("~")[0]);
+    if (!hlavni) return nazevVrstvy(typ);
+    var druh = typ === "kravata" ? t(/^motylek/.test(String(kus.varianta || "")) ? "motylekKus" : "kravataKus") : nazevVrstvy(typ);
+    return jeDilSady(kus) ? druh + " " + t("zeSady") + " " + hlavni.nazev : hlavni.nazev;
   }
 
   /** Produkt podle toho, co o něm ví stránka. */
@@ -565,6 +610,14 @@ const TEMPLATE = String.raw`
         kus.pocet == null ? "" : String(kus.pocet), kus.velikost || ""].join(":");
       casti.push(radek.replace(/:+$/, ""));
     }
+    /* Schované kusy (dva stejného druhu) — s podtržítkem, starší čtení je přeskočí */
+    var sk = v.skryte || {};
+    for (var typS in sk) {
+      if (!Object.prototype.hasOwnProperty.call(sk, typS) || !sk[typS]) continue;
+      var h = sk[typS];
+      casti.push(["_" + typS, h.varianta, String(h.hex).replace("#", ""), h.produkt || "",
+        h.pocet == null ? "" : String(h.pocet), h.velikost || ""].join(":").replace(/:+$/, ""));
+    }
     return casti.join("|");
   }
 
@@ -581,7 +634,9 @@ const TEMPLATE = String.raw`
     for (var i = 1; i < casti.length; i++) {
       var k = casti[i].split(":");
       if (!k[0]) continue;
-      v.kusy[k[0]] = {
+      var cil = v.kusy;
+      if (k[0].charAt(0) === "_") { v.skryte = v.skryte || {}; cil = v.skryte; k[0] = k[0].slice(1); }
+      cil[k[0]] = {
         varianta: k[1] || "", hex: "#" + (k[2] || "ffffff"), produkt: k[3] || "",
         pocet: k[4] === "" || k[4] == null ? undefined : Math.max(0, Number(k[4]) || 0),
         velikost: k[5] || ""
@@ -1432,6 +1487,9 @@ const TEMPLATE = String.raw`
     + ".qkb-bezobrazku{flex:0 0 auto;width:56px;height:56px;border-radius:8px;background:#f0f0f2}"
     + ".qkb-karta .qkb-bezobrazku{width:100%;height:84px}"
     + ".qkb-kus-telo{flex:1 1 auto;min-width:0}"
+    + ".qkb-schovane-nadpis{margin:14px 0 4px;font-size:12px;font-weight:600;opacity:.7;text-transform:uppercase;letter-spacing:.04em}"
+    + ".qkb-kus-schovany{opacity:.78;border-style:dashed}.qkb-kus-schovany img{filter:grayscale(.35)}"
+    + ".qkb-schovany-pozn{margin-top:4px;font-style:italic}"
     + ".qkb-kus-nazev{font-weight:600;font-size:13.5px;line-height:1.3}"
     + ".qkb-kus-radek{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}"
     + ".qkb-pocet{display:inline-flex;align-items:center;border:1px solid #d4d4d8;border-radius:999px;"
@@ -1917,12 +1975,18 @@ const TEMPLATE = String.raw`
       otevriVyber(typ, rodina(typ, kus.varianta));
     }));
     ovladani.appendChild(tlac("qkb-odkaz", t("odebrat"), function () {
-      delete vzhled().kusy[typ];
-      odeberSadu(vzhled(), kus.produkt);
+      var vz = vzhled();
+      delete vz.kusy[typ];
+      odeberSadu(vz, kus.produkt);
+      /* Na uvolněné místo se vrátí schované kusy (vlastní i ze sady) */
+      var sk = vz.skryte || {};
+      for (var typS in sk) if (Object.prototype.hasOwnProperty.call(sk, typS) && sk[typS] && !vz.kusy[typS]) prohod(vz, typS);
       vykresliScenu();
       prekresli();
     }));
     telo.appendChild(ovladani);
+    var schovany = vzhled().skryte && vzhled().skryte[typ];
+    if (schovany && schovany.produkt) telo.appendChild(el("div", "qkb-sub qkb-schovany-pozn", t("jeTakyHidden", { n: nazevKusu(schovany, typ) })));
 
     /* Rada s velikostí — hlavně u dětských kšand, kde na ní stojí nákup */
     if (p && p.velikostiSeznam && p.velikostiSeznam.length > 1) {
@@ -1965,7 +2029,43 @@ const TEMPLATE = String.raw`
       blok.appendChild(radekKusu(typ, kus));
       mam += 1;
     }
-    if (mam === 0) {
+    var sk = vzhled().skryte || {};
+    var schovane = [];
+    for (var j = 0; j < poradi.length; j++) if (sk[poradi[j]] && sk[poradi[j]].produkt) schovane.push(poradi[j]);
+    if (schovane.length) {
+      blok.appendChild(el("h4", "qkb-schovane-nadpis", t("schovane")));
+      for (var js = 0; js < schovane.length; js++) {
+        (function (typS) {
+          var h = sk[typS];
+          var hp = produkt(String(h.produkt).split("~")[0]);
+          var r = el("div", "qkb-kus qkb-kus-schovany");
+          if (hp && hp.obrazek) { var im = document.createElement("img"); im.src = hp.obrazek; im.alt = ""; im.loading = "lazy"; r.appendChild(im); }
+          else r.appendChild(el("div", "qkb-bezobrazku"));
+          var tl = el("div", "qkb-kus-telo");
+          tl.appendChild(el("div", "qkb-kus-nazev", nazevKusu(h, typS)));
+          tl.appendChild(el("div", "qkb-sub", nazevVrstvy(typS) + (hp ? " · " + hp.cena : "")));
+          var ov = el("div", "qkb-kus-radek");
+          ov.appendChild(tlac("qkb-odkaz", t("ukazatNaModelu"), function () { prohod(vzhled(), typS); vykresliScenu(); prekresli(); }));
+          if (!jeDilSady(h)) {
+            var krok = el("div", "qkb-pocet");
+            krok.appendChild(tlac("", "−", function () { h.pocet = Math.max(0, pocetKusu(h) - 1); prekresli(); }));
+            krok.appendChild(el("span", null, String(pocetKusu(h))));
+            krok.appendChild(tlac("", "+", function () { h.pocet = Math.min(99, pocetKusu(h) + 1); prekresli(); }));
+            ov.appendChild(krok);
+          }
+          ov.appendChild(tlac("qkb-odkaz", t("odebrat"), function () {
+            var vz = vzhled();
+            delete vz.skryte[typS];
+            if (!jeDilSady(h)) odeberSadu(vz, h.produkt);
+            vykresliScenu(); prekresli();
+          }));
+          tl.appendChild(ov);
+          r.appendChild(tl);
+          blok.appendChild(r);
+        })(schovane[js]);
+      }
+    }
+    if (mam === 0 && !schovane.length) {
       blok.appendChild(el("div", "qkb-sub", t("nic")));
       return;
     }
@@ -1982,6 +2082,7 @@ const TEMPLATE = String.raw`
         var d = defVrstvy(typ2);
         if (d && d.zbozi) delete kusy[typ2];
       }
+      vzhled().skryte = {};
       vykresliScenu();
       prekresli();
     }));
@@ -2245,14 +2346,18 @@ const TEMPLATE = String.raw`
       }
     }
     var stary = v.kusy[p.typ];
-    /* Co odchází, nese s sebou i zbytek své sady; nová sada si přinese svoje kusy */
-    if (stary && stary.produkt) odeberSadu(v, String(stary.produkt).split("~")[0]);
-    if (jeDilSady(stary)) {
-      var hlavni = String(stary.produkt).split("~")[0];
-      for (var typH in v.kusy) {
-        if (Object.prototype.hasOwnProperty.call(v.kusy, typH) && v.kusy[typH] && v.kusy[typH].produkt === hlavni) delete v.kusy[typH];
-      }
-      odeberSadu(v, hlavni);
+    var hlasky = [];
+    var novyNazev = p.nazev;
+    if (stary && stary.produkt && String(stary.produkt).split("~")[0] === p.kod) stary = null;
+    else if (stary && stary.produkt) {
+      /*
+       * Na místě už něco je. Dřív to odešlo i s celou sadou — kdo chtěl
+       * motýlek ze sady a k němu jiný kapesníček, přišel o sadu. Teď se
+       * původní kus schová a zůstane ve vzhledu, prohodit se dá v seznamu.
+       */
+      var nazevStary = nazevKusu(stary, p.typ);
+      var sch = schovejKus(v, p.typ);
+      if (sch) hlasky.push(t(sch.sada ? "schovanoSada" : "schovanoKus", { n: nazevStary, m: novyNazev }));
       stary = null;
     }
     v.kusy[p.typ] = {
@@ -2265,7 +2370,11 @@ const TEMPLATE = String.raw`
     var casti = p.casti || [];
     for (var ic = 0; ic < casti.length; ic++) {
       var jiny = v.kusy[casti[ic].typ];
-      if (jiny && jiny.produkt && !jeDilSady(jiny)) odeberSadu(v, jiny.produkt);
+      if (jiny && jiny.produkt && String(jiny.produkt).split("~")[0] !== p.kod) {
+        var nazevJiny = nazevKusu(jiny, casti[ic].typ);
+        var schJ = schovejKus(v, casti[ic].typ);
+        if (schJ) hlasky.push(t(schJ.sada ? "schovanoSada" : "schovanoKus", { n: nazevJiny, m: nazevVrstvy(casti[ic].typ) + " " + t("zeSady") }));
+      }
       v.kusy[casti[ic].typ] = {
         varianta: casti[ic].varianta, hex: casti[ic].hex || "#808080",
         produkt: p.kod + "~" + ic, pocet: 0, velikost: ""
@@ -2284,6 +2393,7 @@ const TEMPLATE = String.raw`
     vykresliScenu();
     vykresliHledani();
     prekresli();
+    if (hlasky.length) hlaska(hlasky.join(" "));
     var radek = okno.querySelector(".qkb-kus[data-typ='" + p.typ + "']");
     if (radek && radek.scrollIntoView) radek.scrollIntoView({ behavior: "smooth", block: "center" });
   }
@@ -2511,6 +2621,15 @@ const TEMPLATE = String.raw`
       var p = produkt(kus.produkt);
       if (!p) continue;
       out.push({ produkt: p, pocet: pocet, velikost: kus.velikost });
+    }
+    /* Schované kusy, které zákazník kupuje taky (hlavní kus sady, nebo přidaný počet) */
+    var sk = vzhled().skryte || {};
+    for (var typS in sk) {
+      if (!Object.prototype.hasOwnProperty.call(sk, typS)) continue;
+      var h = sk[typS];
+      if (!h || !h.produkt || jeDilSady(h) || pocetKusu(h) === 0) continue;
+      var hp = produkt(h.produkt);
+      if (hp) out.push({ produkt: hp, pocet: pocetKusu(h), velikost: h.velikost });
     }
     return out;
   }

@@ -612,7 +612,7 @@ export async function rozpoznej(
   const shrnuti: ZkRozpoznanyKus[] = [];
   const souhrn = (k: SurovyKus, typ: ZkVrstvaTyp | '', cast: number | null, l: Latka | null): ZkRozpoznanyKus => ({
     druh: k.druh, popis: k.popis, typ, cast, jistota: k.jistota, zdroj: l?.zdroj ?? 'barva', vyrez: l?.vyrez ?? '',
-    foto: k.foto, ...(l?.mira ? { mira: l.mira } : {}), ...(l?.kontrolaMeritka ? { kontrolaMeritka: l.kontrolaMeritka } : {})
+    foto: k.foto, ...(Array.isArray(k.ram) && k.ram.length === 4 ? { ram: k.ram } : {}), ...(l?.mira ? { mira: l.mira } : {}), ...(l?.kontrolaMeritka ? { kontrolaMeritka: l.kontrolaMeritka } : {})
   });
 
   let hlavni = { hex: row.hex, vzorek: row.vzorek, vzorekCm: row.vzorekCm ?? 0 };

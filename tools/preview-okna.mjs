@@ -3647,6 +3647,35 @@ for (const okno of OKNA) {
     Math.abs(vykreslena[0] - 10) < 12 && Math.abs(vykreslena[1] - 200) < 12 && Math.abs(vykreslena[2] - 30) < 12,
     `rgb(${vykreslena.join(', ')})`);
 
+  /*
+   * Patrik (5. 12.): dva kusy stejného druhu — motýlek ze sady a k tomu
+   * kravata. Sada se nerozbije: motýlek ze sady je schovaný a jde vrátit.
+   */
+  const dvaKusy = await siroka.evaluate(() => ({
+    nadpis: (document.querySelector('.qkb-schovane-nadpis')?.textContent ?? '').trim(),
+    schovane: [...document.querySelectorAll('.qkb-kus-schovany .qkb-kus-nazev')].map(one => one.textContent.trim()),
+    sadaVeSeznamu: [...document.querySelectorAll('.qkb-kus-nazev')].some(one => /Sada/.test(one.textContent)),
+    hlaska: (document.querySelector('.qkb-hlaska')?.textContent ?? '').trim()
+  }));
+  say('dva kusy stejného druhu: sada zůstane, motýlek ze sady je schovaný a hláška to řekne',
+    /ne na modelu/.test(dvaKusy.nadpis) && dvaKusy.schovane.some(one => /ze sady/.test(one)) && dvaKusy.sadaVeSeznamu && /ze sady/.test(dvaKusy.hlaska),
+    JSON.stringify(dvaKusy).slice(0, 200));
+  await siroka.locator('.qkb-kus-schovany .qkb-odkaz', { hasText: 'Ukázat na modelu' }).first().click();
+  await siroka.waitForTimeout(900);
+  const prohozeno = await siroka.evaluate(() => {
+    const c = document.querySelector('.qkb-platno canvas');
+    const x0 = Number(c.dataset.x); const y0 = Number(c.dataset.y); const m = Number(c.dataset.m);
+    return {
+      motylek: [...c.getContext('2d').getImageData(Math.round((95 - x0) * m), Math.round((130 - y0) * m), 1, 1).data].slice(0, 3),
+      schovane: [...document.querySelectorAll('.qkb-kus-schovany .qkb-kus-nazev')].map(one => one.textContent.trim())
+    };
+  });
+  say('  „Ukázat na modelu" vrátí motýlek ze sady a schová kravatu',
+    prohozeno.motylek[0] > prohozeno.motylek[1] + 40 && prohozeno.schovane.some(one => /šalvějová/.test(one)),
+    `${prohozeno.motylek.join(',')} · ${prohozeno.schovane.join(' | ')}`);
+  await siroka.locator('.qkb-kus-schovany .qkb-odkaz', { hasText: 'Ukázat na modelu' }).first().click();
+  await siroka.waitForTimeout(600);
+
   /* Produkt, který kabina nezná (ještě neprošel kontrolou): slušná zpráva a podobné */
   await siroka.evaluate(() => window.quentinoKabina.pridej({ url: '/p/neznama-kravata', nazev: 'Modrá kravata se vzorem' }));
   await siroka.waitForTimeout(900);
