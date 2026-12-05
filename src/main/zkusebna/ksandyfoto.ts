@@ -83,11 +83,25 @@ function maskaPozadi(f: Obraz, mez = 34): Uint8Array {
  * hledá se na zmenšené, vyřezává z plné.
  */
 export function koncovkyZFotky(fotka: Obraz): KoncovkaZFotky | null {
+  /*
+   * Bílý pásek na bílém pozadí (PSKP120BL) se od pozadí liší o pár
+   * odstínů — s běžnou citlivostí by „zmizel" a za konec látky se vzala
+   * kůže. Zkusí se proto i jemnější, a bere se jen výsledek, který dává
+   * smysl: dlouhý pruh látky, koncovka aspoň jako šířka pásku.
+   */
+  for (const mez of [34, 14, 8]) {
+    const r = koncovkyMez(fotka, mez);
+    if (r && r.pruh.vyska >= r.pruh.sirka * 0.8 && r.koncovka.vyska * 1.0 >= r.sirkaPasku * 0.9) return r;
+  }
+  return null;
+}
+
+function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
   if (fotka.sirka < 200 || fotka.vyska < 200) return null;
   const krok = Math.max(1, Math.round(Math.max(fotka.sirka, fotka.vyska) / 600));
   const f = krok > 1 ? px.zmensi(fotka, krok) : fotka;
   const { sirka: w, vyska: h } = f;
-  const m = maskaPozadi(f);
+  const m = maskaPozadi(f, mez);
   /* Pásky přicházejí shora: v horní desetině dva stejně široké úseky */
   /* Pásky bývají uříznuté horním okrajem; když ne (mezera nad nimi), hledá se první řádek se dvěma úseky */
   let yH = -1; let horni: Sloupec[] = [];
@@ -179,7 +193,22 @@ export function koncovkyZFotky(fotka: Obraz): KoncovkaZFotky | null {
       latek = r && r.latka ? latek + 1 : 0;
       /* Látka aspoň na čtvrtinu šířky pásku — přechod v kovu klipu má pár řádků „jako látka“ */
       const treba = Math.max(4, Math.round(sirka * 0.25));
-      if (latek >= treba) { yKonec = y + treba; break; }
+      if (latek >= treba) {
+        /*
+         * Musí to být opravdu pásek: nad tím místem souvisle aspoň jedna
+         * šířka pásku stejně široké látky. Kov klipu nebo smyčka poutka na
+         * knoflík (PSKP120BL) se do bílé palety vejdou, ale pásek nad sebou
+         * nemají — hledá se dál nahoru.
+         */
+        let sedi = 0; let celkem = 0;
+        for (let yy = y; yy > Math.max(yH, y - sirka * 0.6); yy--) {
+          const u = radekPasku(yy);
+          celkem += 1;
+          if (u && Math.abs(u.x1 - u.x0 + 1 - sirka) <= sirka * 0.12) sedi += 1;
+        }
+        if (celkem >= sirka * 0.4 && sedi >= celkem * 0.7) { yKonec = y + treba; break; }
+        latek = 0;
+      }
     }
     if (yKonec < 0 || yKonec < h * 0.25) return null;
     /* Pruh látky nad koncovkou: nahoru, dokud je to látka (u sady jen pod motýlkem) */
@@ -206,7 +235,7 @@ export function koncovkyZFotky(fotka: Obraz): KoncovkaZFotky | null {
   const vk = k.spodek - k.yKonec;
   if (vk > sirka * 6 || vk < sirka * 0.6) return null;
   const s = fotka.sirka / w;
-  const plna = maskaPozadi(fotka);
+  const plna = maskaPozadi(fotka, mez);
   /*
    * Výřez koncovky v plném rozlišení od konce látky po spodek. Jen to, co
    * souvisle visí z konce pásku (zaplavení od horní hrany v šířce pásku) —
@@ -274,8 +303,9 @@ export function koncovkyZFotky(fotka: Obraz): KoncovkaZFotky | null {
  * Koncovky z fotky přiložené na konce obou pásků šablony. `sirkaCm` =
  * šířka pásku výrobku; koncovka začíná na konci pásku šablony.
  */
-export function polozKoncovky(tvar: Obraz, konce: { cx: number; y: number; hw: number }[], kon: KoncovkaZFotky, naCm: number, sirkaCm: number): Obraz {
+export function polozKoncovky(tvar: Obraz, konce: { cx: number; y: number; hw: number }[], kon: KoncovkaZFotky, naCm: number, sirkaCm: number): { obraz: Obraz; horni: { cx: number; y: number; hw: number }[] } {
   const out = novyObraz(tvar.sirka, tvar.vyska);
+  const horni: { cx: number; y: number; hw: number }[] = [];
   const naCmKoncovky = kon.sirkaPasku / sirkaCm;
   const meritko = naCm / naCmKoncovky;
   const zmensena = (o: Obraz) => {
@@ -290,8 +320,18 @@ export function polozKoncovky(tvar: Obraz, konce: { cx: number; y: number; hw: n
   serazene.forEach((k, i) => {
     const mensi = obe ? obe[Math.min(i, 1)] : jedna!;
     const dw = mensi.sirka; const dh = mensi.vyska;
-    /* Koncovka navazuje na konec látky — přesně tam, kde na fotce látka končí */
-    const y0 = Math.round(k.y - 0.15 * naCm);
+    /*
+     * Patrik (5. 12.): spona s otvírákem „stále trochu nepřesná", kožená
+     * poutka na knoflíky „špatně". Koncovka se dřív lepila pod konec
+     * pásku šablony — dlouhá (kůže + klip, 8–10 cm) pak trčela hluboko
+     * do kalhot a výřez ji uřízl. Teď ji drží kalhoty: spodek (čelist
+     * klipu, smyčka na knoflík) je tam, kde šablona kreslila čelist —
+     * 1,3 cm pod horní hranou kalhot —, a pásek nad ní končí, kde začíná.
+     */
+    const doCelisti = ((0.92 * sirkaCm + 0.1) * 1.05 + 0.55 - 0.45) * naCm;
+    /* Krátká koncovka (jen klip) navazuje na konec pásku — mezera by byla vidět */
+    const y0 = Math.round(Math.min(k.y + doCelisti - dh, k.y - 0.15 * naCm));
+    horni.push({ cx: k.cx, y: y0, hw: Math.max(k.hw, dw / 2) });
     const kus = px.vlozObdelnik(novyObraz(tvar.sirka, tvar.vyska), mensi, { x: Math.round(k.cx - dw / 2), y: y0, w: dw, h: dh });
     for (let j = 0; j < out.body.length; j += 4) {
       const a = kus.body[j + 3];
@@ -301,7 +341,16 @@ export function polozKoncovky(tvar: Obraz, konce: { cx: number; y: number; hw: n
       out.body[j + 3] = Math.round(na * 255);
     }
   });
-  return out;
+  return { obraz: out, horni };
+}
+
+/** Látka pásku pod horní hranou koncovky pryč — koncovka (kůže, klip) je užší a pásek by kolem ní prosvítal. */
+export function bezLatkyPodKoncovkou(latka: Obraz, horni: { cx: number; y: number; hw: number }[], naCm: number): void {
+  const { sirka: W, vyska: H, body } = latka;
+  for (const k of horni) {
+    const od = Math.max(0, Math.round(k.y + 0.35 * naCm));
+    for (let y = od; y < H; y++) for (let x = Math.max(0, Math.floor(k.cx - k.hw * 1.3)); x <= Math.min(W - 1, Math.ceil(k.cx + k.hw * 1.3)); x++) body[(y * W + x) * 4 + 3] = 0;
+  }
 }
 
 /**

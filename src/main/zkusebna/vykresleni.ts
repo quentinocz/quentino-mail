@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
 import { konceKsand, kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, pasky, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
-import { KoncovkaZFotky, koncovkyZFotky, orizniPruh, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
+import { KoncovkaZFotky, bezLatkyPodKoncovkou, koncovkyZFotky, orizniPruh, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
 import { barvaZNazvu, najdiLatku, rozdilBarev } from './latka';
 import { kapesnicekNaKarte, kapesnicekZRohu } from './kapesnicek';
 import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
@@ -956,9 +956,12 @@ export async function vykresliKus(
     const latka = pruhJde ? pruhemVeVyrezu(tvarV, pasky(tvarV), kon!.pruh, naCmV, sirkaCm)
       : kontrola.ok ? vzorkemVeVyrezu(tvarV, kus, row.meritko ?? 1, naCmV)
         : tkaninaPasku(tvarV, barvaPaskuPro(kus.hex, ocek), naCmV);
-    const kovy = kon
-      ? px.slozeni([{ obraz: kovKsand(tvarV, naCmV, null, false) }, { obraz: polozKoncovky(tvarV, konceKsand(tvarV), kon, naCmV, sirkaCm) }], r.W, r.H)
-      : kovKsand(tvarV, naCmV, kuzeKsand(kod));
+    let kovy: Obraz;
+    if (kon) {
+      const polozene = polozKoncovky(tvarV, konceKsand(tvarV), kon, naCmV, sirkaCm);
+      bezLatkyPodKoncovkou(latka, polozene.horni, naCmV);
+      kovy = px.slozeni([{ obraz: kovKsand(tvarV, naCmV, null, false) }, { obraz: polozene.obraz }], r.W, r.H);
+    } else kovy = kovKsand(tvarV, naCmV, kuzeKsand(kod));
     const hotovy = px.slozeni([{ obraz: latka }, { obraz: kovy }], r.W, r.H);
     return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, '', pruhJde || kontrola.ok ? 'vzorek' : 'uplet', moznosti);
   }
