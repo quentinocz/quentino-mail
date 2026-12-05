@@ -11,7 +11,7 @@ import * as store from './store';
 import { naZmenuSablony } from './sablony';
 import { maskaVyrobku } from './meritko';
 import * as obrazky from './obrazky';
-import { fotkyProduktu, nahraneLatky, nazevProduktu, proKabinu, rozmerProduktu, stahniFotku } from './produkty';
+import { fotkyProduktu, nahraneLatky, nazevProduktu, popisKusuSady, proKabinu, rozmerProduktu, stahniFotku } from './produkty';
 
 /**
  * Produkt vykreslený na modelu — celý, ne jako dlaždice vzoru.
@@ -923,7 +923,13 @@ export async function vykresliKus(
     /* Bez vodorovné linky „zdvojeného konce" pod posuvkou — vypadala jako zlom látky */
     const tvarV = vyhladSvetloPasku(px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H), naCmV);
     let vz = vzorekZDat(kus.vzorek);
-    const ocek = barvaZNazvu(nazevProduktu(kod));
+    /*
+     * Očekávaná barva pásku: z položky seznamu „obsahuje" („Tmavě hnědé
+     * kšandy"), jinak z názvu — ale u kšand, které jsou jen kusem sady,
+     * patří barva z názvu hlavnímu kusu („béžová kravata", SLDN06).
+     */
+    const popisKsand = popisKusuSady(kod, 'ksandy');
+    const ocek = barvaZNazvu(popisKsand || (cast >= 0 ? '' : nazevProduktu(kod)));
     let kontrola = vz && (kus.vzorekCm ?? 0) >= 0 ? kontrolaVzorkuPasku(vz, ocek) : { ok: false, duvod: kus.vzorek ? 'nečitelný' : 'chybí' };
     if (!kontrola.ok) {
       /*
@@ -1049,7 +1055,9 @@ export async function vykresliKus(
     const rozp = row.ai?.kusy.find(one => one.cast === cast);
     const nahrana = nahraneLatky().has(cast < 0 ? kod : `${kod}~${cast}`);
     /* Látka z místa, kde kus našlo rozpoznání; jednobarevný kus (krémový kapesníček pod motýlkem) stačí barvou */
-    const jde = kus.vzorek ? (!sada || nahrana || (!!rozp && rozp.zdroj !== 'barva')) : (!!rozp && !!kus.hex);
+    const jde = kus.vzorek ? (!sada || nahrana || (!!rozp && rozp.zdroj !== 'barva'))
+      /* Jen barvou jen opravdu jednobarevný kus — kytičkový motýlek jednobarevný být nesmí (DST70BA03) */
+      : (!!rozp && !!kus.hex && (rozp.vzor === 'jednobarevny' || /jednobarev/i.test(rozp.popis ?? '')));
     if (!jde) return null;
     const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
     const kovV = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
@@ -2243,39 +2251,100 @@ async function kontrolaAOprava(
   const naHlavni = () => store.vykresleni(kod).filter(one => one.postava === hlavni && one.soubor && fs.existsSync(one.soubor));
   if (!naHlavni().length) return null;
   const nahled = () => nacti(Buffer.from(nahledProduktu(kod, hlavni, 720).obraz.split(',')[1], 'base64'));
+  /* Každý kus zvlášť a zvětšený — na celém modelu je motýlek pár bodů a vzor se nedá spočítat */
+  const kusyZvlast = () => naHlavni().sort((a, b) => a.cast - b.cast).map(v => {
+    try {
+      const o = nacti(fs.readFileSync(v.soubor));
+      const ram = px.okraje(Uint8Array.from({ length: o.sirka * o.vyska }, (_, i) => (o.body[i * 4 + 3] > 24 ? 255 : 0)), o.sirka, o.vyska);
+      const kus = ram.w ? px.vyrizniObdelnik(o, { x: Math.max(0, ram.x - 6), y: Math.max(0, ram.y - 6), w: Math.min(o.sirka - Math.max(0, ram.x - 6), ram.w + 12), h: Math.min(o.vyska - Math.max(0, ram.y - 6), ram.h + 12) }) : o;
+      const pod = novyObraz(kus.sirka, kus.vyska);
+      for (let i = 0; i < pod.body.length; i += 4) { pod.body[i] = 236; pod.body[i + 1] = 236; pod.body[i + 2] = 238; pod.body[i + 3] = 255; }
+      return { cast: v.cast, obraz: px.slozeni([{ obraz: pod }, { obraz: kus }], kus.sirka, kus.vyska) };
+    } catch { return null; }
+  }).filter((one): one is { cast: number; obraz: Obraz } => !!one);
   const podklad = fotkyNaZkousku?.(kod) ?? undefined;
-  let k = await kontrola.zkontrolujProdukt(kod, nahled(), podklad);
-  if (k.sedi || bezAi || !k.oprava) return k;
+  const zkontroluj = () => kontrola.zkontrolujProdukt(kod, nahled(), podklad, kusyZvlast());
+  let k = await zkontroluj();
+  if (k.sedi) return k;
   const row = store.produktyRows().find(one => one.kod === kod);
   if (!row) return k;
-  const zaloha: { v: store.ZkVykresleniRow; soubory: [string, Buffer][] }[] = [];
-  let znovu = 0;
-  for (const cast of kontrola.kusySProblemem(row, k)) {
-    const kus = cast < 0 ? row : row.casti?.[cast];
-    if (!kus || druhKusu(kus.typ as ZkVrstvaTyp, kus.varianta) === 'ksandy') continue;
-    const v = naHlavni().find(one => one.cast === cast);
-    if (v) {
-      zaloha.push({ v, soubory: [v.soubor, v.nahled, cestaTvaru(v.soubor)].filter(f => f && fs.existsSync(f)).map(f => [f, fs.readFileSync(f)] as [string, Buffer]) });
-    }
-    try {
-      await vykresliKus(kod, cast, hlavni, { nahradit: true, oprava: k.oprava, zpusob: 'ai' });
-      znovu += 1;
-    } catch { /* pokus nevyšel — zůstává původní */ }
-  }
-  if (!znovu) return k;
-  const druha = await kontrola.zkontrolujProdukt(kod, nahled(), podklad);
-  if (druha.skore < k.skore && zaloha.length) {
-    /* Oprava dopadla hůř — zpátky původní kresby, kontrola k nim */
-    for (const z of zaloha) {
+  /* Snímek kreseb (a měřítek) — oprava, která dopadne hůř, se vrátí */
+  type Snimek = { v: store.ZkVykresleniRow; soubory: [string, Buffer][] }[] & { row?: store.ZkProduktRow };
+  const snimek = (): Snimek => {
+    const out = naHlavni().map(v => ({ v, soubory: [v.soubor, v.nahled, cestaTvaru(v.soubor)].filter(f => f && fs.existsSync(f)).map(f => [f, fs.readFileSync(f)] as [string, Buffer]) })) as Snimek;
+    out.row = store.produktyRows().find(one => one.kod === kod);
+    return out;
+  };
+  const obnov = (sn: Snimek, kontrolaSnimku: import('./kontrola').ZkKontrolaAi) => {
+    for (const z of sn) {
       for (const [f, data] of z.soubory) fs.writeFileSync(f, data);
       store.zapisVykresleni(z.v);
       prenesNaDalsi(kod, z.v.cast, hlavni);
     }
-    k = { ...k, kdy: new Date().toISOString() };
-    kontrola.ulozKontrolu(kod, k);
-    return k;
+    const ted = store.produktyRows().find(one => one.kod === kod);
+    if (ted && sn.row) store.zapisProdukt({ ...ted, meritko: sn.row.meritko, casti: (ted.casti ?? []).map((c, i) => ({ ...c, vzorekCm: sn.row!.casti?.[i]?.vzorekCm ?? c.vzorekCm })) });
+    const k2 = { ...kontrolaSnimku, kdy: new Date().toISOString() };
+    kontrola.ulozKontrolu(kod, k2);
+    return k2;
+  };
+  const mimoMeritko = (m: { pomer: number }) => m.pomer > 1.35 || m.pomer < 1 / 1.35;
+  /* Méně motivů na modelu než na fotce = vzor moc velký → menší dlaždice (zdarma, i „Bez AI") */
+  const opravMeritko = async (meritka: NonNullable<typeof k.meritka>, jenVzorek: boolean): Promise<Set<number>> => {
+    const hotovo = new Set<number>();
+    for (const m of meritka) {
+      if (!mimoMeritko(m)) continue;
+      const v = naHlavni().find(one => one.cast === m.cast);
+      if (!v || (jenVzorek && v.model !== 'vzorek')) continue;
+      const ted = store.produktyRows().find(one => one.kod === kod);
+      const kus = !ted ? null : m.cast < 0 ? ted : ted.casti?.[m.cast];
+      if (!ted || !kus || druhKusu(kus.typ as ZkVrstvaTyp, kus.varianta) === 'ksandy' || !kus.vzorek) continue;
+      if (v.model === 'vzorek') {
+        const pomer = Math.max(0.2, Math.min(5, m.pomer));
+        if (m.cast < 0) store.zapisProdukt({ ...ted, meritko: Math.max(0.15, Math.min(4, (ted.meritko ?? 1) * pomer)) });
+        else store.zapisProdukt({ ...ted, casti: (ted.casti ?? []).map((c, i) => (i === m.cast ? { ...c, vzorekCm: Math.max(0.2, (c.vzorekCm || 2.8) * pomer) } : c)) });
+      }
+      try { await vykresliKus(kod, m.cast, hlavni, { nahradit: true, zpusob: 'vzorek' }); hotovo.add(m.cast); } catch { /* zůstává */ }
+    }
+    return hotovo;
+  };
+
+  /* 1. Vzor kreslený šablonou s látkou má špatnou velikost → opraví se měřítko */
+  let pred = snimek();
+  const meritkem = await opravMeritko(k.meritka ?? [], true);
+  /* 2. Ostatní výtky: AI kus nakreslí znovu s nimi v zadání (jen když se smí platit) */
+  let znovu = meritkem.size;
+  if (!bezAi && k.oprava) {
+    for (const cast of kontrola.kusySProblemem(row, k)) {
+      if (meritkem.has(cast)) continue;
+      const kus = cast < 0 ? row : row.casti?.[cast];
+      if (!kus || druhKusu(kus.typ as ZkVrstvaTyp, kus.varianta) === 'ksandy') continue;
+      try {
+        await vykresliKus(kod, cast, hlavni, { nahradit: true, oprava: k.oprava, zpusob: 'ai' });
+        znovu += 1;
+      } catch { /* pokus nevyšel — zůstává původní */ }
+    }
   }
-  return druha;
+  if (!znovu) return k;
+  let druha = await zkontroluj();
+  if (druha.skore < k.skore) { k = obnov(pred, k); druha = k; } else k = druha;
+  if (k.sedi) return k;
+  /*
+   * 3. AI ani na druhý pokus netrefila velikost vzoru (drobný vzor kreslí
+   * větší): kus se nakreslí šablonou s látkou z fotky, jejíž velikost
+   * se změřila — a když i ta nesedí, opraví se měřítkem.
+   */
+  const zbyva = (k.meritka ?? []).filter(m => mimoMeritko(m) && naHlavni().find(one => one.cast === m.cast)?.model !== 'vzorek');
+  if (!zbyva.length) return k;
+  pred = snimek();
+  const vzorkem = await opravMeritko(zbyva, false);
+  if (!vzorkem.size) return k;
+  let treti = await zkontroluj();
+  if (!treti.sedi && treti.meritka?.some(m => vzorkem.has(m.cast) && mimoMeritko(m))) {
+    await opravMeritko(treti.meritka.filter(m => vzorkem.has(m.cast)), true);
+    treti = await zkontroluj();
+  }
+  if (treti.skore < k.skore) return obnov(pred, k);
+  return treti;
 }
 
 /**

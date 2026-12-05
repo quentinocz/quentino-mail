@@ -1623,6 +1623,17 @@ const vykresleniZkouska = async () => {
       ot ? `otvírák ${ot.sirka}×${ot.vyska} · kov nahoře ${kovNahore} · průhledných ${pruhledne}` : 'nenalezeno');
   }
 
+  /* Seznam „Set obsahuje" (SLDN06: v názvu jen „a doplňky", kšandy tmavě hnědé, ne béžové jako kravata) */
+  {
+    const produkty = require(path.join(DIST, 'zkusebna/produkty.js'));
+    const pol = produkty.polozkyZPopisu('<p>Set obsahuje:</p><ul><li><strong>Tmavě hnědé kšandy</strong> – široké 3,5 cm</li><li>Pánský motýlek – béžový</li><li>Kapesníček do saka – béžový</li><li>Společenské ponožky</li></ul><p>Jemná struktura…</p>');
+    ok('seznam „obsahuje" z popisu: položky sady i s barvou', pol.length === 4 && /Tmavě hnědé kšandy/.test(pol[0]) && /Kapesníček/.test(pol[2]), pol.join(' | '));
+    const r = produkty.__test.zarad('Pánská dárková sada (6 ks) – béžová kravata s proužky, motýlek, kšandy a doplňky', 'Sady', {}, pol.join(' · '));
+    ok('  dárková sada dostane i kapesníček, který je jen v seznamu', (r.casti || []).some(c => c.typ === 'kapesnicek') && (r.casti || []).some(c => c.typ === 'ksandy'), JSON.stringify(r.casti));
+    const odr = produkty.polozkyZPopisu('<p>• Černé kšandy – široké • Kravatu – černá • Kapesníček do saka – bílý</p>'.replace('<p>', '<p>Balení obsahuje: '));
+    ok('  i seznam s puntíky místo odrážek', odr.length === 3 && /Kravatu/.test(odr[1]), odr.join(' | '));
+  }
+
   /* Složení podle nadpisu popisu (Patrik, 5. 12.: svatební kravaty jsou regaty s kapesníčkem) */
   {
     const produkty = require(path.join(DIST, 'zkusebna/produkty.js'));
@@ -1958,7 +1969,7 @@ const vykresleniZkouska = async () => {
     const k1 = kontrola.platnaKontrola('REV1');
     ok('kontrola AI: nesedí → jednou znovu s výtkou v zadání, pak sedí a výrobek je „ověřený"',
       volani === 2 && dotazy.length === 2 && /REVIEW OF THE PREVIOUS ATTEMPT/.test(zadani[1] || '') && /stripes half as wide/.test(zadani[1] || '')
-        && rk.overeno === 1 && !!k1 && k1.sedi && dotazy[0].obrazky === 2,
+        && rk.overeno === 1 && !!k1 && k1.sedi && dotazy[0].obrazky === 3,
       `${volani} kresby, ${dotazy.length} kontroly, ověřeno ${rk.overeno} · ${k1 ? k1.skore : '-'}`);
     ok('  kontrola zná složení a název výrobku', /consists of: necktie/.test(dotazy[0].text), dotazy[0].text.slice(0, 120));
     /* Bez AI (zdarma): jen kontrola, nic se nepřekresluje */
@@ -1981,9 +1992,39 @@ const vykresleniZkouska = async () => {
     const kp = kontrola.platnaKontrola('REV1');
     ok('  oprava dopadla hůř → zůstává lepší původní kresba a její kontrola', !!kp && kp.skore === 5 && dotazy.length === 2,
       `${dotazy.length} kontroly · skóre ${kp ? kp.skore : '-'} · soubor ${pred.length === po.length ? 'stejně velký' : 'jiný'}`);
+    /*
+     * Patrik (5. 12. odpoledne): „nedodržuje jemnost vzoru… AI ví, jak je
+     * široká kravata". Kontrola počítá motivy napříč na fotce a na modelu;
+     * kravata kreslená vzorkem se při velkém vzoru sama zmenší — zdarma.
+     */
+    {
+      const pruhy = png.novyObraz(40, 40);
+      for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) { const i = (y * 40 + x) * 4; const c = (x + y) % 10 < 5 ? 40 : 200; pruhy.body[i] = c; pruhy.body[i + 1] = 30; pruhy.body[i + 2] = 50; pruhy.body[i + 3] = 255; }
+      const radek = store.produktyRows().find(one => one.kod === 'REV1');
+      store.zapisProdukt({ ...radek, vzorek: 'data:image/png;base64,' + png.uloz(pruhy).toString('base64'), vzorekCm: 2, meritko: 1 });
+      store.ulozZpusob('REV1', -1, 'vzorek');
+      await vyk.vykresliKus('REV1', -1, 'dospely-bezny', { fotky: [fotka], nahradit: true });
+      const pocty = [{ foto: 9, model: 3 }, { foto: 9, model: 9 }];
+      const dotazyM = [];
+      kontrola.nastavZeptani(async (obrazky, text) => {
+        const p = pocty[Math.min(dotazyM.length, 1)]; dotazyM.push(text);
+        return { text: JSON.stringify({ kusy: [{ kus: 'kravata', obrazek: 2, druh_sedi: true, barvy_sedi: true, vzor_fotka: 'drobné šikmé proužky', vzor_model: 'šikmé proužky', vzor_sedi: true, motivu_fotka: p.foto, motivu_model: p.model, vady: [] }], navic: [], chybi: [] }), model: 'test' };
+      });
+      volani = 0;
+      const km = await vyk.zkontrolujVykreslene(['REV1']);
+      const po = store.produktyRows().find(one => one.kod === 'REV1');
+      const kk = kontrola.platnaKontrola('REV1');
+      ok('kontrola AI: vzor 3× větší než na fotce → měřítko se samo zmenší a nakreslí znovu (bez AI kresby)',
+        Math.abs(po.meritko - 1 / 3) < 0.02 && volani === 0 && dotazyM.length === 2 && km.overeno === 1 && !!kk && kk.sedi,
+        `měřítko ${po.meritko.toFixed(2)}, kreseb AI ${volani}, kontrol ${dotazyM.length}`);
+      const r1 = kontrola.rozeberKontrolu(JSON.stringify({ kusy: [{ kus: 'motylek', obrazek: 2, druh_sedi: true, barvy_sedi: true, vzor_fotka: 'drobné kytičky', vzor_model: 'jednobarevný', vzor_sedi: false, motivu_fotka: 6, motivu_model: null, vady: [] }], navic: [], chybi: [] }), 'm', [{ cast: 0, kus: 'motylek' }]);
+      ok('  motýlek bez kytiček neprojde, i když AI vzor „skoro" uznala', !r1.sedi && /kytičky/.test(r1.problemy[0].co), r1.problemy.map(one => one.co).join(' · '));
+      store.ulozZpusob('REV1', -1, '');
+      store.zapisProdukt({ ...store.produktyRows().find(one => one.kod === 'REV1'), meritko: 1 });
+    }
     vyk.nastavFotky(null);
     kontrola.nastavZeptani(async () => { throw new Error('bez AI'); });
-    ok('kontrola AI: „sedí" jen s rozumným skóre', !kontrola.rozeberKontrolu('{"sedi":true,"skore":5,"problemy":[]}', 'm').sedi
+    ok('kontrola AI: „sedí" jen s rozumným skóre (starší tvar odpovědi)', !kontrola.rozeberKontrolu('{"sedi":true,"skore":5,"problemy":[]}', 'm').sedi
       && kontrola.rozeberKontrolu('{"sedi":true,"skore":8}', 'm').sedi && !kontrola.rozeberKontrolu('nesmysl', 'm').sedi);
     vyk.nastavStavProduktu('REV1', 'schvaleno');
     ok('  stav pro mřížku podle hlavní postavy', vyk.stavKresby('REV1').stav === 'schvaleno');

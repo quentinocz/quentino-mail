@@ -137,6 +137,46 @@ export function nadpisProduktu(kod: string): string {
   }
 }
 
+/**
+ * Co sada obsahuje, podle seznamu v popisu („Set obsahuje: • Tmavě hnědé
+ * kšandy – … • Pánský motýlek – … • Kapesníček do saka – …"). Dárkové
+ * sady SLDN mají v názvu jen „a doplňky" — kapesníček a barvu kšand
+ * (tmavě hnědé, ne béžové jako kravata z názvu) říká až tenhle seznam
+ * (Patrik, 5. 12.: SLDN06 měla kšandy světle šedé).
+ */
+export function polozkySady(kod: string): string[] {
+  try {
+    const row = getDb().prepare('SELECT raw_xml FROM ptrans_products WHERE code = ?').get(kod) as { raw_xml?: string } | undefined;
+    return polozkyZPopisu(getField(row?.raw_xml ?? '', 'cz', 'long') ?? '');
+  } catch {
+    return [];
+  }
+}
+
+export function polozkyZPopisu(popis: string): string[] {
+  const text = String(popis ?? '');
+  const m = /(obsahuje|obsah balení|v balení najdete|součástí (?:setu|sady) (?:je|jsou))/i.exec(text);
+  if (!m) return [];
+  const dal = text.slice(m.index + m[0].length, m.index + m[0].length + 2500);
+  let polozky = Array.from(dal.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)).map(one => one[1]);
+  if (!polozky.length) polozky = dal.replace(/<[^>]+>/g, ' ').split('•').slice(1);
+  return polozky.slice(0, 8)
+    .map(one => one.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140))
+    .filter(Boolean);
+}
+
+/** Text e-shopu, podle kterého se pozná složení: nadpis popisu a seznam „obsahuje". */
+export function textSady(kod: string): string {
+  return [nadpisProduktu(kod), ...polozkySady(kod)].filter(Boolean).join(' · ');
+}
+
+/** Položka seznamu „obsahuje", která mluví o daném kusu (kvůli barvě kusu sady). */
+export function popisKusuSady(kod: string, typ: ZkVrstvaTyp, varianta = ''): string {
+  const re = typ === 'ksandy' ? /ksand|\bsle\b|traky/ : typ === 'kapesnicek' ? /kapesn|vreckov/
+    : varianta.startsWith('motylek') ? /motyl/ : varianta === 'regata' ? /regat/ : /kravat/;
+  return polozkySady(kod).find(one => re.test(bezDiakritiky(one))) ?? '';
+}
+
 export function nadpisZPopisu(popis: string): string {
   const m = /<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>|<p>\s*<strong>([\s\S]*?)<\/strong>/i.exec(String(popis ?? ''));
   if (!m) return '';
@@ -153,14 +193,14 @@ export function nadpisZPopisu(popis: string): string {
  * co se změnilo, jde znovu ke kontrole a vykreslí se znovu.
  */
 export function opravSlozeniSad(): number {
-  if (getSetting('zkSlozeniV1', '') === '1') return 0;
+  if (getSetting('zkSlozeniV2', '') === '1') return 0;
   let zmeneno = 0;
   try {
     for (const row of store.produktyRows()) {
       if (!row.typ) continue;
       const p = getDb().prepare('SELECT title_cz, category FROM products WHERE code = ?').get(row.kod) as { title_cz?: string; category?: string } | undefined;
       if (!p?.title_cz) continue;
-      const nalez = zarad(p.title_cz, p.category ?? '', rozmerProduktu(row.kod), nadpisProduktu(row.kod));
+      const nalez = zarad(p.title_cz, p.category ?? '', rozmerProduktu(row.kod), textSady(row.kod));
       if (nalez.typ !== row.typ) continue;
       const chci = nalez.casti ?? [];
       const mam = row.casti ?? [];
@@ -179,7 +219,7 @@ export function opravSlozeniSad(): number {
       zmeneno += 1;
     }
   } catch { /* bez katalogu (zkoušky) nic */ }
-  setSetting('zkSlozeniV1', '1');
+  setSetting('zkSlozeniV2', '1');
   return zmeneno;
 }
 
@@ -850,7 +890,7 @@ export async function projdiKatalog(
          * a „motýlek", a dětská kravata tak na modelu vyšla jako sedmička.
          */
         if (stare.typ && !stare.variantaRucne) {
-          const nalez = zarad(produkt.title?.cz ?? '', produkt.category ?? '', rozmerProduktu(produkt.code), nadpisProduktu(produkt.code));
+          const nalez = zarad(produkt.title?.cz ?? '', produkt.category ?? '', rozmerProduktu(produkt.code), textSady(produkt.code));
           const novaSada = !!nalez.typ && (!!nalez.casti?.length || !!nalez.kontrola)
             && !stare.casti?.length && !stare.kontrola;
           if (novaSada) {
@@ -873,7 +913,7 @@ export async function projdiKatalog(
         if (staryVzorek && produkt.image) kBarve.push({ kod: produkt.code, url: produkt.image });
         continue;
       }
-      const nalez = zarad(produkt.title?.cz ?? '', produkt.category ?? '', rozmerProduktu(produkt.code), nadpisProduktu(produkt.code));
+      const nalez = zarad(produkt.title?.cz ?? '', produkt.category ?? '', rozmerProduktu(produkt.code), textSady(produkt.code));
       if (!nalez.typ) {
         kAi.push({ kod: produkt.code, nazev: produkt.title?.cz ?? '', kategorie: produkt.category ?? '' });
         continue;

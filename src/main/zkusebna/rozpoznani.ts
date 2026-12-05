@@ -9,7 +9,7 @@ import { Obraz, novyObraz, uloz } from './png';
 import * as px from './pixely';
 import * as store from './store';
 import * as obrazky from './obrazky';
-import { ROH_SABLONY, Rozmer, fotkyProduktu, nadpisProduktu, nahraneLatky, rozmerProduktu, stahniFotku } from './produkty';
+import { ROH_SABLONY, Rozmer, fotkyProduktu, nahraneLatky, rozmerProduktu, stahniFotku, textSady } from './produkty';
 import { Mereni, latkaZListu, maskaVyrobku, vyrizniOtocene, zmerMeritko } from './meritko';
 import { poSkupinach } from './vykresleni';
 import { bezSvu, vyrovnejSvetlo } from './latka';
@@ -289,7 +289,23 @@ function naHex(rgb: number[]): string {
  * pozadí, který se na modelu vydláždí do pruhů. Obdélník se proto
  * zmenšuje ke středu, dokud v něm pozadí není.
  */
+/** Barva pozadí fotky (medián okraje). */
+function barvaOkraje(f: Obraz): [number, number, number] {
+  const kraj: number[] = [];
+  for (let x = 0; x < f.sirka; x += 3) kraj.push(x, (f.vyska - 1) * f.sirka + x);
+  for (let y = 1; y < f.vyska - 1; y += 3) kraj.push(y * f.sirka, y * f.sirka + f.sirka - 1);
+  return [0, 1, 2].map(c => kraj.map(i => f.body[i * 4 + c]).sort((a, b) => a - b)[kraj.length >> 1]) as [number, number, number];
+}
+
 function overenyObdelnik(fotka: Obraz, pozadi: Uint8Array, r: number[]): px.Obdelnik | null {
+  /*
+   * Za pozadí se počítá jen bod, který má opravdu barvu pozadí. Zaplavení
+   * od kraje proteče do bílé bavlny s kytičkami (DST70BA03) — výřez látky
+   * se pak zahodil a motýlek vyšel jednobarevný (Patrik, 5. 12.).
+   */
+  const bg = barvaOkraje(fotka);
+  const jePozadi = (i: number) => !!pozadi[i]
+    && Math.abs(fotka.body[i * 4] - bg[0]) + Math.abs(fotka.body[i * 4 + 1] - bg[1]) + Math.abs(fotka.body[i * 4 + 2] - bg[2]) <= 15;
   let x = r[0] * fotka.sirka; let y = r[1] * fotka.vyska;
   let w = r[2] * fotka.sirka; let h = r[3] * fotka.vyska;
   for (let pokus = 0; pokus < 4; pokus++) {
@@ -300,7 +316,7 @@ function overenyObdelnik(fotka: Obraz, pozadi: Uint8Array, r: number[]): px.Obde
     if (kde.w < 10 || kde.h < 10) return null;
     let naPozadi = 0;
     for (let yy = kde.y; yy < kde.y + kde.h; yy++) {
-      for (let xx = kde.x; xx < kde.x + kde.w; xx++) if (pozadi[yy * fotka.sirka + xx]) naPozadi += 1;
+      for (let xx = kde.x; xx < kde.x + kde.w; xx++) if (jePozadi(yy * fotka.sirka + xx)) naPozadi += 1;
     }
     if (naPozadi / (kde.w * kde.h) <= 0.04) return kde;
     x += w * 0.125; y += h * 0.125; w *= 0.75; h *= 0.75;
@@ -624,7 +640,7 @@ export async function rozpoznej(
   const shrnuti: ZkRozpoznanyKus[] = [];
   const souhrn = (k: SurovyKus, typ: ZkVrstvaTyp | '', cast: number | null, l: Latka | null): ZkRozpoznanyKus => ({
     druh: k.druh, popis: k.popis, typ, cast, jistota: k.jistota, zdroj: l?.zdroj ?? 'barva', vyrez: l?.vyrez ?? '',
-    foto: k.foto, ...(Array.isArray(k.ram) && k.ram.length === 4 ? { ram: k.ram } : {}), ...(l?.mira ? { mira: l.mira } : {}), ...(l?.kontrolaMeritka ? { kontrolaMeritka: l.kontrolaMeritka } : {})
+    foto: k.foto, vzor: k.vzor, ...(Array.isArray(k.ram) && k.ram.length === 4 ? { ram: k.ram } : {}), ...(l?.mira ? { mira: l.mira } : {}), ...(l?.kontrolaMeritka ? { kontrolaMeritka: l.kontrolaMeritka } : {})
   });
 
   let hlavni = { hex: row.hex, vzorek: row.vzorek, vzorekCm: row.vzorekCm ?? 0 };
@@ -653,7 +669,7 @@ export async function rozpoznej(
    * popisu, případně „sada/set"). Patrik (5. 12.): u bavlněného motýlku
    * PMVZBA03 si AI z fotky krabičky „vymyslela" kapesníček.
    */
-  const textEshopu = bezDiakritiky(`${nazev} ${moznosti.fotky ? '' : nadpisProduktu(kod)}`);
+  const textEshopu = bezDiakritiky(`${nazev} ${moznosti.fotky ? '' : textSady(kod)}`);
   const zminka: Record<string, RegExp> = { kapesnicek: /kapesn|vreckov/, ksandy: /ksand|\bsle\b|traky/, kravata: /kravat|motyl|regat/ };
   for (const n of [...nove]) {
     if ((zminka[n.typ] ?? /^$/).test(textEshopu)) continue;

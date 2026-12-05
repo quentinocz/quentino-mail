@@ -31,36 +31,58 @@ export interface ZkKontrolaAi {
   oprava: string;
   model: string;
   kdy: string;
+  /**
+   * Velikost vzoru kusu na modelu proti fotce (motivů napříč na modelu ÷ na
+   * fotce): 0,33 = na modelu třikrát méně motivů, tedy vzor třikrát větší.
+   * Jen kde to šlo spočítat. Podle toho se vzorek sám zmenší/zvětší.
+   */
+  meritka?: { cast: number; pomer: number; foto: number; model: number }[];
 }
 
-const SYSTEM = `You are the quality check of a virtual fitting room of a men's accessories
-e-shop. A program put the product (tie, wedding cravat, bow tie, braces, pocket square
-or a set of them) on a model. Customers choose by this picture, so it must give a TRUE
-idea of the real product. Compare the picture on the model with the real product photos.
+/*
+ * Patrik (5. 12. odpoledne): „pořád to nehlídá a nedodržuje jemnost
+ * vzoru, přece AI ví, jak je široká kravata, a dokáže tedy sama změřit
+ * přibližnou velikost vzoru". První verze kontroly odpovídala jen
+ * „sedí/nesedí" — a u drobného vzoru kresleného třikrát větší řekla
+ * „sedí", u motýlku bez kytiček taky. Teď AI **počítá** (kolik motivů
+ * napříč kusem na fotce a na modelu, jaký vzor je kde) a o tom, jestli
+ * výrobek sedí, rozhoduje program: vzor jiný, motivů o třetinu jinak,
+ * jiný druh nebo barva = nesedí. Každý kus se posílá i zvlášť zvětšený,
+ * aby byl vzor vidět (na celém modelu je motýlek pár bodů).
+ */
+const SYSTEM = `You are the quality inspector of a virtual fitting room of a men's accessories
+e-shop. A program drew the product (necktie, wedding cravat, bow tie, braces, pocket square
+or a set of them) on a model. Customers buy by this picture, so it must match the real
+product EXACTLY in kind, colours, pattern and pattern size. Be strict and literal — you are
+measuring, not judging style.
 
-Check, item by item:
-1. every item of the product is on the model, and NOTHING that is not part of the product;
-2. kind and shape: a regular necktie vs a wedding cravat (ascot: wide, gathered/pleated
-   knot) vs a bow tie (proper bow-tie outline, no pieces of other items in it); braces
-   with the right ends (leather tabs and their colour, bottle opener, button loops, clips);
-3. colours;
-4. pattern: the same motifs (dots, stripes, paisley, animals, beer mugs…), stripe direction;
-5. PATTERN SIZE relative to the item: compare how many motifs/stripes fit across the tie
-   blade, the bow tie wing or the brace strap on the photo and on the model — more than
-   about 30 % off is a problem;
-6. defects: leftover white background, holes, seams, a repeated knot, blurred mush, a
-   pocket square or bow tie in the fabric of another item.
+You get: image 1 = the whole model; then one enlarged image per item as drawn on the model
+(in the order given in the text); then the real product photos.
 
-The model's body, shirt, suit and the drawing style do not matter. Small lighting
-differences do not matter. A clean simplified look is fine if kind, colours, pattern
-and pattern size are right.
+For EACH item of the product fill one entry:
+- "druh_sedi": is it the right kind and shape (necktie vs wedding cravat with a stacked,
+  pleated knot vs bow tie with a proper bow-tie outline; braces with the right ends: leather
+  tabs and their colour, bottle opener, button loops, plain clips)? Pieces of other items or
+  background inside the outline = false.
+- "barvy_sedi": main colours the same?
+- "vzor_fotka", "vzor_model": the pattern in a few words (e.g. "drobné modré rozetky s červenou
+  tečkou", "jednobarevný", "šikmé proužky"), in Czech.
+- "vzor_sedi": the same motifs and arrangement? Plain vs patterned, flowers vs dots = false.
+- "motivu_fotka": COUNT how many pattern repeats (motifs, dots, stripes) fit across the item
+  at its widest flat part on the product photo — across the tie blade just above the tip, across
+  one bow-tie wing, across one brace strap. Use the real width of the item given in the text
+  to judge it. null for plain fabric.
+- "motivu_model": the same count on the enlarged model image of that item. null for plain.
+- "vady": defects in Czech (white background left, holes, seams, a repeated knot, blur,
+  missing part), empty list if none.
+Also list items drawn on the model that are NOT part of the product ("navic") and product
+items missing on the model ("chybi"), in Czech.
 
 Return ONLY JSON:
-{"sedi": true | false,          // would a customer get a correct idea of the product?
- "skore": 0-10,
- "problemy": [{"kus": "kravata" | "regata" | "motylek" | "ksandy" | "kapesnicek" | "celek",
-               "co": "short Czech description of what is wrong"}],
- "oprava": "short English instruction for the illustrator what to change; empty when sedi"}`;
+{"kusy":[{"kus":"kravata"|"regata"|"motylek"|"ksandy"|"kapesnicek","obrazek":n,
+  "druh_sedi":bool,"barvy_sedi":bool,"vzor_fotka":"…","vzor_model":"…","vzor_sedi":bool,
+  "motivu_fotka":number|null,"motivu_model":number|null,"vady":["…"]}],
+ "navic":["…"],"chybi":["…"]}`;
 
 type Zeptej = (obrazky: { b64: string; mime: string }[], text: string) => Promise<{ text: string; model: string }>;
 
@@ -101,23 +123,97 @@ function proAi(o: Obraz, strana = 768): { b64: string; mime: string } {
   return { b64: uloz(m).toString('base64'), mime: 'image/png' };
 }
 
-/** Odpověď modelu → kontrola (nečitelná = nesedí, ať to člověk vidí). */
-export function rozeberKontrolu(text: string, model: string): ZkKontrolaAi {
+/** Jak moc smí počet motivů na modelu a na fotce nesedět (víc = nesedí). */
+const ODCHYLKA_VZORU = 1.35;
+
+const KUS_CESKY: Record<string, string> = {
+  kravata: 'Kravata', regata: 'Regata', motylek: 'Motýlek', ksandy: 'Kšandy', kapesnicek: 'Kapesníček'
+};
+const KUS_ANGLICKY: Record<string, string> = {
+  kravata: 'necktie blade', regata: 'cravat blade', motylek: 'bow tie wing', ksandy: 'brace strap', kapesnicek: 'pocket square'
+};
+
+/**
+ * Odpověď modelu → kontrola. Rozhoduje program podle toho, co AI
+ * spočítala; nečitelná odpověď = nesedí, ať to člověk vidí.
+ * `kusy` = co se poslalo jako zvětšený obrázek (pořadí odpovídá `obrazek`).
+ */
+export function rozeberKontrolu(text: string, model: string, kusy: { cast: number; kus: string }[] = []): ZkKontrolaAi {
   const kdy = new Date().toISOString();
+  let j: any;
   try {
     const cisty = text.replace(/```json/gi, '').replace(/```/g, '');
-    const j = JSON.parse(cisty.slice(cisty.indexOf('{'), cisty.lastIndexOf('}') + 1));
-    const skore = Math.max(0, Math.min(10, Number(j.skore) || 0));
-    const problemy = (Array.isArray(j.problemy) ? j.problemy : [])
-      .map((p: any) => ({ kus: String(p?.kus ?? 'celek').slice(0, 20), co: String(p?.co ?? '').slice(0, 200) }))
-      .filter((p: { co: string }) => p.co)
-      .slice(0, 6);
-    /* „Sedí" jen s rozumným skóre — model občas řekne ano a vypíše vady */
-    const sedi = j.sedi === true && skore >= 7;
-    return { sedi, skore, problemy, oprava: sedi ? '' : String(j.oprava ?? '').slice(0, 700), model, kdy };
+    j = JSON.parse(cisty.slice(cisty.indexOf('{'), cisty.lastIndexOf('}') + 1));
   } catch {
     return { sedi: false, skore: 0, problemy: [{ kus: 'celek', co: 'Kontrola AI nevrátila čitelnou odpověď.' }], oprava: '', model, kdy };
   }
+  /* Starší tvar odpovědi (sedi/skore) — jen pro jistotu, nový se ptá na kusy */
+  if (!Array.isArray(j?.kusy)) {
+    const skore = Math.max(0, Math.min(10, Number(j?.skore) || 0));
+    const problemy = (Array.isArray(j?.problemy) ? j.problemy : [])
+      .map((p: any) => ({ kus: String(p?.kus ?? 'celek').slice(0, 20), co: String(p?.co ?? '').slice(0, 200) }))
+      .filter((p: { co: string }) => p.co).slice(0, 6);
+    const sedi = j?.sedi === true && skore >= 7 && !problemy.length;
+    return { sedi, skore, problemy, oprava: sedi ? '' : String(j?.oprava ?? '').slice(0, 700), model, kdy };
+  }
+  const problemy: { kus: string; co: string }[] = [];
+  const oprava: string[] = [];
+  const meritka: NonNullable<ZkKontrolaAi['meritka']> = [];
+  let body = 10;
+  const cislo = (v: unknown) => (Number(v) > 0 && Number(v) < 200 ? Number(v) : null);
+  for (const [i, k] of (j.kusy as any[]).entries()) {
+    const druh = String(k?.kus ?? '').toLowerCase();
+    const nazev = KUS_CESKY[druh] ?? 'Kus';
+    /* Ke kterému kusu výrobku: podle čísla obrázku, jinak podle druhu */
+    const poslany = kusy[(Number(k?.obrazek) || 0) - 2] ?? kusy.find(one => one.kus === druh) ?? kusy[i];
+    if (k?.druh_sedi === false) {
+      body -= 4; problemy.push({ kus: druh || 'celek', co: `${nazev}: jiný druh nebo tvar než na fotce.` });
+      oprava.push(`The ${druh || 'item'} has the wrong kind or outline — match the product photo exactly.`);
+    }
+    if (k?.barvy_sedi === false) {
+      body -= 3; problemy.push({ kus: druh || 'celek', co: `${nazev}: barvy nesedí k fotce.` });
+      oprava.push(`The ${druh || 'item'} colours differ from the photo — use exactly the photo colours.`);
+    }
+    if (k?.vzor_sedi === false) {
+      body -= 4;
+      problemy.push({ kus: druh || 'celek', co: `${nazev}: vzor nesedí — na fotce ${String(k?.vzor_fotka ?? '?').slice(0, 80)}, na modelu ${String(k?.vzor_model ?? '?').slice(0, 80)}.` });
+      oprava.push(`The ${druh || 'item'} pattern is wrong: the photo shows "${String(k?.vzor_fotka ?? '').slice(0, 80)}", copy that pattern.`);
+    }
+    const foto = cislo(k?.motivu_fotka); const naModelu = cislo(k?.motivu_model);
+    if (foto && naModelu) {
+      const pomer = naModelu / foto;
+      if (poslany) meritka.push({ cast: poslany.cast, pomer, foto, model: naModelu });
+      if (pomer > ODCHYLKA_VZORU || pomer < 1 / ODCHYLKA_VZORU) {
+        body -= 4;
+        const vetsi = pomer < 1;
+        problemy.push({
+          kus: druh || 'celek',
+          co: `${nazev}: vzor je ${vetsi ? 'větší' : 'menší'} než na fotce — napříč je ${String(Math.round(naModelu * 10) / 10).replace('.', ',')} motivů, na fotce ${String(Math.round(foto * 10) / 10).replace('.', ',')}.`
+        });
+        oprava.push(`PATTERN SIZE of the ${druh || 'item'} is wrong: about ${Math.round(foto * 10) / 10} pattern repeats must fit across the ${KUS_ANGLICKY[druh] ?? 'item'} (you drew ${Math.round(naModelu * 10) / 10}). Draw the motifs ${vetsi ? 'SMALLER' : 'LARGER'}, ${Math.round((vetsi ? 1 / pomer : pomer) * 10) / 10}× ${vetsi ? 'smaller' : 'larger'}.`);
+      }
+    }
+    for (const v of (Array.isArray(k?.vady) ? k.vady : []).slice(0, 3)) {
+      const t = String(v ?? '').trim();
+      if (!t) continue;
+      body -= 2; problemy.push({ kus: druh || 'celek', co: `${nazev}: ${t.slice(0, 160)}` });
+      oprava.push(`Fix on the ${druh || 'item'}: ${t.slice(0, 160)}`);
+    }
+  }
+  for (const n of (Array.isArray(j.navic) ? j.navic : []).slice(0, 3)) {
+    if (!String(n ?? '').trim()) continue;
+    body -= 4; problemy.push({ kus: 'celek', co: `Na modelu je navíc: ${String(n).slice(0, 120)}.` });
+    oprava.push(`Remove: ${String(n).slice(0, 120)} — it is not part of the product.`);
+  }
+  for (const n of (Array.isArray(j.chybi) ? j.chybi : []).slice(0, 3)) {
+    if (!String(n ?? '').trim()) continue;
+    body -= 4; problemy.push({ kus: 'celek', co: `Na modelu chybí: ${String(n).slice(0, 120)}.` });
+  }
+  const sedi = !problemy.length && j.kusy.length > 0;
+  return {
+    sedi, skore: Math.max(0, Math.min(10, body)), problemy: problemy.slice(0, 8),
+    oprava: oprava.join(' ').slice(0, 900), model, kdy, ...(meritka.length ? { meritka } : {})
+  };
 }
 
 /** Co výrobek obsahuje, slovy pro model (druh, šířka). */
@@ -131,7 +227,7 @@ function slozeni(row: store.ZkProduktRow): string {
     const druh = k.typ === 'kravata'
       ? (k.varianta.startsWith('motylek') ? 'bow tie' : k.varianta === 'regata' ? 'wedding cravat (ascot)' : 'necktie')
       : anglicky[k.typ] ?? k.typ;
-    return `${druh}${v ? ` (${v.nazev})` : ''}${s?.sirkaCm ? `, about ${s.sirkaCm} cm wide` : ''}`;
+    return `${druh}${v ? ` (${v.nazev})` : ''}${s?.sirkaCm ? `, ${druh === 'bow tie' ? 'about ' + s.sirkaCm + ' cm from wing tip to wing tip' : druh === 'braces' ? 'straps ' + s.sirkaCm + ' cm wide' : 'about ' + s.sirkaCm + ' cm wide'}` : ''}`;
   }).join(' + ');
 }
 
@@ -141,7 +237,13 @@ export function ulozenaKontrola(kod: string): ZkKontrolaAi | null {
     if (!r) return null;
     return {
       sedi: !!r.sedi, skore: Number(r.skore) || 0,
-      problemy: (() => { try { return JSON.parse(r.problemy || '[]'); } catch { return []; } })(),
+      ...(() => {
+        try {
+          const p = JSON.parse(r.problemy || '[]');
+          /* Nový zápis: {problemy, meritka}; starý: jen pole problémů */
+          return Array.isArray(p) ? { problemy: p } : { problemy: p.problemy ?? [], ...(p.meritka ? { meritka: p.meritka } : {}) };
+        } catch { return { problemy: [] }; }
+      })(),
       oprava: r.oprava || '', model: r.model || '', kdy: r.kdy || ''
     };
   } catch { return null; }
@@ -152,7 +254,7 @@ export function ulozKontrolu(kod: string, k: ZkKontrolaAi): void {
     `INSERT INTO zk_kontrola (kod, sedi, skore, problemy, oprava, model, kdy) VALUES (?,?,?,?,?,?,?)
      ON CONFLICT(kod) DO UPDATE SET sedi = excluded.sedi, skore = excluded.skore, problemy = excluded.problemy,
        oprava = excluded.oprava, model = excluded.model, kdy = excluded.kdy`
-  ).run(kod, k.sedi ? 1 : 0, k.skore, JSON.stringify(k.problemy), k.oprava, k.model, k.kdy);
+  ).run(kod, k.sedi ? 1 : 0, k.skore, JSON.stringify({ problemy: k.problemy, ...(k.meritka ? { meritka: k.meritka } : {}) }), k.oprava, k.model, k.kdy);
 }
 
 /**
@@ -171,7 +273,9 @@ export function platnaKontrola(kod: string): ZkKontrolaAi | null {
  * Zkontroluje výrobek na modelu. `naModelu` = náhled tak, jak ho vidí
  * zákazník (všechny kusy sady, u kšand se sakem i bez).
  */
-export async function zkontrolujProdukt(kod: string, naModelu: Obraz, fotky?: Obraz[]): Promise<ZkKontrolaAi> {
+export async function zkontrolujProdukt(
+  kod: string, naModelu: Obraz, fotky?: Obraz[], kusy: { cast: number; obraz: Obraz }[] = []
+): Promise<ZkKontrolaAi> {
   const row = store.produktyRows().find(one => one.kod === kod);
   if (!row || !row.typ) throw new Error('Produkt není v kabině zařazený.');
   let podklad = fotky;
@@ -182,15 +286,26 @@ export async function zkontrolujProdukt(kod: string, naModelu: Obraz, fotky?: Ob
   const nazev = nazevProduktu(kod) || kod;
   const nadpis = nadpisProduktu(kod);
   const poznamka = store.poznamka(kod);
+  const vsechny = [{ cast: -1, typ: row.typ as ZkVrstvaTyp, varianta: row.varianta }, ...(row.casti ?? []).map((c, i) => ({ cast: i, typ: c.typ, varianta: c.varianta }))];
+  const poslane = kusy.slice(0, 4).map(k => {
+    const v = vsechny.find(one => one.cast === k.cast) ?? vsechny[0];
+    return { cast: k.cast, kus: druhKusu(v.typ, v.varianta), obraz: k.obraz };
+  });
   const text = `Product: "${nazev}"${nadpis && nadpis !== nazev ? ` — "${nadpis}"` : ''}. `
     + `It consists of: ${slozeni(row)}. `
     + (poznamka ? `Note from the shop owner: ${poznamka}. ` : '')
-    + `Image 1 is the product on the model (it may show the same model twice — without and with a jacket). `
-    + `Images 2–${podklad.length + 1} are the real product photos.`;
-  const odpoved = await zeptej([proAi(naModelu, 900), ...podklad.slice(0, 4).map(one => proAi(one))], text);
-  const k = rozeberKontrolu(odpoved.text, odpoved.model);
+    + `Image 1: the whole model. `
+    + poslane.map((one, i) => `Image ${i + 2}: the ${one.kus} as drawn on the model, enlarged. `).join('')
+    + `Images ${poslane.length + 2}–${poslane.length + 1 + Math.min(4, podklad.length)}: the real product photos.`;
+  const odpoved = await zeptej([proAi(naModelu, 900), ...poslane.map(one => proAi(one.obraz, 700)), ...podklad.slice(0, 4).map(one => proAi(one))], text);
+  const k = rozeberKontrolu(odpoved.text, odpoved.model, poslane.map(one => ({ cast: one.cast, kus: one.kus })));
   ulozKontrolu(kod, k);
   return k;
+}
+
+function druhKusu(typ: ZkVrstvaTyp | string, varianta: string): string {
+  if (typ === 'kravata') return varianta.startsWith('motylek') ? 'motylek' : varianta === 'regata' ? 'regata' : 'kravata';
+  return String(typ);
 }
 
 /** Kterých kusů (pořadí v sadě, −1 hlavní) se výtky týkají. */

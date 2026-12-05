@@ -513,6 +513,8 @@ export interface ZkRozpoznanyKus {
   foto?: number;
   /** Kde na té fotce celý kus leží: [x, y, w, h] v podílech 0–1 (sady: motýlek, kapesníček). */
   ram?: number[];
+  /** Jaký vzor AI viděla: jednobarevny, drobny, vyrazny. */
+  vzor?: string;
   /**
    * Měřítko vzoru: přes co se měřilo (cm), kolik to bylo bodů fotky,
    * jestli změřeno z pixelů (jinak jen čára od AI) a kolik opakování

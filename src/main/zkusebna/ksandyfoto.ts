@@ -309,7 +309,7 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
         latek = 0;
       }
     }
-    if (yKonec < 0 || yKonec < h * 0.25) return null;
+    if (yKonec < 0 || yKonec < h * 0.2) return null;
     /* Pruh látky nad koncovkou: nahoru, dokud je to látka (u sady jen pod motýlkem) */
     /* Jen podle šířky — potisk (korbel, třpytky) se do palety vejít nemusí; motýlek sady šířku rozbije */
     let pruhOd = yKonec; let mimo = 0;
@@ -398,6 +398,21 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
     return o;
   };
   const koncovka = vyrizni(k);
+  /*
+   * Koncovka širší než pásek a půl není koncovka — konec látky se našel
+   * nad motýlkem sady, který leží přes oba pásky (LXS120V97). Otvírák
+   * i kožené poutko jsou zhruba jako pásek.
+   */
+  const nejsirsiRadek = (o: Obraz) => {
+    let nej = 0;
+    for (let y = 0; y < o.vyska; y++) {
+      let a = -1; let b = -1;
+      for (let x = 0; x < o.sirka; x++) if (o.body[(y * o.sirka + x) * 4 + 3] > 128) { if (a < 0) a = x; b = x; }
+      if (a >= 0 && b - a + 1 > nej) nej = b - a + 1;
+    }
+    return nej;
+  };
+  if (nejsirsiRadek(koncovka) > sirka * s * 1.7) return null;
   /* Levá a pravá zvlášť, když jsou obě v pořádku — pivní kšandy mají na jedné otvírák */
   /* Klip uříznutý spodním okrajem o pár bodů nevadí (PSK120PCR2 — otvírák by se jinak ztratil) */
   const vPoradku = (q: typeof k1, v: number) => q.spodek < h - 2 + Math.round(sirka * 0.05) && v >= sirka * 0.6 && v <= sirka * 6;
