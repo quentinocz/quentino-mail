@@ -246,9 +246,9 @@ export function spoj(z: Zaznam | undefined): ZdrojObjednavky | null {
 
 /* ---------------------------------------------------------- nastavení */
 
-interface Pripojeni { url: string; anon: string; tajny: string; zUloziste: boolean }
+export interface Pripojeni { url: string; anon: string; tajny: string; zUloziste: boolean }
 
-function pripojeni(): Pripojeni {
+export function pripojeni(): Pripojeni {
   const ul = webStorage();
   const url = (getSetting('zdrojeUrl', '') || ul.url || '').replace(/\/+$/, '');
   const anon = getSetting('zdrojeAnon', '') ? decrypt(getSetting('zdrojeAnon', '')!) || '' : '';

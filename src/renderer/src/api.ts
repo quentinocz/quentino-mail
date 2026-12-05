@@ -43,7 +43,8 @@ import type { ToolWindowId } from '@shared/windows';
 import type { VidProjekt, VidZnelka } from '@shared/videoedit';
 import type {
   ZkFrontaRadek, ZkKrokProOkno, ZkNahled, ZkNastaveni, ZkPrehled, ZkProduktRadek,
-  ZkVrstvaProOkno, ZkVrstvaTyp, ZkZkouskaModelu, ZkKotvy, ZkVykresleniProOkno
+  ZkVrstvaProOkno, ZkVrstvaTyp, ZkZkouskaModelu, ZkKotvy, ZkVykresleniProOkno,
+  KabinaProdej, KabinaProdejStav
 } from '@shared/zkusebna';
 
 /** Co se dá o souboru zjistit z ffmpegu — délka, rozměry, zvuková stopa. */
@@ -1035,6 +1036,13 @@ export const api = {
     /** Fotka pro kabinu (vzor, detail), kterou nahrál člověk — vrací všechny vlastní fotky výrobku. */
     /** Schválenou kresbu výrobku přizpůsobit nové šabloně (bez kreslení). */
     prizpusobit: (kod: string) => call<number>('zk:prizpusobit', kod),
+    /** Prodej z kabiny: sleva za kusy, doprava zdarma, vzhled e-mailem a připomínky. */
+    prodej: () => call<KabinaProdejStav>('zk:prodej'),
+    prodejUloz: (co: Partial<KabinaProdej>) => call<KabinaProdej>('zk:prodej-uloz', co),
+    prodejResend: (klic: string) => call<KabinaProdejStav>('zk:prodej-resend', klic),
+    prodejSupabase: (co: { url?: string; anonKey?: string; tajny?: string }) => call<KabinaProdejStav>('zk:prodej-supabase', co),
+    prodejZpracuj: () => call<{ odeslano: number; chyba: string | null; stav: KabinaProdejStav }>('zk:prodej-zpracuj'),
+    prodejTest: (komu: string, krok: number, jazyk: string) => call<void>('zk:prodej-test', komu, krok, jazyk),
     fotkaPridat: (kod: string, data: string) => call<{ id: string; obraz: string }[]>('zk:fotka-pridat', kod, data),
     fotkaSmazat: (kod: string, id: string) => call<{ id: string; obraz: string }[]>('zk:fotka-smazat', kod, id),
     /** Kontrola AI u vykreslených výrobků bez nového kreslení (prázdné = všechny bez platné kontroly). */

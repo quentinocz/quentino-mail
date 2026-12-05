@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { prodejProKabinu } from '../kabina/prodej';
 import { getSetting, setSetting } from '../db';
 import { encrypt } from '../secure';
 import {
@@ -591,8 +592,8 @@ async function poZmeneFotek(kod: string): Promise<void> {
     store.zapisProdukt({
       ...row,
       hex: row.rucne ? row.hex : (n.hex || row.hex),
-      vzorek: nahrane.has(kod) ? row.vzorek : (n.vzorek || row.vzorek),
-      vzorekCm: nahrane.has(kod) ? row.vzorekCm : (n.vzorek ? n.vzorekCm : row.vzorekCm),
+      vzorek: nahrane.has(kod) ? row.vzorek : (n.vzorek || (n.bezVzorku ? '' : row.vzorek)),
+      vzorekCm: nahrane.has(kod) ? row.vzorekCm : (n.vzorek ? n.vzorekCm : n.bezVzorku ? 0 : row.vzorekCm),
       casti: (row.casti ?? []).map((c, i) => {
         const x = n.casti[i];
         return x && x.vzorek && !nahrane.has(`${kod}~${i}`) ? { ...c, hex: x.hex || c.hex, vzorek: x.vzorek, vzorekCm: x.vzorekCm } : c;
@@ -711,7 +712,7 @@ export function nahledKabiny(): ZkNahled {
       if (kov) return mam?.kov ? `${KABINA_SCHEME}://nahled/${klic}/vrstva/${jmenoVrstvy(v, true)}` : '';
       return mam?.soubor ? `${KABINA_SCHEME}://nahled/${klic}/vrstva/${jmenoVrstvy(v)}` : '';
     }, 400, {
-      kategorie: kategorie(), ksandyDil: ksandyDil(), kontakt: kontakt(),
+      kategorie: kategorie(), ksandyDil: ksandyDil(), kontakt: kontakt(), prodej: prodejProKabinu(),
       url: adresaProduktu, vzorek: adresaVzorku,
       vykresleni: (soubor, kdo) => `${KABINA_SCHEME}://nahled${adresaVykresleni(soubor, kdo)}`
     }),
@@ -757,7 +758,7 @@ export function ulozVyber(co: Partial<KabinaVyber>): void {
 export async function vystav(hlas?: (p: VystavPrubeh) => void) {
   return vystavKabinu(
     (adresa, vzorek, vykresleni) => kabina(adresa, 400, {
-      kategorie: kategorie(), ksandyDil: ksandyDil(), kontakt: kontakt(), vzorek, vykresleni
+      kategorie: kategorie(), ksandyDil: ksandyDil(), kontakt: kontakt(), prodej: prodejProKabinu(), vzorek, vykresleni
     }),
     { vyber: vyberNaWebu(), hlas }
   );

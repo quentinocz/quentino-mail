@@ -116,7 +116,7 @@ const TEMPLATE = String.raw`
       dotazVice: "Na modelu už je %n. Vyměnit za kusy ze sady „%m“, nebo si nechat i to, co tam je?",
       nechatOba: "Nechat oba", ukazatNovy: "Ukázat nový", zrusit: "Zrušit",
       tip: "Další doplněk přidáte přes ＋ na modelu.", vzhledMenu: "Vzhledy — porovnejte víc kombinací",
-      novyVzhled: "Nový vzhled", vymenenoZa: "Vyměněno za %m.", pridatDalsi: "Přidat další doplněk", vratitNaModel: "Vrátit na model", koupitTaky: "Koupit taky", odlozeneRada: "Nejsou na modelu — vrátíte je jedním klepnutím."
+      novyVzhled: "Nový vzhled", vymenenoZa: "Vyměněno za %m.", pridatDalsi: "Přidat další doplněk", vratitNaModel: "Vrátit na model", koupitTaky: "Koupit taky", odlozeneRada: "Nejsou na modelu — vrátíte je jedním klepnutím.", slevaChybi: "Přidejte ještě %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadejte kód", dopravaChybi: "Do dopravy zdarma chybí %c.", dopravaMate: "Doprava zdarma je vaše.", kopirovat: "Kopírovat", kodZkopirovan: "Kód je ve schránce.", emailTlacitko: "Poslat si vzhled e-mailem", emailNadpis: "Pošleme vám vzhled e-mailem", emailText: "Obrázek modelu a odkaz, kterým ho kdykoli otevřete a jedním klepnutím vložíte do košíku.", emailUlozNadpis: "Uložit si vzhled na později?", emailUlozText: "Pošleme vám ho e-mailem — obrázek i odkaz, kterým se k němu kdykoli vrátíte.", emailPole: "Váš e-mail", emailSouhlas: "Připomeňte mi vzhled, kdybych váhal(a).", emailJenJeden: "Bez zaškrtnutí pošleme jen tenhle jeden e-mail.", emailOdeslat: "Poslat", emailOdesilam: "Posílám…", emailZrusit: "Teď ne", emailZavritBez: "Zavřít bez uložení", emailHotovo: "Hotovo — vzhled je na cestě do %e.", emailSpatne: "Zkontrolujte prosím e-mailovou adresu.", emailChyba: "Odeslat se nepovedlo. Zkuste to prosím znovu.", odhlaseno: "Hotovo — připomínky z kabiny vám už nepošleme.", zavritOkno: "Zavřít"
     },
     sk: {
       kabina: "Skúšobná kabína", podnadpis: "Vyberte si doplnky a pozrite sa, ako sadnú.",
@@ -161,7 +161,7 @@ const TEMPLATE = String.raw`
       dotazVice: "Na modeli už je %n. Vymeniť za kusy zo sady „%m“, alebo si nechať aj to, čo tam je?",
       nechatOba: "Nechať oba", ukazatNovy: "Ukázať nový", zrusit: "Zrušiť",
       tip: "Ďalší doplnok pridáte cez ＋ na modeli.", vzhledMenu: "Vzhľady — porovnajte viac kombinácií",
-      novyVzhled: "Nový vzhľad", vymenenoZa: "Vymenené za %m.", pridatDalsi: "Pridať ďalší doplnok", vratitNaModel: "Vrátiť na model", koupitTaky: "Kúpiť tiež", odlozeneRada: "Nie sú na modeli — vrátite ich jedným ťuknutím."
+      novyVzhled: "Nový vzhľad", vymenenoZa: "Vymenené za %m.", pridatDalsi: "Pridať ďalší doplnok", vratitNaModel: "Vrátiť na model", koupitTaky: "Kúpiť tiež", odlozeneRada: "Nie sú na modeli — vrátite ich jedným ťuknutím.", slevaChybi: "Pridajte ešte %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadajte kód", dopravaChybi: "Do dopravy zadarmo chýba %c.", dopravaMate: "Doprava zadarmo je vaša.", kopirovat: "Kopírovať", kodZkopirovan: "Kód je v schránke.", emailTlacitko: "Poslať si vzhľad e-mailom", emailNadpis: "Pošleme vám vzhľad e-mailom", emailText: "Obrázok modelu a odkaz, ktorým ho kedykoľvek otvoríte a jedným ťuknutím vložíte do košíka.", emailUlozNadpis: "Uložiť si vzhľad na neskôr?", emailUlozText: "Pošleme vám ho e-mailom — obrázok aj odkaz, ktorým sa k nemu kedykoľvek vrátite.", emailPole: "Váš e-mail", emailSouhlas: "Pripomeňte mi vzhľad, keby som váhal(a).", emailJenJeden: "Bez zaškrtnutia pošleme len tento jeden e-mail.", emailOdeslat: "Poslať", emailOdesilam: "Posielam…", emailZrusit: "Teraz nie", emailZavritBez: "Zavrieť bez uloženia", emailHotovo: "Hotovo — vzhľad je na ceste do %e.", emailSpatne: "Skontrolujte prosím e-mailovú adresu.", emailChyba: "Odoslať sa nepodarilo. Skúste to prosím znova.", odhlaseno: "Hotovo — pripomienky z kabínky vám už nepošleme.", zavritOkno: "Zavrieť"
     },
     en: {
       kabina: "Fitting room", podnadpis: "Pick the accessories and see how they look.",
@@ -206,7 +206,7 @@ const TEMPLATE = String.raw`
       dotazVice: "The model already wears %n. Swap for the pieces of the set “%m”, or keep what is there too?",
       nechatOba: "Keep both", ukazatNovy: "Show the new one", zrusit: "Cancel",
       tip: "Add another accessory with ＋ on the model.", vzhledMenu: "Looks — compare more combinations",
-      novyVzhled: "New look", vymenenoZa: "Swapped for %m.", pridatDalsi: "Add another accessory", vratitNaModel: "Back on the model", koupitTaky: "Buy too", odlozeneRada: "Not on the model — one tap puts them back."
+      novyVzhled: "New look", vymenenoZa: "Swapped for %m.", pridatDalsi: "Add another accessory", vratitNaModel: "Back on the model", koupitTaky: "Buy too", odlozeneRada: "Not on the model — one tap puts them back.", slevaChybi: "Add %n and get %s.", slevaMate: "You've got %s.", slevaKod: "Enter this code in your cart", dopravaChybi: "%c away from free shipping.", dopravaMate: "Free shipping is yours.", kopirovat: "Copy", kodZkopirovan: "Code copied.", emailTlacitko: "Email me this look", emailNadpis: "We'll email you the look", emailText: "A picture of the model and a link that opens it any time — one tap puts it in your cart.", emailUlozNadpis: "Save this look for later?", emailUlozText: "We'll email it to you — a picture and a link to come back to it any time.", emailPole: "Your email", emailSouhlas: "Remind me about this look if I hesitate.", emailJenJeden: "Without the tick we send just this one email.", emailOdeslat: "Send", emailOdesilam: "Sending…", emailZrusit: "Not now", emailZavritBez: "Close without saving", emailHotovo: "Done — the look is on its way to %e.", emailSpatne: "Please check the email address.", emailChyba: "Sending failed. Please try again.", odhlaseno: "Done — no more reminders from the fitting room.", zavritOkno: "Close"
     }
   };
 
@@ -1669,6 +1669,27 @@ const TEMPLATE = String.raw`
     + ".qkb-vzhled-novy{margin-top:4px;border-top:1px solid #f0f0f2;border-radius:0 0 9px 9px;font-weight:600}"
     + ".qkb-vzhled-smazat{color:#b91c1c}"
     /* Otázka na druhý kus stejného druhu */
+    + ".qkb-pata{flex-wrap:wrap}"
+    + ".qkb-pobidka{flex:1 0 100%;display:flex;flex-direction:column;gap:6px;margin:-2px 0 2px}"
+    + ".qkb-pobidka-radek{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px;line-height:1.35;color:#3f3f46}"
+    + ".qkb-pobidka-text{flex:1 1 180px;min-width:0}"
+    + ".qkb-pobidka-mam{color:#166534;font-weight:600}"
+    + ".qkb-pobidka-akce{flex:0 0 auto;padding:5px 10px;border:1px solid #d4d4d8;border-radius:999px;background:#fff;color:#18181b;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}"
+    + ".qkb-prouzek{flex:1 0 100%;height:5px;border-radius:9px;background:#e4e4e7;overflow:hidden}"
+    + ".qkb-prouzek i{display:block;height:100%;border-radius:9px;background:#18181b;transition:width .35s ease}"
+    + ".qkb-kod{flex:0 0 auto;padding:5px 10px;border:1px dashed #16a34a;border-radius:8px;background:#f0fdf4;color:#166534;"
+    + "font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.02em;cursor:pointer}"
+    + ".qkb-poslat-email{display:block;width:100%;margin-top:8px;padding:10px 12px;border:0;border-radius:10px;background:transparent;"
+    + "color:#3f3f46;font:inherit;font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px;cursor:pointer}"
+    + ".qkb-poslat-email:hover{color:#18181b;background:#f4f4f5}"
+    + ".qkb-email form{display:flex;flex-direction:column;gap:10px}"
+    + ".qkb-email-pole{width:100%;box-sizing:border-box;min-height:48px;padding:12px 14px;border:1px solid #d4d4d8;border-radius:12px;font:inherit;font-size:16px}"
+    + ".qkb-email-pole:focus{outline:2px solid #18181b;outline-offset:1px}"
+    + ".qkb-email-souhlas{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4;color:#27272a;cursor:pointer}"
+    + ".qkb-email-souhlas input{width:20px;height:20px;margin:1px 0 0;flex:0 0 auto;accent-color:#18181b}"
+    + ".qkb-email-pozn{margin-top:-4px}"
+    + ".qkb-email-chyba{min-height:0;font-size:13px;color:#b91c1c}"
+    + ".qkb-email-chyba:empty{display:none}"
     + ".qkb-dotaz{position:absolute;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;"
     + "background:rgba(24,24,27,.42)}"
     + ".qkb-dotaz-karta{width:100%;max-width:440px;margin:0;padding:18px 16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));"
@@ -1718,6 +1739,10 @@ const TEMPLATE = String.raw`
     + ".qkb-scena-lista{position:static;margin-top:10px}"
     + ".qkb-hlava h2{font-size:18px}"
     + "}"
+    /* Na počítači je pobídka v pruhu vedle ceny — model nad ní nesmí přijít o výšku */
+    + "@media (min-width:720px){.qkb-pata{flex-wrap:nowrap;gap:18px}.qkb-pobidka{flex:1 1 auto;min-width:0;max-width:560px;margin:0 auto 0 0}"
+    + ".qkb-pobidka-radek{flex-wrap:nowrap}.qkb-pobidka-text{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    + ".qkb-prouzek{flex:1 1 60px;min-width:40px}.qkb-suma{flex:0 0 auto;text-align:right}}"
     + "@media (min-width:1280px){.qkb{max-width:1180px}.qkb-telo{grid-template-columns:minmax(320px,42%) 1fr}}";
 
   /* ----------------------------------------------------------- okno */
@@ -2213,6 +2238,9 @@ const TEMPLATE = String.raw`
 
     /* Hlavní cesta k dalšímu doplňku: jedno velké tlačítko (na mobilu otevře výběr) */
     blok.appendChild(tlac("qkb-pridat", "＋ " + t(naModelu.length ? "pridatDalsi" : "pridatDoplnek"), function () { otevriVyber(""); }));
+    if (emailZapnuty() && naModelu.length) {
+      blok.appendChild(tlac("qkb-poslat-email", "✉ " + t("emailTlacitko"), function () { otevriEmail(false); }));
+    }
 
     /*
      * Odložené: druhý kus stejného druhu. Karta jako ostatní, jen tlumená;
@@ -3004,6 +3032,8 @@ const TEMPLATE = String.raw`
     var tlacitko = tlac("qkb-kosik", t("doKosiku"), function () { doKosiku(nakup, tlacitko); });
     if (nakup.length === 0) tlacitko.disabled = true;
     pata.appendChild(tlacitko);
+    var pob = pobidka(suma, kusu);
+    if (pob) pata.insertBefore(pob, pata.firstChild);
   }
 
   /** Jak se vybraná velikost jmenuje — podle toho se hledá na stránce. */
@@ -3042,9 +3072,19 @@ const TEMPLATE = String.raw`
         return;
       }
       hlaska(t("vlozeno") + ": " + hotovo + (neslo.length ? " · " + neslo.length + "×" + t("chyba") : ""));
+      vlozenoDoKosiku = true;
       var odkaz = kosikOdkaz();
       var pata = okno.querySelector(".qkb-pata");
       pata.innerHTML = "";
+      /* Sleva, na kterou zákazník dosáhl, se mu připomene i s kódem — jinak ho v košíku zapomene */
+      var kusuVKosiku = 0;
+      for (var iv = 0; iv < nakup.length; iv++) kusuVKosiku += nakup[iv].pocet;
+      var dosazena = stavSlevy(kusuVKosiku).mam;
+      if (dosazena) {
+        var pobK = el("div", "qkb-pobidka");
+        pobK.appendChild(kodSlevy(dosazena, true));
+        pata.appendChild(pobK);
+      }
       var vlevo = el("div", "qkb-suma");
       vlevo.appendChild(el("b", null, t("vlozeno")));
       vlevo.appendChild(el("span", "qkb-sub", hotovo + " × " + t("doKosiku")));
@@ -3053,6 +3093,311 @@ const TEMPLATE = String.raw`
         location.href = odkaz || "/kosik";
       }));
     });
+  }
+
+  /* ---------------------------------------------------------- prodej */
+
+  /*
+   * Sleva za víc kusů, doprava zdarma a vzhled e-mailem. Patrik (5. 12.):
+   * „promysli jak přimět zákazníka vložit do košíku co nejvíce … nabídka
+   * kupónů, když člověk vloží na model a koupí ještě něco dalšího …
+   * možnost si vzhledy poslat mailem". Všechno se nastavuje v aplikaci a
+   * přijde v datech kabiny; když nastavené není, kabina vypadá jako dřív.
+   *
+   * Zásada: jen pravdivé pobídky. Žádné odpočty, které se po obnovení
+   * stránky vrátí, ani „poslední kus", který poslední není — zákazník
+   * svatebních doplňků se vrací a podvod by poznal.
+   */
+  function prodej() { return nastaveni().prodej || {}; }
+
+  function proJazyk(hodnota) {
+    if (!hodnota) return "";
+    if (typeof hodnota === "string") return hodnota;
+    return String(hodnota[JAZYK] || hodnota.cz || "");
+  }
+
+  function doplnku(n) {
+    if (JAZYK === "en") return n + (n === 1 ? " more accessory" : " more accessories");
+    if (JAZYK === "sk") return n + (n === 1 ? " doplnok" : n < 5 ? " doplnky" : " doplnkov");
+    return n + (n === 1 ? " doplněk" : n < 5 ? " doplňky" : " doplňků");
+  }
+
+  function stupneSlevy() {
+    var s = prodej().stupne || [];
+    var out = [];
+    for (var i = 0; i < s.length; i++) {
+      var kusu = Math.round(Number(s[i] && s[i].kusu) || 0);
+      var kod = proJazyk(s[i] && s[i].kod);
+      var sleva = proJazyk(s[i] && s[i].sleva);
+      if (kusu > 0 && kod && sleva) out.push({ kusu: kusu, kod: kod, sleva: sleva });
+    }
+    out.sort(function (a, b) { return a.kusu - b.kusu; });
+    return out;
+  }
+
+  function stavSlevy(kusu) {
+    var s = stupneSlevy();
+    var mam = null;
+    var dalsi = null;
+    for (var i = 0; i < s.length; i++) {
+      if (kusu >= s[i].kusu) mam = s[i];
+      else if (!dalsi) dalsi = s[i];
+    }
+    return { mam: mam, dalsi: dalsi };
+  }
+
+  function limitDopravy() {
+    var d = prodej().doprava || {};
+    var x = Number(d[JAZYK]) || 0;
+    return x > 0 ? x : 0;
+  }
+
+  function zkopiruj(text, zprava) {
+    var hotovo = function () { hlaska(zprava); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(hotovo, function () { hlaska(text); });
+    } else {
+      hlaska(text);
+    }
+  }
+
+  function kodSlevy(stupen, plny) {
+    var radek = el("div", "qkb-pobidka-radek qkb-pobidka-mam");
+    radek.appendChild(el("span", "qkb-pobidka-text", "✓ " + t("slevaMate", { s: stupen.sleva }) + (plny ? " " + t("slevaKod") + ":" : "")));
+    var kod = tlac("qkb-kod", stupen.kod + " · " + t("kopirovat"), function () { zkopiruj(stupen.kod, t("kodZkopirovan")); });
+    kod.setAttribute("aria-label", t("kopirovat") + " " + stupen.kod);
+    radek.appendChild(kod);
+    return radek;
+  }
+
+  function prouzek(hotovo) {
+    var p = el("div", "qkb-prouzek");
+    var v = el("i");
+    v.style.width = Math.max(6, Math.min(100, Math.round(hotovo * 100))) + "%";
+    p.appendChild(v);
+    return p;
+  }
+
+  /** Řádek nad tlačítkem do košíku: kolik chybí ke slevě nebo k dopravě zdarma. */
+  function pobidka(suma, kusu) {
+    var s = stavSlevy(kusu);
+    var limit = limitDopravy();
+    var radky = [];
+    if (s.mam) radky.push(kodSlevy(s.mam));
+    if (s.dalsi) {
+      var r = el("div", "qkb-pobidka-radek");
+      var txt = el("span", "qkb-pobidka-text", t("slevaChybi", { n: doplnku(s.dalsi.kusu - kusu), s: s.dalsi.sleva }));
+      r.appendChild(txt);
+      r.appendChild(tlac("qkb-pobidka-akce", "＋ " + t("pridat"), function () { otevriVyber(""); }));
+      r.appendChild(prouzek(kusu / s.dalsi.kusu));
+      radky.push(r);
+    }
+    if (limit && kusu > 0 && radky.length < 2) {
+      var d = el("div", "qkb-pobidka-radek" + (suma >= limit ? " qkb-pobidka-mam" : ""));
+      d.appendChild(el("span", "qkb-pobidka-text", suma >= limit ? "✓ " + t("dopravaMate") : t("dopravaChybi", { c: cena(limit - suma) })));
+      if (suma < limit) d.appendChild(prouzek(suma / limit));
+      radky.push(d);
+    }
+    if (!radky.length) return null;
+    var box = el("div", "qkb-pobidka");
+    box.setAttribute("aria-live", "polite");
+    for (var i = 0; i < radky.length; i++) box.appendChild(radky[i]);
+    return box;
+  }
+
+  /* ---------------------------------------------- vzhled e-mailem */
+
+  var EMAIL_KLIC = "quentino-kabina-email";
+  var vlozenoDoKosiku = false;
+
+  function emailZapnuty() {
+    var e = prodej().email || {};
+    return !!(e.url && e.klic && e.tabulka);
+  }
+
+  function ulozenyEmail() {
+    try { return localStorage.getItem(EMAIL_KLIC) || ""; } catch (e) { return ""; }
+  }
+
+  function nabidnutoUlozit() {
+    try { return sessionStorage.getItem("quentino-kabina-ulozit") === "1"; } catch (e) { return !!nabidnutoUlozit.ted; }
+  }
+
+  function oznacNabidnuto() {
+    nabidnutoUlozit.ted = true;
+    try { sessionStorage.setItem("quentino-kabina-ulozit", "1"); } catch (e) { /* nic */ }
+  }
+
+  function noveId() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) { /* starší prohlížeč */ }
+    var h = "";
+    for (var i = 0; i < 32; i++) h += Math.floor(Math.random() * 16).toString(16);
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-4" + h.slice(13, 16) + "-a" + h.slice(17, 20) + "-" + h.slice(20, 32);
+  }
+
+  /** Obrázek vzhledu do e-mailu — výřez jako v kabině, JPEG kolem 60 kB. */
+  function obrazekVzhledu() {
+    var c = document.createElement("canvas");
+    return slozModel(vzhled(), c, vyrezPostavy).then(function (vyrez) {
+      if (!vyrez || !c.width || !c.height) return "";
+      var k = Math.min(1, 720 / c.height);
+      var o = document.createElement("canvas");
+      o.width = Math.max(1, Math.round(c.width * k));
+      o.height = Math.max(1, Math.round(c.height * k));
+      var g = o.getContext("2d");
+      g.fillStyle = "#f4f4f5";
+      g.fillRect(0, 0, o.width, o.height);
+      g.imageSmoothingQuality = "high";
+      g.drawImage(c, 0, 0, o.width, o.height);
+      /* Obrázek z cizího úložiště bez CORS plátno „zašpiní" — pak bez obrázku */
+      return o.toDataURL("image/jpeg", 0.82);
+    }).catch(function () { return ""; });
+  }
+
+  function zapisDoDb(tabulka, radek) {
+    var e = prodej().email || {};
+    return fetch(String(e.url).replace(/\/+$/, "") + "/rest/v1/" + tabulka, {
+      method: "POST",
+      credentials: "omit",
+      headers: {
+        apikey: e.klic, Authorization: "Bearer " + e.klic,
+        "Content-Type": "application/json", Prefer: "return=minimal"
+      },
+      body: JSON.stringify(radek)
+    }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return true; });
+  }
+
+  function posliVzhled(email, souhlas) {
+    var nakup = kNakupu();
+    var suma = 0;
+    var produktyMail = [];
+    for (var i = 0; i < nakup.length; i++) {
+      var p = nakup[i].produkt;
+      suma += p.cenaCislo * nakup[i].pocet;
+      produktyMail.push({
+        kod: p.kod || "", nazev: p.nazev || "", url: p.url || "", obrazek: p.obrazek || "",
+        cena: p.cena || "", cenaCislo: p.cenaCislo || 0, pocet: nakup[i].pocet
+      });
+    }
+    return obrazekVzhledu().then(function (obr) {
+      return zapisDoDb((prodej().email || {}).tabulka, {
+        id: noveId(), email: email, souhlas: !!souhlas, jazyk: JAZYK,
+        web: location.hostname.slice(0, 80), odkaz: odkazVzhledu().slice(0, 4000),
+        produkty: produktyMail, suma: Math.round(suma), mena: MENA, obrazek: obr
+      });
+    });
+  }
+
+  /**
+   * Formulář „pošlete mi vzhled". Při zavírání kabiny („Uložit si vzhled
+   * na později?") se nabídne jednou za návštěvu, a jen když je na modelu
+   * něco ke koupi a zákazník nic nevložil do košíku.
+   */
+  function otevriEmail(priZavreni) {
+    if (!okno) return;
+    zavriDotaz();
+    var zavoj = el("div", "qkb-dotaz qkb-email");
+    zavoj.setAttribute("role", "dialog");
+    zavoj.setAttribute("aria-modal", "true");
+    var karta = el("div", "qkb-dotaz-karta");
+    var h = el("h3", null, t(priZavreni ? "emailUlozNadpis" : "emailNadpis"));
+    h.id = "qkb-email-nadpis";
+    zavoj.setAttribute("aria-labelledby", h.id);
+    karta.appendChild(h);
+    karta.appendChild(el("p", null, t(priZavreni ? "emailUlozText" : "emailText")));
+    var form = document.createElement("form");
+    form.setAttribute("novalidate", "novalidate");
+    var pole = document.createElement("input");
+    pole.type = "email";
+    pole.className = "qkb-email-pole";
+    pole.setAttribute("autocomplete", "email");
+    pole.setAttribute("inputmode", "email");
+    pole.setAttribute("aria-label", t("emailPole"));
+    pole.placeholder = t("emailPole");
+    pole.value = ulozenyEmail();
+    form.appendChild(pole);
+    var nabidka = proJazyk((prodej().email || {}).pobidka);
+    var souhlasText = proJazyk((prodej().email || {}).souhlas) || t("emailSouhlas");
+    var lbl = el("label", "qkb-email-souhlas");
+    var box = document.createElement("input");
+    box.type = "checkbox";
+    lbl.appendChild(box);
+    lbl.appendChild(el("span", null, souhlasText + (nabidka ? " " + nabidka : "")));
+    form.appendChild(lbl);
+    form.appendChild(el("div", "qkb-sub qkb-email-pozn", t("emailJenJeden")));
+    var chyba = el("div", "qkb-email-chyba");
+    chyba.setAttribute("role", "alert");
+    form.appendChild(chyba);
+    var volby = el("div", "qkb-dotaz-volby");
+    var poslat = el("button", "qkb-dotaz-hlavni", t("emailOdeslat"));
+    poslat.type = "submit";
+    volby.appendChild(poslat);
+    var zavri = function () { if (zavoj.parentNode) zavoj.parentNode.removeChild(zavoj); };
+    volby.appendChild(tlac("qkb-dotaz-vedlejsi", t(priZavreni ? "emailZavritBez" : "emailZrusit"), function () {
+      zavri();
+      if (priZavreni) zavrit();
+    }));
+    form.appendChild(volby);
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var adresa = String(pole.value || "").trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(adresa) || adresa.length > 200) {
+        chyba.textContent = t("emailSpatne");
+        try { pole.focus(); } catch (e) { /* nic */ }
+        return;
+      }
+      chyba.textContent = "";
+      poslat.disabled = true;
+      poslat.textContent = t("emailOdesilam");
+      posliVzhled(adresa, box.checked).then(function () {
+        try { localStorage.setItem(EMAIL_KLIC, adresa); } catch (e) { /* nic */ }
+        karta.innerHTML = "";
+        karta.appendChild(el("h3", null, "✓ " + t("emailHotovo", { e: adresa })));
+        var ok = el("div", "qkb-dotaz-volby");
+        ok.appendChild(tlac("qkb-dotaz-hlavni", t(priZavreni ? "zavritOkno" : "zavrit"), function () {
+          zavri();
+          if (priZavreni) zavrit();
+        }));
+        karta.appendChild(ok);
+        vykresliKusy();
+      }).catch(function () {
+        poslat.disabled = false;
+        poslat.textContent = t("emailOdeslat");
+        chyba.textContent = t("emailChyba");
+      });
+    });
+    karta.appendChild(form);
+    zavoj.appendChild(karta);
+    zavoj.addEventListener("click", function (e) { if (e.target === zavoj) zavri(); });
+    okno.appendChild(zavoj);
+    if (!priZavreni || !pole.value) { try { pole.focus({ preventScroll: true }); } catch (e) { /* nic */ } }
+  }
+
+  /** Zavírá se kabina s rozpracovaným vzhledem? Jednou za návštěvu nabídne uložení. */
+  function nabidniUlozeni() {
+    if (!emailZapnuty() || vlozenoDoKosiku || nabidnutoUlozit() || ulozenyEmail()) return false;
+    if (!kNakupu().length) return false;
+    oznacNabidnuto();
+    otevriEmail(true);
+    return true;
+  }
+
+  /* Odkaz „nechci další připomínky" z e-mailu */
+  function odhlasZOdkazu() {
+    var m = /[?&]kabina_odhlasit=([0-9a-fA-F-]{20,40})/.exec(location.search);
+    if (!m) return;
+    nactiData().then(function () {
+      if (!emailZapnuty()) return;
+      return zapisDoDb((prodej().email || {}).odhlaseni || "quentino_kabina_odhlaseni", { zajemce: m[1] }).then(function () {
+        var z = document.createElement("div");
+        z.setAttribute("role", "status");
+        z.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;max-width:92vw;"
+          + "padding:12px 18px;border-radius:12px;background:#18181b;color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.25)";
+        z.textContent = t("odhlaseno");
+        document.body.appendChild(z);
+        setTimeout(function () { if (z.parentNode) z.parentNode.removeChild(z); }, 9000);
+      });
+    }).catch(function () { /* nic — odkaz jde otevřít znovu */ });
   }
 
   /* --------------------------------------------------------- kontakt */
@@ -3294,6 +3639,7 @@ const TEMPLATE = String.raw`
 
   /** Zavře kabinu. Vzhled zůstane — bublina ho vrátí. */
   function zavrit() {
+    if (nabidniUlozeni()) return;
     var hloubka = (history.state && history.state.qkb) || 0;
     if (hloubka) {
       ignorujPopstate = true;
@@ -3319,8 +3665,21 @@ const TEMPLATE = String.raw`
       PRODUKTY = null;
       if (!varianty.length) { varianty = [vychozi()]; kde = 0; }
       if (typeof predvolba === "string") {
+        /*
+         * Vzhled z odkazu (sdílený, z e-mailu) se přidá k uloženým
+         * vzhledům jako další — rozpracované vzhledy zákazníka nesmí
+         * zmizet jen proto, že klikl na odkaz. Stejný vzhled se nezdvojí.
+         */
         var zOdkazu = zTextu(predvolba);
-        if (zOdkazu) { varianty = [zOdkazu]; kde = 0; }
+        if (zOdkazu) {
+          if (varianty.length === 1 && !maZbozi(varianty[0])) zeStavu();
+          var textOdkazu = doTextu(zOdkazu);
+          var stejny = -1;
+          for (var io = 0; io < varianty.length; io++) if (doTextu(varianty[io]) === textOdkazu) stejny = io;
+          if (stejny >= 0) kde = stejny;
+          else if (varianty.length && maZbozi(varianty[0])) { varianty.push(zOdkazu); kde = varianty.length - 1; }
+          else { varianty = [zOdkazu]; kde = 0; }
+        }
       } else if (predvolba && predvolba.kusy) {
         varianty = [predvolba];
         kde = 0;
@@ -3424,8 +3783,14 @@ const TEMPLATE = String.raw`
 
   window.quentinoKabina = { otevri: otevri, pridej: pridej, minimalizuj: minimalizuj };
 
-  /* Odkaz z mailu otevře kabinu rovnou s tím vzhledem */
-  if (/[?&]kabina=/.test(location.search)) otevri(null);
+  /* Odkaz z mailu otevře kabinu rovnou s tím vzhledem (i když má zákazník uložené jiné) */
+  var odkazNaVzhled = /[?&]kabina=([^&#]+)/.exec(location.search);
+  if (odkazNaVzhled) {
+    var textVzhledu = null;
+    try { textVzhledu = decodeURIComponent(odkazNaVzhled[1]); } catch (e) { textVzhledu = null; }
+    otevri(textVzhledu);
+  }
+  odhlasZOdkazu();
 })();
 `;
 

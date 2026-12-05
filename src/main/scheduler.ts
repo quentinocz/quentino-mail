@@ -15,6 +15,7 @@ import { getSetting } from './db';
 import { pollUnread as pollChatUnread } from './chat';
 import { keepAwake } from './keepalive';
 import { obnov as obnovZdroje } from './zdroje';
+import { zpracuj as zpracujKabinu } from './kabina/prodej';
 import { OutboxItem } from '../shared/types';
 
 const OUTBOX_INTERVAL = 5_000; // kontrola plánovaných odeslání (krátká kvůli „Zpět" po odeslání)
@@ -30,6 +31,13 @@ function emit(channel: string, payload: unknown) {
 }
 
 export function startScheduler() {
+  /*
+   * E-maily ze zkušební kabiny: vzhled, o který si zákazník řekl, má
+   * přijít hned — proto každé dvě minuty. Bez zapnutí nebo bez klíčů
+   * se jen podívá do nastavení a skončí.
+   */
+  setInterval(() => zpracujKabinu().catch(() => {}), 2 * 60_000);
+  setTimeout(() => zpracujKabinu().catch(() => {}), 45_000);
   setInterval(processOutbox, OUTBOX_INTERVAL);
   setInterval(() => syncAllAccounts().catch(() => {}), SYNC_INTERVAL);
   // Produktový feed: automatická aktualizace (starší než ~20 h nebo prázdný)

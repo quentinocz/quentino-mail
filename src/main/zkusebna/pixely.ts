@@ -1065,7 +1065,7 @@ export function slozeni(
  * co zůstane, je produkt. Odhadovat pozadí „podle bílé" by u bílé košile
  * umazalo košili.
  */
-export function pozadiOdKraje(obraz: Obraz, tolerance = 26): Uint8Array {
+export function pozadiOdKraje(obraz: Obraz, tolerance = 26, odBarvy = 0): Uint8Array {
   const { sirka, vyska, body } = obraz;
   const pozadi = new Uint8Array(sirka * vyska);
   const front = new Int32Array(sirka * vyska);
@@ -1122,7 +1122,14 @@ export function pozadiOdKraje(obraz: Obraz, tolerance = 26): Uint8Array {
         const m = j * 4;
         const rozd = Math.abs(body[k] - body[m]) + Math.abs(body[k + 1] - body[m + 1])
           + Math.abs(body[k + 2] - body[m + 2]);
-        if (rozd <= tolerance) { pozadi[j] = 255; front[konec++] = j; }
+        if (rozd > tolerance) continue;
+        /*
+         * `odBarvy`: zaplavení nesmí odplout od barvy pozadí dál než takhle.
+         * Světlounce růžová kravata na bílém přechází do pozadí plynule a
+         * celá se „zaplavila" — látka se pak brala ze stínů (PKJL33M hnědá).
+         */
+        if (odBarvy && prevlada && Math.abs(body[m] - r0) + Math.abs(body[m + 1] - g0) + Math.abs(body[m + 2] - b0) > odBarvy) continue;
+        pozadi[j] = 255; front[konec++] = j;
       }
     }
   }

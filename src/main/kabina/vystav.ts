@@ -71,7 +71,7 @@ async function zalozKbelik(): Promise<void> {
 }
 
 /** Uloží soubor do kbelíku a vrátí jeho veřejnou adresu. */
-async function nahraj(cesta: string, telo: BodyInit, typ: string, cache: string): Promise<string> {
+export async function nahraj(cesta: string, telo: BodyInit, typ: string, cache: string): Promise<string> {
   const s = webStorage();
   if (!s.url) throw new Error('Chybí adresa projektu Supabase — nastav ji v Textech na webu.');
   if (!s.key) throw new Error('Chybí servisní klíč (service_role) — bez něj se do úložiště zapsat nedá.');

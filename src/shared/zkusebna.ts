@@ -1838,3 +1838,83 @@ export interface ZkNahled {
    */
   chybi?: { postava: string; vek: string; telo: string; typ: ZkVrstvaTyp; stav: string; potiz: string }[];
 }
+
+/* ---------------------------------------------------------------- prodej */
+
+/** Jazyk e-shopu: quentino.cz, quentino.sk, wearquentino.com. */
+export type KabinaTrh = 'cz' | 'sk' | 'en';
+export type KabinaTexty = Record<KabinaTrh, string>;
+
+/** Sleva za víc kusů na modelu — kód se zakládá v Upgates a vkládá sem. */
+export interface KabinaStupen {
+  /** Od kolika kusů ke koupi sleva platí. */
+  kusu: number;
+  /** Co zákazník dostane — „slevu 10 % na celý nákup". */
+  sleva: KabinaTexty;
+  /** Slevový kód z Upgates (pro každý trh, klidně stejný). */
+  kod: KabinaTexty;
+}
+
+/** Jeden e-mail v řadě připomínek. */
+export interface KabinaKrok {
+  zapnuto: boolean;
+  /** Kolik hodin po uložení vzhledu odejde. */
+  poHodinach: number;
+  predmet: KabinaTexty;
+  text: KabinaTexty;
+  /** Kupón v e-mailu: společný kód, nebo zásoba jednorázových (každý dostane jiný). */
+  kupon: { kod: string; zasoba: string; sleva: KabinaTexty };
+}
+
+export interface KabinaProdej {
+  stupne: KabinaStupen[];
+  /** Od jaké částky je doprava zdarma (0 = neukazovat). CZ v Kč, SK a EN v eurech. */
+  doprava: Record<KabinaTrh, number>;
+  email: {
+    zapnuto: boolean;
+    /** „Quentino <kabina@quentino.cz>" — doména musí být ověřená v Resendu. */
+    odesilatel: string;
+    odpovedet: string;
+    /** Zaškrtávátko pro připomínky (nezaškrtnuté). */
+    souhlas: KabinaTexty;
+    /** Věta za souhlasem, třeba „Pošleme vám k tomu slevu." */
+    pobidka: KabinaTexty;
+    /** E-mail se vzhledem — odchází hned. */
+    uvod: { predmet: KabinaTexty; text: KabinaTexty };
+    kroky: KabinaKrok[];
+    /** Strop e-mailů za hodinu (pojistka proti zneužití formuláře). */
+    zaHodinu: number;
+    /** Připomínky jen mezi těmito hodinami (místní čas). */
+    od: number;
+    do: number;
+  };
+}
+
+export interface KabinaZajemce {
+  id: string;
+  vytvoreno: string;
+  email: string;
+  souhlas: boolean;
+  jazyk: string;
+  kusu: number;
+  suma: number;
+  mena: string;
+  /** 0 čeká, 1 vzhled odeslán, 2+ připomínky; záporné = neodešlo. */
+  krok: number;
+  chyba: string;
+  odhlaseno: boolean;
+  nakoupeno: string;
+  nakupSuma: number;
+  kupon: string;
+  obrazek: string;
+}
+
+export interface KabinaProdejStav {
+  nastaveni: KabinaProdej;
+  maResend: boolean;
+  supabase: { url: string; anon: boolean; tajny: boolean };
+  sql: string;
+  beh: { kdy: string | null; chyba: string | null; odeslano: number };
+  souhrn: { vzhledu: number; souhlas: number; pripominek: number; nakoupilo: number; trzba: Record<string, number>; odhlaseno: number };
+  zajemci: KabinaZajemce[];
+}

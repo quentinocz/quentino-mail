@@ -229,7 +229,7 @@ export const ZKUSEBNA: HelpTopic = {
   intro: 'Zákazník si na e-shopu „oblékne" model a zkouší na něm kravaty, motýlky a kšandy. '
     + 'Tady se připravují postavy a vrstvy doplňků a kabina se vystavuje na web.',
   areas: [
-    { id: 'tabs', label: 'Kabina · Vizuály · Produkty · Nastavení', x: 0, y: 0, w: 12, h: 1 },
+    { id: 'tabs', label: 'Kabina · Vizuály · Produkty · Prodej · Nastavení', x: 0, y: 0, w: 12, h: 1 },
     { id: 'main', label: 'Náhled kabiny / dílna', x: 0, y: 1, w: 12, h: 7 }
   ],
   guides: [
@@ -240,6 +240,15 @@ export const ZKUSEBNA: HelpTopic = {
         { text: '[Vizuály]: postavy a vrstvy. Vygenerovaný obrázek [Schválit], nebo vyber jiný.', area: 'main' },
         { text: '[Produkty]: které doplňky jsou v kabině a v jakých barvách.', area: 'main' },
         { text: '[Vystavit na web]. Poprvé ještě [Zkopírovat zavaděč] do šablony e-shopu.', area: 'main', target: '.zk-akce' }
+      ]
+    },
+    {
+      title: 'Sleva za víc kusů a vzhled e-mailem',
+      steps: [
+        { text: 'V Upgates založ slevový kód (Marketing → Slevové kupóny) s podmínkou na počet kusů nebo hodnotu.', area: 'main' },
+        { text: '[Prodej] → Sleva za víc kusů: od kolika kusů, co zákazník dostane a kód. Kabina pak ukazuje, kolik chybí.', area: 'tabs' },
+        { text: 'Vzhled e-mailem: klíč k Resendu, odesílatel z ověřené domény a jednou [Zkopírovat SQL tabulek] do Supabase.', area: 'main' },
+        { text: '[Poslat zkoušku] na svou adresu, pak [Uložit a vystavit].', area: 'main' }
       ]
     },
     {
@@ -286,6 +295,9 @@ export const ZKUSEBNA: HelpTopic = {
     'Když fotky z e-shopu nestačí (vzor je jen kousek, kšandy bez koncovek), přidej v detailu [Fotka pro kabinu] — '
       + 'rozloženou látku, detail vzoru, kšandy celé. Na e-shop nejde; vzor, jeho velikost, koncovky i kontrola AI '
       + 'ji vezmou jako první. Pak R (Vykreslit znovu).',
+    'Prodej: nahoře čísla (kolik vzhledů odešlo e-mailem, kolik lidí pak nakoupilo a za kolik). Připomínky '
+      + 'dostane jen ten, kdo v kabině zaškrtl souhlas, jen mezi nastavenými hodinami a jen dokud nenakoupil — nákup '
+      + 'se pozná podle e-mailu v objednávkách. Jednorázové kódy vlož do zásoby, každý zákazník dostane jiný.',
     'Body pro šablony doladíš přes [Upravit ve velkém]: model přes celé okno, bod chytíš myší nebo ho po '
       + 'kliknutí posouváš šipkami. Uloží se jen bod, se kterým jsi hýbal; [Vrátit poslední změnu] ho vrátí.'
   ]

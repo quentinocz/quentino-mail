@@ -413,6 +413,15 @@ const TEMPLATE = String.raw`
   /* ------------------------------------------------------------ start */
 
   function zacni() {
+    /*
+     * Odkaz na vzhled (sdílený, nebo z e-mailu) a odkaz na odhlášení
+     * připomínek potřebují kabinu hned — sama se pak otevře. Dřív se
+     * kabina stáhla až po kliknutí, takže sdílený odkaz otevřel jen
+     * stránku bez vzhledu.
+     */
+    if (/[?&](kabina|kabina_odhlasit)=/.test(location.search)) {
+      nactiKabinu().catch(function () { /* nic */ });
+    }
     try { doDetailu(); } catch (e) { /* tlačítko navíc nesmí rozbít stránku */ }
     try { doVypisu(); } catch (e) { /* totéž ve výpisu */ }
     try { bublina(); } catch (e) { /* ani bublina */ }

@@ -2854,6 +2854,72 @@ console.log('\nskript pro e-shop');
     volani.length === 1 && /×1$/.test(volani[0]), volani.join(', '));
 }
 
+/*
+ * Kontrola kabiny (5. 12.): barva podle názvu, kusy sady podle části
+ * názvu a látka kravaty, která odpovídá celé kravatě (motivy, pruhy).
+ */
+{
+  console.log('\nbarva z názvu a kusy sady');
+  const lat = require(path.join(DIST, 'zkusebna/latka.js'));
+  const prod = require(path.join(DIST, 'zkusebna/produkty.js'));
+  const hex = rgb => rgb ? lat.rgbNaHex(rgb) : null;
+  ok('„Světle šedá kravata s tmavě modrými puntíky" je šedá (první zmíněná barva)',
+    hex(lat.barvaZNazvu('Světle šedá pánská hedvábná kravata s tmavě modrými puntíky')) === '#b4b7bb');
+  ok('bordó kšandy s černou kůží jsou bordó, ne černé',
+    hex(lat.barvaZNazvu('Bordó pánské široké kšandy s černou pravou kůží')) === '#5e1f2e');
+  ok('světlounce růžová je bledá, ne sytě růžová',
+    hex(lat.barvaZNazvu('Světlounce růžová (blush pink) pánská kravata')) === '#f2d9df');
+  ok('u vzoru jen na přání kusu sady: barva před vzorem, ne za předložkou',
+    hex(lat.barvaZNazvu('tmavě modrá károvaná kravata', true)) === '#1f2d4d'
+      && lat.barvaZNazvu('tmavě modrá károvaná kravata') === null
+      && lat.barvaZNazvu('kravata s cihlovým vzorem', true) === null);
+  const kpk = 'Pánská dárková sada – vínově červená matná kravata, bílý kapesníček s lemem a ponožky s puntíky';
+  ok('kus sady z názvu: kravata a kapesníček zvlášť',
+    prod.castNazvu(kpk, 'kravata') === 'vínově červená matná kravata'
+      && prod.castNazvu(kpk, 'kapesnicek') === 'bílý kapesníček s lemem'
+      && prod.castNazvu('Bordó pánský motýlek', 'kravata', 'motylek') === 'Bordó pánský motýlek');
+  ok('dotčené výrobky se přečtou znovu (sada, změněná barva), ostatní ne',
+    prod.dotceNazvem(kpk) && prod.dotceNazvem('Bordó pánské široké kšandy s černou pravou kůží')
+      && !prod.dotceNazvem('Bordó pánský motýlek'));
+
+  ok('výřez podle celku jen u kravat se vzorem (jednobarevný satén zůstane, jak byl)',
+    lat.maVzorPodleNazvu('Tmavě modrá pánská kravata PLAMEŇÁK') && lat.maVzorPodleNazvu('Tmavě modrá pánská kravata s červenobílými pruhy')
+      && lat.maVzorPodleNazvu('Smaragdově zelená pánská kravata KŮŇ')
+      && !lat.maVzorPodleNazvu('Světlounce růžová (blush pink) pánská kravata') && !lat.maVzorPodleNazvu('Levandulová pánská kravata matná'));
+
+  /* Kravata s řídkým motivem: látka musí motiv obsahovat */
+  const motiv = png.novyObraz(600, 600);
+  for (let y = 0; y < 600; y++) for (let x = 0; x < 600; x++) {
+    const i = (y * 600 + x) * 4;
+    const vKravate = x >= 100 && x < 500 && y >= 60 && y < 560;
+    const plamenak = vKravate && ((x - 100) % 90) < 18 && ((y - 60) % 90) < 26;
+    const c = !vKravate ? [255, 255, 255] : plamenak ? [236, 150, 190] : [32, 40, 82];
+    motiv.body[i] = c[0]; motiv.body[i + 1] = c[1]; motiv.body[i + 2] = c[2]; motiv.body[i + 3] = 255;
+  }
+  const lm = lat.najdiLatku([motiv], 'kravata', 'kravata', 'Tmavě modrá pánská kravata PLAMEŇÁK');
+  let ruzovych = 0;
+  for (let i = 0; i < lm.obraz.body.length; i += 4) if (lm.obraz.body[i] > 150 && lm.obraz.body[i + 2] > 120) ruzovych += 1;
+  ok('kravata s plameňáky: látka obsahuje motiv, ne jen modrý podklad',
+    ruzovych / (lm.obraz.sirka * lm.obraz.vyska) > 0.03, `${Math.round(ruzovych / (lm.obraz.sirka * lm.obraz.vyska) * 100)} % motivu`);
+
+  /* Sada s ponožkami: velká černá plocha nesmí být látka levandulové kravaty */
+  const sada = png.novyObraz(600, 600);
+  for (let y = 0; y < 600; y++) for (let x = 0; x < 600; x++) {
+    const i = (y * 600 + x) * 4;
+    const ponozky = x >= 300 && x < 560 && y >= 40 && y < 560;
+    const kravata = x >= 40 && x < 250 && y >= 300 && y < 560;
+    const c = ponozky ? [12, 12, 14] : kravata ? [190, 165, 222] : [255, 255, 255];
+    sada.body[i] = c[0]; sada.body[i + 1] = c[1]; sada.body[i + 2] = c[2]; sada.body[i + 3] = 255;
+  }
+  const ls = lat.najdiLatku([sada], 'kravata', 'kravata', 'levandulově fialová kravata', { prisne: true });
+  ok('sada s ponožkami: kravata podle barvy z názvu, ne ponožky', ls && /^#[b-c]/.test(ls.hex), ls && ls.hex);
+  const bez = png.novyObraz(600, 600);
+  bez.body.set(sada.body);
+  for (let y = 300; y < 560; y++) for (let x = 40; x < 250; x++) { const i = (y * 600 + x) * 4; bez.body[i] = 12; bez.body[i + 1] = 12; bez.body[i + 2] = 14; }
+  ok('  a když látka té barvy na fotce není, radši nic (kreslí se barva z názvu)',
+    lat.najdiLatku([bez], 'kravata', 'kravata', 'levandulově fialová kravata', { prisne: true }) === null);
+}
+
 aiZkouska().catch(e => { failed += 1; console.log('  ✗ rozpoznání spadlo:', e && e.stack || e); })
   .then(() => revizeZkouska()).catch(e => { failed += 1; console.log('  ✗ revize spadla:', e && e.stack || e); })
   .then(() => vykresleniZkouska()).catch(e => { failed += 1; console.log('  ✗ vykreslení spadlo:', e && e.stack || e); })

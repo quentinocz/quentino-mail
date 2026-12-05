@@ -209,6 +209,36 @@
   'zk:nahled': { url: '/kabina.html', velikost: { seznamKb: 86.4, postav: 3, vrstev: 54, produktu: 180 },
     chybi: [{ postava: 'dospely-bezny', vek: 'dospely', telo: 'bezny', typ: 'sako', stav: 'nesedi',
       potiz: 'Postava se nakreslila znovu a tenhle kus je dokreslený na tu předchozí — dokresli ho znovu.' }] },
+  'zk:prodej': {
+    nastaveni: {
+      stupne: [{ kusu: 2, sleva: { cz: 'slevu 10 %', sk: 'zľavu 10 %', en: '10% off' }, kod: { cz: 'KABINA10', sk: 'KABINA10', en: 'KABINA10' } }],
+      doprava: { cz: 1500, sk: 60, en: 60 },
+      email: {
+        zapnuto: true, odesilatel: 'Quentino <kabina@quentino.cz>', odpovedet: 'info@quentino.cz',
+        souhlas: { cz: 'Připomeňte mi vzhled, kdybych váhal(a).', sk: 'Pripomeňte mi vzhľad.', en: 'Remind me.' },
+        pobidka: { cz: '', sk: '', en: '' },
+        uvod: { predmet: { cz: 'Váš vzhled ze zkušební kabiny', sk: 'Váš vzhľad', en: 'Your look' }, text: { cz: 'Tady je vzhled…', sk: 'Tu je…', en: 'Here…' } },
+        kroky: [
+          { zapnuto: true, poHodinach: 24, predmet: { cz: 'Váš vzhled na vás pořád čeká', sk: '', en: '' }, text: { cz: 'Uložili jste si vzhled…', sk: '', en: '' },
+            kupon: { kod: '', zasoba: '', sleva: { cz: '', sk: '', en: '' } } },
+          { zapnuto: false, poHodinach: 72, predmet: { cz: '{sleva} na váš vzhled', sk: '', en: '' }, text: { cz: 'Máte {sleva}.', sk: '', en: '' },
+            kupon: { kod: '', zasoba: '', sleva: { cz: 'slevu 10 %', sk: '', en: '' } } }
+        ],
+        zaHodinu: 60, od: 8, do: 20
+      }
+    },
+    maResend: true,
+    supabase: { url: 'https://xyz.supabase.co', anon: true, tajny: true },
+    sql: 'create table if not exists public.quentino_kabina_zajemci (…);',
+    beh: { kdy: '2026-12-05T15:40:00.000Z', chyba: null, odeslano: 14 },
+    souhrn: { vzhledu: 14, souhlas: 9, pripominek: 11, nakoupilo: 4, trzba: { 'Kč': 5280 }, odhlaseno: 1 },
+    zajemci: [
+      { id: 'a', vytvoreno: '2026-12-05T14:02:00.000Z', email: 'jan@example.cz', souhlas: true, jazyk: 'cz', kusu: 2, suma: 1180, mena: 'Kč',
+        krok: 2, chyba: '', odhlaseno: false, nakoupeno: '2600123', nakupSuma: 1180, kupon: '', obrazek: '' },
+      { id: 'b', vytvoreno: '2026-12-05T13:10:00.000Z', email: 'eva@example.sk', souhlas: false, jazyk: 'sk', kusu: 1, suma: 39, mena: '€',
+        krok: 1, chyba: '', odhlaseno: false, nakoupeno: '', nakupSuma: 0, kupon: '', obrazek: '' }
+    ]
+  },
   'zk:nastaveni': {
     maKlic: true, model: 'gpt-image-2.5-sunburst', kvalita: 'high', maska: true, strop: 40,
     kontakt: { text: 'Nevíte si rady? Rádi poradíme osobně.', telefon: '+420 607 043 067', mail: 'info@quentino.cz' },

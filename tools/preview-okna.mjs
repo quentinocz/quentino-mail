@@ -187,7 +187,20 @@ try {
     nastaveni: {
       kategorie: { kapesnicek: { cz: '/kapesnicky' } },
       ksandyDil: katalogVrstvy.ZK_KSANDY_DIL,
-      kontakt: { text: 'Nevíte si rady? Rádi poradíme osobně.', telefon: '+420 607 043 067', mail: 'info@quentino.cz' }
+      kontakt: { text: 'Nevíte si rady? Rádi poradíme osobně.', telefon: '+420 607 043 067', mail: 'info@quentino.cz' },
+      /* Prodej: sleva od 2 a 3 kusů, doprava zdarma od 1500 Kč, vzhled e-mailem do zdejší „Supabase" */
+      prodej: {
+        stupne: [
+          { kusu: 2, sleva: { cz: 'slevu 10 %', sk: 'zľavu 10 %', en: '10% off' }, kod: { cz: 'KABINA10', sk: 'KABINA10', en: 'KABINA10' } },
+          { kusu: 3, sleva: { cz: 'slevu 15 %', sk: 'zľavu 15 %', en: '15% off' }, kod: { cz: 'KABINA15', sk: 'KABINA15', en: 'KABINA15' } }
+        ],
+        doprava: { cz: 1500, sk: 60, en: 60 },
+        email: {
+          url: 'http://localhost:4324/sb', klic: 'anon-zkouska', tabulka: 'quentino_kabina_zajemci', odhlaseni: 'quentino_kabina_odhlaseni',
+          souhlas: { cz: 'Připomeňte mi vzhled, kdybych váhal(a).', sk: '', en: '' },
+          pobidka: { cz: 'Pošleme vám k němu i slevu.', sk: '', en: '' }
+        }
+      }
     }
   });
 } catch (e) {
@@ -229,6 +242,8 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
  * zákazník vybral.
  */
 const KOSIK = [];
+/* Co kabina zapsala do „Supabase" (vzhled e-mailem, odhlášení) */
+const ZAPSANO = [];
 const ESHOP = JSON.parse(KABINA_DATA).produkty ?? [];
 function slugProduktu(p) { return String(p.url).split('/').filter(Boolean).pop(); }
 function cisloProduktu(p) { return String(1000 + ESHOP.indexOf(p)); }
@@ -310,6 +325,21 @@ const server = http.createServer((req, res) => {
       .find(one => one.kod === 'KRA2').vzorek.split(',')[1];
     res.writeHead(200, { 'Content-Type': 'image/png' });
     return res.end(Buffer.from(base64, 'base64'));
+  }
+  if (rel.startsWith('sb/rest/v1/') && req.method === 'POST') {
+    let telo = '';
+    req.on('data', d => { telo += d; });
+    return req.on('end', () => {
+      let radek = null;
+      try { radek = JSON.parse(telo); } catch { /* nic */ }
+      ZAPSANO.push({ tabulka: rel.slice('sb/rest/v1/'.length), klic: req.headers.apikey, radek });
+      res.writeHead(201, { 'Access-Control-Allow-Origin': '*' });
+      res.end();
+    });
+  }
+  if (rel === 'sb-zapsano') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify(ZAPSANO));
   }
   if (rel === 'kabina-data.json') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2705,7 +2735,7 @@ for (const okno of OKNA) {
     lista: (document.querySelector('.zk-kabina-lista')?.textContent ?? '').replace(/\s+/g, ' ').trim()
   }));
   say('kabina se otevře náhledem toho, co uvidí zákazník',
-    uvod.zalozky.join(' · ') === 'Kabina · Vizuály · Produkty · Nastavení' && uvod.ramec,
+    uvod.zalozky.join(' · ') === 'Kabina · Vizuály · Produkty · Prodej · Nastavení' && uvod.ramec,
     uvod.zalozky.join(' · '));
   say('  a je u toho řečeno, že běží tentýž skript jako na e-shopu',
     /tentýž skript/.test(uvod.lista) && /kB/.test(uvod.lista), uvod.lista.slice(0, 80));
@@ -3008,6 +3038,34 @@ for (const okno of OKNA) {
     `${sadaVOkne.nazev} · ${sadaVOkne.kusu} kusy · ${sadaVOkne.rada.slice(0, 60)}`);
   await page.locator('.zk-tabulka').screenshot({ path: path.join(SHOTS, 'okno-kabina-produkty.png') });
 
+  /*
+   * Prodej z kabiny (Patrik, 5. 12.): sleva za víc kusů s kódem z Upgates,
+   * doprava zdarma, vzhled e-mailem a připomínky přes Resend. Nahoře čísla,
+   * ať je vidět, jestli to vydělává.
+   */
+  await page.locator('.zk-head-right .tab', { hasText: 'Prodej' }).click();
+  await page.waitForTimeout(500);
+  const prodejOkno = await page.evaluate(() => ({
+    sekce: [...document.querySelectorAll('.zk-prodej h3')].map(one => one.textContent.trim()),
+    cisla: [...document.querySelectorAll('.zk-prodej-cisla b')].map(one => one.textContent.trim()),
+    stupne: document.querySelectorAll('.zk-prodej-stupen').length,
+    kod: [...document.querySelectorAll('.zk-prodej-stupen input')].map(one => one.value).join(' '),
+    kroky: document.querySelectorAll('.zk-prodej-krok').length,
+    vypnuty: document.querySelectorAll('.zk-prodej-krok.vypnuto').length,
+    zajemci: document.querySelectorAll('.zk-prodej-tabulka tbody tr').length,
+    jazyky: [...document.querySelectorAll('.zk-prodej-lista .seg button')].map(one => one.textContent.trim()).join('/')
+  }));
+  say('Zkušebna › Prodej: čísla, sleva za kusy s kódem, doprava, e-maily a zájemci',
+    prodejOkno.sekce.join('|') === 'Jak to vydělává|Sleva za víc kusů|Doprava zdarma|Vzhled e-mailem a připomínky|Zájemci'
+      && prodejOkno.cisla[0] === '14' && /4/.test(prodejOkno.cisla[3]) && prodejOkno.stupne === 1 && /KABINA10/.test(prodejOkno.kod)
+      && prodejOkno.kroky === 2 && prodejOkno.vypnuty === 1 && prodejOkno.zajemci === 2 && prodejOkno.jazyky === 'CZ/SK/EN',
+    `${prodejOkno.sekce.join(' · ')} · ${prodejOkno.cisla.join(', ')}`);
+  await page.locator('.zk-prodej-lista .seg button', { hasText: 'SK' }).click();
+  await page.waitForTimeout(150);
+  const prodejSk = await page.evaluate(() => [...document.querySelectorAll('.zk-prodej-stupen input')].map(one => one.value).join(' '));
+  say('  přepínač jazyka přepne texty na slovenské', /zľavu 10 %/.test(prodejSk), prodejSk);
+  await page.locator('.zk-prodej').screenshot({ path: path.join(SHOTS, 'okno-kabina-prodej.png') });
+
   await page.locator('.zk-head-right .tab', { hasText: 'Nastavení' }).click();
   await page.waitForTimeout(500);
   const nastaveni = await page.evaluate(() => ({
@@ -3081,6 +3139,11 @@ for (const okno of OKNA) {
     if (m.type() === 'error' && !/favicon/.test(m.text())) problems.push(`kabina: konzole: ${m.text()}`);
   });
 
+  /*
+   * Nabídka „Uložit si vzhled na později?" při zavírání má vlastní zkoušku
+   * níž; tady by každé zavření s vybranými kusy zastavila.
+   */
+  await page.addInitScript(() => { try { sessionStorage.setItem('quentino-kabina-ulozit', '1'); } catch (e) { /* nic */ } });
   await page.goto('http://localhost:4324/kabina.html', { waitUntil: 'load' });
   await page.waitForTimeout(150);
   const hnedPoNacteni = await page.evaluate(() => ({
@@ -3639,6 +3702,7 @@ for (const okno of OKNA) {
 
   /* Na počítači je model vlevo a nabídka vedle — na mobilu pod sebou */
   const siroka = await browser.newPage({ viewport: { width: 1180, height: 900 } });
+  await siroka.addInitScript(() => { try { sessionStorage.setItem('quentino-kabina-ulozit', '1'); } catch (e) { /* nic */ } });
   siroka.on('pageerror', e => problems.push(`kabina: chyba stránky: ${e.message}`));
   await siroka.goto('http://localhost:4324/kabina.html', { waitUntil: 'load' });
   await siroka.waitForSelector('.qkbz-karta', { timeout: 4000 });
@@ -3767,6 +3831,73 @@ for (const okno of OKNA) {
   say('na počítači je výběr doplňků vidět hned, tlačítko „Přidat doplněk" jen na mobilu', pocitac.vyber && pocitac.pridat, JSON.stringify(pocitac));
   await siroka.screenshot({ path: path.join(SHOTS, 'kabina-sada.png') });
   await siroka.close();
+
+  /*
+   * Prodej v kabině (Patrik, 5. 12.): sleva za víc kusů s kódem, doprava
+   * zdarma, vzhled e-mailem s nabídkou uložení při zavírání a odhlášení
+   * připomínek odkazem. Čistá stránka, ať je to první návštěva.
+   */
+  const prodejStr = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await prodejStr.goto('http://localhost:4324/kabina.html', { waitUntil: 'load' });
+  await prodejStr.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) { /* nic */ } });
+  await prodejStr.reload({ waitUntil: 'load' });
+  await prodejStr.waitForSelector('.qkbz-karta', { timeout: 4000 });
+  await prodejStr.evaluate(() => [...document.querySelectorAll('article.card-item')]
+    .find(one => /burgundská/.test(one.textContent)).querySelector('.qkbz-karta').click());
+  await prodejStr.waitForSelector('.qkb-pata .qkb-kosik', { timeout: 5000 });
+  await prodejStr.waitForTimeout(600);
+  const pob1 = await prodejStr.evaluate(() => (document.querySelector('.qkb-pobidka')?.textContent ?? '').replace(/\s+/g, ' ').trim());
+  say('kabina: s jedním kusem řekne, kolik chybí ke slevě i k dopravě zdarma',
+    /Přidejte ještě 1 doplněk a máte slevu 10 %/.test(pob1) && /Do dopravy zdarma chybí 810/.test(pob1), pob1);
+  await prodejStr.evaluate(() => window.quentinoKabina.pridej({ url: '/p/kapesnicek-bily', nazev: 'Kapesníček bílý' }));
+  await prodejStr.waitForTimeout(900);
+  const pob2 = await prodejStr.evaluate(() => (document.querySelector('.qkb-pobidka')?.textContent ?? '').replace(/\s+/g, ' ').trim());
+  say('  se dvěma kusy ukáže kód slevy a další stupeň', /Máte slevu 10 %/.test(pob2) && /KABINA10/.test(pob2) && /slevu 15 %/.test(pob2), pob2);
+
+  /* Zavírání s vybranými kusy: jednou nabídne uložení e-mailem */
+  await prodejStr.locator('.qkb-hlava .qkb-ikona').click();
+  await prodejStr.waitForTimeout(400);
+  const ulozit = await prodejStr.evaluate(() => ({
+    nadpis: document.querySelector('.qkb-email h3')?.textContent ?? '',
+    otevreno: getComputedStyle(document.querySelector('.qkb-pozadi')).display,
+    zaskrtnuto: document.querySelector('.qkb-email-souhlas input')?.checked
+  }));
+  say('  zavření s vybranými kusy nabídne „Uložit si vzhled na později?" (souhlas nezaškrtnutý)',
+    /Uložit si vzhled/.test(ulozit.nadpis) && ulozit.otevreno === 'flex' && ulozit.zaskrtnuto === false, JSON.stringify(ulozit));
+  await prodejStr.locator('.qkb-email-pole').fill('spatna-adresa');
+  await prodejStr.locator('.qkb-email .qkb-dotaz-hlavni').click();
+  await prodejStr.waitForTimeout(200);
+  const chybaAdresy = await prodejStr.evaluate(() => document.querySelector('.qkb-email-chyba')?.textContent ?? '');
+  say('  špatná adresa se neodešle', /Zkontrolujte/.test(chybaAdresy), chybaAdresy);
+  await prodejStr.locator('.qkb-email-pole').fill('jan@example.cz');
+  await prodejStr.locator('.qkb-email-souhlas input').check();
+  await prodejStr.locator('.qkb-email .qkb-dotaz-hlavni').click();
+  await prodejStr.waitForSelector('.qkb-email h3:has-text("Hotovo")', { timeout: 5000 }).catch(() => {});
+  const zapsano = await prodejStr.evaluate(() => fetch('/sb-zapsano').then(r => r.json()));
+  const vzhledMail = zapsano.filter(one => one.tabulka === 'quentino_kabina_zajemci').pop()?.radek ?? {};
+  say('  vzhled se zapíše s e-mailem, souhlasem, kusy, odkazem a obrázkem (veřejným klíčem)',
+    vzhledMail.email === 'jan@example.cz' && vzhledMail.souhlas === true && vzhledMail.produkty?.length === 2
+      && /kabina=/.test(vzhledMail.odkaz) && /^data:image\/jpeg;base64,/.test(vzhledMail.obrazek ?? '') && vzhledMail.suma === 980
+      && zapsano.every(one => one.klic === 'anon-zkouska'),
+    `${vzhledMail.email} · ${vzhledMail.produkty?.length} ks · ${vzhledMail.suma} · obrázek ${(vzhledMail.obrazek ?? '').length} znaků`);
+  await prodejStr.locator('.qkb-email .qkb-dotaz-hlavni').click();
+  await prodejStr.waitForTimeout(400);
+  say('  po uložení se kabina zavře', await prodejStr.evaluate(() => getComputedStyle(document.querySelector('.qkb-pozadi')).display === 'none'));
+
+  /* Sdílený odkaz na vzhled a odkaz na odhlášení otevřou kabinu i bez kliknutí */
+  await prodejStr.goto(vzhledMail.odkaz, { waitUntil: 'load' });
+  await prodejStr.waitForSelector('.qkb-pozadi', { state: 'visible', timeout: 6000 }).catch(() => {});
+  const zOdkazu = await prodejStr.evaluate(() => ({
+    otevreno: !!document.querySelector('.qkb-pozadi') && getComputedStyle(document.querySelector('.qkb-pozadi')).display === 'flex',
+    kusy: [...document.querySelectorAll('.qkb-kusy .qkb-kus-nazev')].map(one => one.textContent.trim())
+  }));
+  say('  odkaz z e-mailu otevře kabinu s tím vzhledem', zOdkazu.otevreno && zOdkazu.kusy.length === 2, zOdkazu.kusy.join(' · '));
+  await prodejStr.goto('http://localhost:4324/kabina.html?kabina_odhlasit=0e6d3c1a-1111-4222-8333-123456789abc', { waitUntil: 'load' });
+  await prodejStr.waitForTimeout(2500);
+  const odhl = await prodejStr.evaluate(() => fetch('/sb-zapsano').then(r => r.json()));
+  say('  odkaz „nechci další připomínky" zapíše odhlášení',
+    odhl.some(one => one.tabulka === 'quentino_kabina_odhlaseni' && one.radek?.zajemce === '0e6d3c1a-1111-4222-8333-123456789abc'));
+  await prodejStr.close();
 }
 
 console.log(problems.length ? '\n' + problems.join('\n') : '\nžádné chyby');

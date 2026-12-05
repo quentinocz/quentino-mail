@@ -9,6 +9,7 @@ import {
 import { api } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
+import KabinaProdejPanel from './KabinaProdejPanel';
 import HelpButton from './HelpPanel';
 import { inToolWindow } from '../toolwindows';
 
@@ -36,7 +37,7 @@ import { inToolWindow } from '../toolwindows';
  * vydávat ji za fotku by bylo to nejhorší, co se s ní dá udělat.
  */
 
-type Zalozka = 'kabina' | 'vizualy' | 'produkty' | 'nastaveni';
+type Zalozka = 'kabina' | 'vizualy' | 'produkty' | 'prodej' | 'nastaveni';
 
 const STAVY: Record<string, { nazev: string; trida: string }> = {
   ceka: { nazev: 'Chybí', trida: 'ceka' },
@@ -313,6 +314,7 @@ export default function ZkusebnaModal({ onClose }: { onClose: () => void }) {
             <button className={`tab ${zalozka === 'kabina' ? 'active' : ''}`} onClick={() => setZalozka('kabina')}>Kabina</button>
             <button className={`tab ${zalozka === 'vizualy' ? 'active' : ''}`} onClick={() => setZalozka('vizualy')}>Vizuály</button>
             <button className={`tab ${zalozka === 'produkty' ? 'active' : ''}`} onClick={() => setZalozka('produkty')}>Produkty</button>
+            <button className={`tab ${zalozka === 'prodej' ? 'active' : ''}`} onClick={() => setZalozka('prodej')}>Prodej</button>
             <button className={`tab ${zalozka === 'nastaveni' ? 'active' : ''}`} onClick={() => setZalozka('nastaveni')}>Nastavení</button>
             {!okno && <button className="icon-btn" onClick={onClose} disabled={!!pracuje}><Icon name="x" size={16} /></button>}
           </div>
@@ -774,6 +776,8 @@ export default function ZkusebnaModal({ onClose }: { onClose: () => void }) {
             </div>}
           </div>
         )}
+
+        {zalozka === 'prodej' && <KabinaProdejPanel />}
 
         {zalozka === 'nastaveni' && nastaveni && (
           <div className="modal-body zk-nastaveni">

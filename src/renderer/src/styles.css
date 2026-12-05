@@ -11888,3 +11888,46 @@ button.ad-seg.on { border-color: currentColor; }
 /* Nastavení → Google Analytics: víc služeb (CZ, SK, COM) */
 .ga4-sluzby { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
 .ga4-kroky { margin: 4px 0; padding-left: 18px; line-height: 1.5; }
+
+/* ---- Zkušebna › Prodej: sleva za kusy, doprava zdarma, vzhled e-mailem ---- */
+.zk-prodej h4 { margin: 14px 0 4px; font-size: 13px; }
+.zk-prodej-lista { position: sticky; top: -14px; z-index: 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: -14px -18px 0; padding: 10px 18px; background: var(--bg); border-bottom: 1px solid var(--border); }
+.zk-prodej-lista .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+.zk-prodej-lista .seg button { padding: 6px 12px; border: 0; background: var(--panel); color: var(--text-2);
+  font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.zk-prodej-lista .seg button + button { border-left: 1px solid var(--border); }
+.zk-prodej-lista .seg button.on { background: var(--text); color: var(--bg); }
+.zk-prodej-lista .desc { margin: 0; font-size: 12px; }
+.zk-prodej-cisla { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.zk-prodej-cisla > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.zk-prodej-cisla b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.zk-prodej-cisla span { font-size: 11.5px; color: var(--text-2); }
+.zk-prodej-stupne { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.zk-prodej-stupen { display: grid; grid-template-columns: auto minmax(160px, 1.3fr) minmax(120px, 1fr) auto; gap: 8px;
+  align-items: center; width: 100%; max-width: 760px; }
+.zk-prodej-stupen label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
+.zk-prodej-stupen input[type=number], .zk-prodej-krok-hlava input[type=number] { width: 64px; }
+.zk-prodej-doprava { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.zk-prodej-doprava input { width: 110px; }
+.zk-prodej-mrizka { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-width: 900px; margin: 6px 0 6px; }
+.zk-prodej-mrizka label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+.zk-prodej-mrizka input, .zk-prodej-mrizka textarea { width: 100%; box-sizing: border-box; }
+.zk-prodej-siroke { grid-template-columns: 1fr; }
+.zk-prodej-hodiny { display: flex; align-items: center; gap: 6px; }
+.zk-prodej-hodiny input { width: 64px; }
+.zk-prodej-krok { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); max-width: 900px; }
+.zk-prodej-krok.vypnuto { opacity: .6; }
+.zk-prodej-krok-hlava { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.zk-prodej-krok-hlava > label:not(.zk-zaskrt) { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.zk-prodej-krok-hlava .icon-btn { margin-left: auto; }
+.zk-prodej-chybi { margin: 6px 0; padding: 8px 10px; border-radius: 8px; font-size: 12.5px;
+  background: color-mix(in srgb, var(--danger) 8%, transparent); color: var(--danger); }
+.zk-prodej-test { min-width: 220px; }
+.zk-prodej-tabulka { overflow: auto; max-height: 420px; border: 1px solid var(--border); border-radius: 10px; }
+.zk-prodej-tabulka table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.zk-prodej-tabulka th, .zk-prodej-tabulka td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.zk-prodej-tabulka th { position: sticky; top: 0; background: var(--panel); font-weight: 600; color: var(--text-2); }
+.zk-prodej-spatne { color: var(--danger); }
+@media (max-width: 700px) { .zk-prodej-stupen { grid-template-columns: 1fr 1fr; } }

@@ -85,14 +85,19 @@ const BARVY_NAZVU: [RegExp, string][] = [
   [/cihl|terakot|rezav/, '#b35a34'],
   [/cerven/, '#b3202c'],
   [/starorůž|starorui|staroruz|pudrov/, '#c99a9a'],
-  [/ruzov|fuchsi|malinov/, '#e07fa0'],
+  [/svetlounce ?ruzov|blush/, '#f2d9df'],
+  [/svetle ?ruzov/, '#f3b6c7'],
+  [/malinov/, '#b3204f'],
+  [/ruzov|fuchsi/, '#e07fa0'],
   [/levand|lil/, '#b39ad6'],
-  [/fial|svestk|lilk/, '#7d5a9a'],
+  [/tmave ?fial|svestk|lilk/, '#4b1f5e'],
+  [/fial/, '#7d5a9a'],
   [/mint/, '#9ad5bf'],
   [/smaragd/, '#11806a'],
   [/salvej/, '#9bae95'],
   [/oliv|khaki/, '#6b6b3a'],
   [/lahv|tmave ?zelen/, '#1f4a35'],
+  [/svetle ?zelen/, '#9fc79a'],
   [/zelen/, '#3c7a4a'],
   [/horcic/, '#cf9f1c'],
   [/kanar|citron/, '#f2cf1d'],
@@ -101,6 +106,7 @@ const BARVY_NAZVU: [RegExp, string][] = [
   [/oranz|meruňk|merunk/, '#e07b28'],
   [/broskv|lososov|korál|koral/, '#f0a88a'],
   [/cokolad|tmave ?hned/, '#3f2a1f'],
+  [/svetle ?hned/, '#b39a80'],
   [/hned|kavov|karamel/, '#6b4630']
 ];
 
@@ -108,10 +114,46 @@ const BARVY_NAZVU: [RegExp, string][] = [
  * Barva výrobku podle názvu — jen když je v názvu jedna hlavní barva.
  * U „barevné", „květované", „kostkované" nic: tam název barvu neříká.
  */
-export function barvaZNazvu(nazev: string): [number, number, number] | null {
+export function barvaZNazvu(nazev: string, predVzorem = false): [number, number, number] | null {
+  const t = bezDiakritiky(nazev);
+  const vzor = /barevn|kvet|kvetin|kostk|kar[oa]|vzor|ornament|paisley|pruh|duh/.exec(t);
+  if (vzor) {
+    /* Vzor — ale první slovo názvu často pořád říká podkladovou barvu („Bordó … s puntíky") */
+    const prvni = t.split(/\s+/)[0] || '';
+    for (const [re, hex] of BARVY_NAZVU) if (re.test(prvni)) return hexNaRgb(hex);
+    if (!predVzorem) return null;
+    /*
+     * U kusu sady (jen tam, ať se nemění vzorky výrobků, které sedí)
+     * i barva hned před vzorem: „tmavě modrá károvaná kravata" (KPK10).
+     * Ne za předložkou — „kravata s cihlovým vzorem" je cihlový vzor,
+     * ne cihlová kravata.
+     */
+    const pred = t.slice(0, vzor.index).split(/\s(?:s|se|a)\s/)[0];
+    const kousek = pred;
+    let nejPred: { kde: number; hex: string } | null = null;
+    for (const [re, hex] of BARVY_NAZVU) {
+      const m = re.exec(kousek);
+      if (m && (!nejPred || m.index < nejPred.kde)) nejPred = { kde: m.index, hex };
+    }
+    return nejPred ? hexNaRgb(nejPred.hex) : null;
+  }
+  /*
+   * Jinak barva, o které název mluví **první**: „Světle šedá kravata
+   * s tmavě modrými puntíky" je šedá, ne modrá (PKHVB24 se kreslila
+   * černá). Při shodě na stejném místě rozhoduje pořadí seznamu.
+   */
+  let nej: { kde: number; hex: string } | null = null;
+  for (const [re, hex] of BARVY_NAZVU) {
+    const m = re.exec(t);
+    if (m && (!nej || m.index < nej.kde)) nej = { kde: m.index, hex };
+  }
+  return nej ? hexNaRgb(nej.hex) : null;
+}
+
+/** Původní výběr barvy z názvu — jen pro srovnání v testech. */
+export function barvaZNazvuPodlePoradi(nazev: string): [number, number, number] | null {
   const t = bezDiakritiky(nazev);
   if (/barevn|kvet|kvetin|kostk|kar[oa]|vzor|ornament|paisley|pruh|duh/.test(t)) {
-    /* Vzor — ale první slovo názvu často pořád říká podkladovou barvu („Bordó … s puntíky") */
     const prvni = t.split(/\s+/)[0] || '';
     for (const [re, hex] of BARVY_NAZVU) if (re.test(prvni)) return hexNaRgb(hex);
     return null;
@@ -128,6 +170,49 @@ export function rozdilBarev(a: number[], b: number[]): number {
 }
 
 /* ---------------------------------------------------------- pomůcky */
+
+const VAHA_CELKU = 200;
+
+/*
+ * Výběr podle celku jen u kravat, které vzor opravdu mají. U jednobarevné
+ * saténové kravaty by „nejpodobnější celku" byl kus se záhybem a lesklými
+ * pruhy, protože celá svinutá kravata na fotce je samý záhyb — na modelu
+ * by vypadal jako vzor. Pozná se z názvu: vzor, pruhy, puntíky, květy,
+ * nebo motiv velkými písmeny („… kravata PLAMEŇÁK").
+ */
+export function maVzorPodleNazvu(nazev: string): boolean {
+  const n = String(nazev ?? '').trim();
+  /* Bez názvu se nedá poznat — zůstane původní výběr (nejrovnější kus látky) */
+  if (!n) return false;
+  if (/\p{Lu}{3,}/u.test(n.replace(/\b(MINI|SET|XXL|XL)\b/g, ''))) return true;
+  return /vzor|kvet|kvit|list|aplikac|pruh|proužk|prouzk|puntik|teck|motiv|kostk|kar[oa]|paisley|ornament|srd[ií]?c|geometr|ctver|kasmir|zakar|vysiv|potisk|ptak|zvir|lod/.test(bezDiakritiky(n));
+}
+
+/** Hrubý histogram barev (4×4×4) — celé fotky bez pozadí, nebo jen obdélníku. */
+function histogram(o: Obraz, r: { x: number; y: number; w: number; h: number } | null, pozadi: Uint8Array | null): Float64Array {
+  const h = new Float64Array(64);
+  const x0 = r ? r.x : 0; const y0 = r ? r.y : 0;
+  const x1 = r ? r.x + r.w : o.sirka; const y1 = r ? r.y + r.h : o.vyska;
+  let n = 0;
+  const krok = r ? 1 : 2;
+  for (let y = y0; y < y1; y += krok) {
+    for (let x = x0; x < x1; x += krok) {
+      const i = y * o.sirka + x;
+      if (pozadi && pozadi[i]) continue;
+      const k = i * 4;
+      h[((o.body[k] >> 6) << 4) | ((o.body[k + 1] >> 6) << 2) | (o.body[k + 2] >> 6)] += 1;
+      n += 1;
+    }
+  }
+  if (n) for (let i = 0; i < 64; i++) h[i] /= n;
+  return h;
+}
+
+function rozdilHistogramu(a: Float64Array, b: Float64Array): number {
+  let s = 0;
+  for (let i = 0; i < 64; i++) s += Math.abs(a[i] - b[i]);
+  return s;
+}
 
 interface Obd { x: number; y: number; w: number; h: number }
 
@@ -317,7 +402,7 @@ export function najdiLatku(
   typ: ZkVrstvaTyp | '',
   varianta: string,
   nazev: string,
-  moznosti: { barva?: number[] | null; jenKus?: 'motylek' | 'pasek' } = {}
+  moznosti: { barva?: number[] | null; jenKus?: 'motylek' | 'pasek'; prisne?: boolean } = {}
 ): Latka | null {
   const ocekavana = moznosti.barva !== undefined ? moznosti.barva : barvaZNazvu(nazev);
   const motylek = typ === 'kravata' && varianta.startsWith('motylek');
@@ -325,15 +410,25 @@ export function najdiLatku(
   const kandidati: Kandidat[] = [];
   const mensi: Obraz[] = [];
   const masky: Uint8Array[] = [];
+  /*
+   * Kravata (ne motýlek, ne kšandy): látka se bere jako čtverec, který
+   * barvami nejvíc odpovídá celé kravatě na fotce. Dřív vyhrával nejrovnější
+   * kus — u kravaty s plameňáky, srdíčky, pruhy nebo velkými květy to byl
+   * kus podkladu bez motivu a na modelu byla jednobarevná (kontrola kabiny
+   * 5. 12.: PKT03, PKV03, PKV04, PKV02).
+   */
+  const podleCelku = typ === 'kravata' && !motylek && !moznosti.jenKus && maVzorPodleNazvu(nazev);
+  const histogramy: (Float64Array | null)[] = [];
 
   fotky.forEach((foto, fi) => {
     const m = zmensi(foto, Math.max(1, Math.round(foto.sirka / 600)));
     mensi.push(m);
-    const pozadi = pozadiOdKraje(m);
+    const pozadi = pozadiOdKraje(m, 26, podleCelku ? 60 : 0);
     const maska = new Uint8Array(pozadi.length);
     for (let i = 0; i < maska.length; i++) maska[i] = pozadi[i] ? 0 : 255;
     masky.push(maska);
     const I = integral(pozadi, m.sirka, m.vyska);
+    histogramy.push(podleCelku ? histogram(m, null, pozadi) : null);
     let pozadiPodil = 0;
     for (let i = 0; i < pozadi.length; i++) if (pozadi[i]) pozadiPodil += 1;
     pozadiPodil /= pozadi.length;
@@ -470,7 +565,7 @@ export function najdiLatku(
     if (!moznosti.jenKus && !ksandy) {
       const typicky: Record<string, number> = { kravata: 40, ksandy: 30, kapesnicek: 24 };
       const naCm = (typicky[typ] ?? 32) * (m.sirka / 600);
-      for (const strana of [128, 96, 72, 52, 36]) {
+      for (const strana of podleCelku ? [224, 176, 128, 96, 72, 52] : [128, 96, 72, 52, 36]) {
         const krok = Math.max(6, Math.round(strana / 3));
         for (let y = 0; y + strana <= m.vyska; y += krok) {
           for (let x = 0; x + strana <= m.sirka; x += krok) {
@@ -491,14 +586,23 @@ export function najdiLatku(
   let nej: { k: Kandidat; skore: number; h: ReturnType<typeof hodnoceni> } | null = null;
   for (const k of vyber) {
     const h = hodnoceni(vyrizni(mensi[k.foto], k.r), ocekavana);
+    /* Srovnává se s první fotkou — to je výrobek; na dalších bývá krabička nebo model */
+    const celek = histogramy[0] ?? histogramy[k.foto];
+    const odchylka = celek && k.popis === 'čtverec látky' ? rozdilHistogramu(histogram(mensi[k.foto], k.r, null), celek) : 0;
     /* Úplně jiná barva, než říká název (košile místo bordó kšand) — jen když není nic lepšího */
     if (ocekavana && h.barva > 170) { if (!nej) nej = { k, skore: 1e9, h }; continue; }
     /* Větší výřez je lepší — víc vzoru, méně opakování */
     const velikost = -Math.min(30, Math.sqrt(k.r.w * k.r.h) / 4);
-    const skore = h.skore + k.bonus + velikost;
+    const skore = h.skore + k.bonus + velikost + odchylka * VAHA_CELKU;
     if (!nej || skore < nej.skore) nej = { k, skore, h };
   }
   if (!nej) return null;
+  /*
+   * Přísně (kus sady s barvou v názvu): když žádný výřez barvě neodpovídá,
+   * radši nic — kreslí se pak barva z názvu. Jinak se u sady s ponožkami
+   * vzala látka z ponožek (KPK04: světle modrá kravata vyšla černá).
+   */
+  if (moznosti.prisne && ocekavana && nej.skore >= 1e9) return null;
 
   /* Výřez z plného rozlišení */
   const foto = fotky[nej.k.foto];

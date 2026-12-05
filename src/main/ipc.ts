@@ -68,6 +68,7 @@ import { ga4Notes } from './ga4notes';
 import * as webtexts from './webtexts';
 import * as ads from './ads';
 import * as zdroje from './zdroje';
+import * as kabinaProdej from './kabina/prodej';
 import * as adsReport from './ads/report';
 import * as adsAdvisor from './ads/advisor';
 import * as adsChats from './ads/chats';
@@ -911,6 +912,14 @@ export function registerIpc() {
   handle('zk:produkt', (kod: string, co: any) => zkusebna.upravProdukt(String(kod ?? ''), co ?? {}));
   // Fotka pro kabinu od člověka (vzor, detail) — má přednost před fotkami z e-shopu
   // Schválenou kresbu přizpůsobit nové šabloně (ručně, bez kreslení)
+  // Prodej z kabiny: sleva za kusy, doprava zdarma, vzhled e-mailem a připomínky (Resend)
+  handle('zk:prodej', () => kabinaProdej.stav());
+  handle('zk:prodej-uloz', (co: any) => kabinaProdej.ulozProdej(co ?? {}));
+  handle('zk:prodej-resend', (klic: string) => { kabinaProdej.ulozResend(String(klic ?? '')); return kabinaProdej.stav(); });
+  handle('zk:prodej-supabase', (co: any) => { zdroje.ulozNastaveni({ url: co?.url, anonKey: co?.anonKey, tajny: co?.tajny }); return kabinaProdej.stav(); });
+  handle('zk:prodej-zpracuj', async () => { const r = await kabinaProdej.zpracuj(); return { ...r, stav: await kabinaProdej.stav() }; });
+  handle('zk:prodej-test', (komu: string, krok: number, jazyk: string) =>
+    kabinaProdej.posliZkusebni(String(komu ?? '').trim(), Number(krok) || 0, (['cz', 'sk', 'en'].includes(jazyk) ? jazyk : 'cz') as any));
   handle('zk:prizpusobit', (kod: string) => zkusebna.vykresleni.prizpusobProdukt(String(kod ?? '')));
   handle('zk:fotka-pridat', (kod: string, data: string) => zkusebna.pridejFotku(String(kod ?? ''), String(data ?? '')));
   handle('zk:fotka-smazat', (kod: string, id: string) => zkusebna.smazFotku(String(kod ?? ''), String(id ?? '')));

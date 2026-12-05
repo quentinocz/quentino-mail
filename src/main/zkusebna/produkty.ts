@@ -14,7 +14,7 @@ import {
 import { getField, productParameters } from '../ptrans/xml';
 import { Obraz, nacti, novyObraz, uloz } from './png';
 import { barvaProduktu, prevzorkuj, zmensi } from './pixely';
-import { najdiLatku } from './latka';
+import { barvaZNazvu, barvaZNazvuPodlePoradi, najdiLatku, rgbNaHex } from './latka';
 import { kapesnicekZRohu } from './kapesnicek';
 import * as store from './store';
 
@@ -453,13 +453,33 @@ function jinyFormat(data: Buffer): NativeImage {
  * Obojí z jednoho stažení: fotky je přes čtyři stovky a stahovat je
  * dvakrát by znamenalo dvakrát tak dlouhé projití katalogu.
  */
+/**
+ * Kus ze složeného názvu sady.
+ *
+ * „Pánská dárková sada – levandulově fialová kravata, kapesníček a ponožky
+ * s puntíky" → pro kravatu „levandulově fialová kravata". Barva se pak
+ * hledá podle té části, ne podle celého názvu: dřív KPK24 („vínově
+ * červená kravata, bílý kapesníček…") dostala bílou kravatu a světle
+ * modrá kravata v KPK04 se kreslila černá — vzorek se vzal z ponožek
+ * (kontrola kabiny 5. 12.).
+ */
+export function castNazvu(nazev: string, typ: ZkVrstvaTyp | '', varianta = ''): string {
+  const re = typ === 'ksandy' ? /ksand|traky/ : typ === 'kapesnicek' ? /kapesn|vreckov/
+    : varianta.startsWith('motylek') ? /motyl/ : /kravat|regat/;
+  const pomlcka = String(nazev ?? '').split(/\s[–—-]\s/);
+  const za = pomlcka[pomlcka.length - 1];
+  const kusy = za.split(/,|\s+a\s+|\s+\+\s+/).map(one => one.trim()).filter(Boolean);
+  if (kusy.length < 2) return nazev;
+  return kusy.find(one => re.test(bezDiakritiky(one))) ?? nazev;
+}
+
 export async function zFotky(
   urls: string | string[],
   typ: ZkVrstvaTyp | '' = '',
   varianta = '',
   nazev = '',
   casti: { typ: ZkVrstvaTyp; varianta: string }[] = []
-): Promise<{ hex: string; vzorek: string; vzorekCm: number; casti: { hex: string; vzorek: string; vzorekCm: number }[] }> {
+): Promise<{ hex: string; vzorek: string; vzorekCm: number; casti: { hex: string; vzorek: string; vzorekCm: number }[]; bezVzorku?: boolean }> {
   const nic = { hex: '', vzorek: '', vzorekCm: 0, casti: [] };
   const adresy = (Array.isArray(urls) ? urls : [urls]).filter(Boolean);
   if (!adresy.length) return nic;
@@ -484,15 +504,24 @@ export async function zFotky(
   try {
     let hlavni: { obraz: Obraz; cm: number; roh?: boolean } | null = null;
     let hex = '';
+    /* Kus sady, u kterého se na fotce nenašla látka barvy z názvu: starý vzorek pryč (byl z ponožek) */
+    let bezVzorku = false;
     if (typ === 'kapesnicek') {
       hlavni = vzorekZFotky(fotky[0], typ, varianta, nazev);
     } else {
-      let latka = najdiLatku(fotky, typ, varianta, nazev, casti.length && typ === 'ksandy' ? { jenKus: 'pasek' } : {});
+      const nazevKusu = castNazvu(nazev, typ, varianta);
+      const prisne = nazevKusu !== nazev;
+      const barvaKusu = prisne ? { barva: barvaZNazvu(nazevKusu, true) } : {};
+      let latka = najdiLatku(fotky, typ, varianta, nazevKusu, casti.length && typ === 'ksandy' ? { jenKus: 'pasek', prisne, ...barvaKusu } : { prisne, ...barvaKusu });
       if ((!latka || latka.jistota < 0.3) && !vic && adresy.length > 1) {
         for (const url of adresy.slice(1, 3)) await stahni(url);
-        latka = najdiLatku(fotky, typ, varianta, nazev) ?? latka;
+        latka = najdiLatku(fotky, typ, varianta, nazevKusu) ?? latka;
       }
       if (latka) { hlavni = { obraz: latka.obraz, cm: latka.cm }; if (latka.jistota >= 0.25) hex = latka.hex; }
+      /* Nejistý výřez u sady, ale název kusu barvu říká — barva z názvu, ne z fotky plné ponožek */
+      const zNazvu = prisne ? barvaZNazvu(nazevKusu, true) : null;
+      if (!hex && zNazvu) hex = rgbNaHex(zNazvu);
+      if (prisne && !latka && zNazvu) bezVzorku = true;
     }
     if (!hex) {
       const mensi = zmensi(fotky[0], Math.max(1, Math.round(fotky[0].sirka / 300)));
@@ -520,7 +549,19 @@ export async function zFotky(
     const motylek = vysledkyCasti.find((v, i) => casti[i].typ === 'kravata' && v.vzorek);
     casti.forEach((c, i) => {
       if (c.typ !== 'kapesnicek' || vysledkyCasti[i].vzorek) return;
+      const nazevKap = castNazvu(nazev, 'kapesnicek');
+      const barvaKap = nazevKap !== nazev ? barvaZNazvu(nazevKap, true) : null;
       if (/bil\S* kapesn/.test(n)) vysledkyCasti[i] = { hex: '#f1ede3', vzorek: '', vzorekCm: 0 };
+      else if (barvaKap) vysledkyCasti[i] = { hex: rgbNaHex(barvaKap), vzorek: '', vzorekCm: 0 };
+      /*
+       * „Motýlek … včetně kapesníčku", „kravata … s kapesníčkem": kapesníček
+       * je z téže látky. Dřív dostal jen barvu (často skoro černou) — na
+       * modelu byl k modrému květovanému motýlku černý (PMKV06, PMKV05).
+       */
+      else if (hlavni && typ === 'kravata' && !/sada|\bset\b|jednobarevn/.test(n)
+        && /(vcetne|s|se|a) kapesn/.test(n)) {
+        vysledkyCasti[i] = { hex, vzorek: naData(hlavni.obraz), vzorekCm: hlavni.cm };
+      }
       else if (/jednobarevn\S* kapesn/.test(n) || !motylek) vysledkyCasti[i] = { hex, vzorek: '', vzorekCm: 0 };
       else vysledkyCasti[i] = { ...motylek };
     });
@@ -528,7 +569,8 @@ export async function zFotky(
       hex,
       vzorek: hlavni ? naData(hlavni.obraz) : '',
       vzorekCm: hlavni?.cm ?? 0,
-      casti: vysledkyCasti
+      casti: vysledkyCasti,
+      ...(bezVzorku ? { bezVzorku } : {})
     };
   } catch {
     return nic;
@@ -743,8 +785,23 @@ export function zrcadli(o: Obraz): Obraz {
 /** Verze způsobu, jakým se vzorek z fotky bere. Změna = při projití katalogu znovu. */
 /* 6 (3. 12.): kapesníček — špička ve skutečné velikosti jako při vykreslení */
 const VERZE_VZORKU = '6';
-/* 3. 12.: znovu i sady — kapesníček sady dostane látku motýlku (byl šedý) */
-const VERZE_KSAND = '2026-12-03';
+/* 3. 12.: znovu i sady — kapesníček sady dostane látku motýlku (byl šedý); 5. 12.: kus sady podle části názvu, kapesníček „včetně“ z látky výrobku */
+const VERZE_KSAND = '2026-12-05';
+/*
+ * 5. 12.: barva z názvu podle první zmínky a u sad podle části názvu
+ * (KPK24 bílá kravata, PKHVB24 černá, bordó kšandy s černou kůží černé).
+ * Znovu se přečtou jen výrobky, kterých se změna týká.
+ */
+const VERZE_NAZVU = '2026-12-05';
+
+/** Mění se u výrobku barva podle názvu s novým čtením? Pak se vzorek přečte znovu. */
+export function dotceNazvem(nazev: string): boolean {
+  const n = String(nazev ?? '');
+  if (!n) return false;
+  const stara = JSON.stringify(barvaZNazvuPodlePoradi(n));
+  if (stara !== JSON.stringify(barvaZNazvu(n))) return true;
+  return (['kravata', 'ksandy', 'kapesnicek'] as const).some(typ => castNazvu(n, typ) !== n);
+}
 
 /** Látky nahrané ručně — `kod` pro hlavní kus, `kod~1` pro část sady. Projití katalogu je nepřepíše. */
 export function nahraneLatky(): Set<string> {
@@ -868,6 +925,7 @@ export async function projdiKatalog(
   const verzeVzorku = getSetting('zkVzorkyVerze', '') === VERZE_VZORKU;
   /* Kšandy (2. 12.): vzorek byl často spona nebo kůže — přečtou se znovu, i když jiné ne */
   const verzeKsand = getSetting('zkVzorkyKsandy', '') === VERZE_KSAND;
+  const verzeNazvu = getSetting('zkVzorkyNazvu', '') === VERZE_NAZVU;
   const nahrane = nahraneLatky();
 
   for (let offset = 0; offset < celkem; offset += krok) {
@@ -882,7 +940,8 @@ export async function projdiKatalog(
        * se, kolik centimetrů látky ukazuje — na modelu pak kytky vyšly
        * jako talíře. Takový se přečte znovu, i u schváleného produktu.
        */
-      const staryVzorek = (!stare?.vzorekCm || !verzeVzorku || (!verzeKsand && (stare?.typ === 'ksandy' || !!stare?.casti?.length))) && !nahrane.has(produkt.code);
+      const staryVzorek = (!stare?.vzorekCm || !verzeVzorku || (!verzeKsand && (stare?.typ === 'ksandy' || !!stare?.casti?.length))
+        || (!verzeNazvu && dotceNazvem(produkt.title?.cz ?? ''))) && !nahrane.has(produkt.code);
       if (stare?.schvaleno) {
         /*
          * Schválený produkt si nechá typ i barvu, ale **varianta se
@@ -977,8 +1036,8 @@ export async function projdiKatalog(
       store.zapisProdukt({
         ...row,
         hex,
-        vzorek: nalez.vzorek || (ksand ? '' : row.vzorek),
-        vzorekCm: nalez.vzorek ? nalez.vzorekCm : ksand ? 0 : row.vzorekCm,
+        vzorek: nalez.vzorek || (ksand || nalez.bezVzorku ? '' : row.vzorek),
+        vzorekCm: nalez.vzorek ? nalez.vzorekCm : ksand || nalez.bezVzorku ? 0 : row.vzorekCm,
         /*
          * Kusy sady: látka z fotky, kde ji jde najít (motýlek mezi pásky),
          * jinak aspoň barva. Ručně nahranou nebo od AI nepřepisuje — a
@@ -996,6 +1055,7 @@ export async function projdiKatalog(
     }
     setSetting('zkVzorkyVerze', VERZE_VZORKU);
     setSetting('zkVzorkyKsandy', VERZE_KSAND);
+    setSetting('zkVzorkyNazvu', VERZE_NAZVU);
   }
 
   return { zarazeno, obarveno, nezarazeno: Math.max(0, kAi.length - zarazeno) };

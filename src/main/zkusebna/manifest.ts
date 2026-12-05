@@ -105,13 +105,22 @@ export interface Kabina {
     /** Jakou část výšky člověka měří kšandy — pro radu s velikostí. */
     ksandyDil: number;
     kontakt: { text: string; telefon: string; mail: string };
+    /** Sleva za víc kusů, doprava zdarma a vzhled e-mailem (prodej.ts). */
+    prodej?: KabinaProdejWeb;
   };
+}
+
+export interface KabinaProdejWeb {
+  stupne: { kusu: number; sleva: Record<string, string>; kod: Record<string, string> }[];
+  doprava: Record<string, number>;
+  email?: { url: string; klic: string; tabulka: string; odhlaseni: string; souhlas: Record<string, string>; pobidka: Record<string, string> };
 }
 
 export interface KabinaNastaveni {
   kategorie?: Record<string, Record<string, string>>;
   ksandyDil?: number;
   kontakt?: { text: string; telefon: string; mail: string };
+  prodej?: KabinaProdejWeb;
   /**
    * Přepsání adres produktů — jen pro náhled v aplikaci.
    *
@@ -235,7 +244,8 @@ export function kabina(
     nastaveni: {
       kategorie: nastaveni.kategorie ?? {},
       ksandyDil: nastaveni.ksandyDil ?? ZK_KSANDY_DIL,
-      kontakt: nastaveni.kontakt ?? { text: '', telefon: '', mail: '' }
+      kontakt: nastaveni.kontakt ?? { text: '', telefon: '', mail: '' },
+      ...(nastaveni.prodej ? { prodej: nastaveni.prodej } : {})
     }
   };
 }
