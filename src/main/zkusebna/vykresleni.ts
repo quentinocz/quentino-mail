@@ -63,7 +63,7 @@ const NAZVY_PRO_MODEL: Record<string, string> = {
   kravata: 'necktie with a classic knot (four-in-hand)',
   pletena: 'knitted necktie with a small knot and a square bottom end',
   motylek: 'bow tie',
-  regata: 'wedding cravat (ascot) with a gathered knot and a pleated, wide blade',
+  regata: 'wedding cravat (ascot) with a tall pre-tied knot of four stacked horizontal folds, a narrow pinch under it and a wide blade fanning out in pleats',
   ksandy: 'pair of braces (suspenders): two elastic straps with their metal adjusters, loops and clips',
   kapesnicek: 'pocket square peeking out of the breast pocket'
 };

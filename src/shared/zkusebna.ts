@@ -344,7 +344,7 @@ export const ZK_SABLONY: Record<string, ZkSablona> = {
    */
   'kravata:motylek-detsky': { tvar: 'motylek', sirkaCm: 9, vyskaCm: 4.5 },
   'kravata:motylek-mini': { tvar: 'motylek', sirkaCm: 6, vyskaCm: 4 },
-  'kravata:regata': { tvar: 'regata', sirkaCm: 10, vyskaCm: 22 },
+  'kravata:regata': { tvar: 'regata', sirkaCm: 10, vyskaCm: 30 },
   'ksandy:uzke': { tvar: 'ksandy', sirkaCm: 2.5 },
   'ksandy:siroke': { tvar: 'ksandy', sirkaCm: 3.5 },
   'ksandy:extra': { tvar: 'ksandy', sirkaCm: 4 },

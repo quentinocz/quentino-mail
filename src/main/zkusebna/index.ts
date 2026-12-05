@@ -138,10 +138,26 @@ export function prekresliKapesnicky(): number {
   return hotovo;
 }
 
+/**
+ * Regata podle fotek (5. 12.): uzel jako věžička čtyř skladů, krček
+ * a vějířovitý list. Šablona se po aktualizaci jednou překreslí.
+ */
+export function prekresliRegaty(): number {
+  if (getSetting('zkRegataV2', '') === '1') return 0;
+  let hotovo = 0;
+  for (const p of store.postavy().filter(one => one.hotovo)) {
+    if (!store.vrstvy(p.id).some(one => one.typ === 'kravata' && one.varianta === 'regata')) continue;
+    try { hotovo += sablony.vygenerujSablony(p.id, { typ: 'kravata', varianta: 'regata' }).length; } catch { /* postava bez měření se přeskočí */ }
+  }
+  setSetting('zkRegataV2', '1');
+  return hotovo;
+}
+
 export function vrstvyPostavy(postavaId: string, sirkaNahledu = 150): ZkVrstvaProOkno[] {
   opravDiryVrstev();
   prekresliMotylky();
   prekresliKapesnicky();
+  prekresliRegaty();
   const chci = new Map<string, ZkVrstva>();
   for (const one of store.vrstvy(postavaId)) chci.set(`${one.typ}:${one.varianta}`, one);
   const out: ZkVrstvaProOkno[] = [];
@@ -524,6 +540,7 @@ export function produktyPrehled(limit = 300): ZkProduktRadek[] {
 export function fronta(): ZkFrontaRadek[] {
   prekresliMotylky();
   prekresliKapesnicky();
+  prekresliRegaty();
   produkty.opravSlozeniSad();
   const vKabine = new Map(produkty.proKabinu(5000, true, true).map(one => [one.kod, one]));
   const vykreslene = new Set(vykresleniModul.doKabiny().keys());
@@ -683,6 +700,7 @@ export function nahledKabiny(): ZkNahled {
   opravDiryVrstev();
   prekresliMotylky();
   prekresliKapesnicky();
+  prekresliRegaty();
   const hotove = store.vrstvy().filter(one => one.stav === 'hotovo' || one.stav === 'schvaleno');
   const klicovac = new Map(hotove.map(one => [`${one.postava}:${one.typ}:${one.varianta}`, one]));
   const { url, data } = stashKabinu(

@@ -635,29 +635,40 @@ function motylek(obraz: Obraz, k: Kotvy, s: ZkSablona): void {
  * kousek nad půlkou hrudi.
  */
 function regata(obraz: Obraz, k: Kotvy, s: ZkSablona): void {
+  /*
+   * Patrik (5. 12.): svatební kravaty „mají i jiný uzel". Podle fotek
+   * regat na figuríně (REGSZ, REGBS, REGTM): uzel je **věžička čtyř
+   * vodorovných přeložených skladů**, nahoře kolem 5 cm, dole 3,5 cm,
+   * vysoká 6–7 cm. Pod ní se látka stáhne do úzkého krčku a list se
+   * vějířovitě rozšíří do 9–10 cm (sklady se rozbíhají od krčku), pak
+   * špička. Délka od límce kolem 30 cm — spodek mizí ve vestě.
+   */
   const c = k.naCm;
-  const W = s.sirkaCm * c;
   const cx = k.limec.x;
   const top = k.limec.y - 0.4 * c;
-  /* Uzel: šířka podle listu, výška kolem 4 cm (u dětí přes délku trupu menší) */
   const trup = Math.max(10 * c, k.pas - k.limec.y);
-  const kw = Math.min(W * 0.56, trup * 0.16);
-  const kh = Math.min(4.2 * c, trup * 0.1);
-  const delka = Math.min((s.vyskaCm ?? 22) * c, trup * 0.62);
-  const y0 = top + kh * 0.78;
+  /* Dětská postava: celé menší (trup dospělého je kolem 44 cm) */
+  const m = Math.min(1, trup / (44 * c));
+  const kh = 6.4 * c * m;
+  const kwHore = 5.0 * c * m;
+  const kwDole = 3.5 * c * m;
+  const krcek = 2.6 * c * m;
+  const Wl = Math.min(s.sirkaCm * 0.86 * c, trup * 0.28);
+  const delka = Math.min((s.vyskaCm ?? 30) * c, trup * 0.7);
+  const y0 = top + kh * 0.88;
   const spicka = top + delka;
-  const ySir = y0 + (spicka - y0) * 0.8;
-  const Wl = Math.min(W, trup * 0.3);
+  const ySir = y0 + (spicka - y0) * 0.74;
 
   const pul = (y: number) => {
     if (y <= ySir) {
       const t = omez((y - y0) / Math.max(1, ySir - y0), 0, 1);
-      return kw * 0.42 + (Wl / 2 - kw * 0.42) * Math.pow(t, 0.75);
+      /* Z krčku se list rychle rozevře, pak už se rozšiřuje mírně */
+      return krcek / 2 + (Wl / 2 - krcek / 2) * Math.pow(Math.sin((t * Math.PI) / 2), 0.9);
     }
     return (Wl / 2) * Math.max(0, (spicka - y) / Math.max(1, spicka - ySir));
   };
   const list: Bod[] = [];
-  const kroku = 36;
+  const kroku = 48;
   for (let i = 0; i <= kroku; i++) {
     const y = y0 + ((ySir - y0) * i) / kroku;
     list.push({ x: cx - pul(y), y });
@@ -667,48 +678,56 @@ function regata(obraz: Obraz, k: Kotvy, s: ZkSablona): void {
     const y = y0 + ((ySir - y0) * i) / kroku;
     list.push({ x: cx + pul(y), y });
   }
-  /* Kolik skladů má list: u pánské regaty pět, u dětské méně */
-  const skladu = Wl > 7 * c ? 5 : 4;
+  /* Sklady listu se rozbíhají z jednoho bodu nad krčkem — vějíř */
+  const ohnisko = y0 - 2.2 * c * m;
+  const skladu = Wl > 7 * c ? 6 : 5;
+  const rozevreni = Math.atan2(Wl / 2, ySir - ohnisko);
   vypln(obraz, list, (x, y) => {
     const w = Math.max(1, pul(y));
     const u = omez((x - cx) / w, -1, 1);
     const t = omez((y - y0) / Math.max(1, spicka - y0), 0, 1);
+    const uhel = Math.atan2(x - cx, Math.max(1, y - ohnisko)) / Math.max(0.05, rozevreni);
     let v = 128;
-    /* Sklady se od uzlu rozbíhají: fáze podle u, které se s šířkou samo roztahuje */
-    const faze = (u + 1) * 0.5 * skladu * Math.PI * 2;
-    v += 15 * Math.sin(faze) * (0.55 + 0.45 * t);
-    /* Hřbet skladu je ostřejší než údolí */
-    v += 6 * Math.max(0, Math.sin(faze)) ** 3;
-    /* Pod uzlem stín a látka se tam stahuje */
-    if (t < 0.12) v -= 22 * (1 - t / 0.12);
-    if (Math.abs(u) > 0.84) v -= ((Math.abs(u) - 0.84) / 0.16) * 18;
-    /* Měkký lesk vlevo, jako u kravaty */
+    const faze = (uhel + 1) * 0.5 * skladu * Math.PI * 2;
+    /* U krčku sklady hluboké, ke špičce se látka narovná */
+    const hloubka = 1 - 0.55 * t;
+    v += 16 * Math.sin(faze) * hloubka;
+    v += 7 * Math.max(0, Math.sin(faze)) ** 3 * hloubka;
+    /* Pod uzlem stín, krček je stažený */
+    if (t < 0.1) v -= 26 * (1 - t / 0.1);
+    if (Math.abs(u) > 0.86) v -= ((Math.abs(u) - 0.86) / 0.14) * 18;
     v += 6 * zvon(u + 0.35, 0.4);
+    /* Šev špičky */
+    if (y > ySir) v -= 6 * Math.max(0, 1 - Math.abs(x - cx) / (0.25 * c));
     return v;
   });
 
-  /* Nabraný uzel přes list */
+  /* Uzel: čtyři přeložené sklady nad sebou, každý mírně do úsměvu */
+  const skladyUzlu = 4;
   const pulUzlu = (y: number) => {
     const d = omez((y - top) / kh, 0, 1);
-    /* Nahoře pod límcem užší, uprostřed nejširší, dole se stáčí do listu */
-    const sirka = kw / 2 * (0.86 + 0.14 * Math.sin(d * Math.PI));
-    return d > 0.8 ? sirka * (1 - 0.35 * ((d - 0.8) / 0.2) ** 2) : sirka;
+    const zaklad = (kwHore + (kwDole - kwHore) * d) / 2;
+    /* Každý sklad je po stranách trochu vypouklý — vroubkovaný obrys */
+    const f = (d * skladyUzlu) % 1;
+    return zaklad * (0.93 + 0.07 * Math.sin(f * Math.PI));
   };
   const uzel: Bod[] = [];
-  const krokyUzlu = 24;
+  const krokyUzlu = 64;
   for (let i = 0; i <= krokyUzlu; i++) { const y = top + (kh * i) / krokyUzlu; uzel.push({ x: cx - pulUzlu(y), y }); }
   for (let i = krokyUzlu; i >= 0; i--) { const y = top + (kh * i) / krokyUzlu; uzel.push({ x: cx + pulUzlu(y), y }); }
   vypln(obraz, uzel, (x, y) => {
-    const d = omez((y - top) / kh, 0, 1);
-    const u = omez((x - cx) / Math.max(1, pulUzlu(y)), -1, 1);
-    let v = 126;
-    /* Vodorovné sklady nabrané látky — mírně do oblouku */
-    const vlny = (d + 0.08 * u * u) * 4.5 * Math.PI * 2;
-    v += 14 * Math.sin(vlny);
+    const w = Math.max(1, pulUzlu(y));
+    const u = omez((x - cx) / w, -1, 1);
+    /* Sklad se prohýbá do úsměvu: uprostřed níž než po stranách */
+    const d = omez((y - top - 0.1 * (kh / skladyUzlu) * (1 - u * u)) / kh, 0, 1);
+    const f = (d * skladyUzlu) % 1;
+    let v = 124;
+    /* Horní hrana skladu světlá (přeložená látka), dole tmavý záhyb pod dalším */
+    v += 22 * Math.cos(f * Math.PI) ;
+    if (f > 0.82) v -= 26 * ((f - 0.82) / 0.18);
     v += 8 * (1 - u * u) - 4;
-    if (Math.abs(u) > 0.8) v -= ((Math.abs(u) - 0.8) / 0.2) * 22;
-    if (d < 0.1) v -= 20 * (1 - d / 0.1);
-    if (d > 0.88) v -= 14 * ((d - 0.88) / 0.12);
+    if (Math.abs(u) > 0.78) v -= ((Math.abs(u) - 0.78) / 0.22) * 24;
+    v += 5 * zvon(u + 0.3, 0.45);
     return v;
   });
   podLimec(obraz, k, { x: cx - Wl, y: top - c }, { x: cx + Wl, y: top + kh + 2 * c });

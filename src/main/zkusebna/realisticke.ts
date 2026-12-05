@@ -50,7 +50,7 @@ const KUSY: Record<string, string> = {
   kravata: 'necktie with a realistic four-in-hand knot tucked under the shirt collar, the blade hanging naturally over the shirt',
   pletena: 'knitted necktie with a small knot under the collar and a square bottom end',
   motylek: 'bow tie with a realistic pinched centre knot and soft rounded wings, sitting on the collar',
-  regata: 'wedding cravat (ascot) with a gathered knot and a pleated, wide blade',
+  regata: 'wedding cravat (ascot) with a tall pre-tied knot of four stacked horizontal folds, a narrow pinch under it and a wide blade fanning out in pleats',
   ksandy: 'pair of braces (suspenders): two elastic woven straps running over the shoulders down to the trousers waistband,'
     + ' with polished silver metal adjusters and silver metal clips gripping the waistband',
   kapesnicek: 'pocket square folded to a point, peeking out of the breast pocket of the jacket'
