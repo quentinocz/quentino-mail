@@ -116,7 +116,7 @@ const TEMPLATE = String.raw`
       dotazVice: "Na modelu už je %n. Vyměnit za kusy ze sady „%m“, nebo si nechat i to, co tam je?",
       nechatOba: "Nechat oba", ukazatNovy: "Ukázat nový", zrusit: "Zrušit",
       tip: "Další doplněk přidáte přes ＋ na modelu.", vzhledMenu: "Vzhledy — porovnejte víc kombinací",
-      novyVzhled: "Nový vzhled", vymenenoZa: "Vyměněno za %m.", pridatDalsi: "Přidat další doplněk", vratitNaModel: "Vrátit na model", koupitTaky: "Koupit taky", odlozeneRada: "Nejsou na modelu — vrátíte je jedním klepnutím.", slevaChybi: "Přidejte ještě %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadejte kód", dopravaChybi: "Do dopravy zdarma chybí %c.", dopravaMate: "Doprava zdarma je vaše.", kopirovat: "Kopírovat", kodZkopirovan: "Kód je ve schránce.", emailTlacitko: "Poslat si vzhled e-mailem", emailNadpis: "Pošleme vám vzhled e-mailem", emailText: "Obrázek modelu a odkaz, kterým ho kdykoli otevřete a jedním klepnutím vložíte do košíku.", emailUlozNadpis: "Uložit si vzhled na později?", emailUlozText: "Pošleme vám ho e-mailem — obrázek i odkaz, kterým se k němu kdykoli vrátíte.", emailPole: "Váš e-mail", emailSouhlas: "Souhlasím se zasíláním e-mailů", emailPodminky: "podmínky", emailTlacitkoSub: "Obrázek i odkaz, který vzhled vloží do košíku", emailOdeslat: "Poslat", emailOdesilam: "Posílám…", emailZrusit: "Teď ne", emailZavritBez: "Zavřít bez uložení", emailHotovo: "Hotovo — vzhled je na cestě do %e.", emailSpatne: "Zkontrolujte prosím e-mailovou adresu.", emailChyba: "Odeslat se nepovedlo. Zkuste to prosím znovu.", odhlaseno: "Hotovo — připomínky z kabiny vám už nepošleme.", zavritOkno: "Zavřít"
+      novyVzhled: "Nový vzhled", vymenenoZa: "Vyměněno za %m.", pridatDalsi: "Přidat další doplněk", vratitNaModel: "Vrátit na model", koupitTaky: "Koupit taky", odlozeneRada: "Nejsou na modelu — vrátíte je jedním klepnutím.", slevaChybi: "Přidejte ještě %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadejte kód", dopravaChybi: "Do dopravy zdarma chybí %c.", dopravaMate: "Doprava zdarma je vaše.", kopirovat: "Kopírovat", kodZkopirovan: "Kód je ve schránce.", emailTlacitko: "Poslat si vzhled e-mailem", emailNadpis: "Pošleme vám vzhled e-mailem", emailText: "Obrázek modelu a odkaz, kterým ho kdykoli otevřete a jedním klepnutím vložíte do košíku.", emailUlozNadpis: "Uložit si vzhled na později?", emailUlozText: "Pošleme vám ho e-mailem — obrázek i odkaz, kterým se k němu kdykoli vrátíte.", emailPole: "Váš e-mail", emailSouhlas: "Souhlasím se zasíláním e-mailů", emailPodminky: "podmínky", emailSouhlasChybi: "Pro zaslání vzhledu potřebujeme váš souhlas.", emailTlacitkoSub: "Obrázek i odkaz, který vzhled vloží do košíku", emailOdeslat: "Poslat", emailOdesilam: "Posílám…", emailZrusit: "Teď ne", emailZavritBez: "Zavřít bez uložení", emailHotovo: "Hotovo — vzhled je na cestě do %e.", emailSpatne: "Zkontrolujte prosím e-mailovou adresu.", emailChyba: "Odeslat se nepovedlo. Zkuste to prosím znovu.", odhlaseno: "Hotovo — připomínky z kabiny vám už nepošleme.", zavritOkno: "Zavřít"
     },
     sk: {
       kabina: "Skúšobná kabína", podnadpis: "Vyberte si doplnky a pozrite sa, ako sadnú.",
@@ -161,7 +161,7 @@ const TEMPLATE = String.raw`
       dotazVice: "Na modeli už je %n. Vymeniť za kusy zo sady „%m“, alebo si nechať aj to, čo tam je?",
       nechatOba: "Nechať oba", ukazatNovy: "Ukázať nový", zrusit: "Zrušiť",
       tip: "Ďalší doplnok pridáte cez ＋ na modeli.", vzhledMenu: "Vzhľady — porovnajte viac kombinácií",
-      novyVzhled: "Nový vzhľad", vymenenoZa: "Vymenené za %m.", pridatDalsi: "Pridať ďalší doplnok", vratitNaModel: "Vrátiť na model", koupitTaky: "Kúpiť tiež", odlozeneRada: "Nie sú na modeli — vrátite ich jedným ťuknutím.", slevaChybi: "Pridajte ešte %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadajte kód", dopravaChybi: "Do dopravy zadarmo chýba %c.", dopravaMate: "Doprava zadarmo je vaša.", kopirovat: "Kopírovať", kodZkopirovan: "Kód je v schránke.", emailTlacitko: "Poslať si vzhľad e-mailom", emailNadpis: "Pošleme vám vzhľad e-mailom", emailText: "Obrázok modelu a odkaz, ktorým ho kedykoľvek otvoríte a jedným ťuknutím vložíte do košíka.", emailUlozNadpis: "Uložiť si vzhľad na neskôr?", emailUlozText: "Pošleme vám ho e-mailom — obrázok aj odkaz, ktorým sa k nemu kedykoľvek vrátite.", emailPole: "Váš e-mail", emailSouhlas: "Súhlasím so zasielaním e-mailov", emailPodminky: "podmienky", emailTlacitkoSub: "Obrázok aj odkaz, ktorý vzhľad vloží do košíka", emailOdeslat: "Poslať", emailOdesilam: "Posielam…", emailZrusit: "Teraz nie", emailZavritBez: "Zavrieť bez uloženia", emailHotovo: "Hotovo — vzhľad je na ceste do %e.", emailSpatne: "Skontrolujte prosím e-mailovú adresu.", emailChyba: "Odoslať sa nepodarilo. Skúste to prosím znova.", odhlaseno: "Hotovo — pripomienky z kabínky vám už nepošleme.", zavritOkno: "Zavrieť"
+      novyVzhled: "Nový vzhľad", vymenenoZa: "Vymenené za %m.", pridatDalsi: "Pridať ďalší doplnok", vratitNaModel: "Vrátiť na model", koupitTaky: "Kúpiť tiež", odlozeneRada: "Nie sú na modeli — vrátite ich jedným ťuknutím.", slevaChybi: "Pridajte ešte %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadajte kód", dopravaChybi: "Do dopravy zadarmo chýba %c.", dopravaMate: "Doprava zadarmo je vaša.", kopirovat: "Kopírovať", kodZkopirovan: "Kód je v schránke.", emailTlacitko: "Poslať si vzhľad e-mailom", emailNadpis: "Pošleme vám vzhľad e-mailom", emailText: "Obrázok modelu a odkaz, ktorým ho kedykoľvek otvoríte a jedným ťuknutím vložíte do košíka.", emailUlozNadpis: "Uložiť si vzhľad na neskôr?", emailUlozText: "Pošleme vám ho e-mailom — obrázok aj odkaz, ktorým sa k nemu kedykoľvek vrátite.", emailPole: "Váš e-mail", emailSouhlas: "Súhlasím so zasielaním e-mailov", emailPodminky: "podmienky", emailSouhlasChybi: "Na zaslanie vzhľadu potrebujeme váš súhlas.", emailTlacitkoSub: "Obrázok aj odkaz, ktorý vzhľad vloží do košíka", emailOdeslat: "Poslať", emailOdesilam: "Posielam…", emailZrusit: "Teraz nie", emailZavritBez: "Zavrieť bez uloženia", emailHotovo: "Hotovo — vzhľad je na ceste do %e.", emailSpatne: "Skontrolujte prosím e-mailovú adresu.", emailChyba: "Odoslať sa nepodarilo. Skúste to prosím znova.", odhlaseno: "Hotovo — pripomienky z kabínky vám už nepošleme.", zavritOkno: "Zavrieť"
     },
     en: {
       kabina: "Fitting room", podnadpis: "Pick the accessories and see how they look.",
@@ -206,7 +206,7 @@ const TEMPLATE = String.raw`
       dotazVice: "The model already wears %n. Swap for the pieces of the set “%m”, or keep what is there too?",
       nechatOba: "Keep both", ukazatNovy: "Show the new one", zrusit: "Cancel",
       tip: "Add another accessory with ＋ on the model.", vzhledMenu: "Looks — compare more combinations",
-      novyVzhled: "New look", vymenenoZa: "Swapped for %m.", pridatDalsi: "Add another accessory", vratitNaModel: "Back on the model", koupitTaky: "Buy too", odlozeneRada: "Not on the model — one tap puts them back.", slevaChybi: "Add %n and get %s.", slevaMate: "You've got %s.", slevaKod: "Enter this code in your cart", dopravaChybi: "%c away from free shipping.", dopravaMate: "Free shipping is yours.", kopirovat: "Copy", kodZkopirovan: "Code copied.", emailTlacitko: "Email me this look", emailNadpis: "We'll email you the look", emailText: "A picture of the model and a link that opens it any time — one tap puts it in your cart.", emailUlozNadpis: "Save this look for later?", emailUlozText: "We'll email it to you — a picture and a link to come back to it any time.", emailPole: "Your email", emailSouhlas: "I agree to receive emails", emailPodminky: "terms", emailTlacitkoSub: "A picture and a link that puts the look in your cart", emailOdeslat: "Send", emailOdesilam: "Sending…", emailZrusit: "Not now", emailZavritBez: "Close without saving", emailHotovo: "Done — the look is on its way to %e.", emailSpatne: "Please check the email address.", emailChyba: "Sending failed. Please try again.", odhlaseno: "Done — no more reminders from the fitting room.", zavritOkno: "Close"
+      novyVzhled: "New look", vymenenoZa: "Swapped for %m.", pridatDalsi: "Add another accessory", vratitNaModel: "Back on the model", koupitTaky: "Buy too", odlozeneRada: "Not on the model — one tap puts them back.", slevaChybi: "Add %n and get %s.", slevaMate: "You've got %s.", slevaKod: "Enter this code in your cart", dopravaChybi: "%c away from free shipping.", dopravaMate: "Free shipping is yours.", kopirovat: "Copy", kodZkopirovan: "Code copied.", emailTlacitko: "Email me this look", emailNadpis: "We'll email you the look", emailText: "A picture of the model and a link that opens it any time — one tap puts it in your cart.", emailUlozNadpis: "Save this look for later?", emailUlozText: "We'll email it to you — a picture and a link to come back to it any time.", emailPole: "Your email", emailSouhlas: "I agree to receive emails", emailPodminky: "terms", emailSouhlasChybi: "We need your consent to send the look.", emailTlacitkoSub: "A picture and a link that puts the look in your cart", emailOdeslat: "Send", emailOdesilam: "Sending…", emailZrusit: "Not now", emailZavritBez: "Close without saving", emailHotovo: "Done — the look is on its way to %e.", emailSpatne: "Please check the email address.", emailChyba: "Sending failed. Please try again.", odhlaseno: "Done — no more reminders from the fitting room.", zavritOkno: "Close"
     }
   };
 
@@ -1702,6 +1702,8 @@ const TEMPLATE = String.raw`
     + ".qkb-email-souhlas{display:flex;gap:10px;align-items:flex-start;padding:4px 2px;font-size:14px;line-height:1.4;color:#27272a;cursor:pointer}"
     + ".qkb-email-souhlas input{width:22px;height:22px;margin:0;flex:0 0 auto;accent-color:#18181b;cursor:pointer}"
     + ".qkb-email-souhlas-telo{padding-top:1px}"
+    + ".qkb-email-souhlas[data-chybi] input{outline:2px solid #b91c1c;outline-offset:1px}"
+    + ".qkb-email-souhlas[data-chybi]{color:#7f1d1d}"
     + ".qkb-email-souhlas-telo a{color:inherit;text-decoration:underline;text-underline-offset:2px}"
     + ".qkb-email-souhlas-nabidka{display:block;margin-top:2px;color:#166534;font-weight:600}"
     + ".qkb-email-pozn{margin-top:-4px}"
@@ -3420,12 +3422,15 @@ const TEMPLATE = String.raw`
       odkazP.href = podminky;
       odkazP.target = "_blank";
       odkazP.rel = "noopener";
-      odkazP.textContent = t("emailPodminky");
+      odkazP.textContent = proJazyk((prodej().email || {}).podminkyText) || t("emailPodminky");
       souhlasTelo.appendChild(odkazP);
       souhlasTelo.appendChild(document.createTextNode(")"));
     }
     if (nabidka) souhlasTelo.appendChild(el("span", "qkb-email-souhlas-nabidka", nabidka));
     lbl.appendChild(souhlasTelo);
+    box.addEventListener("change", function () {
+      if (box.checked && lbl.getAttribute("data-chybi")) { lbl.removeAttribute("data-chybi"); chyba.textContent = ""; }
+    });
     form.appendChild(lbl);
     var chyba = el("div", "qkb-email-chyba");
     chyba.setAttribute("role", "alert");
@@ -3448,6 +3453,13 @@ const TEMPLATE = String.raw`
         try { pole.focus(); } catch (e) { /* nic */ }
         return;
       }
+      /* Povinný souhlas (nastavení v aplikaci): bez zaškrtnutí se neposílá */
+      if ((prodej().email || {}).souhlasPovinny && !box.checked) {
+        chyba.textContent = proJazyk((prodej().email || {}).souhlasChyba) || t("emailSouhlasChybi");
+        lbl.setAttribute("data-chybi", "1");
+        return;
+      }
+      lbl.removeAttribute("data-chybi");
       chyba.textContent = "";
       poslat.disabled = true;
       poslat.textContent = t("emailOdesilam");

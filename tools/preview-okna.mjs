@@ -3064,6 +3064,12 @@ for (const okno of OKNA) {
   await page.waitForTimeout(150);
   const prodejSk = await page.evaluate(() => [...document.querySelectorAll('.zk-prodej-stupen input')].map(one => one.value).join(' '));
   say('  přepínač jazyka přepne texty na slovenské', /zľavu 10 %/.test(prodejSk), prodejSk);
+  const nahledSouhlasu = await page.evaluate(() => ({
+    text: (document.querySelector('.zk-prodej-souhlas-nahled')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    povinny: (document.querySelector('.zk-prodej-souhlas-nahled')?.parentElement?.textContent ?? '').includes('souhlas je povinný')
+  }));
+  say('  souhlas: náhled, texty k úpravě a volba „povinný"',
+    /Súhlasím so zasielaním/.test(nahledSouhlasu.text) && nahledSouhlasu.povinny, nahledSouhlasu.text);
   await page.locator('.zk-prodej').screenshot({ path: path.join(SHOTS, 'okno-kabina-prodej.png') });
 
   await page.locator('.zk-head-right .tab', { hasText: 'Nastavení' }).click();

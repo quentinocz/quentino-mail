@@ -108,6 +108,13 @@ export function vychoziProdej(): KabinaProdej {
       odpovedet: '',
       souhlas: tx('Souhlasím se zasíláním e-mailů', 'Súhlasím so zasielaním e-mailov', 'I agree to receive emails'),
       podminky: tx('', '', ''),
+      podminkyText: tx('podmínky', 'podmienky', 'terms'),
+      souhlasPovinny: false,
+      souhlasChyba: tx(
+        'Pro zaslání vzhledu potřebujeme váš souhlas.',
+        'Na zaslanie vzhľadu potrebujeme váš súhlas.',
+        'We need your consent to send the look.'
+      ),
       pobidka: tx('', '', ''),
       uvod: {
         predmet: tx('Váš vzhled ze zkušební kabiny', 'Váš vzhľad zo skúšobnej kabínky', 'Your look from the fitting room'),
@@ -179,6 +186,9 @@ export function nastaveniProdeje(): KabinaProdej {
       odpovedet: text(e.odpovedet ?? z.email.odpovedet, 200),
       souhlas: texty(e.souhlas, z.email.souhlas, 300),
       podminky: texty(e.podminky, z.email.podminky, 400),
+      podminkyText: texty(e.podminkyText, z.email.podminkyText, 60),
+      souhlasPovinny: e.souhlasPovinny === true,
+      souhlasChyba: texty(e.souhlasChyba, z.email.souhlasChyba, 200),
       pobidka: texty(e.pobidka, z.email.pobidka, 200),
       uvod: {
         predmet: texty(e.uvod?.predmet, z.email.uvod.predmet, 200),
@@ -228,7 +238,10 @@ function resendKlic(): string {
  */
 export function prodejProKabinu(): {
   stupne: KabinaStupen[]; doprava: Record<KabinaTrh, number>;
-  email?: { url: string; klic: string; tabulka: string; odhlaseni: string; souhlas: KabinaTexty; pobidka: KabinaTexty; podminky: KabinaTexty };
+  email?: {
+    url: string; klic: string; tabulka: string; odhlaseni: string; souhlas: KabinaTexty; pobidka: KabinaTexty;
+    podminky: KabinaTexty; podminkyText: KabinaTexty; souhlasPovinny: boolean; souhlasChyba: KabinaTexty;
+  };
 } {
   const n = nastaveniProdeje();
   const p = pripojeni();
@@ -237,7 +250,8 @@ export function prodejProKabinu(): {
   if (n.email.zapnuto && p.url && p.anon) {
     out.email = {
       url: p.url, klic: p.anon, tabulka: TABULKA_ZAJEMCU, odhlaseni: TABULKA_ODHLASENI,
-      souhlas: n.email.souhlas, pobidka: n.email.pobidka, podminky: n.email.podminky
+      souhlas: n.email.souhlas, pobidka: n.email.pobidka, podminky: n.email.podminky,
+      podminkyText: n.email.podminkyText, souhlasPovinny: n.email.souhlasPovinny, souhlasChyba: n.email.souhlasChyba
     };
   }
   return out;

@@ -11931,3 +11931,8 @@ button.ad-seg.on { border-color: currentColor; }
 .zk-prodej-tabulka th { position: sticky; top: 0; background: var(--panel); font-weight: 600; color: var(--text-2); }
 .zk-prodej-spatne { color: var(--danger); }
 @media (max-width: 700px) { .zk-prodej-stupen { grid-template-columns: 1fr 1fr; } }
+.zk-prodej-souhlas-nahled { display: flex; gap: 10px; align-items: flex-start; max-width: 520px; margin: 4px 0 10px;
+  padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; background: #fff; color: #27272a; font-size: 14px; line-height: 1.4; }
+.zk-prodej-zaskrtavatko { flex: none; width: 18px; height: 18px; margin-top: 1px; border: 1.5px solid #71717a; border-radius: 4px; }
+.zk-prodej-souhlas-sleva { display: block; margin-top: 2px; color: #166534; font-weight: 600; }
+.zk-prodej-souhlas-chyba { display: block; margin-top: 6px; color: #b91c1c; font-style: normal; font-size: 12.5px; }

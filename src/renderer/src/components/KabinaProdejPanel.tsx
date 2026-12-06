@@ -283,19 +283,42 @@ export default function KabinaProdejPanel() {
         </div>
         {ukazSql && <textarea className="zk-zavadec" readOnly rows={10} value={stav.sql} />}
 
-        <h4>V kabině</h4>
+        <h4>Souhlas v kabině</h4>
+        <p className="desc">
+          Takhle to zákazník uvidí ve formuláři „Poslat si vzhled e-mailem" (jazyk podle přepínače nahoře):
+        </p>
+        <div className="zk-prodej-souhlas-nahled" aria-label="Náhled souhlasu">
+          <span className="zk-prodej-zaskrtavatko" />
+          <span>
+            {n.email.souhlas[jazyk] || 'Souhlasím se zasíláním e-mailů'}
+            {n.email.podminky[jazyk] && <> (<u>{n.email.podminkyText[jazyk] || 'podmínky'}</u>)</>}
+            {n.email.pobidka[jazyk] && <b className="zk-prodej-souhlas-sleva">{n.email.pobidka[jazyk]}</b>}
+            {n.email.souhlasPovinny && <em className="zk-prodej-souhlas-chyba">{n.email.souhlasChyba[jazyk]}</em>}
+          </span>
+        </div>
+        <label className="zk-zaskrt">
+          <input type="checkbox" checked={n.email.souhlasPovinny} onChange={e => zmenEmail({ souhlasPovinny: e.target.checked })} />
+          souhlas je povinný — bez zaškrtnutí vzhled poslat nejde (pak dostane připomínky každý, kdo si vzhled pošle)
+        </label>
         <div className="zk-prodej-mrizka zk-prodej-siroke">
           <label><span>Text souhlasu</span>
             {textPole(n.email.souhlas, t => zmenEmail({ souhlas: t }), 'Souhlasím se zasíláním e-mailů')}</label>
-          <label><span>Odkaz na podmínky (u souhlasu jako „podmínky")</span>
-            {textPole(n.email.podminky, t => zmenEmail({ podminky: t }), 'https://www.quentino.cz/zpracovani-osobnich-udaju')}</label>
-          <label><span>Věta za ním (nepovinná)</span>
+          <label><span>Věta o slevě pod souhlasem (nepovinná, zeleně)</span>
             {textPole(n.email.pobidka, t => zmenEmail({ pobidka: t }), 'Pošleme vám k němu i slevu.')}</label>
+          <label><span>Odkaz na podmínky</span>
+            {textPole(n.email.podminky, t => zmenEmail({ podminky: t }), 'https://www.quentino.cz/zpracovani-osobnich-udaju')}</label>
+          <label><span>Text odkazu</span>
+            {textPole(n.email.podminkyText, t => zmenEmail({ podminkyText: t }), 'podmínky')}</label>
+          {n.email.souhlasPovinny && (
+            <label><span>Hláška, když souhlas chybí</span>
+              {textPole(n.email.souhlasChyba, t => zmenEmail({ souhlasChyba: t }), 'Pro zaslání vzhledu potřebujeme váš souhlas.')}</label>
+          )}
         </div>
         <p className="desc">
-          Zaškrtávátko je vždycky nezaškrtnuté — připomínky jsou marketing a potřebují výslovný souhlas;
-          bez něj odejde jen e-mail se vzhledem. Odkaz na podmínky dejte na stránku o zpracování osobních
-          údajů (pro každý jazyk vlastní). Věta o slevě zvedne počet souhlasů, ale pište ji jen tehdy,
+          Bez odkazu na podmínky se odkaz neukáže. Zaškrtávátko je vždycky nezaškrtnuté. Nepovinný souhlas:
+          bez zaškrtnutí odejde jen e-mail se vzhledem, připomínky dostane jen ten, kdo zaškrtl. Povinný souhlas:
+          bez zaškrtnutí formulář vzhled nepošle — počítejte s tím, že část lidí pak e-mail nezadá vůbec, a
+          podmínění služby marketingovým souhlasem si ověřte s tím, kdo vám dělá GDPR. Větu o slevě pište, jen
           když připomínka se slevou opravdu odejde.
         </p>
 

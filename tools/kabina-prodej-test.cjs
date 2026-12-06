@@ -120,6 +120,8 @@ prodej.ulozProdej({
 });
 const web = prodej.prodejProKabinu();
 ok('do kabiny jde jen vyplněný stupeň slevy', web.stupne.length === 1 && web.stupne[0].kod.cz === 'KABINA10');
+ok('do kabiny jde i povinnost souhlasu, text odkazu a hláška',
+  web.email && web.email.souhlasPovinny === false && web.email.podminkyText.cz === 'podmínky' && /souhlas/.test(web.email.souhlasChyba.cz));
 ok('do kabiny jde veřejný klíč, nikdy tajný', web.email && web.email.klic === 'anon-klic' && !JSON.stringify(web).includes('tajny-klic'));
 ok('SQL: veřejný klíč smí jen vkládat a jen s čistým stavem',
   /for insert to anon/.test(prodej.PRODEJ_SQL) && /krok = 0/.test(prodej.PRODEJ_SQL) && !/for select/.test(prodej.PRODEJ_SQL));

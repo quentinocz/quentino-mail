@@ -1881,6 +1881,12 @@ export interface KabinaProdej {
     souhlas: KabinaTexty;
     /** Odkaz na podmínky (zpracování osobních údajů) — u souhlasu v kabině. */
     podminky: KabinaTexty;
+    /** Text odkazu na podmínky („podmínky"). */
+    podminkyText: KabinaTexty;
+    /** Bez zaškrtnutého souhlasu nejde vzhled poslat. */
+    souhlasPovinny: boolean;
+    /** Hláška, když je souhlas povinný a zákazník ho nezaškrtl. */
+    souhlasChyba: KabinaTexty;
     /** Věta za souhlasem, třeba „Pošleme vám k tomu slevu." */
     pobidka: KabinaTexty;
     /** E-mail se vzhledem — odchází hned. */
