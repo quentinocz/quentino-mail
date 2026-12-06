@@ -116,7 +116,7 @@ const TEMPLATE = String.raw`
       dotazVice: "Na modelu už je %n. Vyměnit za kusy ze sady „%m“, nebo si nechat i to, co tam je?",
       nechatOba: "Nechat oba", ukazatNovy: "Ukázat nový", zrusit: "Zrušit",
       tip: "Další doplněk přidáte přes ＋ na modelu.", vzhledMenu: "Vzhledy — porovnejte víc kombinací",
-      novyVzhled: "Nový vzhled", vymenenoZa: "Vyměněno za %m.", pridatDalsi: "Přidat další doplněk", vratitNaModel: "Vrátit na model", koupitTaky: "Koupit taky", odlozeneRada: "Nejsou na modelu — vrátíte je jedním klepnutím.", slevaChybi: "Přidejte ještě %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadejte kód", dopravaChybi: "Do dopravy zdarma chybí %c.", dopravaMate: "Doprava zdarma je vaše.", kopirovat: "Kopírovat", kodZkopirovan: "Kód je ve schránce.", emailTlacitko: "Poslat si vzhled e-mailem", emailNadpis: "Pošleme vám vzhled e-mailem", emailText: "Obrázek modelu a odkaz, kterým ho kdykoli otevřete a jedním klepnutím vložíte do košíku.", emailUlozNadpis: "Uložit si vzhled na později?", emailUlozText: "Pošleme vám ho e-mailem — obrázek i odkaz, kterým se k němu kdykoli vrátíte.", emailPole: "Váš e-mail", emailSouhlas: "Ano, můžete mi tenhle vzhled připomenout", emailKolik: "Nejvýš %n× a jen dokud nenakoupím. Zrušit jde jedním klepnutím.", emailJenJeden: "Bez zaškrtnutí pošleme jen tenhle jeden e-mail.", emailTlacitkoSub: "Obrázek i odkaz, který vzhled vloží do košíku", emailOdeslat: "Poslat", emailOdesilam: "Posílám…", emailZrusit: "Teď ne", emailZavritBez: "Zavřít bez uložení", emailHotovo: "Hotovo — vzhled je na cestě do %e.", emailSpatne: "Zkontrolujte prosím e-mailovou adresu.", emailChyba: "Odeslat se nepovedlo. Zkuste to prosím znovu.", odhlaseno: "Hotovo — připomínky z kabiny vám už nepošleme.", zavritOkno: "Zavřít"
+      novyVzhled: "Nový vzhled", vymenenoZa: "Vyměněno za %m.", pridatDalsi: "Přidat další doplněk", vratitNaModel: "Vrátit na model", koupitTaky: "Koupit taky", odlozeneRada: "Nejsou na modelu — vrátíte je jedním klepnutím.", slevaChybi: "Přidejte ještě %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadejte kód", dopravaChybi: "Do dopravy zdarma chybí %c.", dopravaMate: "Doprava zdarma je vaše.", kopirovat: "Kopírovat", kodZkopirovan: "Kód je ve schránce.", emailTlacitko: "Poslat si vzhled e-mailem", emailNadpis: "Pošleme vám vzhled e-mailem", emailText: "Obrázek modelu a odkaz, kterým ho kdykoli otevřete a jedním klepnutím vložíte do košíku.", emailUlozNadpis: "Uložit si vzhled na později?", emailUlozText: "Pošleme vám ho e-mailem — obrázek i odkaz, kterým se k němu kdykoli vrátíte.", emailPole: "Váš e-mail", emailSouhlas: "Souhlasím se zasíláním e-mailů", emailPodminky: "podmínky", emailTlacitkoSub: "Obrázek i odkaz, který vzhled vloží do košíku", emailOdeslat: "Poslat", emailOdesilam: "Posílám…", emailZrusit: "Teď ne", emailZavritBez: "Zavřít bez uložení", emailHotovo: "Hotovo — vzhled je na cestě do %e.", emailSpatne: "Zkontrolujte prosím e-mailovou adresu.", emailChyba: "Odeslat se nepovedlo. Zkuste to prosím znovu.", odhlaseno: "Hotovo — připomínky z kabiny vám už nepošleme.", zavritOkno: "Zavřít"
     },
     sk: {
       kabina: "Skúšobná kabína", podnadpis: "Vyberte si doplnky a pozrite sa, ako sadnú.",
@@ -161,7 +161,7 @@ const TEMPLATE = String.raw`
       dotazVice: "Na modeli už je %n. Vymeniť za kusy zo sady „%m“, alebo si nechať aj to, čo tam je?",
       nechatOba: "Nechať oba", ukazatNovy: "Ukázať nový", zrusit: "Zrušiť",
       tip: "Ďalší doplnok pridáte cez ＋ na modeli.", vzhledMenu: "Vzhľady — porovnajte viac kombinácií",
-      novyVzhled: "Nový vzhľad", vymenenoZa: "Vymenené za %m.", pridatDalsi: "Pridať ďalší doplnok", vratitNaModel: "Vrátiť na model", koupitTaky: "Kúpiť tiež", odlozeneRada: "Nie sú na modeli — vrátite ich jedným ťuknutím.", slevaChybi: "Pridajte ešte %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadajte kód", dopravaChybi: "Do dopravy zadarmo chýba %c.", dopravaMate: "Doprava zadarmo je vaša.", kopirovat: "Kopírovať", kodZkopirovan: "Kód je v schránke.", emailTlacitko: "Poslať si vzhľad e-mailom", emailNadpis: "Pošleme vám vzhľad e-mailom", emailText: "Obrázok modelu a odkaz, ktorým ho kedykoľvek otvoríte a jedným ťuknutím vložíte do košíka.", emailUlozNadpis: "Uložiť si vzhľad na neskôr?", emailUlozText: "Pošleme vám ho e-mailom — obrázok aj odkaz, ktorým sa k nemu kedykoľvek vrátite.", emailPole: "Váš e-mail", emailSouhlas: "Áno, tento vzhľad mi môžete pripomenúť", emailKolik: "Najviac %n× a len kým nenakúpim. Zrušiť sa dá jedným ťuknutím.", emailJenJeden: "Bez zaškrtnutia pošleme len tento jeden e-mail.", emailTlacitkoSub: "Obrázok aj odkaz, ktorý vzhľad vloží do košíka", emailOdeslat: "Poslať", emailOdesilam: "Posielam…", emailZrusit: "Teraz nie", emailZavritBez: "Zavrieť bez uloženia", emailHotovo: "Hotovo — vzhľad je na ceste do %e.", emailSpatne: "Skontrolujte prosím e-mailovú adresu.", emailChyba: "Odoslať sa nepodarilo. Skúste to prosím znova.", odhlaseno: "Hotovo — pripomienky z kabínky vám už nepošleme.", zavritOkno: "Zavrieť"
+      novyVzhled: "Nový vzhľad", vymenenoZa: "Vymenené za %m.", pridatDalsi: "Pridať ďalší doplnok", vratitNaModel: "Vrátiť na model", koupitTaky: "Kúpiť tiež", odlozeneRada: "Nie sú na modeli — vrátite ich jedným ťuknutím.", slevaChybi: "Pridajte ešte %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadajte kód", dopravaChybi: "Do dopravy zadarmo chýba %c.", dopravaMate: "Doprava zadarmo je vaša.", kopirovat: "Kopírovať", kodZkopirovan: "Kód je v schránke.", emailTlacitko: "Poslať si vzhľad e-mailom", emailNadpis: "Pošleme vám vzhľad e-mailom", emailText: "Obrázok modelu a odkaz, ktorým ho kedykoľvek otvoríte a jedným ťuknutím vložíte do košíka.", emailUlozNadpis: "Uložiť si vzhľad na neskôr?", emailUlozText: "Pošleme vám ho e-mailom — obrázok aj odkaz, ktorým sa k nemu kedykoľvek vrátite.", emailPole: "Váš e-mail", emailSouhlas: "Súhlasím so zasielaním e-mailov", emailPodminky: "podmienky", emailTlacitkoSub: "Obrázok aj odkaz, ktorý vzhľad vloží do košíka", emailOdeslat: "Poslať", emailOdesilam: "Posielam…", emailZrusit: "Teraz nie", emailZavritBez: "Zavrieť bez uloženia", emailHotovo: "Hotovo — vzhľad je na ceste do %e.", emailSpatne: "Skontrolujte prosím e-mailovú adresu.", emailChyba: "Odoslať sa nepodarilo. Skúste to prosím znova.", odhlaseno: "Hotovo — pripomienky z kabínky vám už nepošleme.", zavritOkno: "Zavrieť"
     },
     en: {
       kabina: "Fitting room", podnadpis: "Pick the accessories and see how they look.",
@@ -206,7 +206,7 @@ const TEMPLATE = String.raw`
       dotazVice: "The model already wears %n. Swap for the pieces of the set “%m”, or keep what is there too?",
       nechatOba: "Keep both", ukazatNovy: "Show the new one", zrusit: "Cancel",
       tip: "Add another accessory with ＋ on the model.", vzhledMenu: "Looks — compare more combinations",
-      novyVzhled: "New look", vymenenoZa: "Swapped for %m.", pridatDalsi: "Add another accessory", vratitNaModel: "Back on the model", koupitTaky: "Buy too", odlozeneRada: "Not on the model — one tap puts them back.", slevaChybi: "Add %n and get %s.", slevaMate: "You've got %s.", slevaKod: "Enter this code in your cart", dopravaChybi: "%c away from free shipping.", dopravaMate: "Free shipping is yours.", kopirovat: "Copy", kodZkopirovan: "Code copied.", emailTlacitko: "Email me this look", emailNadpis: "We'll email you the look", emailText: "A picture of the model and a link that opens it any time — one tap puts it in your cart.", emailUlozNadpis: "Save this look for later?", emailUlozText: "We'll email it to you — a picture and a link to come back to it any time.", emailPole: "Your email", emailSouhlas: "Yes, you may remind me about this look", emailKolik: "At most %n× and only until I buy. Unsubscribe with one tap.", emailJenJeden: "Without the tick we send just this one email.", emailTlacitkoSub: "A picture and a link that puts the look in your cart", emailOdeslat: "Send", emailOdesilam: "Sending…", emailZrusit: "Not now", emailZavritBez: "Close without saving", emailHotovo: "Done — the look is on its way to %e.", emailSpatne: "Please check the email address.", emailChyba: "Sending failed. Please try again.", odhlaseno: "Done — no more reminders from the fitting room.", zavritOkno: "Close"
+      novyVzhled: "New look", vymenenoZa: "Swapped for %m.", pridatDalsi: "Add another accessory", vratitNaModel: "Back on the model", koupitTaky: "Buy too", odlozeneRada: "Not on the model — one tap puts them back.", slevaChybi: "Add %n and get %s.", slevaMate: "You've got %s.", slevaKod: "Enter this code in your cart", dopravaChybi: "%c away from free shipping.", dopravaMate: "Free shipping is yours.", kopirovat: "Copy", kodZkopirovan: "Code copied.", emailTlacitko: "Email me this look", emailNadpis: "We'll email you the look", emailText: "A picture of the model and a link that opens it any time — one tap puts it in your cart.", emailUlozNadpis: "Save this look for later?", emailUlozText: "We'll email it to you — a picture and a link to come back to it any time.", emailPole: "Your email", emailSouhlas: "I agree to receive emails", emailPodminky: "terms", emailTlacitkoSub: "A picture and a link that puts the look in your cart", emailOdeslat: "Send", emailOdesilam: "Sending…", emailZrusit: "Not now", emailZavritBez: "Close without saving", emailHotovo: "Done — the look is on its way to %e.", emailSpatne: "Please check the email address.", emailChyba: "Sending failed. Please try again.", odhlaseno: "Done — no more reminders from the fitting room.", zavritOkno: "Close"
     }
   };
 
@@ -1487,11 +1487,17 @@ const TEMPLATE = String.raw`
     + "touch-action:pan-y;user-select:none;-webkit-user-select:none}"
     /* Bod je malý a průsvitný: má upozornit, ne zakrýt model. Cíl pro prst je větší, než co je vidět */
     /* Bod s popiskem — samotné „+" nikdo nepoznal, co přidá (Patrik, 5. 12.) */
-    + ".qkb-bod{position:absolute;transform:translate(-50%,-50%);height:24px;padding:0 9px 0 7px;gap:3px;"
-    + "border:1.5px solid rgba(255,255,255,.95);border-radius:999px;background:rgba(24,24,27,.72);color:#fff;cursor:pointer;"
-    + "font-size:11px;font-weight:600;line-height:1;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;"
-    + "box-shadow:0 1px 4px rgba(0,0,0,.2)}"
-    + ".qkb-bod b{font-size:13px;font-weight:700}"
+    + ".qkb-bod{position:absolute;transform:translate(-50%,-50%);width:18px;height:18px;padding:0;"
+    + "border:1.5px solid rgba(255,255,255,.95);border-radius:999px;background:rgba(24,24,27,.55);color:#fff;cursor:pointer;"
+    + "font-size:13px;font-weight:600;line-height:1;display:inline-flex;align-items:center;justify-content:center;"
+    + "box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .15s,background .15s}"
+    + ".qkb-bod[data-svit],.qkb-bod:hover{background:#18181b;transform:translate(-50%,-50%) scale(1.25)}"
+    + ".qkb-pridavky{position:absolute;left:6px;top:6px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:5px;line-height:1}"
+    + ".qkb-pridavek{display:inline-flex;align-items:center;gap:4px;padding:6px 10px 6px 8px;border:1px solid rgba(24,24,27,.12);"
+    + "border-radius:999px;background:rgba(255,255,255,.92);color:#18181b;font:inherit;font-size:12px;font-weight:600;cursor:pointer;"
+    + "white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.08);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}"
+    + ".qkb-pridavek b{font-size:14px;font-weight:700;line-height:1}"
+    + ".qkb-pridavek[data-svit],.qkb-pridavek:hover{background:#18181b;border-color:#18181b;color:#fff}"
     + ".qkb-bod::after{content:'';position:absolute;inset:-8px;border-radius:999px}"
     + ".qkb-bod:focus-visible{outline:2px solid #2563eb;outline-offset:2px}"
     + "@media (prefers-reduced-motion:no-preference){.qkb-bod{animation:qkbTik 2.6s ease-in-out infinite}}"
@@ -1629,7 +1635,7 @@ const TEMPLATE = String.raw`
     + ".qkb-platno[data-lupa='1']:active canvas{cursor:grabbing}"
     + ".qkb-prepinac .qkb-chip{border:0;padding:6px 11px}"
     + ".qkb-upravuji .qkb-pravy>:not(.qkb-zavoj),.qkb-upravuji .qkb-vzhledy,.qkb-upravuji .qkb-pata,"
-    + ".qkb-upravuji .qkb-chip-hlavni,.qkb-upravuji .qkb-bod{display:none}"
+    + ".qkb-upravuji .qkb-chip-hlavni,.qkb-upravuji .qkb-bod,.qkb-upravuji .qkb-pridavky{display:none}"
     + ".qkb-zavoj{display:flex;flex-direction:column;min-height:100%;background:#fff}"
     + ".qkb-panel-hlava{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #f0f0f2}"
     + ".qkb-panel-hlava h2{margin:0;font-size:15px;font-weight:600}"
@@ -1684,22 +1690,20 @@ const TEMPLATE = String.raw`
     + ".qkb-poslat-email{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:11px 14px;border:1px solid #e4e4e7;"
     + "border-radius:12px;background:#f4f4f5;color:#18181b;font:inherit;text-align:left;cursor:pointer}"
     + ".qkb-poslat-email:hover{background:#ececef;border-color:#d4d4d8}"
-    + ".qkb-poslat-ikona{flex:0 0 auto;width:34px;height:34px;border-radius:10px;background:#18181b;color:#fff;display:inline-flex;"
-    + "align-items:center;justify-content:center;font-size:17px;line-height:1}"
+    + ".qkb-poslat-ikona{flex:0 0 auto;width:40px;height:40px;border-radius:999px;background:#fff;color:#18181b;display:inline-flex;"
+    + "align-items:center;justify-content:center;box-shadow:0 0 0 1px rgba(24,24,27,.08),0 2px 6px rgba(24,24,27,.08)}"
+    + ".qkb-poslat-ikona svg{display:block}"
     + ".qkb-poslat-text{display:flex;flex-direction:column;gap:2px;min-width:0}"
     + ".qkb-poslat-text b{font-size:14.5px;font-weight:650}"
     + ".qkb-poslat-text span{font-size:12.5px;color:#52525b}"
     + ".qkb-email form{display:flex;flex-direction:column;gap:10px}"
     + ".qkb-email-pole{width:100%;box-sizing:border-box;min-height:48px;padding:12px 14px;border:1px solid #d4d4d8;border-radius:12px;font:inherit;font-size:16px}"
     + ".qkb-email-pole:focus{outline:2px solid #18181b;outline-offset:1px}"
-    + ".qkb-email-souhlas{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1.5px solid #e4e4e7;border-radius:12px;"
-    + "font-size:14px;line-height:1.4;color:#27272a;cursor:pointer;background:#fff;transition:border-color .15s,background .15s}"
-    + ".qkb-email-souhlas:hover{border-color:#a1a1aa}"
-    + ".qkb-email-souhlas[data-zaskrtnuto='1']{border-color:#18181b;background:#fafafa}"
-    + ".qkb-email-souhlas input{width:22px;height:22px;margin:0;flex:0 0 auto;accent-color:#18181b}"
-    + ".qkb-email-souhlas-telo{display:flex;flex-direction:column;gap:3px}"
-    + ".qkb-email-souhlas-telo b{font-weight:650}"
-    + ".qkb-email-souhlas-nabidka{color:#166534;font-weight:600}"
+    + ".qkb-email-souhlas{display:flex;gap:10px;align-items:flex-start;padding:4px 2px;font-size:14px;line-height:1.4;color:#27272a;cursor:pointer}"
+    + ".qkb-email-souhlas input{width:22px;height:22px;margin:0;flex:0 0 auto;accent-color:#18181b;cursor:pointer}"
+    + ".qkb-email-souhlas-telo{padding-top:1px}"
+    + ".qkb-email-souhlas-telo a{color:inherit;text-decoration:underline;text-underline-offset:2px}"
+    + ".qkb-email-souhlas-nabidka{display:block;margin-top:2px;color:#166534;font-weight:600}"
     + ".qkb-email-pozn{margin-top:-4px}"
     + ".qkb-email-chyba{min-height:0;font-size:13px;color:#b91c1c}"
     + ".qkb-email-chyba:empty{display:none}"
@@ -1847,8 +1851,15 @@ const TEMPLATE = String.raw`
     if (!okno) return;
     var misto = okno.querySelector(".qkb-platno");
     if (!misto) return;
-    var stare = misto.querySelectorAll(".qkb-bod");
+    var stare = misto.querySelectorAll(".qkb-bod,.qkb-pridavky");
     for (var s = 0; s < stare.length; s++) stare[s].parentNode.removeChild(stare[s]);
+    /*
+     * Patrik (6. 12.): popisky „+ Kšandy", „+ Kapesníček" přímo na modelu
+     * zakrývaly příliš. Na modelu je teď jen malý bod (kde to sedí) a co se
+     * přidá, říkají štítky v rohu nad ramenem — tam je jen pozadí.
+     * Najetí na štítek bod zvýrazní a naopak.
+     */
+    var pridavky = el("div", "qkb-pridavky");
     var v = vzhled();
     var vrstvy = katalog().vrstvy || [];
     var sako = sakoNaModelu(v);
@@ -1864,12 +1875,22 @@ const TEMPLATE = String.raw`
        * zákazník je; vyměnit se dá v seznamu „Na modelu".
        */
       if (obsazeno) continue;
-      var b = tlac("qkb-bod", null, (function (typ) {
+      var otevri = (function (typ) {
         return function (e) { e.stopPropagation(); otevriVyber(typ); };
-      })(def.typ));
-      b.appendChild(el("b", null, "+"));
-      b.appendChild(document.createTextNode(def.typ === "kravata" ? t("kravataKus") : def.typ === "ksandy" ? t("ksandyMn")
+      })(def.typ);
+      var b = tlac("qkb-bod", "+", otevri);
+      var stitek = tlac("qkb-pridavek", null, otevri);
+      stitek.appendChild(el("b", null, "+"));
+      stitek.appendChild(document.createTextNode(def.typ === "kravata" ? t("kravataKus") : def.typ === "ksandy" ? t("ksandyMn")
         : def.typ === "kapesnicek" ? t("kapesnicek") : nazevVrstvy(def.typ)));
+      stitek.setAttribute("data-typ", def.typ);
+      (function (bod, st) {
+        var zap = function () { bod.setAttribute("data-svit", "1"); st.setAttribute("data-svit", "1"); };
+        var vyp = function () { bod.removeAttribute("data-svit"); st.removeAttribute("data-svit"); };
+        st.addEventListener("mouseenter", zap); st.addEventListener("mouseleave", vyp);
+        bod.addEventListener("mouseenter", zap); bod.addEventListener("mouseleave", vyp);
+      })(b, stitek);
+      pridavky.appendChild(stitek);
       /*
        * Místo bodu: ze změřených bodů postavy (límec, rameno, kapsa), a
        * když nejsou, z odhadu v katalogu. Přepočítá se do výřezu, který
@@ -1898,6 +1919,7 @@ const TEMPLATE = String.raw`
       b.setAttribute("aria-label", popis);
       misto.appendChild(b);
     }
+    if (pridavky.firstChild) misto.appendChild(pridavky);
     rozestupBodu(misto);
   }
 
@@ -2284,7 +2306,11 @@ const TEMPLATE = String.raw`
     blok.appendChild(tlac("qkb-pridat", "＋ " + t(naModelu.length ? "pridatDalsi" : "pridatDoplnek"), function () { otevriVyber(""); }));
     if (emailZapnuty() && naModelu.length) {
       var posl = tlac("qkb-poslat-email", null, function () { otevriEmail(false); });
-      posl.appendChild(el("span", "qkb-poslat-ikona", "✉"));
+      var ikona = el("span", "qkb-poslat-ikona");
+      ikona.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" '
+        + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/>'
+        + '<path d="m4 7.5 7.1 5.2a1.6 1.6 0 0 0 1.8 0L20 7.5"/></svg>';
+      posl.appendChild(ikona);
       var poslText = el("span", "qkb-poslat-text");
       poslText.appendChild(el("b", null, t("emailTlacitko")));
       poslText.appendChild(el("span", null, t("emailTlacitkoSub")));
@@ -3377,23 +3403,30 @@ const TEMPLATE = String.raw`
     var nabidka = proJazyk((prodej().email || {}).pobidka);
     var souhlasText = proJazyk((prodej().email || {}).souhlas) || t("emailSouhlas");
     /*
-     * Souhlas jako karta, na kterou se klepne celá. Patrik (6. 12.): text
-     * má znít jako svolení k připomínce, ne jako „pošleme dvacet mailů" —
-     * proto i kolik jich nejvýš přijde a že to jde zrušit.
+     * Jednoduchý souhlas se zasíláním e-mailů a odkaz na podmínky (adresa
+     * z nastavení aplikace). Patrik (6. 12.): zákazník nemá dopředu číst,
+     * kolik připomínek přijde — stačí svolení a podmínky po ruce.
      */
     var lbl = el("label", "qkb-email-souhlas");
     var box = document.createElement("input");
     box.type = "checkbox";
     lbl.appendChild(box);
     var souhlasTelo = el("span", "qkb-email-souhlas-telo");
-    souhlasTelo.appendChild(el("b", null, souhlasText));
-    var kolik = Number((prodej().email || {}).pripominek) || 0;
+    souhlasTelo.appendChild(document.createTextNode(souhlasText));
+    var podminky = proJazyk((prodej().email || {}).podminky);
+    if (/^https?:\/\//i.test(podminky)) {
+      souhlasTelo.appendChild(document.createTextNode(" ("));
+      var odkazP = document.createElement("a");
+      odkazP.href = podminky;
+      odkazP.target = "_blank";
+      odkazP.rel = "noopener";
+      odkazP.textContent = t("emailPodminky");
+      souhlasTelo.appendChild(odkazP);
+      souhlasTelo.appendChild(document.createTextNode(")"));
+    }
     if (nabidka) souhlasTelo.appendChild(el("span", "qkb-email-souhlas-nabidka", nabidka));
-    if (kolik > 0) souhlasTelo.appendChild(el("span", "qkb-sub", t("emailKolik", { n: kolik })));
     lbl.appendChild(souhlasTelo);
-    box.addEventListener("change", function () { lbl.setAttribute("data-zaskrtnuto", box.checked ? "1" : "0"); });
     form.appendChild(lbl);
-    form.appendChild(el("div", "qkb-sub qkb-email-pozn", t("emailJenJeden")));
     var chyba = el("div", "qkb-email-chyba");
     chyba.setAttribute("role", "alert");
     form.appendChild(chyba);

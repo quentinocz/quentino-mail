@@ -197,7 +197,7 @@ try {
         doprava: { cz: 1500, sk: 60, en: 60 },
         email: {
           url: 'http://localhost:4324/sb', klic: 'anon-zkouska', tabulka: 'quentino_kabina_zajemci', odhlaseni: 'quentino_kabina_odhlaseni',
-          souhlas: { cz: 'Ano, můžete mi tenhle vzhled připomenout', sk: '', en: '' }, pripominek: 2,
+          souhlas: { cz: 'Souhlasím se zasíláním e-mailů', sk: '', en: '' }, podminky: { cz: 'https://www.quentino.cz/podminky', sk: '', en: '' },
           pobidka: { cz: 'Pošleme vám k němu i slevu.', sk: '', en: '' }
         }
       }
@@ -3245,6 +3245,15 @@ for (const okno of OKNA) {
    * Na obsazeném místě bod není. Fajfka ležela přímo na uzlu kravaty a
    * zakrývala to, kvůli čemu tu zákazník je (Patrik, 23. 11.).
    */
+  const stitky = await page.evaluate(() => {
+    const c = document.querySelector('.qkb-platno canvas').getBoundingClientRect();
+    return [...document.querySelectorAll('.qkb-pridavek')].map(one => {
+      const r = one.getBoundingClientRect();
+      return { text: one.textContent.trim(), vlevo: r.right < c.left + c.width * 0.5, nahore: r.bottom < c.top + c.height * 0.35, bod: one.getAttribute('data-typ') };
+    });
+  });
+  say('  co se přidá, říkají štítky v rohu (na modelu jen malý bod)',
+    stitky.length === body.length && stitky.every(one => one.vlevo && one.nahore && /^\+/.test(one.text)), JSON.stringify(stitky));
   say('  a obsazené místo (kravata) bodem nezakrývá',
     !body.some(one => one.typ === 'kravata'), body.map(one => one.typ).join(' · '));
 
@@ -3866,9 +3875,13 @@ for (const okno of OKNA) {
   }));
   say('  zavření s vybranými kusy nabídne „Uložit si vzhled na později?" (souhlas nezaškrtnutý)',
     /Uložit si vzhled/.test(ulozit.nadpis) && ulozit.otevreno === 'flex' && ulozit.zaskrtnuto === false, JSON.stringify(ulozit));
-  const karta = await prodejStr.evaluate(() => (document.querySelector('.qkb-email-souhlas')?.textContent ?? '').replace(/\s+/g, ' ').trim());
-  say('  souhlas je karta: svolení, nabídka slevy a kolik připomínek nejvýš přijde',
-    /můžete mi tenhle vzhled připomenout/.test(karta) && /Nejvýš 2×/.test(karta) && /slevu/.test(karta), karta);
+  const karta = await prodejStr.evaluate(() => ({
+    text: (document.querySelector('.qkb-email-souhlas')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    podminky: document.querySelector('.qkb-email-souhlas a')?.getAttribute('href') ?? ''
+  }));
+  say('  souhlas je jednoduchý: se zasíláním e-mailů a odkaz na podmínky (bez počtu připomínek)',
+    /Souhlasím se zasíláním e-mailů/.test(karta.text) && /podmínky/.test(karta.text) && karta.podminky === 'https://www.quentino.cz/podminky'
+      && !/Nejvýš|jen tenhle jeden/.test(karta.text), `${karta.text} · ${karta.podminky}`);
   await prodejStr.locator('.qkb-email-pole').fill('spatna-adresa');
   await prodejStr.locator('.qkb-email .qkb-dotaz-hlavni').click();
   await prodejStr.waitForTimeout(200);

@@ -113,7 +113,7 @@ export interface Kabina {
 export interface KabinaProdejWeb {
   stupne: { kusu: number; sleva: Record<string, string>; kod: Record<string, string> }[];
   doprava: Record<string, number>;
-  email?: { url: string; klic: string; tabulka: string; odhlaseni: string; souhlas: Record<string, string>; pobidka: Record<string, string>; pripominek?: number };
+  email?: { url: string; klic: string; tabulka: string; odhlaseni: string; souhlas: Record<string, string>; pobidka: Record<string, string>; podminky?: Record<string, string> };
 }
 
 export interface KabinaNastaveni {

@@ -285,14 +285,18 @@ export default function KabinaProdejPanel() {
 
         <h4>V kabině</h4>
         <div className="zk-prodej-mrizka zk-prodej-siroke">
-          <label><span>Zaškrtávátko připomínek</span>
-            {textPole(n.email.souhlas, t => zmenEmail({ souhlas: t }), 'Připomeňte mi vzhled, kdybych váhal(a).')}</label>
+          <label><span>Text souhlasu</span>
+            {textPole(n.email.souhlas, t => zmenEmail({ souhlas: t }), 'Souhlasím se zasíláním e-mailů')}</label>
+          <label><span>Odkaz na podmínky (u souhlasu jako „podmínky")</span>
+            {textPole(n.email.podminky, t => zmenEmail({ podminky: t }), 'https://www.quentino.cz/zpracovani-osobnich-udaju')}</label>
           <label><span>Věta za ním (nepovinná)</span>
             {textPole(n.email.pobidka, t => zmenEmail({ pobidka: t }), 'Pošleme vám k němu i slevu.')}</label>
         </div>
         <p className="desc">
-          Zaškrtávátko je vždycky nezaškrtnuté — připomínky jsou marketing a potřebují výslovný souhlas.
-          Věta o slevě zvedne počet souhlasů, ale pište ji jen tehdy, když připomínka se slevou opravdu odejde.
+          Zaškrtávátko je vždycky nezaškrtnuté — připomínky jsou marketing a potřebují výslovný souhlas;
+          bez něj odejde jen e-mail se vzhledem. Odkaz na podmínky dejte na stránku o zpracování osobních
+          údajů (pro každý jazyk vlastní). Věta o slevě zvedne počet souhlasů, ale pište ji jen tehdy,
+          když připomínka se slevou opravdu odejde.
         </p>
 
         <h4>E-mail se vzhledem (odchází hned)</h4>

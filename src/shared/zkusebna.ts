@@ -1877,8 +1877,10 @@ export interface KabinaProdej {
     /** „Quentino <kabina@quentino.cz>" — doména musí být ověřená v Resendu. */
     odesilatel: string;
     odpovedet: string;
-    /** Zaškrtávátko pro připomínky (nezaškrtnuté). */
+    /** Zaškrtávátko se souhlasem se zasíláním e-mailů (nezaškrtnuté). */
     souhlas: KabinaTexty;
+    /** Odkaz na podmínky (zpracování osobních údajů) — u souhlasu v kabině. */
+    podminky: KabinaTexty;
     /** Věta za souhlasem, třeba „Pošleme vám k tomu slevu." */
     pobidka: KabinaTexty;
     /** E-mail se vzhledem — odchází hned. */

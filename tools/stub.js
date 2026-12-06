@@ -215,7 +215,8 @@
       doprava: { cz: 1500, sk: 60, en: 60 },
       email: {
         zapnuto: true, odesilatel: 'Quentino <kabina@quentino.cz>', odpovedet: 'info@quentino.cz',
-        souhlas: { cz: 'Připomeňte mi vzhled, kdybych váhal(a).', sk: 'Pripomeňte mi vzhľad.', en: 'Remind me.' },
+        souhlas: { cz: 'Souhlasím se zasíláním e-mailů', sk: 'Súhlasím so zasielaním e-mailov', en: 'I agree to receive emails' },
+        podminky: { cz: 'https://www.quentino.cz/podminky', sk: '', en: '' },
         pobidka: { cz: '', sk: '', en: '' },
         uvod: { predmet: { cz: 'Váš vzhled ze zkušební kabiny', sk: 'Váš vzhľad', en: 'Your look' }, text: { cz: 'Tady je vzhled…', sk: 'Tu je…', en: 'Here…' } },
         kroky: [

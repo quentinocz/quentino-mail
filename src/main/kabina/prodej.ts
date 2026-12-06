@@ -106,11 +106,8 @@ export function vychoziProdej(): KabinaProdej {
       zapnuto: false,
       odesilatel: '',
       odpovedet: '',
-      souhlas: tx(
-        'Ano, můžete mi tenhle vzhled připomenout',
-        'Áno, tento vzhľad mi môžete pripomenúť',
-        'Yes, you may remind me about this look'
-      ),
+      souhlas: tx('Souhlasím se zasíláním e-mailů', 'Súhlasím so zasielaním e-mailov', 'I agree to receive emails'),
+      podminky: tx('', '', ''),
       pobidka: tx('', '', ''),
       uvod: {
         predmet: tx('Váš vzhled ze zkušební kabiny', 'Váš vzhľad zo skúšobnej kabínky', 'Your look from the fitting room'),
@@ -181,6 +178,7 @@ export function nastaveniProdeje(): KabinaProdej {
       odesilatel: text(e.odesilatel ?? z.email.odesilatel, 200),
       odpovedet: text(e.odpovedet ?? z.email.odpovedet, 200),
       souhlas: texty(e.souhlas, z.email.souhlas, 300),
+      podminky: texty(e.podminky, z.email.podminky, 400),
       pobidka: texty(e.pobidka, z.email.pobidka, 200),
       uvod: {
         predmet: texty(e.uvod?.predmet, z.email.uvod.predmet, 200),
@@ -230,7 +228,7 @@ function resendKlic(): string {
  */
 export function prodejProKabinu(): {
   stupne: KabinaStupen[]; doprava: Record<KabinaTrh, number>;
-  email?: { url: string; klic: string; tabulka: string; odhlaseni: string; souhlas: KabinaTexty; pobidka: KabinaTexty; pripominek: number };
+  email?: { url: string; klic: string; tabulka: string; odhlaseni: string; souhlas: KabinaTexty; pobidka: KabinaTexty; podminky: KabinaTexty };
 } {
   const n = nastaveniProdeje();
   const p = pripojeni();
@@ -239,9 +237,7 @@ export function prodejProKabinu(): {
   if (n.email.zapnuto && p.url && p.anon) {
     out.email = {
       url: p.url, klic: p.anon, tabulka: TABULKA_ZAJEMCU, odhlaseni: TABULKA_ODHLASENI,
-      souhlas: n.email.souhlas, pobidka: n.email.pobidka,
-      /* Kolik připomínek nejvýš přijde — kabina to napíše k souhlasu */
-      pripominek: n.email.kroky.filter(k => k.zapnuto).length
+      souhlas: n.email.souhlas, pobidka: n.email.pobidka, podminky: n.email.podminky
     };
   }
   return out;
