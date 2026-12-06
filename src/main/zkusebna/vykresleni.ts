@@ -1124,6 +1124,21 @@ export async function vykresliKus(
         }
         if (bodu && ciziBodu / bodu > 0.04) primo = null;
       }
+      /*
+       * Motýlek přes pásky kšand (LXS120V89 — Patrik, 6. 12.: „proč se
+       * neořeže z fotky?"). Z fotky zůstane jen pruh s motýlkem (bezPasku)
+       * a vyřízne se jako samotný motýlek. Když by ve výřezu zůstalo
+       * moc barvy jiného kusu, kontrola ho zahodí jako dřív.
+       */
+      if (!primo && sada) {
+        /*
+         * Barvou se tu nekontroluje: tmavý úplet motýlku a bordó pásek
+         * jsou ve stínech stejné a kontrola by zahodila i čistý motýlek.
+         * Pásky jsou pryč podle tvaru a tvar motýlku hlídá motylekZFotky.
+         */
+        const ocistene = cele.map(f => bezPasku(f)).filter((one): one is Obraz => !!one);
+        if (ocistene.length) primo = motylekZFotky(ocistene, tvarVyrezu);
+      }
     }
     /*
      * Kostrbatý obrys (Patrik, 5. 12.: bílý motýlek s kytičkami na
@@ -1671,6 +1686,120 @@ function masekMotylku(f: Obraz, klic?: Klic): Uint8Array[] {
  * zúží (lem bílého pozadí by svítil) a změkčí. Šířka podle šablony (tedy
  * rozměru z e-shopu), výška nejvýš o čtvrtinu větší, střed na uzlíku.
  */
+/**
+ * Bílé pozadí, které zůstalo na okraji výřezu (Patrik, 6. 12.: „stále
+ * jsou kousky bílého pozadí vidět" — PIOMJ46L, křídla uříznutá na kraji
+ * fotky). Z okraje se odlupují vrstvy skoro bílých bodů, které jsou
+ * výrazně světlejší než látka; bílý motýlek se tak neokouše (jeho látka
+ * je stejně světlá jako pozadí a podmínkou neprojde).
+ */
+export function odbilOkraj(kus: Obraz): number {
+  const { sirka: w, vyska: h, body } = kus;
+  const jas = (i: number) => 0.3 * body[i] + 0.59 * body[i + 1] + 0.11 * body[i + 2];
+  const vzorky: number[] = [];
+  for (let p = 0; p < w * h; p += 5) if (body[p * 4 + 3] > 200) vzorky.push(jas(p * 4));
+  if (vzorky.length < 50) return 0;
+  vzorky.sort((a, b) => a - b);
+  const med = vzorky[vzorky.length >> 1];
+  const hloubka = Math.max(3, Math.round(w / 60));
+  let celkem = 0;
+  for (let kolo = 0; kolo < hloubka; kolo++) {
+    const pryc: number[] = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      if (body[p * 4 + 3] === 0) continue;
+      const okraj = x === 0 || y === 0 || x === w - 1 || y === h - 1
+        || body[(p - 1) * 4 + 3] === 0 || body[(p + 1) * 4 + 3] === 0 || body[(p - w) * 4 + 3] === 0 || body[(p + w) * 4 + 3] === 0;
+      if (!okraj) continue;
+      const i = p * 4;
+      const mn = Math.min(body[i], body[i + 1], body[i + 2]);
+      const mx = Math.max(body[i], body[i + 1], body[i + 2]);
+      if (jas(i) > med + 26 && mn > 195 && mx - mn < 40) pryc.push(p);
+    }
+    if (!pryc.length) break;
+    for (const p of pryc) body[p * 4 + 3] = 0;
+    celkem += pryc.length;
+  }
+  return celkem;
+}
+
+/**
+ * Fotka sady jen s pruhem, ve kterém leží motýlek. Pásky kšand jdou přes
+ * celou fotku shora dolů a motýlek leží přes ně; nad ním a pod ním se
+ * pásky přebarví na pozadí (barvou se odlišit nedají — tmavý úplet
+ * motýlku a bordó pásek jsou ve stínech stejné). Za křídly je pásek
+ * schovaný, uzlík leží mezi pásky — co zbude, je motýlek sám.
+ */
+export function bezPasku(f: Obraz): Obraz | null {
+  const { sirka: w, vyska: h } = f;
+  const pozadi = px.pozadiOdKraje(f, 26);
+  const delky = new Int32Array(w);
+  for (let x = 0; x < w; x++) {
+    let ted = 0; let nej = 0;
+    for (let y = 0; y < h; y++) { if (!pozadi[y * w + x]) { ted += 1; nej = Math.max(nej, ted); } else ted = 0; }
+    delky[x] = nej;
+  }
+  /* Sloupce pásku i s okrajem (vyhlazená hrana pásku má přerušený sloupec) */
+  const jePasek = new Uint8Array(w);
+  const k = Math.max(2, Math.round(w * 0.012));
+  let pasku = 0;
+  for (let x = 0; x < w; x++) {
+    if (delky[x] <= h * 0.55) continue;
+    pasku += 1;
+    for (let d = -k; d <= k; d++) if (x + d >= 0 && x + d < w) jePasek[x + d] = 1;
+  }
+  if (!pasku) return null;
+  const pasek = (x: number) => jePasek[x] === 1;
+  const sirkaRadku = (y: number) => { let n = 0; for (let x = 0; x < w; x++) if (!pozadi[y * w + x] && !pasek(x)) n += 1; return n; };
+  const sirky = new Int32Array(h);
+  let nej = 0; let radek = -1;
+  for (let y = 0; y < h; y++) { sirky[y] = sirkaRadku(y); if (sirky[y] > nej) { nej = sirky[y]; radek = y; } }
+  if (radek < 0 || nej < w * 0.15) return null;
+  let y0 = radek; let y1 = radek;
+  while (y0 > 0 && sirky[y0 - 1] > nej * 0.3) y0 -= 1;
+  while (y1 < h - 1 && sirky[y1 + 1] > nej * 0.3) y1 += 1;
+  const okraj = Math.round(h * 0.01);
+  y0 = Math.max(0, y0 - okraj); y1 = Math.min(h - 1, y1 + okraj);
+  /* Barva pozadí: průměr bodů pozadí */
+  const c = [0, 0, 0]; let n = 0;
+  for (let i = 0; i < pozadi.length; i += 3) if (pozadi[i]) { c[0] += f.body[i * 4]; c[1] += f.body[i * 4 + 1]; c[2] += f.body[i * 4 + 2]; n += 1; }
+  if (!n) return null;
+  /*
+   * Ve sloupcích pásku platí výška motýlku podle sousedních sloupců bez
+   * pásku (horní a dolní hrana křídla) — kus pásku nad a pod křídlem
+   * uvnitř pruhu taky pryč, jinak by křídla vyšla hranatá.
+   */
+  const horni = new Int32Array(w).fill(-1);
+  const dolni = new Int32Array(w).fill(-1);
+  for (let x = 0; x < w; x++) {
+    if (pasek(x)) continue;
+    for (let y = y0; y <= y1; y++) if (!pozadi[y * w + x]) { if (horni[x] < 0) horni[x] = y; dolni[x] = y; }
+  }
+  const meze = (x: number): [number, number] | null => {
+    let l = x - 1; while (l >= 0 && (pasek(l) || horni[l] < 0)) l -= 1;
+    let r = x + 1; while (r < w && (pasek(r) || horni[r] < 0)) r += 1;
+    if (l < 0 && r >= w) return null;
+    if (l < 0) return [horni[r], dolni[r]];
+    if (r >= w) return [horni[l], dolni[l]];
+    const t = (x - l) / (r - l);
+    return [Math.round(horni[l] + (horni[r] - horni[l]) * t), Math.round(dolni[l] + (dolni[r] - dolni[l]) * t)];
+  };
+  const out = novyObraz(w, h);
+  out.body.set(f.body);
+  const smaz = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    out.body[i] = c[0] / n; out.body[i + 1] = c[1] / n; out.body[i + 2] = c[2] / n; out.body[i + 3] = 255;
+  };
+  for (let x = 0; x < w; x++) {
+    const mz = pasek(x) ? meze(x) : null;
+    for (let y = 0; y < h; y++) {
+      if (y < y0 || y > y1) { smaz(x, y); continue; }
+      if (pasek(x) && (!mz || y < mz[0] || y > mz[1])) smaz(x, y);
+    }
+  }
+  return out;
+}
+
 export function motylekZFotky(fotky: Obraz[], sablona: Obraz, klic?: Klic): Obraz | null {
   const { sirka: W, vyska: H } = sablona;
   const ms = new Uint8Array(W * H);
@@ -1770,6 +1899,7 @@ export function motylekZFotky(fotky: Obraz[], sablona: Obraz, klic?: Klic): Obra
       else { kus.body[ci] = Math.max(0, kus.body[ci] - p); kus.body[ci + 2] = Math.max(0, kus.body[ci + 2] - p); }
     }
   }
+  odbilOkraj(kus);
   /* Pod průhledný lem barva látky, ne bílé pozadí fotky — jinak by okraj po zmenšení světlal */
   let platna = new Uint8Array(o.w * o.h);
   for (let i = 0; i < platna.length; i++) platna[i] = kus.body[i * 4 + 3] > 0 ? 1 : 0;
@@ -1895,6 +2025,12 @@ async function zeSamostatneho(
     jeho = najdi();
   }
   if (!jeho) return null;
+  /*
+   * Samostatný motýlek nakreslený jen tvarem šablony (fotka nešla vyříznout —
+   * PMKV89 leží na kapesníčku) nemá před sadou přednost: sada se zkusí
+   * vyříznout ze svých fotek (motýlek přes pásky jde, LXS120V89).
+   */
+  if (kus.typ === 'kravata' && String(kus.varianta).startsWith('motylek') && (jeho.model === 'vzorek' || jeho.model === 'uplet')) return null;
   const stare = store.vykresleni(kod).find(one => one.cast === cast && one.postava === postavaId);
   if (stare && stare.stav === 'schvaleno' && !moznosti.nahradit) {
     return { kod, cast, postava: postavaId, stav: 'schvaleno', potiz: '' };

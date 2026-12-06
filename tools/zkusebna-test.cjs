@@ -2942,6 +2942,39 @@ console.log('\nskript pro e-shop');
   ok('kravata s plameňáky: látka obsahuje motiv, ne jen modrý podklad',
     ruzovych / (lm.obraz.sirka * lm.obraz.vyska) > 0.03, `${Math.round(ruzovych / (lm.obraz.sirka * lm.obraz.vyska) * 100)} % motivu`);
 
+  /* Bílé pozadí na okraji výřezu (PIOMJ46L) pryč, bílý motýlek zůstane celý */
+  {
+    const vk = require(path.join(DIST, 'zkusebna/vykresleni.js'));
+    const udelej = (latka) => {
+      const o = png.novyObraz(200, 100);
+      for (let y = 0; y < 100; y++) for (let x = 0; x < 200; x++) {
+        const i = (y * 200 + x) * 4;
+        const c = x < 5 || x >= 195 ? [252, 252, 250] : latka;
+        o.body[i] = c[0]; o.body[i + 1] = c[1]; o.body[i + 2] = c[2]; o.body[i + 3] = 255;
+      }
+      return o;
+    };
+    const krem = udelej([232, 212, 160]);
+    vk.odbilOkraj(krem);
+    const bily = udelej([246, 246, 244]);
+    vk.odbilOkraj(bily);
+    ok('bílý proužek pozadí na kraji výřezu motýlku zmizí, bílý motýlek zůstane celý',
+      krem.body[(50 * 200 + 2) * 4 + 3] === 0 && krem.body[(50 * 200 + 10) * 4 + 3] === 255 && bily.body[(50 * 200 + 2) * 4 + 3] === 255);
+    /* Motýlek přes pásky kšand: nad a pod ním pásky pryč */
+    const sada = png.novyObraz(400, 400);
+    for (let y = 0; y < 400; y++) for (let x = 0; x < 400; x++) {
+      const i = (y * 400 + x) * 4;
+      const pasek = (x >= 120 && x < 150) || (x >= 250 && x < 280);
+      const motylek = y >= 80 && y < 160 && x >= 70 && x < 330;
+      const c = motylek ? [60, 55, 45] : pasek ? [70, 30, 45] : [255, 255, 255];
+      sada.body[i] = c[0]; sada.body[i + 1] = c[1]; sada.body[i + 2] = c[2]; sada.body[i + 3] = 255;
+    }
+    const bez = vk.bezPasku(sada);
+    const bod = (x, y) => bez.body[(y * 400 + x) * 4];
+    ok('sada: z fotky zůstane jen motýlek, pásky nad a pod ním jsou pozadí',
+      !!bez && bod(135, 30) > 200 && bod(135, 300) > 200 && bod(200, 120) < 100 && bod(135, 120) < 100);
+  }
+
   /* Motýlek ležící na kapesníčku (PMKV89): látka z motýlku nahoře, ne z širšího kapesníčku pod ním */
   {
     const foto = png.novyObraz(600, 600);
