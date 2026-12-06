@@ -9,7 +9,8 @@ import { getSetting, setSetting } from '../db';
 import { listProducts } from '../products';
 import { getDb } from '../db';
 import {
-  ZkProdukt, ZkVek, ZkVrstvaTyp, ZK_VRSTVY, sablonaPro, variantaPodleRozmeru, vrstvaDef
+  ZkProdukt, ZkVek, ZkVrstvaTyp, ZK_VRSTVY, sablonaPro, variantaPodleRozmeru, vrstvaDef,
+  type ZkDvojiceVek,
 } from '../../shared/zkusebna';
 import { getField, productParameters } from '../ptrans/xml';
 import { Obraz, nacti, novyObraz, uloz } from './png';
@@ -547,6 +548,72 @@ export function samostatnyKus(kod: string, cast: number): { kod: string; cast: n
   return null;
 }
 
+/**
+ * Set „pro tátu a syna" (TASKMBA03) = pánský set (PST120BA03) a dětský
+ * (DST70BA03) v jednom balení. Patrik (6. 12.): „sety pro tátu a syna by
+ * mohly použít již vykreslené sety pro muže a pro chlapce… a založit dva
+ * vzhledy dospělý/dětský". Na dospělém modelu se kreslí jako pánský, na
+ * dětském jako dětský — oba se prodávají i samostatně a mají čisté fotky.
+ * Null, když protějšky v katalogu nejsou (nebo nejsou zařazené).
+ */
+export function dvojiceSady(kod: string): { dospely: string; dite: string } | null {
+  const K = String(kod || '').toUpperCase();
+  const m = /^TASKM(BA|L|Q|)(\d+)(R?)$/.exec(K);
+  if (!m) return null;
+  const rada = m[1] || 'M';
+  /* TASKM02 ↔ PST120M2, TASKMBA05 ↔ PST120BA05R — zkouší se i bez nuly a s R */
+  const cisla = [...new Set([m[2], String(Number(m[2]))])];
+  const kandidati = (zaklad: string) => {
+    const out: string[] = [];
+    for (const n of cisla) out.push(`${zaklad}${rada}${n}${m[3]}`, `${zaklad}${rada}${n}R`);
+    return out;
+  };
+  const najdi = (zaklad: string) => kandidati(zaklad).find(k => !!radekVyrobku(k)?.typ) ?? null;
+  const dospely = najdi('PST120');
+  const dite = najdi('DST70');
+  return dospely && dite ? { dospely, dite } : null;
+}
+
+/** Kus protějšku, který odpovídá kusu setu (podle druhu, ne pořadí). */
+export function kusDvojice(kodProtejsku: string, typ: ZkVrstvaTyp | '', cast: number, typHlavniho: ZkVrstvaTyp | ''): number | null {
+  const r = radekVyrobku(kodProtejsku);
+  if (!r || !r.typ) return null;
+  const hledany = cast < 0 ? typHlavniho : typ;
+  if (r.typ === hledany && cast < 0) return -1;
+  const i = (r.casti ?? []).findIndex(c => c.typ === hledany);
+  if (i >= 0) return i;
+  return r.typ === hledany ? -1 : null;
+}
+
+/**
+ * Set pro tátu a syna převezme zařazení, látky a schválení od pánského
+ * setu (dětský má stejné kusy, jen menší). Ukáže se v kabině, až jsou
+ * oba protějšky k vidění. Vrací, kolik setů se změnilo.
+ */
+export function prevezmiDvojice(): number {
+  zapomenRadkySamostatnych();
+  let zmeneno = 0;
+  for (const row of store.produktyRows()) {
+    const d = dvojiceSady(row.kod);
+    if (!d) continue;
+    const a = radekVyrobku(d.dospely);
+    const b = radekVyrobku(d.dite);
+    if (!a?.typ || !b?.typ) continue;
+    const ok = (r: store.ZkProduktRow) => !r.kontrola || r.schvaleno;
+    const kontrola = ok(a) && ok(b) ? '' : `Set pro tátu a syna — ukáže se, až budou schválené ${d.dospely} a ${d.dite}.`;
+    const novy: store.ZkProduktRow = {
+      ...row, typ: a.typ, varianta: a.varianta, hex: a.hex, vzorek: a.vzorek, vzorekCm: a.vzorekCm,
+      casti: (a.casti ?? []).map(c => ({ ...c })), meritko: a.meritko ?? 1, kontrola,
+      schvaleno: !!(a.schvaleno && b.schvaleno), variantaRucne: false
+    };
+    if (JSON.stringify(novy) === JSON.stringify(row)) continue;
+    store.zapisProdukt(novy);
+    zmeneno += 1;
+  }
+  zapomenRadkySamostatnych();
+  return zmeneno;
+}
+
 export async function zFotky(
   urls: string | string[],
   typ: ZkVrstvaTyp | '' = '',
@@ -1072,7 +1139,7 @@ export async function projdiKatalog(
         schvaleno: false
       });
       zarazeno += 1;
-      if ((!stare?.hex || staryVzorek) && produkt.image) {
+      if ((!stare?.hex || staryVzorek) && produkt.image && !/^TASKM/i.test(produkt.code)) {
         kBarve.push({ kod: produkt.code, url: produkt.image });
       }
     }
@@ -1136,6 +1203,8 @@ export async function projdiKatalog(
     setSetting('zkVzorkyKsandy', VERZE_KSAND);
     setSetting('zkVzorkyNazvu', VERZE_NAZVU);
   }
+  /* Sety pro tátu a syna až nakonec — berou z pánského setu, který právě dostal látky */
+  zarazeno += prevezmiDvojice();
 
   return { zarazeno, obarveno, nezarazeno: Math.max(0, kAi.length - zarazeno) };
 }
@@ -1173,6 +1242,8 @@ export function proVek(nazev: string, kategorie: string): ZkVek[] | undefined {
   if (/kojenec|miminko|baby|newborn/.test(t)) return ['kojenec', 'dite'];
   /* MINI motýlek je pro nejmenší — na kojence spíš než na školáka */
   if (/\bmini\b/.test(jmeno) && /detsk/.test(jmeno)) return ['kojenec', 'dite'];
+  /* Set pro tátu a syna: na dospělém i dětském modelu (dvojiceSady) */
+  if (/pro tatu a syna|pre otca a syna|otec a syn|father (and|&) son/.test(jmeno)) return ['dospely', 'dite'];
   if (/detsk|deti|pro deti|kids|child|junior/.test(jmeno)) return ['dite', 'kojenec'];
   /*
    * Co není dětské, je pro dospělého. Dřív to „platilo pro všechny"
@@ -1251,6 +1322,7 @@ export function proKabinu(limit = 400, vcetneKontroly = false, iVyprodane = fals
           cenaCislo: cenaNaCislo(produkt.price?.[trh] ?? '')
         };
       }
+      const dvojice = dvojiceProKabinu(produkt.code, row);
       out.push({
         kod: produkt.code,
         nazev: produkt.title?.cz ?? '',
@@ -1275,7 +1347,8 @@ export function proKabinu(limit = 400, vcetneKontroly = false, iVyprodane = fals
         velikosti: row.velikosti || velikostiSeznam.length > 1,
         skladem: produkt.stock == null || produkt.stock > 0,
         velikostiSeznam: velikostiSeznam.length > 1 ? velikostiSeznam : undefined,
-        proVek: proVek(produkt.title?.cz ?? '', produkt.category ?? ''),
+        proVek: dvojice ? ['dospely', 'dite'] : proVek(produkt.title?.cz ?? '', produkt.category ?? ''),
+        ...(dvojice ? { dvojice } : {}),
         ...(vyprodano ? { vyprodano: true } : {}),
         trhy: Object.keys(trhy).length > 0 ? trhy : undefined
       });
@@ -1283,6 +1356,33 @@ export function proKabinu(limit = 400, vcetneKontroly = false, iVyprodane = fals
     }
   }
   return out;
+}
+
+/**
+ * Jak set pro tátu a syna vypadá na kterém věku: varianty a látky
+ * protějšků (dětský motýlek je menší varianta). Kresby na modelu má set
+ * vlastní (převzaté), tady jsou jen pro kreslení bez nich.
+ */
+function dvojiceProKabinu(kod: string, row: store.ZkProduktRow): ZkProdukt['dvojice'] | undefined {
+  const d = dvojiceSady(kod);
+  if (!d) return undefined;
+  const vek = (k: string): ZkDvojiceVek | null => {
+    const r = radekVyrobku(k);
+    if (!r?.typ) return null;
+    const cm = (v: string, c?: number) => (v && (c ?? 0) >= 0 ? (c || 2.8) * (r.meritko || 1) : undefined);
+    return {
+      kod: k,
+      varianta: sjednotVariantu(r.typ as ZkVrstvaTyp, r.varianta), hex: r.hex, vzorek: r.vzorek, vzorekCm: cm(r.vzorek, r.vzorekCm),
+      casti: (row.casti ?? []).map((c, i) => {
+        const j = kusDvojice(k, c.typ, i, row.typ);
+        const z = j == null ? null : j < 0 ? r : r.casti?.[j];
+        return z ? { varianta: z.varianta || c.varianta, hex: z.hex, vzorek: z.vzorek, vzorekCm: cm(z.vzorek, z.vzorekCm) } : { varianta: c.varianta, hex: c.hex, vzorek: '' };
+      })
+    };
+  };
+  const a = vek(d.dospely);
+  const b = vek(d.dite);
+  return a && b ? { dospely: a, dite: b } : undefined;
 }
 
 export const __test = { zarad, bezDiakritiky, cenaNaCislo, rozmerZTextu, variantaZbozi, vzorekZFotky, zrcadli, rohVyrobku };

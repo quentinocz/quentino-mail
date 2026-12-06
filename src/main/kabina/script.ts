@@ -104,6 +104,10 @@ const TEMPLATE = String.raw`
       vyskaProc: "Podle výšky poradíme délku kšand.", zavritDelsi: "Zavřít — vzhled si pamatujeme",
       neniVKabine: "Tenhle kousek si v kabině zatím vyzkoušet nejde — připravujeme ho. Mezitím tu máte podobné:",
       novyVzhledDite: "Dětský kousek jsme dali na nový vzhled s dětským modelem.",
+      vedleSebe: "Vedle sebe", vedleSebeTip: "Ukázat vzhledy vedle sebe", jedenModel: "Jeden model",
+      tata: "Táta", syn: "Syn", zaOba: "%n · za oba",
+      dvojiceHlaska: "Set pro tátu a syna: oba modely jsou vedle sebe. Klepnutím vyberete, koho upravujete.",
+      pridanoK: "Přidáno ke vzhledu %n.", upravujete: "Upravujete: %n",
       novyVzhledDospely: "Pánský kousek jsme dali na nový vzhled s dospělým modelem.",
       sada: "sada", vSade: "Součást sady",
       priblizit: "Přiblížit", oddalit: "Oddálit", celyModel: "Celý model",
@@ -149,6 +153,10 @@ const TEMPLATE = String.raw`
       vyskaProc: "Podľa výšky poradíme dĺžku trakov.", zavritDelsi: "Zavrieť — vzhľad si pamätáme",
       neniVKabine: "Tento kúsok si v kabíne zatiaľ vyskúšať nedá — pripravujeme ho. Zatiaľ tu máte podobné:",
       novyVzhledDite: "Detský kúsok sme dali na nový vzhľad s detským modelom.",
+      vedleSebe: "Vedľa seba", vedleSebeTip: "Ukázať vzhľady vedľa seba", jedenModel: "Jeden model",
+      tata: "Otec", syn: "Syn", zaOba: "%n · za oboch",
+      dvojiceHlaska: "Set pre otca a syna: oba modely sú vedľa seba. Ťuknutím vyberiete, koho upravujete.",
+      pridanoK: "Pridané k vzhľadu %n.", upravujete: "Upravujete: %n",
       novyVzhledDospely: "Pánsky kúsok sme dali na nový vzhľad s dospelým modelom.",
       sada: "sada", vSade: "Súčasť sady",
       priblizit: "Priblížiť", oddalit: "Oddialiť", celyModel: "Celý model",
@@ -194,6 +202,10 @@ const TEMPLATE = String.raw`
       vyskaProc: "We use the height to suggest the braces length.", zavritDelsi: "Close — we keep your look",
       neniVKabine: "This one is not ready for the fitting room yet — we are working on it. Meanwhile, here are similar ones:",
       novyVzhledDite: "We put the kids' piece on a new look with a child model.",
+      vedleSebe: "Side by side", vedleSebeTip: "Show looks side by side", jedenModel: "Single model",
+      tata: "Dad", syn: "Son", zaOba: "%n · for both",
+      dvojiceHlaska: "Father and son set: both models are side by side. Tap one to choose who you are styling.",
+      pridanoK: "Added to look %n.", upravujete: "Styling: %n",
       novyVzhledDospely: "We put the men's piece on a new look with an adult model.",
       sada: "set", vSade: "Part of the set",
       priblizit: "Zoom in", oddalit: "Zoom out", celyModel: "Whole model",
@@ -406,10 +418,32 @@ const TEMPLATE = String.raw`
         kod: kod, sada: vse[i].kod, nazev: vse[i].nazev, url: vse[i].url, obrazek: vse[i].obrazek,
         cena: "", cenaCislo: 0, typ: c.typ, varianta: c.varianta, hex: c.hex,
         vzorek: c.vzorek, vzorekCm: c.vzorekCm, vzorekRoh: c.vzorekRoh, proVek: vse[i].proVek,
-        vykresleni: c.vykresleni
+        vykresleni: c.vykresleni,
+        dvojice: vse[i].dvojice ? {
+          dospely: vse[i].dvojice.dospely.casti[Number(dil[1])], dite: vse[i].dvojice.dite.casti[Number(dil[1])]
+        } : undefined
       };
     }
     return null;
+  }
+
+  /*
+   * Set pro tátu a syna (Patrik, 6. 12.): jeden produkt, na dospělém
+   * modelu pánský set, na dětském dětský (menší motýlek, jiná látka
+   * z čisté fotky). Kresby na modelu má set pro obě postavy; tady se
+   * podle věku vybere varianta a látka pro kreslení bez nich.
+   */
+  function zboziProVek(z, vek) {
+    if (!z || !z.dvojice) return z;
+    var h = z.dvojice[vek === "dospely" ? "dospely" : "dite"];
+    if (!h) return z;
+    var out = {};
+    for (var k in z) if (Object.prototype.hasOwnProperty.call(z, k)) out[k] = z[k];
+    out.varianta = h.varianta || z.varianta;
+    out.hex = h.hex || z.hex;
+    out.vzorek = h.vzorek || "";
+    out.vzorekCm = h.vzorekCm;
+    return out;
   }
 
   /** Je kus na modelu jen součástí sady (nekupuje se zvlášť)? */
@@ -620,7 +654,8 @@ const TEMPLATE = String.raw`
   function doTextu(v) {
     /* Místa po vlasech a vousech zůstávají prázdná: odkaz z loňska má
        v hlavičce sedm dílů a čte se podle pořadí */
-    var casti = [[v.vek, v.telo, v.vyskaCm, "-", "-", "-", v.sako || "auto"].join(":")];
+    /* Osmý díl hlavičky: vzhledy spojené setem pro tátu a syna (kód setu) */
+    var casti = [[v.vek, v.telo, v.vyskaCm, "-", "-", "-", v.sako || "auto"].concat(v.spolu ? [v.spolu] : []).join(":")];
     var poradi = katalog().poradi || [];
     for (var i = 0; i < poradi.length; i++) {
       var typ = poradi[i];
@@ -651,6 +686,7 @@ const TEMPLATE = String.raw`
     v.telo = hlava[1];
     v.vyskaCm = Number(hlava[2]) || v.vyskaCm;
     v.sako = hlava[6] === "vidi" || hlava[6] === "skryto" ? hlava[6] : "auto";
+    if (hlava[7] && /^[\w.-]+$/.test(hlava[7])) v.spolu = hlava[7];
     v.kusy = {};
     for (var i = 1; i < casti.length; i++) {
       var k = casti[i].split(":");
@@ -797,7 +833,7 @@ const TEMPLATE = String.raw`
     for (i = 0; i < kusy.length; i++) {
       var vr = vrstvaPro(postava.id, kusy[i].typ, kusy[i].varianta);
       if (!vr || !vr.url) continue;
-      var zbozi = produkt(kusy[i].produkt);
+      var zbozi = zboziProVek(produkt(kusy[i].produkt), postava.vek);
       /*
        * Kus vykreslený na modelu celý (AI podle fotky, šablona jako
        * vodítko) má přednost před šablonou se vzorkem — vzor, záhyby
@@ -1056,7 +1092,7 @@ const TEMPLATE = String.raw`
 
   /** Přiblížení na k; bod (fx, fy) v dílech plátna zůstane pod prstem. */
   function priblizNa(k, fx, fy) {
-    if (!platno || !plne || !vyrezTed) return;
+    if (!platno || !plne || !vyrezTed || zobrazene()) return;
     k = Math.max(1, Math.min(4, k));
     var W = plne.width, H = plne.height;
     var p = pohledTed ? { x: pohledTed.x * PLNE, y: pohledTed.y * PLNE, w: pohledTed.w * PLNE, h: pohledTed.h * PLNE } : { x: 0, y: 0, w: W, h: H };
@@ -1676,6 +1712,21 @@ const TEMPLATE = String.raw`
     + ".qkb-vzhled-polozka[aria-checked='true']::after{content:'✓';margin-left:auto}"
     + ".qkb-vzhled-novy{margin-top:4px;border-top:1px solid #f0f0f2;border-radius:0 0 9px 9px;font-weight:600}"
     + ".qkb-vzhled-smazat{color:#b91c1c}"
+    /* Vedle sebe: přepínač vedle vzhledů, jména pod modely */
+    + ".qkb-vzhledy{display:flex;align-items:center;gap:6px}"
+    + ".qkb-vedle-tlac{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;height:36px;padding:0 12px;border:1px solid #d4d4d8;"
+    + "border-radius:999px;background:#fff;color:#18181b;cursor:pointer;font:inherit;font-size:13px;font-weight:600;white-space:nowrap}"
+    + ".qkb-vedle-tlac:hover{border-color:#18181b}"
+    + ".qkb-vedle-tlac[aria-pressed='true']{background:#18181b;border-color:#18181b;color:#fff}"
+    + "@media (max-width:560px){.qkb-vedle-tlac{width:36px;padding:0;justify-content:center}.qkb-vedle-tlac span{display:none}}"
+    + ".qkb-vedle-jmena{position:absolute;height:0;z-index:2;pointer-events:none;line-height:18px;font-size:13px}"
+    + ".qkb-vedle-jmeno{position:absolute;bottom:10px;transform:translateX(-50%);pointer-events:auto;max-width:44%;padding:6px 14px;"
+    + "border:1px solid #a1a1aa;border-radius:999px;background:#fff;color:#18181b;cursor:pointer;font:inherit;"
+    + "font-size:13px;font-weight:600;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 8px rgba(0,0,0,.08)}"
+    + ".qkb-vedle-jmeno[aria-pressed='true']{background:#18181b;border-color:#18181b;color:#fff;box-shadow:0 3px 12px rgba(0,0,0,.22)}"
+    + ".qkb-vedle-jmeno[aria-pressed='true']::before{content:'';display:inline-block;width:6px;height:6px;margin:0 7px 1px 0;border-radius:50%;background:#4ade80}"
+    + ".qkb-platno[data-vedle] canvas{cursor:pointer}"
+    + ".qkb-lupa[data-vedle] .qkb-lupa-plus,.qkb-lupa[data-vedle] .qkb-lupa-minus,.qkb-lupa[data-vedle] .qkb-lupa-zpet{display:none}"
     /* Otázka na druhý kus stejného druhu */
     + ".qkb-pata{flex-wrap:wrap}"
     + ".qkb-pobidka{flex:1 0 100%;display:flex;flex-direction:column;gap:6px;margin:-2px 0 2px}"
@@ -1783,6 +1834,8 @@ const TEMPLATE = String.raw`
    */
   var varianty = [];
   var kde = 0;
+  /* Vzhledy vedle sebe (táta a syn, svědci, porovnání) — viz slozVedle */
+  var vedleSebe = false;
   function vzhled() {
     if (!varianty.length) varianty = [vychozi()];
     return varianty[kde];
@@ -1813,7 +1866,7 @@ const TEMPLATE = String.raw`
       if (kusu > 0) {
         localStorage.setItem(STAV_KLIC, JSON.stringify({
           kusu: kusu, kdy: Date.now(),
-          varianty: varianty.map(doTextu), kde: kde
+          varianty: varianty.map(doTextu), kde: kde, vedle: vedleSebe ? 1 : 0
         }));
       } else {
         localStorage.removeItem(STAV_KLIC);
@@ -1836,6 +1889,7 @@ const TEMPLATE = String.raw`
       if (!nove.length) return false;
       varianty = nove;
       kde = Math.min(Math.max(0, s.kde || 0), varianty.length - 1);
+      vedleSebe = !!s.vedle && varianty.length > 1;
       return true;
     } catch (e) { return false; }
   }
@@ -1844,9 +1898,156 @@ const TEMPLATE = String.raw`
 
   function prekresli() {
     if (!platno) return;
-    nakresli(platno, vzhled()).then(vykresliBody);
+    var seznam = zobrazene();
+    if (seznam) {
+      if (!vedlePlne) vedlePlne = document.createElement("canvas");
+      lupa = { k: 1, x: 0.5, y: 0.5 };
+      var tah = ++vedleTah;
+      slozVedle(seznam, vedlePlne, false, true).then(function (vyrez) {
+        if (!vyrez || tah !== vedleTah || !zobrazene()) return;
+        vedleVyrez = vyrez;
+        zmensiNa(platno, vedlePlne, vyrez);
+        vykresliVedle();
+      });
+    } else {
+      vedleTah++;
+      nakresli(platno, vzhled()).then(vykresliBody);
+    }
     vykresliVse();
     ulozStav();
+  }
+
+  /* ---------------------------------------------------- vedle sebe */
+
+  /*
+   * Patrik (6. 12.): „umět zobrazit více modelů vedle sebe… funkční,
+   * intuitivní". Vedle sebe se ukážou vzhledy ve skutečném poměru výšek
+   * (všichni stojí na stejné podlaze a centimetr je všude stejně dlouhý,
+   * syn je vedle táty opravdu menší). Pod každým je jeho jméno; klepnutí
+   * na model nebo jméno vybere, koho zákazník upravuje — seznam kusů,
+   * přidávání i košík patří vybranému. Lupa a body na modelu tu nejsou:
+   * na dvou až čtyřech postavách by byly malé a překážely by.
+   */
+  var vedlePlne = null;
+  var vedleVyrez = null;
+  var vedleMista = [];
+  var vedleTah = 0;
+
+  function zobrazene() {
+    if (!vedleSebe || varianty.length < 2) return null;
+    var max = jeMobil() ? 3 : 4;
+    var od = 0;
+    if (varianty.length > max) od = Math.max(0, Math.min(varianty.length - max, kde - Math.floor(max / 2)));
+    var out = [];
+    for (var i = od; i < Math.min(varianty.length, od + max); i++) out.push(i);
+    return out;
+  }
+
+  /** Složí vzhledy vedle sebe do plátna „cil"; „cela" = od hlavy k patě (velký obrázek). */
+  function slozVedle(seznam, cil, cela, naPlatno) {
+    var info = [];
+    var horni = 0;
+    var dolni = 1e9;
+    var maxNaCm = 0;
+    for (var i = 0; i < seznam.length; i++) {
+      var post = postavaPro(varianty[seznam[i]]);
+      var nc = post ? bodyNaCm(post) : 0;
+      if (!nc) continue;
+      info.push({ i: seznam[i] });
+      horni = Math.max(horni, post.vyskaCm * 1.05);
+      /* Výřez jako u jednoho modelu: k půlce stehen — toho nejmenšího, ať ho nic neusekne */
+      dolni = Math.min(dolni, cela ? -post.vyskaCm * 0.02 : post.vyskaCm * 0.38);
+      maxNaCm = Math.max(maxNaCm, nc);
+    }
+    if (!info.length) return Promise.resolve(null);
+    var vyskaCm = horni - dolni;
+    var sirkaCm = vyskaCm * (cela ? 0.34 : 0.5);
+    var platna = [];
+    var cekani = [];
+    for (var j = 0; j < info.length; j++) {
+      var c = document.createElement("canvas");
+      platna.push(c);
+      cekani.push(slozModel(varianty[info[j].i], c, function (postava) {
+        var podlaha = postava.podrazka || postava.vyska;
+        var naCm = bodyNaCm(postava);
+        var k = postava.kotvy || null;
+        var stred = k && k.kravata ? k.kravata[0] : postava.sirka / 2;
+        var w = Math.round(sirkaCm * naCm);
+        var h = Math.round(vyskaCm * naCm);
+        return { x: Math.round(stred - w / 2), y: Math.round(podlaha - horni * naCm), w: w, h: h, sirka: postava.sirka, vyska: postava.vyska };
+      }).catch(function () { return null; }));
+    }
+    return Promise.all(cekani).then(function (vyrezy) {
+      var K = maxNaCm * PLNE;
+      var sirkaJedne = Math.max(1, Math.round(sirkaCm * K));
+      var krok = Math.round(sirkaJedne * 0.9);
+      var W = krok * (info.length - 1) + sirkaJedne;
+      var H = Math.max(1, Math.round(vyskaCm * K));
+      cil.width = W;
+      cil.height = H;
+      var g = cil.getContext("2d");
+      g.clearRect(0, 0, W, H);
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = "high";
+      var mista = [];
+      for (var n = 0; n < info.length; n++) {
+        if (!vyrezy[n] || !platna[n].width) continue;
+        var x0 = n * krok;
+        g.drawImage(platna[n], x0, 0, sirkaJedne, H);
+        mista.push({ i: info[n].i, x: (x0 + sirkaJedne / 2) / W, sirka: sirkaJedne / W });
+      }
+      if (naPlatno) vedleMista = mista;
+      return { x: 0, y: 0, w: W / PLNE, h: H / PLNE, sirka: W / PLNE, vyska: H / PLNE };
+    });
+  }
+
+  /** Jména pod modely vedle sebe — a kterého zákazník právě upravuje. */
+  function vykresliVedle() {
+    if (!okno || !platno) return;
+    var misto = okno.querySelector(".qkb-platno");
+    if (!misto) return;
+    var stare = misto.querySelectorAll(".qkb-bod,.qkb-pridavky,.qkb-vedle-jmena");
+    for (var s = 0; s < stare.length; s++) stare[s].parentNode.removeChild(stare[s]);
+    var m = misto.getBoundingClientRect();
+    var r = platno.getBoundingClientRect();
+    var jmena = el("div", "qkb-vedle-jmena");
+    jmena.setAttribute("role", "group");
+    jmena.setAttribute("aria-label", t("vedleSebe"));
+    jmena.style.left = (r.left - m.left) + "px";
+    jmena.style.width = r.width + "px";
+    /* Na mobilu leží pod modelem řada tlačítek (Upravit model, Sako) — jména jdou nad ni */
+    var dole = r.bottom;
+    var lista = okno.querySelector(".qkb-scena-lista");
+    if (lista) {
+      var lr = lista.getBoundingClientRect();
+      if (lr.height && lr.top < dole && lr.bottom > r.top) dole = lr.top - 2;
+    }
+    jmena.style.top = (dole - m.top) + "px";
+    for (var i = 0; i < vedleMista.length; i++) {
+      (function (mi) {
+        var b = tlac("qkb-vedle-jmeno", nazevVzhledu(mi.i), function (e) { e.stopPropagation(); vyberVedle(mi.i); });
+        b.style.left = (mi.x * 100) + "%";
+        b.setAttribute("aria-pressed", mi.i === kde ? "true" : "false");
+        if (mi.i === kde) b.setAttribute("title", t("upravujete", { n: nazevVzhledu(mi.i) }));
+        jmena.appendChild(b);
+      })(vedleMista[i]);
+    }
+    misto.appendChild(jmena);
+    misto.setAttribute("data-vedle", "1");
+  }
+
+  function vyberVedle(i) {
+    if (i === kde || !varianty[i]) return;
+    kde = i;
+    vykresliScenu();
+    prekresli();
+  }
+
+  function prepniVedle(ano) {
+    vedleSebe = !!ano && varianty.length > 1;
+    lupa = { k: 1, x: 0.5, y: 0.5 };
+    vykresliScenu();
+    prekresli();
   }
 
   function vykresliBody() {
@@ -2041,6 +2242,23 @@ const TEMPLATE = String.raw`
     misto.appendChild(lupaLista);
     napojLupu(misto);
     vykresliLupu();
+    if (zobrazene()) {
+      misto.setAttribute("data-vedle", "1");
+      lupaLista.setAttribute("data-vedle", "1");
+    }
+    /* Vedle sebe: klepnutí na model vybere, koho zákazník upravuje */
+    misto.addEventListener("click", function (e) {
+      if (!zobrazene() || (e.target && e.target.closest && e.target.closest("button"))) return;
+      var r = platno.getBoundingClientRect();
+      if (!r.width) return;
+      var fx = (e.clientX - r.left) / r.width;
+      var nej = null;
+      for (var i = 0; i < vedleMista.length; i++) {
+        var d = Math.abs(vedleMista[i].x - fx);
+        if (d <= vedleMista[i].sirka / 2 && (!nej || d < nej.d)) nej = { i: vedleMista[i].i, d: d };
+      }
+      if (nej) vyberVedle(nej.i);
+    });
   }
 
   var posledniVesta = "";
@@ -2086,7 +2304,7 @@ const TEMPLATE = String.raw`
     misto.innerHTML = "";
     /* Dokud na modelu žádný doplněk není, je nabídka dalšího vzhledu k ničemu */
     if (varianty.length < 2 && kNakupu().length === 0) return;
-    var jmeno = function (i) { return varianty[i].nazev || (t("vzhled") + " " + (i + 1)); };
+    var jmeno = nazevVzhledu;
     var tlacitko = tlac("qkb-vzhled-tlac", jmeno(kde) + (varianty.length > 1 ? " (" + (kde + 1) + "/" + varianty.length + ")" : ""), function (e) {
       e.stopPropagation();
       var menu = misto.querySelector(".qkb-vzhled-menu");
@@ -2097,6 +2315,16 @@ const TEMPLATE = String.raw`
     tlacitko.setAttribute("aria-expanded", "false");
     tlacitko.setAttribute("title", t("vzhledMenu"));
     misto.appendChild(tlacitko);
+    if (varianty.length > 1) {
+      var vedle = tlac("qkb-vedle-tlac", null, function (e) { e.stopPropagation(); prepniVedle(!vedleSebe); });
+      vedle.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+        + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5" r="2.6"/><path d="M4 21v-7a4 4 0 0 1 8 0v7"/>'
+        + '<circle cx="17" cy="9" r="2.1"/><path d="M14 21v-5a3 3 0 0 1 6 0v5"/></svg>';
+      vedle.appendChild(el("span", null, vedleSebe ? t("jedenModel") : t("vedleSebe")));
+      vedle.setAttribute("aria-pressed", vedleSebe ? "true" : "false");
+      vedle.setAttribute("title", vedleSebe ? t("jedenModel") : t("vedleSebeTip"));
+      misto.appendChild(vedle);
+    }
 
     function ukazMenu() {
       var menu = el("div", "qkb-vzhled-menu");
@@ -2113,6 +2341,8 @@ const TEMPLATE = String.raw`
       menu.appendChild(tlac("qkb-vzhled-polozka qkb-vzhled-novy", "+ " + t("novyVzhled"), function () {
         var kopie = JSON.parse(JSON.stringify(vzhled()));
         kopie.nazev = t("vzhled") + " " + (varianty.length + 1);
+        /* Kopie je jiná varianta k porovnání, ne druhý člen rodiny */
+        kopie.spolu = "";
         varianty.push(kopie);
         kde = varianty.length - 1;
         vykresliScenu();
@@ -2122,6 +2352,7 @@ const TEMPLATE = String.raw`
         menu.appendChild(tlac("qkb-vzhled-polozka qkb-vzhled-smazat", t("smazatVzhled"), function () {
           varianty.splice(kde, 1);
           kde = Math.max(0, kde - 1);
+          if (varianty.length < 2) vedleSebe = false;
           vykresliScenu();
           prekresli();
         }));
@@ -2173,6 +2404,7 @@ const TEMPLATE = String.raw`
       var vz = vzhled();
       delete vz.kusy[typ];
       odeberSadu(vz, kus.produkt);
+      if (vz.spolu && String(kus.produkt).split("~")[0] === vz.spolu) vz.spolu = "";
       /* Na uvolněné místo se vrátí odložené kusy (vlastní i ze sady) */
       var sk = vz.skryte || {};
       for (var typS in sk) if (Object.prototype.hasOwnProperty.call(sk, typS) && sk[typS] && !vz.kusy[typS]) prohod(vz, typS);
@@ -2278,7 +2510,8 @@ const TEMPLATE = String.raw`
      * Křížek dřív zavřel kabinu i se vším — teď jen zavře a vzhled zůstane.
      */
     var hlava = el("div", "qkb-kusy-hlava");
-    hlava.appendChild(el("h3", null, t("kusy")));
+    /* Vedle sebe: komu patří seznam (tomu, kdo je pod modelem vybraný) */
+    hlava.appendChild(el("h3", null, zobrazene() ? t("kusy") + " · " + nazevVzhledu(kde) : t("kusy")));
     if (naModelu.length || schovane.length) {
       hlava.appendChild(tlac("qkb-tichy", t("zacitZnovu"), function () {
         var kusy = vzhled().kusy;
@@ -2707,7 +2940,10 @@ const TEMPLATE = String.raw`
       ];
     }
     volby.push({ text: t("zrusit"), akce: function () { /* nic */ } });
-    zeptejSe(t("dotazNadpis", { d: druh }), text, volby);
+    /* Kšandy jsou pomnožné: „Na modelu už jsou kšandy", ne „je kšandy" */
+    var nadpisDotazu = t("dotazNadpis", { d: druh });
+    if (prvni.typ === "ksandy" && JAZYK !== "en") nadpisDotazu = nadpisDotazu.replace(/ je /, JAZYK === "sk" ? " sú " : " jsou ");
+    zeptejSe(nadpisDotazu, text, volby);
   }
 
   function nazevDruhu(typ, kus) {
@@ -2765,9 +3001,101 @@ const TEMPLATE = String.raw`
     if (d && d.parentNode) d.parentNode.removeChild(d);
   }
 
+  /** Produkt (i s kusy sady) na vzhled — varianta a látka podle věku modelu. */
+  function nasadKusy(v, p) {
+    var pv = zboziProVek(p, v.vek);
+    var stary = v.kusy[p.typ];
+    if (stary && stary.produkt && String(stary.produkt).split("~")[0] !== p.kod) stary = null;
+    v.kusy[p.typ] = {
+      varianta: pv.varianta || (stary && stary.varianta) || "",
+      hex: pv.hex || "#808080",
+      produkt: p.kod,
+      pocet: stary ? pocetKusu(stary) || 1 : 1,
+      velikost: ""
+    };
+    var casti = p.casti || [];
+    for (var ic = 0; ic < casti.length; ic++) {
+      var cv = zboziProVek(produkt(p.kod + "~" + ic), v.vek) || casti[ic];
+      v.kusy[casti[ic].typ] = {
+        varianta: cv.varianta || casti[ic].varianta, hex: cv.hex || casti[ic].hex || "#808080",
+        produkt: p.kod + "~" + ic, pocet: 0, velikost: ""
+      };
+    }
+    var rada = radaVelikosti(p, v);
+    if (rada && rada.kod) v.kusy[p.typ].velikost = rada.kod;
+  }
+
+  /*
+   * Set pro tátu a syna: Patrik (6. 12.) „založit dva vzhledy dospělý/
+   * dětský, případně je i nějak dohromady ukázat". Ke vzhledu, na který
+   * zákazník set dal, se najde (nebo založí) vzhled s druhým modelem,
+   * oba se spojí (v.spolu — košík je bere jako jeden nákup) a ukážou se
+   * vedle sebe ve skutečném poměru výšek. Kulisa (sako, košile) se
+   * zkopíruje, ať táta a syn ladí.
+   */
+  function pridejDvojici(p, v) {
+    var druhy = v.vek === "dospely" ? "dite" : "dospely";
+    v.spolu = p.kod;
+    var j = -1;
+    var i;
+    for (i = 0; i < varianty.length; i++) if (varianty[i] !== v && varianty[i].spolu === p.kod) { j = i; break; }
+    if (j < 0) for (i = 0; i < varianty.length; i++) if (varianty[i] !== v && varianty[i].vek === druhy && !maZbozi(varianty[i])) { j = i; break; }
+    var partner;
+    if (j >= 0) {
+      partner = varianty[j];
+    } else {
+      partner = vychozi();
+      nastavVek(partner, druhy);
+      for (var typ in v.kusy) {
+        if (!Object.prototype.hasOwnProperty.call(v.kusy, typ) || !v.kusy[typ]) continue;
+        var d = defVrstvy(typ);
+        if (d && !d.zbozi) partner.kusy[typ] = JSON.parse(JSON.stringify(v.kusy[typ]));
+      }
+      partner.sako = v.sako;
+      /* Táta vlevo, syn vpravo — jako na fotce */
+      var kam = druhy === "dospely" ? varianty.indexOf(v) : varianty.indexOf(v) + 1;
+      varianty.splice(kam, 0, partner);
+      kde = varianty.indexOf(v);
+    }
+    partner.spolu = p.kod;
+    var konflikty = konfliktyPro(partner, p);
+    for (var k = 0; k < konflikty.length; k++) {
+      var kodK = String(konflikty[k].kus.produkt).split("~")[0];
+      delete partner.kusy[konflikty[k].typ];
+      odeberSadu(partner, kodK);
+    }
+    nasadKusy(partner, p);
+    if (vedleSebe) return "";
+    vedleSebe = true;
+    return t("dvojiceHlaska");
+  }
+
+  function nazevVzhledu(i) {
+    var v = varianty[i];
+    if (!v) return "";
+    if (v.nazev) return v.nazev;
+    if (v.spolu) return t(v.vek === "dospely" ? "tata" : "syn");
+    return t("vzhled") + " " + (i + 1);
+  }
+
   function nasad(p, volba) {
     if (!p) return;
     var v = vzhled();
+    /*
+     * Dětský kus, když je vedle sebe i dětský model (nebo je vzhled
+     * spojený s dětským setem pro tátu a syna): patří na něj, ne na
+     * nový vzhled.
+     */
+    if (p.proVek && p.proVek.indexOf(v.vek) < 0) {
+      for (var jv = 0; jv < varianty.length; jv++) {
+        if (jv === kde || p.proVek.indexOf(varianty[jv].vek) < 0) continue;
+        if (!(vedleSebe || (v.spolu && varianty[jv].spolu === v.spolu))) continue;
+        kde = jv;
+        v = varianty[jv];
+        hlaska(t("pridanoK", { n: nazevVzhledu(jv) }));
+        break;
+      }
+    }
     if (p.proVek && p.proVek.indexOf(v.vek) < 0) {
       var cil = p.proVek[0];
       /*
@@ -2817,24 +3145,12 @@ const TEMPLATE = String.raw`
       if (sch) hlasky.push(t(sch.sada ? "schovanoSada" : "schovanoKus", { n: nazevC, m: c.typ === p.typ ? novyNazev : nazevVrstvy(c.typ) + " " + t("zeSady") }));
     }
     if (volba === "vymenit" && !hlasky.length) hlasky.push(t("vymenenoZa", { m: novyNazev }));
-    var stary = v.kusy[p.typ];
-    if (stary && stary.produkt && String(stary.produkt).split("~")[0] !== p.kod) stary = null;
-    v.kusy[p.typ] = {
-      varianta: p.varianta || (stary && stary.varianta) || "",
-      hex: p.hex || "#808080",
-      produkt: p.kod,
-      pocet: stary ? pocetKusu(stary) || 1 : 1,
-      velikost: ""
-    };
-    var casti = p.casti || [];
-    for (var ic = 0; ic < casti.length; ic++) {
-      v.kusy[casti[ic].typ] = {
-        varianta: casti[ic].varianta, hex: casti[ic].hex || "#808080",
-        produkt: p.kod + "~" + ic, pocet: 0, velikost: ""
-      };
+    nasadKusy(v, p);
+    if (p.dvojice) {
+      var oDvojici = pridejDvojici(p, v);
+      /* Vysvětlení dvou modelů je důležitější než „vyměněno za…" */
+      if (oDvojici) hlasky = [oDvojici];
     }
-    var rada = radaVelikosti(p, v);
-    if (rada && rada.kod) v.kusy[p.typ].velikost = rada.kod;
     /*
      * Po výběru se omezení na kategorii pustí — zákazník, který si právě
      * vybral kapesníček, hledá dál něco jiného a nenašel by nic.
@@ -3076,26 +3392,48 @@ const TEMPLATE = String.raw`
 
   /* ----------------------------------------------------------- pata */
 
+  /** Vzhledy, které se kupují spolu: aktivní a k němu spojený setem pro tátu a syna. */
+  function skupinaNakupu() {
+    var v0 = vzhled();
+    var out = [v0];
+    if (!v0.spolu) return out;
+    for (var i = 0; i < varianty.length; i++) {
+      var v = varianty[i];
+      if (v === v0 || v.spolu !== v0.spolu) continue;
+      var ma = false;
+      for (var typ in v.kusy) if (Object.prototype.hasOwnProperty.call(v.kusy, typ) && v.kusy[typ] && v.kusy[typ].produkt === v0.spolu) ma = true;
+      if (ma) out.push(v);
+    }
+    return out;
+  }
+
   function kNakupu() {
     var out = [];
     var poradi = katalog().poradi || [];
-    for (var i = 0; i < poradi.length; i++) {
-      var kus = vzhled().kusy[poradi[i]];
-      if (!kus || !kus.produkt || jeDilSady(kus)) continue;
+    var skupina = skupinaNakupu();
+    var spolu = skupina.length > 1 ? vzhled().spolu : "";
+    var pridej = function (kus) {
+      if (!kus || !kus.produkt || jeDilSady(kus)) return;
       var pocet = pocetKusu(kus);
-      if (pocet === 0) continue;
+      if (pocet === 0) return;
       var p = produkt(kus.produkt);
-      if (!p) continue;
+      if (!p) return;
+      /* Set pro tátu a syna je v obou vzhledech, ale kupuje se jednou */
+      if (spolu && p.kod === spolu) {
+        for (var j = 0; j < out.length; j++) {
+          if (out[j].produkt.kod !== spolu) continue;
+          out[j].pocet = Math.max(out[j].pocet, pocet);
+          if (!out[j].velikost && kus.velikost) out[j].velikost = kus.velikost;
+          return;
+        }
+      }
       out.push({ produkt: p, pocet: pocet, velikost: kus.velikost });
-    }
-    /* Schované kusy, které zákazník kupuje taky (hlavní kus sady, nebo přidaný počet) */
-    var sk = vzhled().skryte || {};
-    for (var typS in sk) {
-      if (!Object.prototype.hasOwnProperty.call(sk, typS)) continue;
-      var h = sk[typS];
-      if (!h || !h.produkt || jeDilSady(h) || pocetKusu(h) === 0) continue;
-      var hp = produkt(h.produkt);
-      if (hp) out.push({ produkt: hp, pocet: pocetKusu(h), velikost: h.velikost });
+    };
+    for (var s = 0; s < skupina.length; s++) {
+      for (var i = 0; i < poradi.length; i++) pridej(skupina[s].kusy[poradi[i]]);
+      /* Schované kusy, které zákazník kupuje taky (hlavní kus sady, nebo přidaný počet) */
+      var sk = skupina[s].skryte || {};
+      for (var typS in sk) if (Object.prototype.hasOwnProperty.call(sk, typS)) pridej(sk[typS]);
     }
     return out;
   }
@@ -3112,7 +3450,17 @@ const TEMPLATE = String.raw`
     }
     var vlevo = el("div", "qkb-suma");
     vlevo.appendChild(el("b", null, cena(suma)));
-    vlevo.appendChild(el("span", "qkb-sub", t("celkem") + " · " + kusu + " " + (JAZYK === "en" ? "pcs" : "ks")));
+    var skupina = skupinaNakupu();
+    var popisSumy = t("celkem") + " · " + kusu + " " + (JAZYK === "en" ? "pcs" : "ks");
+    if (skupina.length > 1) {
+      var jmena = [];
+      var poradiSk = [];
+      for (var js = 0; js < skupina.length; js++) poradiSk.push(varianty.indexOf(skupina[js]));
+      poradiSk.sort(function (a, b) { return a - b; });
+      for (var jp = 0; jp < poradiSk.length; jp++) jmena.push(nazevVzhledu(poradiSk[jp]));
+      popisSumy = t("zaOba", { n: jmena.join(" + ") }) + " · " + kusu + " " + (JAZYK === "en" ? "pcs" : "ks");
+    }
+    vlevo.appendChild(el("span", "qkb-sub", popisSumy));
     pata.appendChild(vlevo);
 
     var tlacitko = tlac("qkb-kosik", t("doKosiku"), function () { doKosiku(nakup, tlacitko); });
@@ -3324,7 +3672,10 @@ const TEMPLATE = String.raw`
   /** Obrázek vzhledu do e-mailu — výřez jako v kabině, JPEG kolem 60 kB. */
   function obrazekVzhledu() {
     var c = document.createElement("canvas");
-    return slozModel(vzhled(), c, vyrezPostavy).then(function (vyrez) {
+    /* Táta a syn: na obrázku v e-mailu oba vedle sebe */
+    var ix = indexySkupiny();
+    var slozeni = ix.length > 1 ? slozVedle(ix, c, false) : slozModel(vzhled(), c, vyrezPostavy);
+    return slozeni.then(function (vyrez) {
       if (!vyrez || !c.width || !c.height) return "";
       var k = Math.min(1, 720 / c.height);
       var o = document.createElement("canvas");
@@ -3554,8 +3905,20 @@ const TEMPLATE = String.raw`
     blok.appendChild(sdilet);
   }
 
+  /** Indexy vzhledů, které se kupují spolu (táta a syn), seřazené. */
+  function indexySkupiny() {
+    var sk = skupinaNakupu();
+    var out = [];
+    for (var i = 0; i < sk.length; i++) out.push(varianty.indexOf(sk[i]));
+    return out.sort(function (a, b) { return a - b; });
+  }
+
+  /* Odkaz na vzhled; táta a syn jdou v jednom odkazu (vzhledy oddělené „^") */
   function odkazVzhledu() {
-    return location.origin + location.pathname + "?kabina=" + encodeURIComponent(doTextu(vzhled()));
+    var ix = indexySkupiny();
+    var texty = [];
+    for (var i = 0; i < ix.length; i++) texty.push(doTextu(varianty[ix[i]]));
+    return location.origin + location.pathname + "?kabina=" + encodeURIComponent(texty.join("^"));
   }
 
   function vykresliVse() {
@@ -3655,7 +4018,9 @@ const TEMPLATE = String.raw`
     if (!pozadi || pozadi.style.display === "none") return;
     if (naZmenu) clearTimeout(naZmenu);
     naZmenu = setTimeout(function () {
-      if (platno && plne && vyrezTed) zmensiNa(platno, plne, vyrezTed);
+      if (zobrazene()) {
+        if (platno && vedlePlne && vedleVyrez) { zmensiNa(platno, vedlePlne, vedleVyrez); vykresliVedle(); }
+      } else if (platno && plne && vyrezTed) zmensiNa(platno, plne, vyrezTed);
     }, 200);
   });
 
@@ -3698,7 +4063,10 @@ const TEMPLATE = String.raw`
     platnoVelke.style.height = "";
     var stav = (history.state && history.state.qkb) || 1;
     try { history.pushState({ qkb: stav + 1, velky: 1 }, ""); } catch (e) { /* bez historie to jde taky */ }
-    slozModel(vzhled(), platnoVelke, celaPostava);
+    /* Vedle sebe: velký obrázek celých postav vedle sebe — táta se synem na jedné fotce */
+    var seznamV = zobrazene();
+    if (seznamV) slozVedle(seznamV, platnoVelke, true);
+    else slozModel(vzhled(), platnoVelke, celaPostava);
   }
 
   function prepniPlnou(e) {
@@ -3784,15 +4152,25 @@ const TEMPLATE = String.raw`
          * vzhledům jako další — rozpracované vzhledy zákazníka nesmí
          * zmizet jen proto, že klikl na odkaz. Stejný vzhled se nezdvojí.
          */
-        var zOdkazu = zTextu(predvolba);
-        if (zOdkazu) {
+        var zOdkazu = [];
+        var dily = String(predvolba).split("^");
+        for (var id = 0; id < dily.length && id < 6; id++) { var zo = zTextu(dily[id]); if (zo) zOdkazu.push(zo); }
+        if (zOdkazu.length) {
           if (varianty.length === 1 && !maZbozi(varianty[0])) zeStavu();
-          var textOdkazu = doTextu(zOdkazu);
-          var stejny = -1;
-          for (var io = 0; io < varianty.length; io++) if (doTextu(varianty[io]) === textOdkazu) stejny = io;
-          if (stejny >= 0) kde = stejny;
-          else if (varianty.length && maZbozi(varianty[0])) { varianty.push(zOdkazu); kde = varianty.length - 1; }
-          else { varianty = [zOdkazu]; kde = 0; }
+          var prvniZOdkazu = -1;
+          for (var iz = 0; iz < zOdkazu.length; iz++) {
+            var textOdkazu = doTextu(zOdkazu[iz]);
+            var stejny = -1;
+            for (var io = 0; io < varianty.length; io++) if (doTextu(varianty[io]) === textOdkazu) stejny = io;
+            if (stejny < 0) {
+              if (iz === 0 && !(varianty.length && maZbozi(varianty[0]))) { varianty = [zOdkazu[0]]; stejny = 0; }
+              else { varianty.push(zOdkazu[iz]); stejny = varianty.length - 1; }
+            }
+            if (prvniZOdkazu < 0) prvniZOdkazu = stejny;
+          }
+          kde = prvniZOdkazu;
+          /* Táta a syn z jednoho odkazu: rovnou vedle sebe */
+          if (zOdkazu.length > 1) vedleSebe = true;
         }
       } else if (predvolba && predvolba.kusy) {
         varianty = [predvolba];

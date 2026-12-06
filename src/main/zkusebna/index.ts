@@ -517,6 +517,7 @@ function radekProduktu(row: store.ZkProduktRow, p: { nazev: string; obrazek?: st
       ...(() => { const d = produkty.samostatnyKus(row.kod, i); return d ? { samostatne: d.kod } : {}; })()
     })),
     ...(() => { const d = (row.casti?.length ?? 0) > 0 ? produkty.samostatnyKus(row.kod, -1) : null; return d ? { samostatne: d.kod } : {}; })(),
+    ...(() => { const d = produkty.dvojiceSady(row.kod); return d ? { dvojice: d } : {}; })(),
     ai: row.ai ?? null,
     nazev: p?.nazev ?? row.kod,
     obrazek: p?.obrazek ?? '',
@@ -761,7 +762,8 @@ export function ulozVyber(co: Partial<KabinaVyber>): void {
 /** Vystaví kabinu na web a vrátí kód zavaděče do šablony. */
 export async function vystav(hlas?: (p: VystavPrubeh) => void) {
   return vystavKabinu(
-    (adresa, vzorek, vykresleni) => kabina(adresa, 400, {
+    /* Celý katalog: se stropem 400 se do kabiny na e-shopu nedostala víc než polovina zboží (6. 12.) */
+    (adresa, vzorek, vykresleni) => kabina(adresa, 3000, {
       kategorie: kategorie(), ksandyDil: ksandyDil(), kontakt: kontakt(), prodej: prodejProKabinu(), vzorek, vykresleni
     }),
     { vyber: vyberNaWebu(), hlas }

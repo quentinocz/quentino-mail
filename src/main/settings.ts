@@ -258,6 +258,12 @@ const VOLATILE_SETTING_KEYS = [
    * z doby před přechodem balení na feed se nikam nepřenese.
    */
   'packingFeedMigrated',
+  /*
+   * Kabina — prodej: zpráva o posledním běhu e-mailů a kurzor odhlášení
+   * jsou věc tohohle Macu. Nastavení (kabinaProdej) a klíč k Resendu
+   * (kabinaResend, šifrovaně v trezoru) se přenášejí.
+   */
+  'kabinaProdejBeh', 'kabinaOdhlaseniKurzor',
   // Rozměry okna patří k obrazovce, ne k účtu; obnovené z jiného počítače
   // otevřou aplikaci mimo viditelnou plochu
   'windowState',

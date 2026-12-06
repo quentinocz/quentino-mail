@@ -71,7 +71,9 @@ For EACH item of the product fill one entry:
 - "motivu_fotka": COUNT how many pattern repeats (motifs, dots, stripes) fit across the item
   at its widest flat part on the product photo — across the tie blade just above the tip, across
   one bow-tie wing, across one brace strap. Use the real width of the item given in the text
-  to judge it. null for plain fabric.
+  to judge it. POCKET SQUARE: the photo shows the whole square, the model only its folded tip —
+  so for the pocket square count the repeats across 5 cm of real fabric on BOTH images (use the
+  sizes given in the text), never across the whole square. null for plain fabric.
 - "motivu_model": the same count on the enlarged model image of that item. null for plain.
 - "vady": defects in Czech (white background left, holes, seams, a repeated knot, blur,
   missing part), empty list if none.
@@ -277,6 +279,15 @@ function slozeni(row: store.ZkProduktRow): string {
     const druh = k.typ === 'kravata'
       ? (k.varianta.startsWith('motylek') ? 'bow tie' : k.varianta === 'regata' ? 'wedding cravat (ascot)' : 'necktie')
       : anglicky[k.typ] ?? k.typ;
+    /*
+     * Kapesníček: na fotce je celý čtverec (kolem 25 cm), na modelu jen
+     * špička kolem 8 cm. Počítat motivy „napříč kusem" pak dávalo na modelu
+     * vždycky méně a kontrola hlásila „vzor je větší" i u správného
+     * (LXS120V89, Patrik 6. 12.) — počítá se proto na 5 cm látky.
+     */
+    if (k.typ === 'kapesnicek') {
+      return `pocket square — the whole square on the photo is about 25 cm wide, on the model only the folded tip about ${s?.sirkaCm ?? 8} cm wide shows; count pattern repeats per 5 cm`;
+    }
     return `${druh}${v ? ` (${v.nazev})` : ''}${s?.sirkaCm ? `, ${druh === 'bow tie' ? 'about ' + s.sirkaCm + ' cm from wing tip to wing tip' : druh === 'braces' ? 'straps ' + s.sirkaCm + ' cm wide' : 'about ' + s.sirkaCm + ' cm wide'}` : ''}`;
   }).join(' + ');
 }

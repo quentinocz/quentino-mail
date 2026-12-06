@@ -193,10 +193,14 @@ export function kabina(
       /* Vykreslení na modelu — jen to, co je pro dnešní variantu (šířku) a postavu, která je v seznamu */
       if (nastaveni.vykresleni) {
         const moje = vykreslene.get(p.kod) ?? [];
+        /* Set pro tátu a syna má na dítěti dětskou variantu (menší motýlek) — platí obě */
+        const dv = p.dvojice;
         const proKus = (cast: number, varianta: string) => {
           const out: Record<string, [string, number, number, number, number]> = {};
+          const smi = new Set([varianta]);
+          if (dv) for (const h of [dv.dospely, dv.dite]) smi.add(cast < 0 ? h.varianta : h.casti[cast]?.varianta ?? varianta);
           for (const v of moje) {
-            if (v.cast !== cast || v.varianta !== varianta || !maPostavu.has(v.postava)) continue;
+            if (v.cast !== cast || !smi.has(v.varianta) || !maPostavu.has(v.postava)) continue;
             const url = nastaveni.vykresleni!(v.soubor, `${v.postava}/${p.kod}${cast >= 0 ? `~${cast}` : ''}`);
             if (url) out[v.postava] = [url, v.x, v.y, v.w, v.h];
           }
@@ -219,7 +223,16 @@ export function kabina(
         casti: p.casti?.map((c, i) => ({
           ...c,
           vzorek: nastaveni.vzorek && c.vzorek ? nastaveni.vzorek(c.vzorek, `${p.kod}~${i}`) : c.vzorek
-        }))
+        })),
+        dvojice: p.dvojice && nastaveni.vzorek ? (() => {
+          const v = nastaveni.vzorek!;
+          const pul = (h: NonNullable<typeof p.dvojice>['dospely']) => ({
+            ...h,
+            vzorek: h.vzorek ? v(h.vzorek, h.kod) : '',
+            casti: h.casti.map((c, i) => ({ ...c, vzorek: c.vzorek ? v(c.vzorek, `${h.kod}~${i}`) : '' }))
+          });
+          return { dospely: pul(p.dvojice.dospely), dite: pul(p.dvojice.dite) };
+        })() : p.dvojice
       };
     }),
     katalog: {

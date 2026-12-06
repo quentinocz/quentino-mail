@@ -11,7 +11,7 @@ import * as store from './store';
 import { naZmenuSablony } from './sablony';
 import { maskaVyrobku } from './meritko';
 import * as obrazky from './obrazky';
-import { fotkyProduktu, nahraneLatky, nazevProduktu, popisKusuSady, proKabinu, rozmerProduktu, samostatnyKus, stahniFotku } from './produkty';
+import { dvojiceSady, fotkyProduktu, kusDvojice, nahraneLatky, nazevProduktu, popisKusuSady, proKabinu, rozmerProduktu, samostatnyKus, stahniFotku } from './produkty';
 
 /**
  * Produkt vykreslený na modelu — celý, ne jako dlaždice vzoru.
@@ -899,6 +899,10 @@ export async function vykresliKus(
    * když člověk zvolil způsob ručně nebo kontrola AI chce opravu, kreslí se
    * normálně ze sady.
    */
+  /* Set pro tátu a syna: na dospělém modelu pánský set, na dětském dětský — vždycky */
+  if (!moznosti.bezSamostatneho && dvojiceSady(kod)) {
+    return zDvojice(kod, cast, postavaId, kus, row.typ, moznosti);
+  }
   if (!moznosti.bezSamostatneho && !moznosti.zpusob && !moznosti.oprava && !moznosti.opravaVzoru) {
     const prevzato = await zeSamostatneho(kod, cast, postavaId, kus, moznosti);
     if (prevzato) return prevzato;
@@ -994,7 +998,8 @@ export async function vykresliKus(
   if (zpusob === 'vzorek' && kus.vzorek) {
     const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
     const kovV = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
-    const vzorkem = vzorkemVeVyrezu(tvarV, kus, row.meritko ?? 1, naCm * (r.W / r.w));
+    /* Měřítko produktu patří hlavnímu kusu; kus sady má vlastní (vzorekCm) — jako v sablonouSLatkou */
+    const vzorkem = vzorkemVeVyrezu(tvarV, kus, cast < 0 ? (row.meritko ?? 1) : 1, naCm * (r.W / r.w));
     const hotovy = kovV ? px.slozeni([{ obraz: vzorkem }, { obraz: kovV }], r.W, r.H) : vzorkem;
     return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, '', 'vzorek', moznosti);
   }
@@ -1902,6 +1907,57 @@ async function zeSamostatneho(
   return { kod, cast, postava: postavaId, stav: 'hotovo', potiz: '' };
 }
 
+/**
+ * Kresba setu pro tátu a syna (TASKMBA03) převzatá z protějšku podle věku
+ * postavy: dospělý ← pánský set (PST120BA03), dítě ← dětský (DST70BA03).
+ * Protějšek, který ještě nakreslený není, se nakreslí (a zůstane mu).
+ * Bez `bezPrenosu` se doplní i ostatní postavy, místo přenosu tvarováním
+ * — dětský set není zmenšený pánský.
+ */
+async function zDvojice(
+  kod: string, cast: number, postavaId: string, kus: { typ: ZkVrstvaTyp; varianta: string }, typHlavniho: ZkVrstvaTyp | '',
+  moznosti: { nahradit?: boolean; bezPrenosu?: boolean; bezAi?: boolean }
+): Promise<VykresleniVysledek> {
+  const d = dvojiceSady(kod)!;
+  const naPostave = async (postava: string): Promise<string> => {
+    const p = store.postava(postava);
+    if (!p) return 'Postava neexistuje.';
+    const protejsek = p.vek === 'dospely' ? d.dospely : d.dite;
+    const j = kusDvojice(protejsek, kus.typ, cast, typHlavniho);
+    if (j == null) return `${protejsek} nemá ${kus.typ}.`;
+    const najdi = () => store.vykresleni(protejsek).find(one => one.cast === j && one.postava === postava
+      && (one.stav === 'hotovo' || one.stav === 'schvaleno') && !!one.soubor && fs.existsSync(one.soubor));
+    let jeho = najdi();
+    if (!jeho) {
+      try { await vykresliKus(protejsek, j, postava, { bezAi: moznosti.bezAi }); } catch { /* níž se řekne proč */ }
+      jeho = najdi();
+    }
+    if (!jeho) return `Nejdřív nakresli ${protejsek} — set pro tátu a syna se kreslí z něj.`;
+    const stare = store.vykresleni(kod).find(one => one.cast === cast && one.postava === postava);
+    if (stare && stare.stav === 'schvaleno' && !moznosti.nahradit && stare.model === `dvojice:${protejsek}`) return '';
+    const soubor = store.cestaVykresleni(postava, kod, cast);
+    const nahled = store.cestaVykresleni(postava, kod, cast, true);
+    fs.copyFileSync(jeho.soubor, soubor);
+    if (jeho.nahled && fs.existsSync(jeho.nahled)) fs.copyFileSync(jeho.nahled, nahled);
+    if (fs.existsSync(cestaTvaru(jeho.soubor))) fs.copyFileSync(cestaTvaru(jeho.soubor), cestaTvaru(soubor));
+    zapomenPoSablone(kod, cast, postava);
+    store.zapisVykresleni({
+      kod, cast, postava, typ: jeho.typ || kus.typ, varianta: jeho.varianta, soubor, nahled,
+      x: jeho.x, y: jeho.y, w: jeho.w, h: jeho.h, stav: jeho.stav === 'schvaleno' ? 'schvaleno' : 'hotovo', potiz: '',
+      model: `dvojice:${protejsek}`, kdy: new Date().toISOString()
+    });
+    return '';
+  };
+  const potiz = await naPostave(postavaId);
+  if (potiz) throw new Error(potiz);
+  if (!moznosti.bezPrenosu) {
+    for (const jina of postavyPro(['dospely', 'dite'])) {
+      if (jina !== postavaId) await naPostave(jina);
+    }
+  }
+  return { kod, cast, postava: postavaId, stav: 'hotovo', potiz: '' };
+}
+
 /** Uloží šablonu (průhlednost) ve výřezu, podle kterého se kreslilo. */
 function ulozTvarSablony(soubor: string, sablona: Obraz, r: { x: number; y: number; w: number; h: number }): void {
   try { fs.writeFileSync(cestaTvaru(soubor), uloz(px.vyrizniObdelnik(sablona, r))); } catch { /* bez tvaru se přizpůsobí podle kresby */ }
@@ -1927,6 +1983,8 @@ export function hlavniPostava(proVek?: ZkVek[]): string | null {
  * ze šablony hlavní postavy na šablonu té druhé (prizpusobKresbu).
  */
 export function prenesNaDalsi(kod: string, cast: number, zPostavy: string): number {
+  /* Set pro tátu a syna má na každém věku vlastní kresbu (zDvojice) — přetvarovat pánskou na dítě nejde */
+  if (dvojiceSady(kod)) return 0;
   const v = store.vykresleni(kod).find(one => one.cast === cast && one.postava === zPostavy);
   if (!v || !v.soubor || !fs.existsSync(v.soubor)) return 0;
   const proVek = proKabinu(5000, true, true).find(one => one.kod === kod)?.proVek;
@@ -2209,10 +2267,25 @@ export function plan(rozsah: 'chybi' | 'vse', kody?: string[], bezAi = false): P
     const hlavni = hlavniPostava(p.proVek);
     if (!hlavni) continue;
     const kusy = [{ cast: -1 }, ...(p.casti ?? []).map((_, i) => ({ cast: i }))];
+    const dvojice = dvojiceSady(p.kod);
     for (const k of kusy) {
       const mam = hotove.get(`${p.kod}|${k.cast}|${hlavni}`);
       /* Konkrétní produkt (Nakreslit znovu) se kreslí vždy; hromadně se schválené a zamítnuté nechají být */
       if (!kody && mam && (mam.stav === 'schvaleno' || mam.stav === 'zamitnuto')) continue;
+      if (dvojice) {
+        /* Set pro tátu a syna: jen když na některém věku chybí, nebo protějšek má novější kresbu */
+        const typ = k.cast < 0 ? p.typ : p.casti![k.cast].typ;
+        const aktualni = (pid: string) => {
+          const x = hotove.get(`${p.kod}|${k.cast}|${pid}`);
+          if (!x || (x.stav !== 'hotovo' && x.stav !== 'schvaleno')) return false;
+          const prot = String(x.model).startsWith('dvojice:') ? String(x.model).slice(8) : '';
+          const j = prot ? kusDvojice(prot, typ, k.cast, p.typ) : null;
+          const y = j == null ? undefined : hotove.get(`${prot}|${j}|${pid}`);
+          return !!y && String(y.kdy) <= String(x.kdy);
+        };
+        if (kody || !postavyPro(['dospely', 'dite']).every(aktualni)) out.push({ kod: p.kod, cast: k.cast, postava: hlavni, nazev: p.nazev });
+        continue;
+      }
       if (rows) {
         /*
          * Bez AI: co jde zdarma — a k tomu i to, co dřív (neschválené)
@@ -2257,6 +2330,8 @@ function staraKsanda(row: store.ZkProduktRow | undefined, cast: number, mam: { m
 
 /** Kus, který se (nejspíš) nakreslí bez AI: kšandy vzorkem, kapesníček s lemem, samostatný motýlek z fotky. */
 function jdeBezAi(row: store.ZkProduktRow | undefined, kod: string, cast: number): boolean {
+  /* Set pro tátu a syna je kopie protějšků — ty mají v plánu vlastní řádek */
+  if (dvojiceSady(kod)) return true;
   const kus = !row ? null : cast < 0 ? row : row.casti?.[cast];
   if (!row || !kus || !kus.typ) return false;
   const z = zpusobKresleni(kod, cast, druhKusu(kus.typ as ZkVrstvaTyp, kus.varianta), !!kus.vzorek);
@@ -2430,6 +2505,8 @@ export async function zkontrolujVykreslene(
 async function kontrolaAOprava(
   kod: string, proVek: ZkVek[] | undefined, bezAi: boolean, kontrola: typeof import('./kontrola')
 ): Promise<import('./kontrola').ZkKontrolaAi | null> {
+  /* Set pro tátu a syna se nekontroluje — kontrolují se jeho protějšky, ze kterých je */
+  if (dvojiceSady(kod)) return null;
   const hlavni = hlavniPostava(proVek);
   if (!hlavni) return null;
   const naHlavni = () => store.vykresleni(kod).filter(one => one.postava === hlavni && one.soubor && fs.existsSync(one.soubor));
@@ -2552,8 +2629,8 @@ export function stavKresby(kod: string, proVek?: ZkVek[]): { stav: 'zadne' | 'ho
   const v = rows.find(one => one.postava === hlavni) ?? rows[0];
   if (!v) return { stav: 'zadne', potiz: '', zFotky: false, zdroj: '' };
   const zdroj: ZkZdrojKresby = v.model === 'fotka' || v.model === 'izolace' || v.model === 'vzorek' || v.model === 'lem' || v.model === 'uplet' ? v.model
-    : String(v.model).startsWith('samostatny') ? 'samostatny' : 'ai';
-  return { stav: v.stav as 'hotovo' | 'nesedi' | 'schvaleno' | 'zamitnuto', potiz: v.potiz, zFotky: zdroj === 'fotka' || zdroj === 'izolace' || zdroj === 'samostatny', zdroj };
+    : String(v.model).startsWith('samostatny') ? 'samostatny' : String(v.model).startsWith('dvojice') ? 'dvojice' : 'ai';
+  return { stav: v.stav as 'hotovo' | 'nesedi' | 'schvaleno' | 'zamitnuto', potiz: v.potiz, zFotky: zdroj === 'fotka' || zdroj === 'izolace' || zdroj === 'samostatny' || zdroj === 'dvojice', zdroj };
 }
 
 /* ------------------------------------------------------- schvalování */
@@ -2581,6 +2658,16 @@ export function nahledProduktu(kod: string, postavaId?: string, vyska = 560): { 
     { cast: -1, typ: row.typ as ZkVrstvaTyp, varianta: row.varianta, hex: row.hex, vzorek: row.vzorek, vzorekCm: row.vzorekCm },
     ...(row.casti ?? []).map((c, i) => ({ cast: i, ...c }))
   ];
+  /* Set pro tátu a syna: na dítěti kusy dětského setu (menší motýlek), na dospělém pánského */
+  const dvojice = dvojiceSady(kod);
+  const protejsek = dvojice ? store.produktyRows().find(one => one.kod === (p.vek === 'dospely' ? dvojice.dospely : dvojice.dite)) : undefined;
+  if (protejsek) {
+    for (const k of kusy) {
+      const j = kusDvojice(protejsek.kod, k.typ, k.cast, row.typ);
+      const z = j == null ? null : j < 0 ? protejsek : protejsek.casti?.[j];
+      if (z) Object.assign(k, { varianta: z.varianta, hex: z.hex, vzorek: z.vzorek, vzorekCm: z.vzorekCm });
+    }
+  }
   /* Kapesníček sady bez látky: z látky motýlku (bývá stejná), ne šedý */
   const motylekSady = kusy.find(one => one.cast >= 0 && one.typ === 'kravata' && (one.vzorek || one.hex));
   for (const k of kusy) {

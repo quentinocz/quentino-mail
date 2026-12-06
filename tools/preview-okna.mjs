@@ -167,7 +167,19 @@ try {
        * kšandy+motýlek se zobrazí jen kšandy". Každý kus má vlastní vzorek.
        */
       { kod: 'SADA1', nazev: 'Sada kšandy a motýl vínová', url: '/p/sada-ksandy-motyl', cena: '1 190 Kč', cenaCislo: 1190, obrazek: '', vzorek: '', typ: 'ksandy', varianta: 'uzke', hex: '#1b1b1d', velikosti: false, skladem: true,
-        casti: [{ typ: 'kravata', varianta: 'motylek', hex: '#7a1f2b', vzorek: vzorekUrl([122, 31, 43], [122, 31, 43]) }] }
+        casti: [{ typ: 'kravata', varianta: 'motylek', hex: '#7a1f2b', vzorek: vzorekUrl([122, 31, 43], [122, 31, 43]) }] },
+      /*
+       * Set pro tátu a syna (Patrik, 6. 12.): jeden produkt, na dospělém
+       * pánský set, na dítěti dětský. Kabina založí dva vzhledy vedle sebe
+       * a do košíku ho dá jednou.
+       */
+      { kod: 'TASKM9', nazev: 'Vínový set pro tátu a syna', url: '/p/set-tata-syn', cena: '1 490 Kč', cenaCislo: 1490, obrazek: '', vzorek: '', typ: 'ksandy', varianta: 'uzke', hex: '#5b1d26', velikosti: false, skladem: true,
+        proVek: ['dospely', 'dite'],
+        casti: [{ typ: 'kravata', varianta: 'motylek', hex: '#5b1d26', vzorek: '' }],
+        dvojice: {
+          dospely: { kod: 'PST9', varianta: 'uzke', hex: '#5b1d26', vzorek: '', casti: [{ varianta: 'motylek', hex: '#5b1d26', vzorek: '' }] },
+          dite: { kod: 'DST9', varianta: 'uzke', hex: '#5b1d26', vzorek: '', casti: [{ varianta: 'motylek-detsky', hex: '#5b1d26', vzorek: '' }] }
+        } }
     ],
     katalog: {
       poradi: katalogVrstvy.ZK_PORADI,
@@ -3847,6 +3859,45 @@ for (const okno of OKNA) {
   }));
   say('na počítači je výběr doplňků vidět hned, tlačítko „Přidat doplněk" jen na mobilu', pocitac.vyber && pocitac.pridat, JSON.stringify(pocitac));
   await siroka.screenshot({ path: path.join(SHOTS, 'kabina-sada.png') });
+
+  /* Set pro tátu a syna: dva vzhledy vedle sebe, jména pod modely, v košíku jednou */
+  await siroka.evaluate(() => window.quentinoKabina.pridej({ url: '/p/set-tata-syn', nazev: 'Vínový set pro tátu a syna' }));
+  await siroka.waitForTimeout(500);
+  if (await siroka.locator('.qkb-dotaz-hlavni').count()) await siroka.locator('.qkb-dotaz-hlavni').first().click();
+  await siroka.waitForTimeout(1200);
+  const dvojice = await siroka.evaluate(() => {
+    const stav = JSON.parse(localStorage.getItem('quentino-kabina-stav') || 'null') || {};
+    return {
+      jmena: [...document.querySelectorAll('.qkb-vedle-jmeno')].map(one => one.textContent.trim() + (one.getAttribute('aria-pressed') === 'true' ? '*' : '')),
+      prepinac: document.querySelector('.qkb-vedle-tlac')?.getAttribute('aria-pressed'),
+      pata: (document.querySelector('.qkb-pata .qkb-suma')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      vzhledy: (stav.varianty || []).filter(one => /TASKM9/.test(one)).map(one => one.split('|')[0]),
+      motylekDitete: (stav.varianty || []).some(one => /^dite:/.test(one) && /kravata:motylek-detsky:/.test(one)),
+      plus: getComputedStyle(document.querySelector('.qkb-lupa-plus')).display
+    };
+  });
+  say('kabina: set pro tátu a syna založí vzhled Táta i Syn a ukáže je vedle sebe',
+    dvojice.jmena.length === 2 && dvojice.jmena.some(one => /^Táta/.test(one)) && dvojice.jmena.some(one => /^Syn/.test(one))
+      && dvojice.prepinac === 'true' && dvojice.vzhledy.length === 2 && dvojice.vzhledy.every(one => /:TASKM9$/.test(one)),
+    `${dvojice.jmena.join(', ')} · ${dvojice.vzhledy.join(' / ')}`);
+  say('  na dítěti s dětským motýlkem, lupa vedle sebe schovaná', dvojice.motylekDitete && dvojice.plus === 'none', JSON.stringify(dvojice));
+  say('  a v košíku je set jednou, za oba', /za oba/.test(dvojice.pata) && /1 ks/.test(dvojice.pata) && /1\s?490/.test(dvojice.pata), dvojice.pata);
+  /* Klepnutí na jméno vybere, koho zákazník upravuje */
+  const neaktivni = siroka.locator('.qkb-vedle-jmeno[aria-pressed="false"]').first();
+  const kdo = (await neaktivni.textContent()).trim();
+  await neaktivni.click();
+  await siroka.waitForTimeout(900);
+  const vybrany = await siroka.evaluate(() => ({
+    nadpis: (document.querySelector('.qkb-kusy-hlava h3')?.textContent ?? '').trim(),
+    aktivni: (document.querySelector('.qkb-vedle-jmeno[aria-pressed="true"]')?.textContent ?? '').trim()
+  }));
+  say('  klepnutí na jméno pod modelem vybere, koho upravuji', vybrany.aktivni === kdo && vybrany.nadpis.endsWith(kdo), JSON.stringify(vybrany));
+  await siroka.screenshot({ path: path.join(SHOTS, 'kabina-vedle-sebe.png') });
+  /* Přepínač zpět na jeden model */
+  await siroka.locator('.qkb-vedle-tlac').click();
+  await siroka.waitForTimeout(700);
+  const jeden = await siroka.evaluate(() => ({ jmena: document.querySelectorAll('.qkb-vedle-jmeno').length, plus: getComputedStyle(document.querySelector('.qkb-lupa-plus')).display }));
+  say('  přepínač vrátí jeden model i s lupou', jeden.jmena === 0 && jeden.plus !== 'none', JSON.stringify(jeden));
   await siroka.close();
 
   /*

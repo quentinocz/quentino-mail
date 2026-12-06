@@ -845,8 +845,23 @@ export interface ZkProdukt {
    * a naopak. Prázdné = platí pro všechny.
    */
   proVek?: ZkVek[];
+  /**
+   * Set pro tátu a syna (TASKM…): jak vypadá na dospělém a na dětském
+   * modelu. Kabina z něj založí dva vzhledy a ukáže je vedle sebe.
+   */
+  dvojice?: { dospely: ZkDvojiceVek; dite: ZkDvojiceVek };
   /** Název, odkaz a cena na ostatních jazykových verzích e-shopu. */
   trhy?: Partial<Record<ZkTrh, ZkTrhData>>;
+}
+
+/** Jedna polovina setu pro tátu a syna — protějšek, který se prodává samostatně. */
+export interface ZkDvojiceVek {
+  kod: string;
+  varianta: string;
+  hex: string;
+  vzorek: string;
+  vzorekCm?: number;
+  casti: { varianta: string; hex: string; vzorek: string; vzorekCm?: number }[];
 }
 
 /** Jedna velikost produktu — tak, jak ji má e-shop. */
@@ -1771,6 +1786,8 @@ export interface ZkProduktRadek {
   casti: { typ: ZkVrstvaTyp; varianta: string; hex: string; vzorek: string; samostatne?: string }[];
   /** Hlavní kus sady prodávaný i samostatně — kód toho výrobku (kresba se bere z něj). */
   samostatne?: string;
+  /** Set pro tátu a syna: z čeho se kreslí na dospělém a na dětském modelu. */
+  dvojice?: { dospely: string; dite: string };
   /** Co na fotkách poznala AI — null, dokud se nerozpoznávalo. */
   ai: ZkRozpoznani | null;
   /** Fotky výrobku z katalogu (detail ve schvalování). */
@@ -1792,7 +1809,7 @@ export interface ZkProduktRadek {
  */
 export type ZkZpusobKresleni = 'fotka' | 'vzorek' | 'lem' | 'ai';
 /** Odkud je hotová kresba: fotka, izolace (AI vystřihla z fotky), vzorek, lem, ai. */
-export type ZkZdrojKresby = 'fotka' | 'izolace' | 'vzorek' | 'uplet' | 'lem' | 'samostatny' | 'ai' | '';
+export type ZkZdrojKresby = 'fotka' | 'izolace' | 'vzorek' | 'uplet' | 'lem' | 'samostatny' | 'dvojice' | 'ai' | '';
 
 /** Řádek fronty ke schválení — jen to, co je potřeba na seznam. */
 export interface ZkFrontaRadek {

@@ -2906,6 +2906,25 @@ console.log('\nskript pro e-shop');
       s1 && s1.kod === 'PMVZBA03' && s2 && s2.kod === 'PIOMJ39M' && s3 && s3.kod === 'KKDS39M', JSON.stringify([s1, s2, s3]));
     ok('  shoda čísla v jiné řadě nic neznamená (PMKV17 ≠ KAPV17), kšandy se nepřebírají',
       prod.samostatnyKus('PMKV17', 0) === null && prod.samostatnyKus('PST120BA03', -1) === null);
+
+    /* Set pro tátu a syna: pánský a dětský protějšek, zařazení a látky z pánského */
+    st.zapisProdukt({ ...zaklad, kod: 'DST70BA03', typ: 'ksandy', varianta: 'uzke', casti: [{ typ: 'kravata', varianta: 'motylek-detsky', hex: '#ffffff', vzorek: '' }] });
+    st.zapisProdukt({ ...zaklad, kod: 'TASKMBA03', typ: 'kravata', varianta: 'motylek', kontrola: 'Sada více kusů', hex: '#3b1d2a' });
+    st.zapisProdukt({ ...zaklad, kod: 'PST120M2', typ: 'ksandy', varianta: 'uzke', casti: [{ typ: 'kravata', varianta: 'motylek', hex: '', vzorek: '' }] });
+    st.zapisProdukt({ ...zaklad, kod: 'DST70M2', typ: 'ksandy', varianta: 'uzke', casti: [{ typ: 'kravata', varianta: 'motylek-detsky', hex: '', vzorek: '' }] });
+    prod.zapomenRadkySamostatnych();
+    const d1 = prod.dvojiceSady('TASKMBA03');
+    const d2 = prod.dvojiceSady('TASKM02');
+    ok('set pro tátu a syna: protějšky PST120/DST70 (i bez nuly v čísle), cizí kód nic',
+      d1 && d1.dospely === 'PST120BA03' && d1.dite === 'DST70BA03' && d2 && d2.dospely === 'PST120M2' && d2.dite === 'DST70M2'
+        && prod.dvojiceSady('TASKMBA77') === null && prod.dvojiceSady('PST120BA03') === null, JSON.stringify([d1, d2]));
+    prod.prevezmiDvojice();
+    const t1 = st.produktyRows().find(one => one.kod === 'TASKMBA03');
+    ok('  převezme zařazení z pánského setu (kšandy + motýlek, ne „motýlek")',
+      t1.typ === 'ksandy' && t1.casti.length === 1 && t1.casti[0].typ === 'kravata' && t1.kontrola === '', JSON.stringify({ typ: t1.typ, casti: t1.casti, kontrola: t1.kontrola }));
+    ok('  dětský kus odpovídá podle druhu', prod.kusDvojice('DST70BA03', 'kravata', 0, 'ksandy') === 0 && prod.kusDvojice('DST70BA03', 'ksandy', -1, 'ksandy') === -1);
+    ok('  na obou modelech (proVek z názvu)',
+      JSON.stringify(prod.proVek('Bordó set s květovaným motýlkem pro tátu a syna', '')) === JSON.stringify(['dospely', 'dite']));
   }
 
   /* Kravata s řídkým motivem: látka musí motiv obsahovat */

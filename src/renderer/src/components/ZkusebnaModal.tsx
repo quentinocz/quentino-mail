@@ -1105,7 +1105,8 @@ const ZDROJ: Record<string, { nazev: string; tip: string }> = {
   vzorek: { nazev: 'vzorek', tip: 'Šablona s látkou z fotky ve skutečné velikosti a skutečnými sponami — bez AI' },
   uplet: { nazev: 'úplet v barvě', tip: 'Látka z fotky nešla vzít (spona, kůže nebo pozadí ve výřezu) — pásek je úplet v barvě výrobku, spony nakreslené. Lepší vzorek: nahraj fotku pásku.' },
   lem: { nazev: 'látka + lem', tip: 'Barva látky a lemu i šířka lemu změřené z fotky — bez AI' },
-  samostatny: { nazev: 'ze samostatného', tip: 'Kus sady se prodává i samostatně — kresba je převzatá z jeho čisté fotky (třeba motýlek ze sady s kšandami)' }
+  samostatny: { nazev: 'ze samostatného', tip: 'Kus sady se prodává i samostatně — kresba je převzatá z jeho čisté fotky (třeba motýlek ze sady s kšandami)' },
+  dvojice: { nazev: 'z pánského a dětského setu', tip: 'Set pro tátu a syna — na dospělém modelu je kresba pánského setu, na dětském dětského. Opravuje se u nich.' }
 };
 const ZPUSOBY: [string, string][] = [
   ['fotka', 'z fotky výrobku (motýlek vyříznutý, kapesníček špička), bez AI'],
@@ -1770,7 +1771,16 @@ function SadaProduktu({ p, onZmena }: {
   };
   return (
     <div className="zk-sada">
-      {p.kontrola && (
+      {p.dvojice && (
+        <p className="zk-sada-rada zk-sada-dvojice">
+          <Icon name="users" size={13} />
+          <span>
+            Set pro tátu a syna — na dospělém modelu se kreslí jako <b>{p.dvojice.dospely}</b>, na dětském jako <b>{p.dvojice.dite}</b>.
+            Látku a kresbu oprav u nich; v kabině se z něj založí dva vzhledy vedle sebe.
+          </span>
+        </p>
+      )}
+      {p.kontrola && !p.dvojice && (
         <p className="zk-sada-rada">
           <Icon name="alert" size={13} />
           <span>
