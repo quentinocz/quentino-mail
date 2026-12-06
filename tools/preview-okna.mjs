@@ -3624,7 +3624,7 @@ for (const okno of OKNA) {
    * Na modelu už jsou pánské kusy — dětské kšandy se proto nedají na
    * dítě s pánským motýlkem, ale na nový vzhled s dětským modelem.
    */
-  const vzhledyPoDetskem = await page.evaluate(() => Number((/\/(\d+)\)/.exec(document.querySelector('.qkb-vzhled-tlac')?.textContent ?? '') || [])[1] || 1));
+  const vzhledyPoDetskem = await page.evaluate(() => Number((/\/(\d+)/.exec(document.querySelector('.qkb-vzhled-pocet')?.textContent ?? '') || [])[1] || 1));
   say('dětský kus k pánským dá kabina na nový vzhled s dětským modelem',
     /nový vzhled/i.test(detske.hlaska) && vzhledyPoDetskem === 3, `${detske.hlaska || 'bez hlášky'} · vzhledů ${vzhledyPoDetskem}`);
   say('  a nabídne velikosti i s tím, co není skladem',
@@ -3869,7 +3869,7 @@ for (const okno of OKNA) {
     const stav = JSON.parse(localStorage.getItem('quentino-kabina-stav') || 'null') || {};
     return {
       jmena: [...document.querySelectorAll('.qkb-vedle-jmeno')].map(one => one.textContent.trim() + (one.getAttribute('aria-pressed') === 'true' ? '*' : '')),
-      prepinac: document.querySelector('.qkb-vedle-tlac')?.getAttribute('aria-pressed'),
+      prepinac: document.querySelectorAll('.qkb-pohled-volba')[1]?.getAttribute('aria-pressed'),
       pata: (document.querySelector('.qkb-pata .qkb-suma')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
       vzhledy: (stav.varianty || []).filter(one => /TASKM9/.test(one)).map(one => one.split('|')[0]),
       motylekDitete: (stav.varianty || []).some(one => /^dite:/.test(one) && /kravata:motylek-detsky:/.test(one)),
@@ -3893,8 +3893,24 @@ for (const okno of OKNA) {
   }));
   say('  klepnutí na jméno pod modelem vybere, koho upravuji', vybrany.aktivni === kdo && vybrany.nadpis.endsWith(kdo), JSON.stringify(vybrany));
   await siroka.screenshot({ path: path.join(SHOTS, 'kabina-vedle-sebe.png') });
+  /* Pojmenování: klepnutí na vybrané jméno pod modelem otevře okénko se jménem */
+  await siroka.locator('.qkb-vedle-jmeno[aria-pressed="true"]').click();
+  await siroka.waitForTimeout(300);
+  await siroka.locator('.qkb-jmeno-pole').fill('Svědek: Petr');
+  await siroka.locator('.qkb-dotaz-hlavni').click();
+  await siroka.waitForTimeout(500);
+  const pojmenovano = await siroka.evaluate(() => {
+    const stav = JSON.parse(localStorage.getItem('quentino-kabina-stav') || 'null') || {};
+    return {
+      jmeno: (document.querySelector('.qkb-vedle-jmeno[aria-pressed="true"]')?.textContent ?? '').trim(),
+      menu: (document.querySelector('.qkb-vzhled-tlac .qkb-vzhled-jmeno')?.textContent ?? '').trim(),
+      hlava: (stav.varianty || [])[stav.kde || 0]?.split('|')[0] ?? ''
+    };
+  });
+  say('  vzhled jde pojmenovat — jméno je pod modelem, v hlavičce i v uloženém vzhledu',
+    pojmenovano.jmeno === 'Svědek: Petr' && pojmenovano.menu === 'Svědek: Petr' && /:Sv%C4%9Bdek%3A%20Petr:/.test(pojmenovano.hlava), JSON.stringify(pojmenovano));
   /* Přepínač zpět na jeden model */
-  await siroka.locator('.qkb-vedle-tlac').click();
+  await siroka.locator('.qkb-pohled-volba').first().click();
   await siroka.waitForTimeout(700);
   const jeden = await siroka.evaluate(() => ({ jmena: document.querySelectorAll('.qkb-vedle-jmeno').length, plus: getComputedStyle(document.querySelector('.qkb-lupa-plus')).display }));
   say('  přepínač vrátí jeden model i s lupou', jeden.jmena === 0 && jeden.plus !== 'none', JSON.stringify(jeden));

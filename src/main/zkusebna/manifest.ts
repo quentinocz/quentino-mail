@@ -22,7 +22,9 @@ function kotvyProKabinu(postavaId: string) {
         r(k.ramenoL.x + (k.sponaL.x - k.ramenoL.x) * 0.4),
         r(k.ramenoL.y + (k.sponaL.y - k.ramenoL.y) * 0.4)
       ] as [number, number],
-      kapesnicek: [r(k.kapsa.x), r(k.kapsa.y - 1.2 * k.naCm)] as [number, number]
+      /* Kapsa mimo hrudník (nad límcem, pod pasem) je chyba měření — kabina si ji pak odhadne */
+      ...(k.kapsa.y > k.limec.y && k.kapsa.y < k.pas
+        ? { kapesnicek: [r(k.kapsa.x), r(k.kapsa.y - 1.2 * k.naCm)] as [number, number] } : {})
     };
   } catch {
     return undefined;
@@ -56,7 +58,7 @@ export interface Kabina {
      * u každého doplňku a kde je pas. Podle pasu se model ořízne — ukazuje
      * se po stehna, ne celý (boty neprodáváme).
      */
-    kotvy?: { pas: number; kravata: [number, number]; ksandy: [number, number]; kapesnicek: [number, number] };
+    kotvy?: { pas: number; kravata: [number, number]; ksandy: [number, number]; kapesnicek?: [number, number] };
   }[];
   vrstvy: {
     postava: string; typ: string; varianta: string; url: string;
