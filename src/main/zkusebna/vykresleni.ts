@@ -1881,9 +1881,16 @@ async function zeSamostatneho(
     && (one.stav === 'hotovo' || one.stav === 'schvaleno') && one.varianta === kus.varianta
     && !!one.soubor && fs.existsSync(one.soubor));
   let jeho = najdi();
-  if (!jeho) {
+  /*
+   * „Vykreslit znovu" u sady nakreslí znovu i samostatný výrobek (když ho
+   * člověk neschválil). Dřív se jen zkopírovala jeho stará kresba a sada
+   * zůstávala zkreslená, ať se kreslila kolikrát chtěla (PST120BA03, 6. 12.).
+   */
+  /* Kresba samostatného starší než dnešní kreslení bez AI se obnoví (zdarma) — jinak by se kopírovala stará chyba */
+  const zastarala = !!jeho && jeho.stav !== 'schvaleno' && ZDARMA.has(jeho.model) && jeho.model !== 'izolace' && String(jeho.kdy ?? '') < zdarmaOd();
+  if (!jeho || zastarala || (moznosti.nahradit && jeho.stav !== 'schvaleno')) {
     try {
-      await vykresliKus(dvojce.kod, dvojce.cast, postavaId, { bezAi: moznosti.bezAi, bezPrenosu: true, bezSamostatneho: true });
+      await vykresliKus(dvojce.kod, dvojce.cast, postavaId, { bezAi: moznosti.bezAi, bezPrenosu: true, bezSamostatneho: true, nahradit: true });
     } catch { /* samostatný nejde nakreslit — kreslí se ze sady */ }
     jeho = najdi();
   }
@@ -1919,6 +1926,8 @@ async function zDvojice(
   moznosti: { nahradit?: boolean; bezPrenosu?: boolean; bezAi?: boolean }
 ): Promise<VykresleniVysledek> {
   const d = dvojiceSady(kod)!;
+  /* Protějšek se při „Vykreslit znovu" kreslí jednou (s přenosem na další postavy), ne pro každou postavu zvlášť */
+  const hotoveProtejsky = new Set<string>();
   const naPostave = async (postava: string): Promise<string> => {
     const p = store.postava(postava);
     if (!p) return 'Postava neexistuje.';
@@ -1928,8 +1937,10 @@ async function zDvojice(
     const najdi = () => store.vykresleni(protejsek).find(one => one.cast === j && one.postava === postava
       && (one.stav === 'hotovo' || one.stav === 'schvaleno') && !!one.soubor && fs.existsSync(one.soubor));
     let jeho = najdi();
-    if (!jeho) {
-      try { await vykresliKus(protejsek, j, postava, { bezAi: moznosti.bezAi }); } catch { /* níž se řekne proč */ }
+    /* „Vykreslit znovu" kreslí znovu i protějšek, pokud ho člověk neschválil */
+    if (!jeho || (moznosti.nahradit && jeho.stav !== 'schvaleno' && !hotoveProtejsky.has(`${protejsek}|${j}|${postava}`))) {
+      try { await vykresliKus(protejsek, j, postava, { bezAi: moznosti.bezAi, nahradit: moznosti.nahradit }); } catch { /* níž se řekne proč */ }
+      hotoveProtejsky.add(`${protejsek}|${j}|${postava}`);
       jeho = najdi();
     }
     if (!jeho) return `Nejdřív nakresli ${protejsek} — set pro tátu a syna se kreslí z něj.`;
@@ -2294,6 +2305,7 @@ export function plan(rozsah: 'chybi' | 'vse', kody?: string[], bezAi = false): P
         if (!jdeBezAi(rows.get(p.kod), p.kod, k.cast)) continue;
         if (mam && mam.stav === 'schvaleno') continue;
         if (mam && mam.stav === 'hotovo' && ZDARMA.has(mam.model) && !staraKsanda(rows.get(p.kod), k.cast, mam)) continue;
+        if (mam && mam.stav === 'hotovo' && String(mam.model).startsWith('samostatny:') && String(mam.kdy ?? '') >= zdarmaOd()) continue;
       } else if (rozsah === 'chybi' && mam && (mam.stav === 'hotovo' || mam.stav === 'schvaleno')) continue;
       out.push({ kod: p.kod, cast: k.cast, postava: hlavni, nazev: p.nazev });
     }
@@ -2315,7 +2327,7 @@ const ZDARMA_OD = '2026-12-03T18:00:00.000Z';
  * znovu novým postupem (5. 12.: sady šablonou s látkou, kostrbaté
  * výřezy, otvíráky). Schválené se nekreslí nikdy.
  */
-const VERZE_ZDARMA = '2026-12-05b';
+const VERZE_ZDARMA = '2026-12-06';
 function zdarmaOd(): string {
   if (getSetting('zkZdarmaVerze', '') !== VERZE_ZDARMA) {
     setSetting('zkZdarmaVerze', VERZE_ZDARMA);
@@ -2330,6 +2342,8 @@ function staraKsanda(row: store.ZkProduktRow | undefined, cast: number, mam: { m
 
 /** Kus, který se (nejspíš) nakreslí bez AI: kšandy vzorkem, kapesníček s lemem, samostatný motýlek z fotky. */
 function jdeBezAi(row: store.ZkProduktRow | undefined, kod: string, cast: number): boolean {
+  /* Kus sady prodávaný samostatně: kopie jeho kresby (ta se kreslí z jeho vlastní fotky) */
+  if (samostatnyKus(kod, cast)) return true;
   /* Set pro tátu a syna je kopie protějšků — ty mají v plánu vlastní řádek */
   if (dvojiceSady(kod)) return true;
   const kus = !row ? null : cast < 0 ? row : row.casti?.[cast];

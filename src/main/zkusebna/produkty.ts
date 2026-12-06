@@ -522,7 +522,8 @@ export function samostatnyKus(kod: string, cast: number): { kod: string; cast: n
   let kap: string[] = [];
   let m: RegExpExecArray | null;
   if ((m = /^(PST120|DST70)BA(\d+R?)$/.exec(K))) {
-    mot = m[1] === 'DST70' ? [`DMBA${m[2]}`, `MINIBA${m[2]}`] : [`PMVZBA${m[2]}`, `PMBA${m[2]}`];
+    /* Pánský: nejdřív hotový motýlek (PMBA) — vázací (PMVZBA) je na fotce uvázaný rukou a nepravidelný */
+    mot = m[1] === 'DST70' ? [`DMBA${m[2]}`, `MINIBA${m[2]}`] : [`PMBA${m[2]}`, `PMVZBA${m[2]}`];
     kap = [`PKSBA${m[2]}`];
   } else if ((m = /^(?:PMSK|PMKV)(N?\d+[ML])$/.exec(K)) || (m = /^PST120K(N?\d+[ML])$/.exec(K))) {
     mot = [`PIOMJ${m[1]}`];

@@ -2942,6 +2942,24 @@ console.log('\nskript pro e-shop');
   ok('kravata s plameňáky: látka obsahuje motiv, ne jen modrý podklad',
     ruzovych / (lm.obraz.sirka * lm.obraz.vyska) > 0.03, `${Math.round(ruzovych / (lm.obraz.sirka * lm.obraz.vyska) * 100)} % motivu`);
 
+  /* Motýlek ležící na kapesníčku (PMKV89): látka z motýlku nahoře, ne z širšího kapesníčku pod ním */
+  {
+    const foto = png.novyObraz(600, 600);
+    for (let y = 0; y < 600; y++) for (let x = 0; x < 600; x++) {
+      const i = (y * 600 + x) * 4;
+      const motylek = y >= 90 && y < 300 && x >= 110 && x < 490 && !(x > 270 && x < 330 && (y < 150 || y > 240));
+      const kapesnicek = y >= 260 && y < 540 && x >= 40 && x < 560;
+      const tecka = ((x >> 3) + (y >> 3)) % 2 === 0;
+      const c = motylek ? (tecka ? [58, 52, 44] : [92, 84, 70]) : kapesnicek ? (tecka ? [128, 28, 52] : [196, 150, 60]) : [255, 255, 255];
+      foto.body[i] = c[0]; foto.body[i + 1] = c[1]; foto.body[i + 2] = c[2]; foto.body[i + 3] = 255;
+    }
+    const lk = lat.najdiLatku([foto], 'kravata', 'motylek', 'Hnědý pánský motýlek s bordó vzorem');
+    let r = 0; let g = 0; let n = 0;
+    for (let i = 0; i < lk.obraz.body.length; i += 4) { r += lk.obraz.body[i]; g += lk.obraz.body[i + 1]; n += 1; }
+    r /= n; g /= n;
+    ok('motýlek na kapesníčku: látka je z motýlku, ne z kapesníčku pod ním', r < 100 && Math.abs(r - g) < 20, `průměr R ${Math.round(r)} G ${Math.round(g)}`);
+  }
+
   /* Sada s ponožkami: velká černá plocha nesmí být látka levandulové kravaty */
   const sada = png.novyObraz(600, 600);
   for (let y = 0; y < 600; y++) for (let x = 0; x < 600; x++) {

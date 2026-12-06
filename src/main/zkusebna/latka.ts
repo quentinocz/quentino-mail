@@ -494,11 +494,32 @@ export function najdiLatku(
         return n;
       };
       let nejSirsi = 0; let radek = -1;
-      for (let y = 0; y < m.vyska; y++) { const n = sirkaRadku(y); if (n > nejSirsi) { nejSirsi = n; radek = y; } }
+      let yMin = -1; let yMax = -1;
+      for (let y = 0; y < m.vyska; y++) {
+        const n = sirkaRadku(y);
+        if (n > 0) { if (yMin < 0) yMin = y; yMax = y; }
+        if (n > nejSirsi) { nejSirsi = n; radek = y; }
+      }
+      /*
+       * Motýlek ležící na kapesníčku (PMKV89, LXS120V89 — Patrik, 6. 12.):
+       * nejširší řádek je kapesníček pod ním a látka se brala z něj
+       * (bordó medailony místo tmavého úpletu). Když je nejširší místo
+       * v dolní části předmětu a nahoře je skoro stejně široký pruh, je
+       * motýlek ten nahoře.
+       */
+      let spodniMez = m.vyska - 1;
+      if (radek >= 0 && yMax > yMin) {
+        const hranice = Math.round(yMin + (yMax - yMin) * 0.58);
+        if (radek > hranice) {
+          let nej2 = 0; let r2 = -1;
+          for (let y = yMin; y <= hranice; y++) { const n = sirkaRadku(y); if (n > nej2) { nej2 = n; r2 = y; } }
+          if (r2 >= 0 && nej2 >= nejSirsi * 0.6) { radek = r2; nejSirsi = nej2; spodniMez = hranice; }
+        }
+      }
       if (radek >= 0 && nejSirsi > 20) {
         let y0 = radek; let y1 = radek;
         while (y0 > 0 && sirkaRadku(y0 - 1) > nejSirsi * 0.5) y0 -= 1;
-        while (y1 < m.vyska - 1 && sirkaRadku(y1 + 1) > nejSirsi * 0.5) y1 += 1;
+        while (y1 < spodniMez && sirkaRadku(y1 + 1) > nejSirsi * 0.5) y1 += 1;
         let x0 = m.sirka; let x1 = -1;
         for (let x = 0; x < m.sirka; x++) if (maska[radek * m.sirka + x]) { x0 = Math.min(x0, x); x1 = x; }
         const w = x1 - x0; const h = y1 - y0;
