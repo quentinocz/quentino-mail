@@ -197,7 +197,7 @@ try {
         doprava: { cz: 1500, sk: 60, en: 60 },
         email: {
           url: 'http://localhost:4324/sb', klic: 'anon-zkouska', tabulka: 'quentino_kabina_zajemci', odhlaseni: 'quentino_kabina_odhlaseni',
-          souhlas: { cz: 'Připomeňte mi vzhled, kdybych váhal(a).', sk: '', en: '' },
+          souhlas: { cz: 'Ano, můžete mi tenhle vzhled připomenout', sk: '', en: '' }, pripominek: 2,
           pobidka: { cz: 'Pošleme vám k němu i slevu.', sk: '', en: '' }
         }
       }
@@ -3737,6 +3737,8 @@ for (const okno of OKNA) {
   /* Na modelu už jsou kšandy a kravata — kabina se zeptá; tady vyměnit */
   const dotazSady = await siroka.evaluate(() => (document.querySelector('.qkb-dotaz p')?.textContent ?? ''));
   say('sada přes obsazená místa: kabina se zeptá jednou za celou sadu', /Sada kšandy a motýl/.test(dotazSady), dotazSady.slice(0, 120));
+  const tucne = await siroka.evaluate(() => [...document.querySelectorAll('.qkb-dotaz p b')].map(one => one.textContent));
+  say('  názvy výrobků v dotazu jsou tučně (bez uvozovek)', tucne.length >= 2 && tucne.some(one => /Sada kšandy/.test(one)), tucne.join(' | '));
   await siroka.locator('.qkb-dotaz-hlavni').click();
   await siroka.waitForTimeout(900);
   const sada = await siroka.evaluate(() => {
@@ -3864,6 +3866,9 @@ for (const okno of OKNA) {
   }));
   say('  zavření s vybranými kusy nabídne „Uložit si vzhled na později?" (souhlas nezaškrtnutý)',
     /Uložit si vzhled/.test(ulozit.nadpis) && ulozit.otevreno === 'flex' && ulozit.zaskrtnuto === false, JSON.stringify(ulozit));
+  const karta = await prodejStr.evaluate(() => (document.querySelector('.qkb-email-souhlas')?.textContent ?? '').replace(/\s+/g, ' ').trim());
+  say('  souhlas je karta: svolení, nabídka slevy a kolik připomínek nejvýš přijde',
+    /můžete mi tenhle vzhled připomenout/.test(karta) && /Nejvýš 2×/.test(karta) && /slevu/.test(karta), karta);
   await prodejStr.locator('.qkb-email-pole').fill('spatna-adresa');
   await prodejStr.locator('.qkb-email .qkb-dotaz-hlavni').click();
   await prodejStr.waitForTimeout(200);

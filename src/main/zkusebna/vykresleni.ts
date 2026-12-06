@@ -1132,12 +1132,17 @@ export async function vykresliKus(
       else if (d.drsnost > 0.012) primo = px.vyhladObrys(d.uhlazeny, 1.5);
     }
     if (primo) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, primo, '', 'fotka', moznosti);
-    if (sada || moznosti.bezAi) {
-      /* Motýlek ležící na jiném kusu — tvar šablony, látka z fotky */
+    /*
+     * Motýlek ležící na jiném kusu sady. Bez AI jen tvar šablony s látkou
+     * z fotky — s AI se nejdřív zkusí vystřihnout (níž). Dřív se šablona
+     * použila u sady vždycky, i s AI, a „Vykreslit znovu" tak nikdy nedalo
+     * skutečný motýlek (Patrik, 6. 12.: LXS120V89 „motýlek vypadá úplně jinak").
+     */
+    if (moznosti.bezAi) {
       const s2 = sablonouSLatkou();
       if (s2) return s2;
+      return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
     }
-    if (moznosti.bezAi) return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
     /*
      * Fotka sama nejde (sada, krabička, motýlek přes kapesníček): AI ho
      * z fotky jen vystřihne na bílé pozadí — kopírovat je pro ni snazší
@@ -1154,6 +1159,11 @@ export async function vykresliKus(
     const iso = await kreslir(zadaniIzolace(ostatni, store.poznamka(kod), klicIso), platno, vse, cele.slice(0, 3));
     const zIso = motylekZFotky([iso], tvarVyrezu, klicIso);
     if (zIso) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, zIso, '', 'izolace', moznosti);
+    /* AI vystřihnout nedokázala — u sady aspoň tvar šablony s látkou z fotky */
+    if (sada) {
+      const s3 = sablonouSLatkou();
+      if (s3) return s3;
+    }
     /* Ani to nevyšlo — AI ho nakreslí do tvaru šablony (níž) */
   } else if (moznosti.bezAi && zpusob !== 'lem') {
     return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };

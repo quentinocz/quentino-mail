@@ -107,9 +107,9 @@ export function vychoziProdej(): KabinaProdej {
       odesilatel: '',
       odpovedet: '',
       souhlas: tx(
-        'Připomeňte mi vzhled, kdybych váhal(a).',
-        'Pripomeňte mi vzhľad, keby som váhal(a).',
-        'Remind me about this look if I hesitate.'
+        'Ano, můžete mi tenhle vzhled připomenout',
+        'Áno, tento vzhľad mi môžete pripomenúť',
+        'Yes, you may remind me about this look'
       ),
       pobidka: tx('', '', ''),
       uvod: {
@@ -230,7 +230,7 @@ function resendKlic(): string {
  */
 export function prodejProKabinu(): {
   stupne: KabinaStupen[]; doprava: Record<KabinaTrh, number>;
-  email?: { url: string; klic: string; tabulka: string; odhlaseni: string; souhlas: KabinaTexty; pobidka: KabinaTexty };
+  email?: { url: string; klic: string; tabulka: string; odhlaseni: string; souhlas: KabinaTexty; pobidka: KabinaTexty; pripominek: number };
 } {
   const n = nastaveniProdeje();
   const p = pripojeni();
@@ -239,7 +239,9 @@ export function prodejProKabinu(): {
   if (n.email.zapnuto && p.url && p.anon) {
     out.email = {
       url: p.url, klic: p.anon, tabulka: TABULKA_ZAJEMCU, odhlaseni: TABULKA_ODHLASENI,
-      souhlas: n.email.souhlas, pobidka: n.email.pobidka
+      souhlas: n.email.souhlas, pobidka: n.email.pobidka,
+      /* Kolik připomínek nejvýš přijde — kabina to napíše k souhlasu */
+      pripominek: n.email.kroky.filter(k => k.zapnuto).length
     };
   }
   return out;
