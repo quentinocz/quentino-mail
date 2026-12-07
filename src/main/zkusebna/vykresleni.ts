@@ -135,6 +135,12 @@ export function zadaniVykresleni(
         : '',
     'The pattern follows the folds and the direction of the ' + kus + '.',
     /*
+     * Patrik (7. 12.): regata REGBS2 „se stříbrnými proužky" vyšla jako
+     * šedá látka s mramorováním — jemné proužky se rozmazaly.
+     */
+    'Fine stripes or pinstripes stay clearly visible as separate stripes with the same direction, spacing and contrast as on the product photos;'
+      + ' never blur them into a plain, mottled or marbled texture.',
+    /*
      * Patrik (26. 11.): „bavlněné kravaty mají jen jeden pruh, ne v celé
      * délce opakující se… nebo ho dá AI na špatné místo" a kapesníček
      * s lemem nezvládá. Co se neopakuje, má zůstat jednou a na svém místě.
@@ -1103,10 +1109,29 @@ export async function vykresliKus(
     /* Fotka kosočtverec nebyla — kreslí AI (níž) */
   } else if (zpusob === 'fotka') {
     let primo = sada ? null : motylekZFotky(cele, tvarVyrezu);
+    /*
+     * Sada s kšandami (LXS120V89, LXS120V17 — Patrik, 7. 12.: „stále to
+     * nedokáže vyříznout motýlka"): výřez z rámečku AI vezme i pásky nad
+     * a pod motýlkem a kontrola barvy je u tmavých látek nepozná. Nejdřív
+     * se proto zkusí fotka s vymazanými pásky (bezPasku) a rámeček až potom.
+     */
+    const sKsandami = sada && (row.typ === 'ksandy' || (row.casti ?? []).some(one => one.typ === 'ksandy'));
+    let bezPaskuZkuseno = false;
+    if (!primo && sKsandami) {
+      bezPaskuZkuseno = true;
+      const ocistene = cele.map(f => bezPasku(f)).filter((one): one is Obraz => !!one);
+      const zBezPasku = ocistene.length ? motylekZFotky(ocistene, tvarVyrezu) : null;
+      if (zBezPasku && drsnostObrysu(zBezPasku).drsnost <= 0.012) primo = zBezPasku;
+    }
     if (!primo && (sada || row.ai)) {
       /* Motýlek ze sady: výřez z místa, kde ho na fotce našla AI (sám, bez kšand a kapesníčku kolem) */
       const vyrez = await vyrezZRamu(row, cast, podvrzene);
-      if (vyrez) primo = motylekZFotky([vyrez], tvarVyrezu);
+      /*
+       * U kšand jdou pásky přes celý rámeček shora dolů (motýlek je celý
+       * uvnitř) — takové sloupce se z výřezu vymažou jako u celé fotky.
+       */
+      const vyrezBezPasku = vyrez && sKsandami ? bezPasku(vyrez, vyrez.okraj) : null;
+      if (vyrez) primo = motylekZFotky([vyrezBezPasku ?? vyrez], tvarVyrezu);
       /*
        * Motýlek ležící na kšandách (LXS120V89): výřez s sebou vezme kusy
        * pásků nad a pod uzlem. Je-li v něm znát barva jiného kusu sady,
@@ -1130,7 +1155,7 @@ export async function vykresliKus(
        * a vyřízne se jako samotný motýlek. Když by ve výřezu zůstalo
        * moc barvy jiného kusu, kontrola ho zahodí jako dřív.
        */
-      if (!primo && sada) {
+      if (!primo && sada && !bezPaskuZkuseno) {
         /*
          * Barvou se tu nekontroluje: tmavý úplet motýlku a bordó pásek
          * jsou ve stínech stejné a kontrola by zahodila i čistý motýlek.
@@ -1343,7 +1368,7 @@ function podobnePruhy(a: Obraz, b: Obraz): number {
  * Výřez kusu z fotky podle rámečku z rozpoznání AI, s bílým okrajem
  * (ořez podle okraje fotky by kus „uřízl"). Null, když rámeček není.
  */
-async function vyrezZRamu(row: store.ZkProduktRow, cast: number, podvrzene?: Obraz[]): Promise<Obraz | null> {
+async function vyrezZRamu(row: store.ZkProduktRow, cast: number, podvrzene?: Obraz[]): Promise<(Obraz & { okraj: number }) | null> {
   const k = row.ai?.kusy.find(one => one.cast === cast && Array.isArray(one.ram) && one.ram.length === 4 && one.foto !== undefined);
   if (!k || k.foto === undefined || !k.ram) return null;
   const url = row.ai?.fotky?.[k.foto]?.url;
@@ -1357,7 +1382,7 @@ async function vyrezZRamu(row: store.ZkProduktRow, cast: number, podvrzene?: Obr
   const out = novyObraz(x1 - x0 + 2 * okraj, y1 - y0 + 2 * okraj);
   out.body.fill(255);
   for (let y = y0; y < y1; y++) out.body.set(f.body.subarray((y * f.sirka + x0) * 4, (y * f.sirka + x1) * 4), ((y - y0 + okraj) * out.sirka + okraj) * 4);
-  return out;
+  return Object.assign(out, { okraj });
 }
 
 /**
@@ -1635,7 +1660,14 @@ function masekMotylku(f: Obraz, klic?: Klic): Uint8Array[] {
     const fronta = new Int32Array(w * h);
     let hlava = 0; let konec = 0;
     const pridej = (i: number) => {
-      if (pozadi[i] || klic.prevaha(body[i * 4], body[i * 4 + 1], body[i * 4 + 2]) <= 30) return;
+      /*
+       * Mez 10, dřív 30 (Patrik, 7. 12.: bílý motýlek PMKVBM s šedozelenou
+       * svatozáří). AI kreslí pod kus měkký stín — tmavší, šedavá zelená
+       * s malou převahou klíče. S mezí 30 zůstal u kusu a po odbarvení
+       * lemu zešedl. Látku klíč nemá (klíč se volí co nejdál od barev
+       * výrobku), takže se mezí 10 neokouše.
+       */
+      if (pozadi[i] || klic.prevaha(body[i * 4], body[i * 4 + 1], body[i * 4 + 2]) <= 10) return;
       pozadi[i] = 1; fronta[konec++] = i;
     };
     for (let x = 0; x < w; x++) { pridej(x); pridej((h - 1) * w + x); }
@@ -1730,7 +1762,7 @@ export function odbilOkraj(kus: Obraz): number {
  * motýlku a bordó pásek jsou ve stínech stejné). Za křídly je pásek
  * schovaný, uzlík leží mezi pásky — co zbude, je motýlek sám.
  */
-export function bezPasku(f: Obraz): Obraz | null {
+export function bezPasku(f: Obraz, ramOkraj?: number): Obraz | null {
   const { sirka: w, vyska: h } = f;
   const pozadi = px.pozadiOdKraje(f, 26);
   const delky = new Int32Array(w);
@@ -1738,6 +1770,15 @@ export function bezPasku(f: Obraz): Obraz | null {
     let ted = 0; let nej = 0;
     for (let y = 0; y < h; y++) { if (!pozadi[y * w + x]) { ted += 1; nej = Math.max(nej, ted); } else ted = 0; }
     delky[x] = nej;
+  }
+  /*
+   * Výřez z rámečku (ramOkraj = bílý okraj kolem něj): motýlek je celý
+   * uvnitř, pásek jde od horní hrany fotky po dolní. Pásek je sloupec,
+   * který se dotkne obou hran; ostatní sloupce se nepočítají.
+   */
+  if (ramOkraj !== undefined) {
+    const yH = Math.min(h - 1, ramOkraj + 2); const yD = Math.max(0, h - ramOkraj - 3);
+    for (let x = 0; x < w; x++) delky[x] = !pozadi[yH * w + x] && !pozadi[yD * w + x] ? h : 0;
   }
   /* Sloupce pásku i s okrajem (vyhlazená hrana pásku má přerušený sloupec) */
   const jePasek = new Uint8Array(w);
@@ -1748,7 +1789,8 @@ export function bezPasku(f: Obraz): Obraz | null {
     pasku += 1;
     for (let d = -k; d <= k; d++) if (x + d >= 0 && x + d < w) jePasek[x + d] = 1;
   }
-  if (!pasku) return null;
+  /* Pásky jsou dva úzké pruhy; přes půl šířky to pásky nejsou (motýlek uříznutý rámečkem) */
+  if (!pasku || pasku > w * 0.5) return null;
   const pasek = (x: number) => jePasek[x] === 1;
   const sirkaRadku = (y: number) => { let n = 0; for (let x = 0; x < w; x++) if (!pozadi[y * w + x] && !pasek(x)) n += 1; return n; };
   const sirky = new Int32Array(h);
@@ -1893,6 +1935,8 @@ export function motylekZFotky(fotky: Obraz[], sablona: Obraz, klic?: Klic): Obra
     kus.body[ci + 3] = m[(o.y + y) * f.sirka + o.x + x];
     /* Klíč prosvítající do lemu se srazí (jako ve vyklicuj), ať okraj nezelená */
     const p = klic ? klic.prevaha(kus.body[ci], kus.body[ci + 1], kus.body[ci + 2]) : 0;
+    /* Bod s nádechem klíče (zbytek stínu na kraji) jen napůl průhledně — po odbarvení by šedl */
+    if (klic && p > 4) kus.body[ci + 3] = Math.round(kus.body[ci + 3] * Math.max(0, 1 - (p - 4) / 16));
     if (klic && p > 0) {
       if (klic.nazev === 'green') kus.body[ci + 1] = Math.max(kus.body[ci], kus.body[ci + 2]);
       else if (klic.nazev === 'blue') kus.body[ci + 2] = Math.max(kus.body[ci], kus.body[ci + 1]);
@@ -2463,7 +2507,7 @@ const ZDARMA_OD = '2026-12-03T18:00:00.000Z';
  * znovu novým postupem (5. 12.: sady šablonou s látkou, kostrbaté
  * výřezy, otvíráky). Schválené se nekreslí nikdy.
  */
-const VERZE_ZDARMA = '2026-12-06';
+const VERZE_ZDARMA = '2026-12-07';
 function zdarmaOd(): string {
   if (getSetting('zkZdarmaVerze', '') !== VERZE_ZDARMA) {
     setSetting('zkZdarmaVerze', VERZE_ZDARMA);

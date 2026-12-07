@@ -1462,6 +1462,24 @@ const vykresleniZkouska = async () => {
     }
     ok('motýlek ze sady na klíčovací barvě: bílý horní kraj celý, bez zeleného lemu', !!zK && pZ > pT * 0.85 && zelenych < 20,
       `${zK ? 'vyříznut' : 'nevzat'} · pokrytí šablony ${pT ? Math.round((pZ / pT) * 100) : 0} % · zelených ${zelenych}`);
+    /* Šedozelený stín kolem bílého motýlku (PMKVBM, 7. 12.) nezůstane jako šedá svatozář */
+    const fs2 = png.novyObraz(420, 280);
+    for (let y = 0; y < 280; y++) for (let x = 0; x < 420; x++) {
+      const i = (y * 420 + x) * 4; fs2.body[i + 3] = 255;
+      let c = klic.rgb;
+      if (naMot(x, y)) c = [246, 246, 246];
+      else if (naMot(x - 5, y - 5) || naMot(x + 5, y + 5) || naMot(x, y - 6) || naMot(x, y + 6)) c = [84, 126, 98];
+      fs2.body[i] = c[0]; fs2.body[i + 1] = c[1]; fs2.body[i + 2] = c[2];
+    }
+    const zS = vyk.motylekZFotky([fs2], tvarM, klic);
+    let sedych = 0; let plnych = 0;
+    if (zS) for (let i = 0; i < zS.body.length; i += 4) {
+      if (zS.body[i + 3] < 100) continue;
+      plnych += 1;
+      if (zS.body[i] < 180) sedych += 1;
+    }
+    ok('  stín na klíčovací barvě kolem bílého motýlku nezůstane jako šedý lem', !!zS && sedych < plnych * 0.01,
+      `${zS ? 'vyříznut' : 'nevzat'} · šedých ${sedych} z ${plnych}`);
     ok('  zadání izolace chce klíčovací pozadí, ne bílé', /green \(#00B140\) chroma-key/.test(vyk.zadaniIzolace(['suspenders'], '', klic)) && !/white \(#FFFFFF\)/.test(vyk.zadaniIzolace(['suspenders'], '', klic)));
   }
 
@@ -2973,6 +2991,24 @@ console.log('\nskript pro e-shop');
     const bod = (x, y) => bez.body[(y * 400 + x) * 4];
     ok('sada: z fotky zůstane jen motýlek, pásky nad a pod ním jsou pozadí',
       !!bez && bod(135, 30) > 200 && bod(135, 300) > 200 && bod(200, 120) < 100 && bod(135, 120) < 100);
+    /* Výřez z rámečku AI (LXS120V89, 7. 12.): pásky jdou od horní hrany výřezu po dolní, motýlek je celý uvnitř */
+    const ram = png.novyObraz(300, 180);
+    const okr = 20;
+    for (let y = 0; y < 180; y++) for (let x = 0; x < 300; x++) {
+      const i = (y * 300 + x) * 4;
+      const uvnitr = y >= okr && y < 180 - okr && x >= okr && x < 300 - okr;
+      const pasek = uvnitr && ((x >= 90 && x < 115) || (x >= 185 && x < 210));
+      const motylek = y >= 55 && y < 125 && x >= 40 && x < 260;
+      const c = motylek ? [60, 55, 45] : pasek ? [70, 30, 45] : [255, 255, 255];
+      ram.body[i] = c[0]; ram.body[i + 1] = c[1]; ram.body[i + 2] = c[2]; ram.body[i + 3] = 255;
+    }
+    const bezR = vk.bezPasku(ram, okr);
+    const bodR = (x, y) => bezR.body[(y * 300 + x) * 4];
+    ok('  výřez z rámečku: pásky nad a pod motýlkem pryč, motýlek celý',
+      !!bezR && bodR(100, 35) > 200 && bodR(100, 150) > 200 && bodR(150, 90) < 100 && bodR(100, 90) < 100 && bodR(50, 90) < 100);
+    const bezPaskuRam = png.novyObraz(300, 180);
+    for (let i = 0; i < bezPaskuRam.body.length; i += 4) { bezPaskuRam.body[i] = 255; bezPaskuRam.body[i + 1] = 255; bezPaskuRam.body[i + 2] = 255; bezPaskuRam.body[i + 3] = 255; }
+    ok('  výřez bez pásků se nechá, jak je', vk.bezPasku(bezPaskuRam, okr) === null);
   }
 
   /* Motýlek ležící na kapesníčku (PMKV89): látka z motýlku nahoře, ne z širšího kapesníčku pod ním */
