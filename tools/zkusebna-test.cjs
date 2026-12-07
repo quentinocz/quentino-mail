@@ -3130,12 +3130,125 @@ const ulozisteZkouska = async () => {
   }
 };
 
+/*
+ * Patrik (7. 12.): „načte se to do jiného počítače, když aplikaci spustím
+ * na jiném?" Synchronizace přes soukromý kbelík: druhý Mac se tu hraje
+ * přepisováním stavu v úložišti.
+ */
+const synchronizaceZkouska = async () => {
+  console.log('\nsynchronizace kabiny mezi počítači');
+  const os = require('os');
+  const zlib = require('zlib');
+  const electron = require('electron');
+  const { setSetting, getDb } = require(path.join(DIST, 'db.js'));
+  const sync = require(path.join(DIST, 'zkusebna/synchronizace.js'));
+  const store = require(path.join(DIST, 'zkusebna/store.js'));
+  setSetting('webTextsUrl', 'https://proj.supabase.co');
+  setSetting('webTextsKey', 'raw:' + Buffer.from('klic').toString('base64'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zk-sync-'));
+  const puvodniCesta = electron.app.getPath;
+  electron.app.getPath = () => tmp;
+  const koren = store.zkDir();
+  const objekty = new Map();
+  let stazeniStavu = 0;
+  const puvodni = global.fetch;
+  global.fetch = async (url, init = {}) => {
+    const u = String(url).split('?')[0];
+    const odpoved = (status, data) => ({ ok: status < 300, status, json: async () => JSON.parse(data.toString()), text: async () => String(data),
+      arrayBuffer: async () => { const b = Buffer.from(data); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } });
+    if (u.endsWith('/storage/v1/bucket')) return odpoved(200, '{}');
+    if (u.includes('/object/list/')) {
+      const { prefix } = JSON.parse(init.body);
+      const jmena = new Map();
+      for (const k of objekty.keys()) if (k.startsWith(prefix)) { const zbytek = k.slice(prefix.length); const i = zbytek.indexOf('/'); jmena.set(i < 0 ? zbytek : zbytek.slice(0, i), i < 0); }
+      return odpoved(200, JSON.stringify([...jmena].map(([name, soubor]) => soubor ? { name, id: name, updated_at: '2020-01-01T00:00:00Z' } : { name, id: null })));
+    }
+    const cesta = decodeURIComponent(u.split('/storage/v1/object/kabina-prace/')[1] || '');
+    if (init.method === 'DELETE') { for (const k of JSON.parse(init.body).prefixes) objekty.delete(k); return odpoved(200, '[]'); }
+    if (init.method === 'POST') { objekty.set(cesta, Buffer.from(init.body)); return odpoved(200, '{}'); }
+    if (cesta === 'stav.json.gz') stazeniStavu += 1;
+    return objekty.has(cesta) ? odpoved(200, objekty.get(cesta)) : odpoved(404, 'not found');
+  };
+  const vzdaleny = () => JSON.parse(zlib.gunzipSync(objekty.get('stav.json.gz')).toString());
+  const zapisVzdaleny = (stav) => {
+    stav.kdy = new Date(Date.now() + 1000).toISOString();
+    objekty.set('stav.json.gz', zlib.gzipSync(Buffer.from(JSON.stringify(stav))));
+    objekty.set('kdy.json', Buffer.from(JSON.stringify({ kdy: stav.kdy, zarizeni: 'jiny', nazev: 'MacBook' })));
+  };
+  const poznamka = (kod) => (getDb().prepare('SELECT text FROM zk_poznamky WHERE kod = ?').get(kod) || {}).text;
+  const sha = (b) => require('crypto').createHash('sha1').update(b).digest('hex');
+  try {
+    /* Mac A: první synchronizace */
+    getDb().prepare("INSERT OR REPLACE INTO zk_poznamky (kod, text, kdy) VALUES ('SYNC1', 'tady', '2026-12-07T10:00:00Z')").run();
+    const kresba = path.join(koren, 'p1', 'vykresleni', 'X.png');
+    fs.mkdirSync(path.dirname(kresba), { recursive: true }); fs.writeFileSync(kresba, 'obrazek X');
+    fs.mkdirSync(path.join(koren, 'fotky'), { recursive: true }); fs.writeFileSync(path.join(koren, 'fotky', 'cache'), 'mezipamet');
+    getDb().prepare("INSERT OR REPLACE INTO zk_vykresleni (kod, dil, postava, soubor, stav, kdy) VALUES ('SYNC1', -1, 'p1', ?, 'hotovo', '2026-12-07T10:00:00Z')").run(kresba);
+    await sync.synchronizuj();
+    const v1 = vzdaleny();
+    ok('první synchronizace pošle řádky i obrázky (bez mezipaměti fotek)',
+      !!v1.radky['zk_poznamky|SYNC1'] && v1.soubory['p1/vykresleni/X.png'] && objekty.has('soubory/' + sha('obrazek X').slice(0, 2) + '/' + sha('obrazek X'))
+        && !Object.keys(v1.soubory).some(k => k.startsWith('fotky/')));
+    ok('  cesta k souboru je v úložišti relativní (na druhém Macu je jinde)',
+      JSON.parse(v1.radky['zk_vykresleni|SYNC1|-1|p1']).soubor === '@zk/p1/vykresleni/X.png');
+
+    /* Mac B mezitím: nová poznámka a nový obrázek; tady se změní SYNC1 */
+    const v2 = vzdaleny();
+    v2.radky['zk_poznamky|SYNC2'] = JSON.stringify({ kdy: '2026-12-07T11:00:00Z', kod: 'SYNC2', text: 'z MacBooku' });
+    objekty.set('soubory/' + sha('obrazek Y').slice(0, 2) + '/' + sha('obrazek Y'), Buffer.from('obrazek Y'));
+    v2.soubory['p1/vykresleni/Y.png'] = { sha: sha('obrazek Y'), kdy: Date.now() };
+    zapisVzdaleny(v2);
+    getDb().prepare("UPDATE zk_poznamky SET text = 'tady znovu', kdy = '2026-12-07T12:00:00Z' WHERE kod = 'SYNC1'").run();
+    const r2 = await sync.synchronizuj();
+    ok('změny z druhého Macu dorazí (řádek i obrázek), místní změna zůstane a odejde',
+      poznamka('SYNC2') === 'z MacBooku' && fs.readFileSync(path.join(koren, 'p1', 'vykresleni', 'Y.png'), 'utf8') === 'obrazek Y'
+        && poznamka('SYNC1') === 'tady znovu' && JSON.parse(vzdaleny().radky['zk_poznamky|SYNC1']).text === 'tady znovu',
+      JSON.stringify(r2));
+
+    /* Obě strany změní totéž: vyhraje novější */
+    const v3 = vzdaleny();
+    v3.radky['zk_poznamky|SYNC1'] = JSON.stringify({ kdy: '2026-12-07T09:00:00Z', kod: 'SYNC1', text: 'starší jinde' });
+    v3.radky['zk_poznamky|SYNC2'] = JSON.stringify({ kdy: '2026-12-07T15:00:00Z', kod: 'SYNC2', text: 'novější jinde' });
+    zapisVzdaleny(v3);
+    getDb().prepare("UPDATE zk_poznamky SET text = 'novější tady', kdy = '2026-12-07T13:00:00Z' WHERE kod = 'SYNC1'").run();
+    getDb().prepare("UPDATE zk_poznamky SET text = 'starší tady', kdy = '2026-12-07T14:00:00Z' WHERE kod = 'SYNC2'").run();
+    await sync.synchronizuj();
+    ok('  změna na obou stranách: vyhraje novější', poznamka('SYNC1') === 'novější tady' && poznamka('SYNC2') === 'novější jinde',
+      `${poznamka('SYNC1')} · ${poznamka('SYNC2')}`);
+
+    /* Nic nového: stav se ani nestahuje */
+    const pred = stazeniStavu;
+    const r4 = await sync.synchronizuj();
+    ok('  bez změn se jen porovná malé razítko', r4.bezZmen && stazeniStavu === pred);
+
+    /* Smazání na druhém Macu */
+    const v5 = vzdaleny();
+    delete v5.radky['zk_poznamky|SYNC2'];
+    delete v5.soubory['p1/vykresleni/Y.png'];
+    zapisVzdaleny(v5);
+    await sync.synchronizuj();
+    ok('  smazané na druhém Macu zmizí i tady (řádek i obrázek)',
+      poznamka('SYNC2') === undefined && !fs.existsSync(path.join(koren, 'p1', 'vykresleni', 'Y.png')));
+
+    /* Sloučení: smazání proti změně — změna vyhraje */
+    const m = sync.slouc({ a: 'zmena' }, {}, { a: 'puvodni' }, (x, y) => x === y, () => null);
+    ok('  smazání proti změně: změna zůstane', m.a === 'zmena');
+  } finally {
+    global.fetch = puvodni;
+    electron.app.getPath = puvodniCesta;
+    for (const k of ['SYNC1', 'SYNC2']) getDb().prepare('DELETE FROM zk_poznamky WHERE kod = ?').run(k);
+    getDb().prepare("DELETE FROM zk_vykresleni WHERE kod = 'SYNC1'").run();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+};
+
 aiZkouska().catch(e => { failed += 1; console.log('  ✗ rozpoznání spadlo:', e && e.stack || e); })
   .then(() => revizeZkouska()).catch(e => { failed += 1; console.log('  ✗ revize spadla:', e && e.stack || e); })
   .then(() => vykresleniZkouska()).catch(e => { failed += 1; console.log('  ✗ vykreslení spadlo:', e && e.stack || e); })
   .then(() => realistickeZkouska()).catch(e => { failed += 1; console.log('  ✗ realistické šablony spadly:', e && e.stack || e); })
   .then(() => meritkoZkouska()).catch(e => { failed += 1; console.log('  ✗ měřítko vzoru spadlo:', e && e.stack || e); })
-  .then(() => ulozisteZkouska()).catch(e => { failed += 1; console.log('  ✗ úložiště spadlo:', e && e.stack || e); }).then(() => {
+  .then(() => ulozisteZkouska()).catch(e => { failed += 1; console.log('  ✗ úložiště spadlo:', e && e.stack || e); })
+  .then(() => synchronizaceZkouska()).catch(e => { failed += 1; console.log('  ✗ synchronizace spadla:', e && e.stack || e); }).then(() => {
   console.log(failed ? `\n✗ ${failed} chyb` : '\n✓ zkušební kabina sedí');
   process.exit(failed ? 1 : 0);
 });

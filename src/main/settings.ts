@@ -264,6 +264,12 @@ const VOLATILE_SETTING_KEYS = [
    * (kabinaResend, šifrovaně v trezoru) se přenášejí.
    */
   'kabinaProdejBeh', 'kabinaOdhlaseniKurzor',
+  /*
+   * Synchronizace kabiny: kdy a s jakou chybou naposledy běžela a kdy se
+   * uklízelo úložiště — patří tomuhle Macu. Zapnutí (zkSyncZapnuto) se
+   * přenáší, ať se nemusí zapínat všude zvlášť.
+   */
+  'zkSyncKdy', 'zkSyncChyba', 'zkSyncUklid',
   // Rozměry okna patří k obrazovce, ne k účtu; obnovené z jiného počítače
   // otevřou aplikaci mimo viditelnou plochu
   'windowState',

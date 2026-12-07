@@ -128,7 +128,7 @@ const ALLOWED_INVOKE = [
   'zk:prehled', 'zk:vrstvy', 'zk:kroky', 'zk:generuj-postavu', 'zk:generuj-vrstvu',
   'zk:generuj-vse', 'zk:ukazka', 'zk:ukazka-vse', 'zk:schval', 'zk:zadani', 'zk:zadani-zpet',
   'zk:nastaveni', 'zk:nastav', 'zk:kontakt', 'zk:katalog', 'zk:produkty', 'zk:produkt', 'zk:latka', 'zk:rozpoznej', 'zk:rozpoznej-vse', 'zk:revize-export', 'zk:revize-import', 'zk:vykresleni', 'zk:vykresleni-odhad', 'zk:vykresli', 'zk:vykresleni-stav', 'zk:realisticka', 'zk:realisticka-navrh', 'zk:realisticke-odhad', 'zk:realisticke-vse', 'zk:k-priprave', 'zk:nahled-produktu', 'zk:fronta', 'zk:schval-produkt', 'zk:soubezne', 'zk:produkt-detail', 'zk:poznamka', 'zk:zpusob', 'zk:jen-schvalene',
-  'zk:nahled', 'zk:vzhledy', 'zk:vzhled-uloz', 'zk:vzhled-smaz', 'zk:vystav', 'zk:zavadec', 'zk:zkouska', 'zk:kotvy', 'zk:kotvy-uloz',
+  'zk:nahled', 'zk:vzhledy', 'zk:vzhled-uloz', 'zk:vzhled-smaz', 'zk:vystav', 'zk:zavadec', 'zk:sync', 'zk:sync-stav', 'zk:sync-zapni', 'zk:zkouska', 'zk:kotvy', 'zk:kotvy-uloz',
   'zk:prizpusobit', 'zk:prodej', 'zk:prodej-uloz', 'zk:prodej-resend', 'zk:prodej-supabase', 'zk:prodej-zpracuj', 'zk:prodej-test', 'zk:fotka-pridat', 'zk:fotka-smazat', 'zk:kontrola-ai',
   'banners:state', 'banners:load', 'banners:save', 'banners:delete', 'banners:copy', 'banners:toggle',
   'banners:clashes', 'banners:shorten', 'banners:translate', 'banners:href',
@@ -170,7 +170,7 @@ const ALLOWED_INVOKE = [
 const ALLOWED_EVENTS = [
   'sync:state', 'messages:changed', 'folders:changed', 'outbox:changed', 'products:changed',
   'packing:progress', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
-  'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok',
+  'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok', 'zk:sync-krok', 'zk:synchronizovano',
   'articles:progress', 'articles:changed', 'articles:check',
   'media:progress', 'media:incoming', 'media:watched',
   // Snímek náhledu chodí jako bajty; data URL by za vteřinu nasypala megabajty řetězců

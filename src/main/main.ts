@@ -18,6 +18,7 @@ import { closeSecondQuietly } from './shootsecond';
 import { mainWindowMaker } from './toolwindow';
 import { previewScheme, servePreview } from './bannerpreview';
 import { kabinaScheme, serveKabina } from './zkusebna/nahled';
+import { spustSynchronizaci as spustSyncKabiny } from './zkusebna';
 import { mediaScheme, serveMedia } from './mediafile';
 
 let mainWindow: BrowserWindow | null = null;
@@ -331,6 +332,8 @@ app.whenReady().then(() => {
     return;
   }
   startScheduler();
+  /* Kabina z ostatních počítačů (jen když je synchronizace zapnutá) */
+  spustSyncKabiny((kanal, data) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(kanal, data); });
   /*
    * Hlídané složky pro focení. Musí běžet od startu, ne až od otevření
    * modulu — celý smysl je, že se fotky převedou samy, zatímco se fotí.

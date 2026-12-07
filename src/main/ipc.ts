@@ -937,6 +937,10 @@ export function registerIpc() {
   // Vystavení trvá minuty a nahrává stovky souborů — okno musí vidět, kde to je
   handle('zk:vystav', () => zkusebna.vystav(krok => emit('zk:vystav-krok', krok)));
   handle('zk:zavadec', () => zkusebna.zavadec());
+  // Synchronizace kabiny mezi počítači (soukromý kbelík v Supabase)
+  handle('zk:sync', () => zkusebna.synchronizuj(emit, true));
+  handle('zk:sync-stav', () => zkusebna.syncStav());
+  handle('zk:sync-zapni', (zapnout: boolean) => zkusebna.zapniSync(!!zapnout));
   handle('zk:zkouska', () => zkusebna.vyzkousejModel());
   handle('zk:kotvy', (postava: string, velky?: boolean) => zkusebna.kotvy(String(postava ?? ''), !!velky));
   handle('zk:kotvy-uloz', (postava: string, rucne: any, velky?: boolean) =>

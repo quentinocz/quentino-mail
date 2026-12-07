@@ -3103,7 +3103,7 @@ for (const okno of OKNA) {
       .find(one => /120 cm →/.test(one)) ?? ''
   }));
   say('nastavení drží klíč, model, strop i větu o osobní radě',
-    nastaveni.sekci.length === 11 && nastaveni.sekci.includes('Revize podkladů') && nastaveni.sekci.includes('Kontrola AI po vykreslení') && nastaveni.modely >= 2,
+    nastaveni.sekci.length === 12 && nastaveni.sekci.includes('Synchronizace mezi počítači') && nastaveni.sekci.includes('Revize podkladů') && nastaveni.sekci.includes('Kontrola AI po vykreslení') && nastaveni.modely >= 2,
     nastaveni.sekci.join(' · '));
   /*
    * Cena za obrázek musí být vidět u každé kvality. Projet řetěz nízkou

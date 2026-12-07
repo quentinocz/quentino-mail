@@ -1061,6 +1061,12 @@ export const api = {
       webp: boolean; smazanych: number; uklidChyba?: string;
     }>('zk:vystav'),
     zavadec: () => call<{ kod: string; skript: string; kdy: string }>('zk:zavadec'),
+    /** Synchronizace kabiny s ostatními počítači; průběh chodí jako „zk:sync-krok", konec „zk:synchronizovano" */
+    sync: () => call<{
+      kdy: string; stazeno: number; odeslano: number; souboruStazeno: number; souboruOdeslano: number; bezZmen: boolean;
+    } | null>('zk:sync'),
+    syncStav: () => call<{ zapnuto: boolean; kdy: string; pripraveno: boolean; chyba: string }>('zk:sync-stav'),
+    syncZapni: (zapnout: boolean) => call<{ zapnuto: boolean; kdy: string; pripraveno: boolean; chyba: string }>('zk:sync-zapni', zapnout),
     /** Jeden levný obrázek (kolem centu) na ověření klíče, modelu a průhlednosti */
     zkouska: () => call<ZkZkouskaModelu>('zk:zkouska'),
     /** Body pro šablony zboží a náhled, na kterém se dají posunout */

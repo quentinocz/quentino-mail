@@ -70,6 +70,31 @@ export default function ZkusebnaModal({ onClose }: { onClose: () => void }) {
 
   useEffect(() => { void nactiPrehled(); }, [nactiPrehled]);
 
+  /*
+   * Synchronizace s ostatními počítači (Patrik, 7. 12.: „aby se dalo
+   * synchronizovaně pracovat na kabině odkudkoliv"). Při otevření okna
+   * se stáhne, co mezitím přibylo jinde; běží i na pozadí každých 10 minut.
+   */
+  const [sync, setSync] = useState<{ zapnuto: boolean; kdy: string; pripraveno: boolean; chyba: string } | null>(null);
+  const [synchronizuji, setSynchronizuji] = useState('');
+  useEffect(() => {
+    api.zk.syncStav().then(st => {
+      setSync(st);
+      if (st.zapnuto && st.pripraveno) { setSynchronizuji('Synchronizuji'); api.zk.sync().catch(() => undefined); }
+    }).catch(() => undefined);
+  }, []);
+  useEffect(() => api.on('zk:sync-krok', (krok: any) => setSynchronizuji(krok?.co ?? 'Synchronizuji')), []);
+  useEffect(() => api.on('zk:synchronizovano', (v: any) => {
+    setSynchronizuji('');
+    api.zk.syncStav().then(setSync).catch(() => undefined);
+    if (v && (v.stazeno > 0 || v.souboruStazeno > 0)) {
+      toast(`Z ostatních počítačů: ${v.stazeno} změn, ${v.souboruStazeno} obrázků.`);
+      void nactiPrehled();
+      setProdukty([]);
+      setNahled(null);
+    }
+  }), [toast, nactiPrehled]);
+
   useEffect(() => {
     (async () => {
       try {
@@ -1028,6 +1053,49 @@ export default function ZkusebnaModal({ onClose }: { onClose: () => void }) {
                     Zavaděč se ukáže po prvním vystavení — nese v sobě adresu, na které kabina leží.
                   </p>
                 )}
+            </section>
+
+            <section>
+              <h3>Synchronizace mezi počítači</h3>
+              <p className="desc">
+                Postavy, šablony, kresby výrobků, schválení i poznámky se přenášejí přes soukromé
+                úložiště Supabase (ne na web). Na každém počítači stačí zapnout — při otevření
+                kabiny a pak každých 10 minut se stáhne, co přibylo jinde, a odešle, co přibylo tady.
+                Když se tentýž výrobek změní na dvou počítačích, platí novější kresba.
+              </p>
+              {sync && !sync.pripraveno && (
+                <p className="desc">Nejdřív vyplňte adresu Supabase a servisní klíč v Textech na webu.</p>
+              )}
+              <div className="zk-akce">
+                <label className="zk-prepinac">
+                  <input type="checkbox" checked={!!sync?.zapnuto} disabled={!sync?.pripraveno}
+                    onChange={async e => {
+                      try {
+                        const st = await api.zk.syncZapni(e.currentTarget.checked);
+                        setSync(st);
+                        if (st.zapnuto) { setSynchronizuji('Synchronizuji'); api.zk.sync().catch(() => undefined); }
+                      } catch (err: any) { toast(err.message, 'error'); }
+                    }} />
+                  {' '}Synchronizovat kabinu s ostatními počítači
+                </label>
+                <button className="btn ghost" disabled={!sync?.pripraveno || !!synchronizuji}
+                  onClick={async () => {
+                    setSynchronizuji('Synchronizuji');
+                    try {
+                      const v = await api.zk.sync();
+                      if (v && v.bezZmen) toast('Kabina je všude stejná.');
+                      else if (v) toast(`Hotovo: staženo ${v.stazeno} změn a ${v.souboruStazeno} obrázků, odesláno ${v.odeslano} změn a ${v.souboruOdeslano} obrázků.`);
+                    } catch (e: any) { toast(e.message, 'error'); }
+                    setSynchronizuji('');
+                  }}>
+                  <Icon name="refresh" size={13} /> Synchronizovat teď
+                </button>
+                {synchronizuji && <span className="desc"><span className="spin" /> {synchronizuji}…</span>}
+                {!synchronizuji && sync?.kdy && (
+                  <span className="desc">Naposledy {new Date(sync.kdy).toLocaleString('cs-CZ')}</span>
+                )}
+              </div>
+              {sync?.chyba && <p className="desc zk-chyba">Poslední synchronizace se nepovedla: {sync.chyba}</p>}
             </section>
 
             <section>

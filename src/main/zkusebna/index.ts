@@ -26,6 +26,7 @@ import { KabinaVyber } from '../kabina/loader';
 import { jmenoVrstvy, stashKabinu, KABINA_SCHEME } from './nahled';
 import { zadaniKusuTed, zadaniPostavyTed } from './zadani';
 import * as sablony from './sablony';
+import * as synchronizace from './synchronizace';
 
 /**
  * Zkušební kabina — co z ní vidí okno aplikace.
@@ -768,6 +769,44 @@ export async function vystav(hlas?: (p: VystavPrubeh) => void) {
     }),
     { vyber: vyberNaWebu(), hlas, slozkaWebp: `${store.zkDir()}/webp` }
   );
+}
+
+/* ------------------------------------------------ synchronizace mezi Macy */
+
+/**
+ * Synchronizace kabiny s ostatními počítači (synchronizace.ts). Po
+ * stažení změn se okna dozví „zk:synchronizovano" a načtou si data znovu.
+ */
+export async function synchronizuj(emit: (kanal: string, data: unknown) => void, rucne = false) {
+  if (!rucne && !synchronizace.syncZapnuta()) return null;
+  try {
+    const v = await synchronizace.synchronizuj(co => emit('zk:sync-krok', { co }));
+    setSetting('zkSyncChyba', '');
+    emit('zk:synchronizovano', v);
+    return v;
+  } catch (e) {
+    setSetting('zkSyncChyba', (e as Error).message);
+    emit('zk:synchronizovano', { chyba: (e as Error).message });
+    if (rucne) throw e;
+    return null;
+  }
+}
+
+export function syncStav() {
+  return synchronizace.syncStav();
+}
+
+export function zapniSync(zapnout: boolean) {
+  synchronizace.zapniSync(zapnout);
+  return synchronizace.syncStav();
+}
+
+let syncCasovac: ReturnType<typeof setInterval> | null = null;
+/** Na pozadí: chvíli po startu a pak každých deset minut (jen když je zapnutá). */
+export function spustSynchronizaci(emit: (kanal: string, data: unknown) => void): void {
+  if (syncCasovac) return;
+  setTimeout(() => { void synchronizuj(emit); }, 20_000);
+  syncCasovac = setInterval(() => { void synchronizuj(emit); }, 10 * 60_000);
 }
 
 /** Co se vkládá do šablony — i bez vystavení, ať je vidět co a kam. */
