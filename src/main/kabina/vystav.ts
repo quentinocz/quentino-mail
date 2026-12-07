@@ -6,6 +6,7 @@ import { ZkVrstva } from '../../shared/zkusebna';
 import { kabinaScript } from './script';
 import { kabinaLoader, KabinaVyber } from './loader';
 import { Kabina } from '../zkusebna/manifest';
+import { naWebp, webpDostupne, jeWebp, jmenoVMezipameti, uklidMezipameti } from './webp';
 
 /**
  * Vystavení kabiny na web.
@@ -15,7 +16,8 @@ import { Kabina } from '../zkusebna/manifest';
  * Do téhož úložiště, odkud bere data skript s bannery:
  *  * `kabina/kabina.js` — celá kabina,
  *  * `kabina/data.json` — postavy, vrstvy, produkty, číselník,
- *  * `kabina/vrstvy/…png` — obrázky vrstev.
+ *  * `kabina/vrstvy/…webp` — obrázky vrstev (WebP, bez Electronu PNG),
+ *  * `kabina/vzorky/…`, `kabina/vykresleni/…` — vzorky látek a kresby výrobků.
  *
  * Do šablony e-shopu se vkládá jen **zavaděč**, který na tyhle adresy
  * ukazuje. Vkládá se jednou; při další změně kabiny se mění soubory
@@ -121,13 +123,81 @@ function otisky(): Record<string, string> {
 const kratky = (otisk: string) => otisk ? `.${otisk.slice(0, 10)}` : '';
 
 /** Jméno souboru vrstvy v úložišti. */
-export function cestaVrstvy(v: Pick<ZkVrstva, 'postava' | 'typ' | 'varianta'>, otisk = '', kov = false): string {
-  return `${CESTA}/vrstvy/${v.postava}/${v.typ}-${v.varianta}${kov ? '-kov' : ''}${kratky(otisk)}.png`;
+export function cestaVrstvy(v: Pick<ZkVrstva, 'postava' | 'typ' | 'varianta'>, otisk = '', kov = false, pripona = 'png'): string {
+  return `${CESTA}/vrstvy/${v.postava}/${v.typ}-${v.varianta}${kov ? '-kov' : ''}${kratky(otisk)}.${pripona}`;
 }
 
 /** Jméno souboru se vzorkem látky. */
-export function cestaVzorku(kod: string, otisk = ''): string {
-  return `${CESTA}/vzorky/${String(kod).replace(/[^\w.-]+/g, '-')}${kratky(otisk)}.png`;
+export function cestaVzorku(kod: string, otisk = '', pripona = 'png'): string {
+  return `${CESTA}/vzorky/${String(kod).replace(/[^\w.-]+/g, '-')}${kratky(otisk)}.${pripona}`;
+}
+
+/** Složky s obrázky kabiny — jen v nich se uklízí (vzhledy zákazníků ne) */
+const SLOZKY_OBRAZKU = [`${CESTA}/vrstvy/`, `${CESTA}/vzorky/`, `${CESTA}/vykresleni/`];
+const MINULE_KLIC = 'zkVystavenoMinule';
+/** Soubor, na který už nic neodkazuje, se smaže až den po nahrání */
+const UKLID_PO_MS = 24 * 3600 * 1000;
+
+interface ObjektKbeliku { cesta: string; kdy: number }
+
+/** Všechny soubory pod předponou (i v podsložkách), po tisících. */
+export async function seznamKbeliku(predpona: string, kbelik = webStorage().bucket): Promise<ObjektKbeliku[]> {
+  const s = webStorage();
+  const out: ObjektKbeliku[] = [];
+  const fronta = [predpona];
+  while (fronta.length) {
+    const slozka = fronta.shift()!;
+    for (let offset = 0; ; offset += 1000) {
+      const res = await fetch(`${s.url}/storage/v1/object/list/${encodeURIComponent(kbelik)}`, {
+        method: 'POST',
+        headers: { apikey: s.key, Authorization: `Bearer ${s.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefix: slozka, limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } })
+      });
+      if (!res.ok) throw new Error(`Seznam souborů v úložišti nejde načíst: ${res.status} ${(await res.text()).slice(0, 160)}`);
+      const polozky = await res.json() as { name: string; id: string | null; updated_at?: string; created_at?: string }[];
+      for (const one of polozky) {
+        if (!one.id) { fronta.push(`${slozka}${one.name}/`); continue; }
+        out.push({ cesta: `${slozka}${one.name}`, kdy: Date.parse(one.updated_at || one.created_at || '') || 0 });
+      }
+      if (polozky.length < 1000) break;
+    }
+  }
+  return out;
+}
+
+async function smazVKbeliku(cesty: string[]): Promise<void> {
+  const s = webStorage();
+  for (let i = 0; i < cesty.length; i += 500) {
+    const res = await fetch(`${s.url}/storage/v1/object/${encodeURIComponent(s.bucket)}`, {
+      method: 'DELETE',
+      headers: { apikey: s.key, Authorization: `Bearer ${s.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefixes: cesty.slice(i, i + 500) })
+    });
+    if (!res.ok) throw new Error(`Mazání v úložišti se nepovedlo: ${res.status} ${(await res.text()).slice(0, 160)}`);
+  }
+}
+
+/**
+ * Úklid úložiště po vystavení.
+ *
+ * Patrik (7. 12.): „je tam nějaký mechanismus, který by smazal
+ * nepotřebné, staré, špatně vykreslené?" Nebyl. Každá změna kresby je
+ * nový soubor (otisk ve jméně), takže v kbelíku zůstávaly všechny staré
+ * verze. Teď se po vystavení smaže, na co neodkazuje nový ani předchozí
+ * seznam a co je v úložišti déle než den. Předchozí seznam a den navíc
+ * jsou kvůli zákazníkům, kteří mají kabinu zrovna otevřenou se starým
+ * seznamem (ten se drží v mezipaměti prohlížeče pět minut).
+ */
+export async function uklidKbeliku(chtene: Set<string>, ted = Date.now()): Promise<{ smazano: number; cesty: string[] }> {
+  let minule: string[] = [];
+  try { minule = JSON.parse(getSetting(MINULE_KLIC, '[]')!) ?? []; } catch { minule = []; }
+  const nechat = new Set([...chtene, ...minule]);
+  const vse: ObjektKbeliku[] = [];
+  for (const predpona of SLOZKY_OBRAZKU) vse.push(...await seznamKbeliku(predpona));
+  const pryc = vse.filter(one => !nechat.has(one.cesta) && ted - one.kdy > UKLID_PO_MS).map(one => one.cesta);
+  if (pryc.length) await smazVKbeliku(pryc);
+  setSetting(MINULE_KLIC, JSON.stringify([...chtene]));
+  return { smazano: pryc.length, cesty: pryc };
 }
 
 const sha1 = (telo: Buffer) => crypto.createHash('sha1').update(telo).digest('hex');
@@ -142,6 +212,12 @@ export interface VystavVysledek {
   nahranych: number;
   preskocenych: number;
   megabajtu: number;
+  /** Obrázky vystavené jako WebP (jinak PNG) */
+  webp: boolean;
+  /** Starých souborů smazaných z úložiště */
+  smazanych: number;
+  /** Proč se úklid nepovedl (vystavení samo prošlo) */
+  uklidChyba?: string;
 }
 
 /**
@@ -158,9 +234,25 @@ export async function vystavKabinu(
     vzorek?: (vzorek: string, klic: string) => string,
     vykresleni?: (soubor: string, klic: string) => string
   ) => Kabina,
-  moznosti: { ttl?: number; vyber?: Partial<KabinaVyber>; hlas?: (p: VystavPrubeh) => void } = {}
+  moznosti: {
+    ttl?: number; vyber?: Partial<KabinaVyber>; hlas?: (p: VystavPrubeh) => void;
+    /** Mezipaměť převodu do WebP; bez ní (nebo mimo Electron) se vystavuje PNG */
+    slozkaWebp?: string;
+    /** Bez úklidu starých souborů v úložišti */
+    bezUklidu?: boolean;
+  } = {}
 ): Promise<VystavVysledek> {
   const hlas = moznosti.hlas ?? (() => undefined);
+  const webp = !!moznosti.slozkaWebp && webpDostupne();
+  const pripona = webp ? 'webp' : 'png';
+  /* PNG → WebP (z mezipaměti); když převod nevyjde, nahraje se PNG — prohlížeč pozná obrázek podle obsahu */
+  const vMezipameti = new Set<string>();
+  const kNahrani = async (telo: Buffer): Promise<{ data: Buffer; typ: string }> => {
+    if (!webp) return { data: telo, typ: 'image/png' };
+    vMezipameti.add(jmenoVMezipameti(telo));
+    const w = await naWebp(telo, moznosti.slozkaWebp!);
+    return w && jeWebp(w) ? { data: w, typ: 'image/webp' } : { data: telo, typ: 'image/png' };
+  };
 
   /* Otisky vrstev napřed — jsou ve jménech souborů, a ta jsou v seznamu */
   const souboryVrstev = new Map<string, { cesta: string; telo: Buffer; popis: string }>();
@@ -169,7 +261,7 @@ export async function vystavKabinu(
     if (!zdroj) return '';
     let telo: Buffer;
     try { telo = fs.readFileSync(zdroj); } catch { return ''; }
-    const cesta = cestaVrstvy(v, sha1(telo), kov);
+    const cesta = cestaVrstvy(v, sha1(telo), kov, pripona);
     souboryVrstev.set(cesta, { cesta, telo, popis: `${v.typ} ${v.varianta}${kov ? ' (kov)' : ''}` });
     return verejnaAdresa(cesta);
   };
@@ -184,7 +276,7 @@ export async function vystavKabinu(
     const shoda = /^data:image\/png;base64,(.+)$/.exec(text || '');
     if (!shoda) return text || '';
     const telo = Buffer.from(shoda[1], 'base64');
-    const cesta = cestaVzorku(klic, sha1(telo));
+    const cesta = cestaVzorku(klic, sha1(telo), pripona);
     vzorky.set(cesta, telo);
     return verejnaAdresa(cesta);
   };
@@ -192,7 +284,7 @@ export async function vystavKabinu(
   const vykresleni = (soubor: string, klic: string): string => {
     let telo: Buffer;
     try { telo = fs.readFileSync(soubor); } catch { return ''; }
-    const cesta = `${CESTA}/vykresleni/${String(klic).replace(/[^\w.~/-]+/g, '-')}${kratky(sha1(telo))}.png`;
+    const cesta = `${CESTA}/vykresleni/${String(klic).replace(/[^\w.~/-]+/g, '-')}${kratky(sha1(telo))}.${pripona}`;
     souboryVrstev.set(cesta, { cesta, telo, popis: `vykreslení ${klic}` });
     vykreslenePridej.add(verejnaAdresa(cesta));
     return verejnaAdresa(cesta);
@@ -217,11 +309,13 @@ export async function vystavKabinu(
     const { cesta, telo, popis } = kVystaveni[i];
     hlas({ hotovo: i, celkem, co: `Vystavuji ${popis}` });
     const otisk = sha1(telo);
+    if (webp) vMezipameti.add(jmenoVMezipameti(telo));
     if (zname[cesta] === otisk) { preskocenych += 1; continue; }
-    await nahraj(cesta, new Uint8Array(telo), 'image/png', 'max-age=31536000, immutable');
+    const { data, typ } = await kNahrani(telo);
+    await nahraj(cesta, new Uint8Array(data), typ, 'max-age=31536000, immutable');
     nove[cesta] = otisk;
     nahranych += 1;
-    bajtu += telo.length;
+    bajtu += data.length;
   }
 
   let hotovychVzorku = 0;
@@ -229,11 +323,13 @@ export async function vystavKabinu(
     hotovychVzorku += 1;
     hlas({ hotovo: kVystaveni.length, celkem, co: `Vystavuji vzorky (${hotovychVzorku} z ${vzorky.size})` });
     const otisk = sha1(telo);
+    if (webp) vMezipameti.add(jmenoVMezipameti(telo));
     if (zname[cesta] === otisk) { preskocenych += 1; continue; }
-    await nahraj(cesta, new Uint8Array(telo), 'image/png', 'max-age=31536000, immutable');
+    const { data, typ } = await kNahrani(telo);
+    await nahraj(cesta, new Uint8Array(data), typ, 'max-age=31536000, immutable');
     nove[cesta] = otisk;
     nahranych += 1;
-    bajtu += telo.length;
+    bajtu += data.length;
   }
 
   /*
@@ -251,6 +347,24 @@ export async function vystavKabinu(
   const skript = await nahraj(`${CESTA}/kabina.js`, telo, 'text/javascript; charset=utf-8', 'max-age=300');
   bajtu += Buffer.byteLength(telo);
 
+  /*
+   * Úklid: co v úložišti zůstalo po starších vystaveních. Seznam
+   * otisků se zúží na to, co v úložišti opravdu je — jinak by se
+   * smazaný soubor při návratu ke staré kresbě „přeskočil" a chyběl.
+   */
+  const chteneCesty = new Set([...kVystaveni.map(one => one.cesta), ...vzorky.keys()]);
+  let smazanych = 0;
+  let uklidChyba: string | undefined;
+  if (!moznosti.bezUklidu) {
+    try {
+      hlas({ hotovo: celkem, celkem, co: 'Uklízím staré soubory' });
+      const u = await uklidKbeliku(chteneCesty);
+      smazanych = u.smazano;
+      for (const c of u.cesty) delete nove[c];
+    } catch (e) { uklidChyba = (e as Error).message; }
+  }
+  if (webp) uklidMezipameti(moznosti.slozkaWebp!, vMezipameti);
+
   setSetting(OTISKY_KLIC, JSON.stringify(nove));
   const kdy = new Date().toISOString();
   setSetting('zkVystavenoKdy', kdy);
@@ -261,7 +375,10 @@ export async function vystavKabinu(
     zavadec: kabinaLoader({ skript, vyber: moznosti.vyber }),
     nahranych,
     preskocenych,
-    megabajtu: Math.round(bajtu / 1048576 * 10) / 10
+    megabajtu: Math.round(bajtu / 1048576 * 10) / 10,
+    webp,
+    smazanych,
+    uklidChyba
   };
 }
 

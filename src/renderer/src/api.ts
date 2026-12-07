@@ -1058,6 +1058,7 @@ export const api = {
     vystav: () => call<{
       kdy: string; skript: string; zdroj: string; zavadec: string;
       nahranych: number; preskocenych: number; megabajtu: number;
+      webp: boolean; smazanych: number; uklidChyba?: string;
     }>('zk:vystav'),
     zavadec: () => call<{ kod: string; skript: string; kdy: string }>('zk:zavadec'),
     /** Jeden levný obrázek (kolem centu) na ověření klíče, modelu a průhlednosti */

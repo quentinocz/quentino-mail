@@ -766,7 +766,7 @@ export async function vystav(hlas?: (p: VystavPrubeh) => void) {
     (adresa, vzorek, vykresleni) => kabina(adresa, 3000, {
       kategorie: kategorie(), ksandyDil: ksandyDil(), kontakt: kontakt(), prodej: prodejProKabinu(), vzorek, vykresleni
     }),
-    { vyber: vyberNaWebu(), hlas }
+    { vyber: vyberNaWebu(), hlas, slozkaWebp: `${store.zkDir()}/webp` }
   );
 }
 

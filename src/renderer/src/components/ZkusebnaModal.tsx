@@ -979,7 +979,9 @@ export default function ZkusebnaModal({ onClose }: { onClose: () => void }) {
               <p className="desc">
                 Do šablony e-shopu se vkládá <b>jen zavaděč</b> — pár kilobajtů, které do kliknutí
                 nic nestáhnou. Sama kabina i obrázky vrstev leží v úložišti a mění se tady;
-                kód v administraci se podruhé vkládat nemusí.
+                kód v administraci se podruhé vkládat nemusí. Obrázky jdou na web jako WebP
+                (asi sedmkrát menší než PNG) a staré verze, na které už nic neodkazuje,
+                se po dni z úložiště smažou.
               </p>
               <div className="zk-akce">
                 <button className="btn primary" disabled={!!vystavuji}
@@ -988,8 +990,11 @@ export default function ZkusebnaModal({ onClose }: { onClose: () => void }) {
                     try {
                       const hotovo = await api.zk.vystav();
                       setNastaveni(await api.zk.nastaveni());
-                      toast(`Vystaveno: ${hotovo.nahranych} souborů (${hotovo.megabajtu} MB), `
-                        + `${hotovo.preskocenych} beze změny.`);
+                      toast(`Vystaveno: ${hotovo.nahranych} souborů${hotovo.webp ? ' ve WebP' : ''} (${hotovo.megabajtu} MB), `
+                        + `${hotovo.preskocenych} beze změny`
+                        + (hotovo.smazanych ? `, ${hotovo.smazanych} starých smazáno` : '')
+                        + (hotovo.uklidChyba ? `. Úklid úložiště se nepovedl: ${hotovo.uklidChyba}` : '.'),
+                        hotovo.uklidChyba ? 'error' : 'info');
                     } catch (e: any) { toast(e.message, 'error'); }
                     setVystavuji('');
                   }}>

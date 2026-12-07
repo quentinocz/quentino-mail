@@ -3047,11 +3047,95 @@ console.log('\nskript pro e-shop');
     lat.najdiLatku([bez], 'kravata', 'kravata', 'levandulově fialová kravata', { prisne: true }) === null);
 }
 
+/*
+ * Patrik (7. 12.): „nebylo by efektivnější webp? a je tam nějaký
+ * mechanismus, který by smazal nepotřebné, staré…?" Vystavení posílá
+ * WebP a po sobě uklidí, na co už nic neodkazuje (a je starší než den).
+ */
+const ulozisteZkouska = async () => {
+  console.log('\núložiště kabiny: WebP a úklid');
+  const os = require('os');
+  const vystav = require(path.join(DIST, 'kabina/vystav.js'));
+  const webp = require(path.join(DIST, 'kabina/webp.js'));
+  const { setSetting } = require(path.join(DIST, 'db.js'));
+  setSetting('webTextsUrl', 'https://proj.supabase.co');
+  /* Klíč „nešifrovaně" jako na Linuxu bez klíčenky — safeStorage tu není */
+  setSetting('webTextsKey', 'raw:' + Buffer.from('klic').toString('base64'));
+  setSetting('webTextsBucket', 'web');
+  setSetting('zkVystaveneOtisky', '{}');
+  setSetting('zkVystavenoMinule', '[]');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zk-webp-'));
+  const obr = png.novyObraz(8, 8);
+  for (let i = 0; i < obr.body.length; i += 4) { obr.body[i] = 90; obr.body[i + 3] = 255; }
+  const soubor = path.join(tmp, 'sako.png'); fs.writeFileSync(soubor, png.uloz(obr));
+  const kresba = path.join(tmp, 'kresba.png'); obr.body[1] = 7; fs.writeFileSync(kresba, png.uloz(obr));
+  let prevodu = 0;
+  webp.nastavKoder(async (data) => { prevodu += 1; return Buffer.concat([Buffer.from('RIFF\0\0\0\0WEBPVP8 '), data.subarray(0, 4)]); });
+  const nahrane = new Map(); let smazane = [];
+  const den = 24 * 3600 * 1000;
+  const stare = new Date(Date.now() - 2 * den).toISOString(); const cerstve = new Date().toISOString();
+  const puvodni = global.fetch;
+  global.fetch = async (url, init = {}) => {
+    const u = String(url);
+    const odpoved = (data) => ({ ok: true, status: 200, json: async () => data, text: async () => JSON.stringify(data) });
+    if (u.includes('/object/list/')) {
+      const { prefix } = JSON.parse(init.body);
+      if (prefix === 'kabina/vrstvy/') return odpoved([{ name: 'p1', id: null }]);
+      if (prefix === 'kabina/vrstvy/p1/') return odpoved([
+        { name: 'sako-stare.aaaa.png', id: '1', updated_at: stare },
+        { name: 'sako-cerstve.bbbb.png', id: '2', updated_at: cerstve },
+        ...[...nahrane.keys()].filter(k => k.startsWith('kabina/vrstvy/p1/')).map((k, i) => ({ name: k.slice(17), id: 'n' + i, updated_at: stare }))
+      ]);
+      return odpoved([]);
+    }
+    if (init.method === 'DELETE') { smazane = JSON.parse(init.body).prefixes; return odpoved([]); }
+    if (init.method === 'POST') {
+      const cesta = decodeURIComponent(u.split('/storage/v1/object/web/')[1] || '');
+      nahrane.set(cesta, init.headers['Content-Type']);
+      return odpoved({});
+    }
+    return odpoved({});
+  };
+  try {
+    const postav = (adresa, vzorek, vykresleni) => ({
+      vrstvy: [{ url: adresa({ postava: 'p1', typ: 'sako', varianta: 'x', soubor, kov: '' }) }],
+      produkty: [{ vzorek: vzorek('data:image/png;base64,' + png.uloz(obr).toString('base64'), 'K1'), kresba: vykresleni(kresba, 'p1/K1') }]
+    });
+    const v = await vystav.vystavKabinu(postav, { slozkaWebp: path.join(tmp, 'webp') });
+    const obrazky = [...nahrane.entries()].filter(([k]) => /\/(vrstvy|vzorky|vykresleni)\//.test(k));
+    ok('obrázky kabiny jdou na web jako WebP (přípona i typ)',
+      v.webp && obrazky.length === 3 && obrazky.every(([k, typ]) => k.endsWith('.webp') && typ === 'image/webp'),
+      JSON.stringify(obrazky));
+    ok('  starý soubor, na který nic neodkazuje, se smaže; den starý ne, nový seznam taky ne',
+      v.smazanych === 1 && smazane.length === 1 && smazane[0] === 'kabina/vrstvy/p1/sako-stare.aaaa.png', JSON.stringify(smazane));
+    const pred = prevodu;
+    nahrane.clear();
+    await vystav.vystavKabinu(postav, { slozkaWebp: path.join(tmp, 'webp') });
+    ok('  podruhé se nic nenahrává ani nepřevádí znovu', prevodu === pred && ![...nahrane.keys()].some(k => /\.(webp|png)$/.test(k)),
+      `převodů ${prevodu - pred}, nahráno ${[...nahrane.keys()].join(', ')}`);
+    smazane = [];
+    const u = await vystav.uklidKbeliku(new Set());
+    ok('  soubory předchozího vystavení úklid nechá (zákazník může mít kabinu otevřenou)',
+      !u.cesty.some(c => c.endsWith('.webp')), JSON.stringify(u.cesty));
+    webp.nastavKoder(async () => null);
+    fs.rmSync(path.join(tmp, 'webp'), { recursive: true, force: true });
+    nahrane.clear(); setSetting('zkVystaveneOtisky', '{}');
+    await vystav.vystavKabinu(postav, { slozkaWebp: path.join(tmp, 'webp'), bezUklidu: true });
+    ok('  když převod nevyjde, nahraje se PNG (obrázek se pozná podle obsahu)',
+      [...nahrane.entries()].filter(([k]) => k.includes('/vrstvy/')).every(([, typ]) => typ === 'image/png'));
+  } finally {
+    global.fetch = puvodni;
+    webp.nastavKoder(null);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+};
+
 aiZkouska().catch(e => { failed += 1; console.log('  ✗ rozpoznání spadlo:', e && e.stack || e); })
   .then(() => revizeZkouska()).catch(e => { failed += 1; console.log('  ✗ revize spadla:', e && e.stack || e); })
   .then(() => vykresleniZkouska()).catch(e => { failed += 1; console.log('  ✗ vykreslení spadlo:', e && e.stack || e); })
   .then(() => realistickeZkouska()).catch(e => { failed += 1; console.log('  ✗ realistické šablony spadly:', e && e.stack || e); })
-  .then(() => meritkoZkouska()).catch(e => { failed += 1; console.log('  ✗ měřítko vzoru spadlo:', e && e.stack || e); }).then(() => {
+  .then(() => meritkoZkouska()).catch(e => { failed += 1; console.log('  ✗ měřítko vzoru spadlo:', e && e.stack || e); })
+  .then(() => ulozisteZkouska()).catch(e => { failed += 1; console.log('  ✗ úložiště spadlo:', e && e.stack || e); }).then(() => {
   console.log(failed ? `\n✗ ${failed} chyb` : '\n✓ zkušební kabina sedí');
   process.exit(failed ? 1 : 0);
 });
