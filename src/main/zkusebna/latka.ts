@@ -295,6 +295,82 @@ export function hodnoceni(vyrez: Obraz, ocekavana: number[] | null): { skore: nu
 
 interface Kandidat { foto: number; r: Obd; cmNaBod: number; popis: string; bonus: number; skupina?: string; sirkaPasku?: number }
 
+/**
+ * List regaty na fotce (Patrik, 7. 12.: REGBS2 „to nezvládá vzor
+ * správně"). Obecné čtverce látky vyhrávaly v uzlu (věžička skladů — na
+ * modelu pak „cihlová zeď") nebo na košili. Regata na figuríně i na
+ * plocho má list uprostřed fotky pod uzlem: v pruhu 42–88 % výšky se po
+ * řádcích změří úsek kolem středu, který má barvu jako střed. Čtverec se
+ * vezme tam, kde je list nejširší a nejrovnější. Měřítko podle šířky
+ * listu (šablona regaty: nejširší místo 0,86 × šířka varianty).
+ */
+export function listRegaty(m: Obraz, R = Math.max(4, Math.round(m.sirka / 60))): { r: Obd; sirka: number } | null {
+  const W = m.sirka; const H = m.vyska;
+  if (W < 120 || H < 120) return null;
+  /* Průměrná barva okolí bodu (okno 9 × 9) přes integrální obraz — jemný vzor se slije */
+  const I = [new Float64Array((W + 1) * (H + 1)), new Float64Array((W + 1) * (H + 1)), new Float64Array((W + 1) * (H + 1))];
+  for (let y = 0; y < H; y++) {
+    const rs = [0, 0, 0];
+    for (let x = 0; x < W; x++) {
+      const k = (y * W + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        rs[c] += m.body[k + c];
+        I[c][(y + 1) * (W + 1) + x + 1] = I[c][y * (W + 1) + x + 1] + rs[c];
+      }
+    }
+  }
+  const barva = (x: number, y: number): number[] => {
+    const x0 = Math.max(0, x - R); const y0 = Math.max(0, y - R); const x1 = Math.min(W, x + R + 1); const y1 = Math.min(H, y + R + 1);
+    const n = (x1 - x0) * (y1 - y0);
+    return I.map(t => (t[y1 * (W + 1) + x1] - t[y0 * (W + 1) + x1] - t[y1 * (W + 1) + x0] + t[y0 * (W + 1) + x0]) / n);
+  };
+  /* Figurína nebývá přesně uprostřed (REGBS2) — zkusí se pár sloupců kolem středu, vyhraje ten s nejdelším listem */
+  const projdi = (cx: number) => {
+    const out: { y: number; l: number; r: number }[] = [];
+    for (let y = Math.round(H * 0.42); y <= Math.round(H * 0.88); y += 2) {
+      const ref = barva(cx, y);
+      let l = cx; let r = cx;
+      while (l > 2 && rozdilBarev(barva(l - 2, y), ref) < 48) l -= 2;
+      while (r < W - 3 && rozdilBarev(barva(r + 2, y), ref) < 48) r += 2;
+      const w = r - l;
+      if (w < W * 0.035 || w > W * 0.3) continue;
+      if (Math.abs((l + r) / 2 - cx) > W * 0.06) continue;
+      out.push({ y, l, r });
+    }
+    return out;
+  };
+  let radky: { y: number; l: number; r: number }[] = [];
+  for (const q of [0.5, 0.46, 0.54, 0.42, 0.58]) {
+    const r = projdi(Math.round(W * q));
+    if (r.length > radky.length) radky = r;
+  }
+  if (radky.length < 15) return null;
+  const sirkaMax = Math.max(...radky.map(one => one.r - one.l));
+  /* Čtverec uvnitř listu: kolem každého řádku největší strana, která se vejde do sousedních řádků */
+  let nej: { r: Obd; s: number } | null = null;
+  const podle = new Map(radky.map(one => [one.y, one]));
+  for (const one of radky) {
+    let s = Math.round((one.r - one.l) * 0.72);
+    for (let pokus = 0; pokus < 6 && s >= 16; pokus++) {
+      let l = -Infinity; let r = Infinity; let cele = true;
+      for (let y = one.y - (s >> 1); y <= one.y + (s >> 1); y += 2) {
+        const yy = y - ((y - one.y) % 2 + 2) % 2;
+        const rr = podle.get(yy);
+        if (!rr) { cele = false; break; }
+        l = Math.max(l, rr.l); r = Math.min(r, rr.r);
+      }
+      if (cele && r - l >= s) {
+        if (!nej || s > nej.s) nej = { r: { x: Math.round((l + r) / 2 - s / 2), y: one.y - (s >> 1), w: s, h: s }, s };
+        break;
+      }
+      s = Math.round(s * 0.85);
+    }
+  }
+  /* Malý čtverec je spíš kus kapesníčku nebo vzoru než list (REGVL06: fotka kapesníčku) */
+  if (!nej || nej.s < Math.max(16, W * 0.07)) return null;
+  return { r: nej.r, sirka: sirkaMax };
+}
+
 /*
  * Fotka s modelem (košile, sako, interiér) je pro výřez látky horší než
  * produktová na bílém: obrys výrobku na ní nejde poznat a „pásek" se
@@ -450,6 +526,13 @@ export function najdiLatku(
       return b;
     })() : null;
 
+    /* Regata: list pod uzlem, ne uzel ani košile */
+    if (typ === 'kravata' && varianta === 'regata' && !moznosti.jenKus) {
+      const list = listRegaty(m);
+      const sab = sablonaPro('kravata', 'regata');
+      if (list && sab) kandidati.push({ foto: fi, r: list.r, cmNaBod: (sab.sirkaCm * 0.86) / list.sirka, popis: 'list regaty', bonus: -120 + pokutaFotky * 0.5 + fi * 12 });
+    }
+
     /* Kšandy: pásek */
     if ((ksandy && moznosti.jenKus !== 'motylek') || moznosti.jenKus === 'pasek') {
       const s = sablonaPro('ksandy', varianta || 'siroke');
@@ -601,6 +684,9 @@ export function najdiLatku(
 
   if (!kandidati.length) return null;
   /* Ohodnocení — u velkého počtu čtverců jen vzorek, ať to netrvá */
+  /* List regaty, když se na některé fotce našel, má přednost před vším ostatním (uzel, košile) */
+  const listy = kandidati.filter(one => one.popis === 'list regaty');
+  if (listy.length) kandidati.splice(0, kandidati.length, ...listy);
   const vyber = kandidati.length > 400
     ? kandidati.filter((_, i) => i % Math.ceil(kandidati.length / 400) === 0 || kandidati[i].popis !== 'čtverec látky')
     : kandidati;

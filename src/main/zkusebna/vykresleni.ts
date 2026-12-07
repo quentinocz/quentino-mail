@@ -542,6 +542,8 @@ export function zadaniIzolace(ostatni: string[], poznamka = '', klic?: Klic): st
     `seen straight from the front, tied, centred, horizontal, filling about 80 % of the canvas width, on ${pozadi}.`,
     'Keep the whole outline of the bow tie closed and continuous, also where the fabric is white or very light.',
     'Nothing else: no box, no other item, no strap, no neck band, no collar, no shadow, no text, no hands, no person.',
+    'No drop shadow, glow, vignette or darker halo around it: the background keeps exactly the same flat colour right up to the edge of the bow tie.'
+      + (ostatni.length ? ' Where another item (pocket square, strap) is under or behind the bow tie on the photo, leave that area as background.' : ''),
     poznamka ? 'IMPORTANT note from the shop about this exact product (follow it): ' + poznamka.replace(/\s+/g, ' ').slice(0, 400) : ''
   ].filter(Boolean).join(' ');
 }
@@ -1249,14 +1251,27 @@ export async function vykresliKus(
   const mer = cast < 0 ? meritkoKusu(kod, kus.typ, kus.varianta) : null;
   const sab = sablonaPro(kus.typ, kus.varianta);
   const rozmer = mer && sab ? { sirkaCm: sab.sirkaCm * mer.sx, vyskaCm: (sab.vyskaCm ?? 0) * mer.sy } : null;
-  const zadani = zadaniVykresleni(kus.typ, kus.varianta, sada, rozpoznany?.popis ?? '', fotky.map(one => one.druh), rozpoznany?.mira, rozmer,
+  /*
+   * Počet motivů napříč listem: změřený na vzorku z fotky má přednost
+   * před odhadem AI, když se liší o víc než čtvrtinu (PKHVB28: AI
+   * napočítala polovinu puntíků a vzor vyšel dvakrát větší).
+   */
+  const miraAi = rozpoznany?.mira;
+  const jeList = druh === 'kravata' || druh === 'pletena' || druh === 'regata';
+  const sirkaListu = miraAi?.cm && miraAi.cm > 0 ? miraAi.cm : (rozmer?.sirkaCm ?? sab?.sirkaCm ?? 0);
+  const zVzorku = jeList ? motivuZVzorku(kus.vzorek, kus.vzorekCm, sirkaListu) : null;
+  const mira = zVzorku && zVzorku >= 1.5 && zVzorku <= 30
+    && (!miraAi?.motivu || Math.max(zVzorku / miraAi.motivu, miraAi.motivu / zVzorku) > 1.25)
+    ? { ...(miraAi ?? { bodu: 0, zMereni: false, co: 'šířka kravaty' }), cm: sirkaListu, motivu: Math.round(zVzorku * 2) / 2 }
+    : miraAi;
+  const zadani = zadaniVykresleni(kus.typ, kus.varianta, sada, rozpoznany?.popis ?? '', fotky.map(one => one.druh), mira, rozmer,
     store.poznamka(kod), {
       klic, pevnyTvar: true,
       ostatniVSade: sada ? [{ typ: row.typ as ZkVrstvaTyp, varianta: row.varianta, cast: -1 }, ...(row.casti ?? []).map((c, i) => ({ ...c, cast: i }))]
         .filter(one => one.cast !== cast).map(one => NAZVY_PRO_MODEL[druhKusu(one.typ, one.varianta)] ?? 'accessory') : []
-    }) + (moznosti.opravaVzoru && rozpoznany?.mira?.motivu
+    }) + (moznosti.opravaVzoru && mira?.motivu
       ? ` CORRECTION: in the previous attempt the pattern motifs came out ${Math.round(moznosti.opravaVzoru * 10) / 10} times too ${moznosti.opravaVzoru > 1 ? 'LARGE' : 'SMALL'}.`
-        + ` Draw them ${moznosti.opravaVzoru > 1 ? 'smaller' : 'larger'}: exactly ${rozpoznany.mira.motivu} motif repeats across the blade width (${rozpoznany.mira.cm} cm), each repeat about ${Math.round((rozpoznany.mira.cm / rozpoznany.mira.motivu) * 10) / 10} cm, as on the product photo.`
+        + ` Draw them ${moznosti.opravaVzoru > 1 ? 'smaller' : 'larger'}: exactly ${mira.motivu} motif repeats across the blade width (${mira.cm} cm), each repeat about ${Math.round((mira.cm / mira.motivu) * 10) / 10} cm, as on the product photo.`
       : '')
     + (moznosti.oprava ? ` REVIEW OF THE PREVIOUS ATTEMPT — it did not match the product photos, fix exactly this: ${moznosti.oprava.slice(0, 600)}` : '');
   const W = r.W; const H = r.H;
@@ -1314,10 +1329,9 @@ export async function vykresliKus(
    * jednou znovu s konkrétní opravou, a když ani pak, jde ke kontrole.
    */
   let potizVzoru = '';
-  const mira = rozpoznany?.mira;
   if ((druh === 'kravata' || druh === 'pletena') && mira?.motivu && mira.cm > 0) {
     const ocekavano = (mira.cm * naCm * (r.W / r.w)) / mira.motivu;
-    const zmereno = periodaVzoru(kusSAlfou, tvarVyrezu);
+    const zmereno = periodaVzoru(kusSAlfou, tvarVyrezu) ?? periodaNaListu(kusSAlfou, tvarVyrezu);
     const pomer = zmereno ? zmereno / ocekavano : 0;
     if (pomer && (pomer > 1.28 || pomer < 0.78)) {
       if (!moznosti.opravaVzoru) return vykresliKus(kod, cast, postavaId, { ...moznosti, nahradit: true, opravaVzoru: pomer });
@@ -1383,6 +1397,109 @@ async function vyrezZRamu(row: store.ZkProduktRow, cast: number, podvrzene?: Obr
   out.body.fill(255);
   for (let y = y0; y < y1; y++) out.body.set(f.body.subarray((y * f.sirka + x0) * 4, (y * f.sirka + x1) * 4), ((y - y0 + okraj) * out.sirka + okraj) * 4);
   return Object.assign(out, { okraj });
+}
+
+/**
+ * Kolikrát se motiv vejde přes `cm` látky podle vzorku z fotky (dlaždice
+ * se změřenými centimetry). Patrik (7. 12.: PKHVB28 „vzor je správný, ale
+ * moc velký"): počet motivů napříč kravatou odhadovala jen AI z fotky
+ * a kontrola po nakreslení s ním srovnávala — když AI napočítala puntíků
+ * málo, prošel i dvakrát větší vzor. Vzorek je z fotky a jeho měřítko je
+ * změřené, takže perioda na něm je spolehlivější. Null, když se vzor
+ * neopakuje nebo vzorek není.
+ */
+export function motivuZVzorku(vzorek: string | undefined, vzorekCm: number | undefined, cm: number): number | null {
+  if (!vzorek || !(vzorekCm && vzorekCm > 0) || !(cm > 0)) return null;
+  const shoda = /^data:image\/png;base64,(.+)$/.exec(vzorek);
+  if (!shoda) return null;
+  let o: Obraz;
+  try { o = nacti(Buffer.from(shoda[1], 'base64')); } catch { return null; }
+  if (o.sirka < 24 || o.vyska < 24) return null;
+  const p = periodaDlazdice(o);
+  if (!p) return null;
+  const cmPeriody = p * vzorekCm;
+  return cm / cmPeriody;
+}
+
+/**
+ * Rozteč motivu na dlaždici bez švu (podíl šířky dlaždice, 0–1): kruhová
+ * autokorelace jasu ve 2D — dlaždice navazuje na všech stranách, takže
+ * se počítá „dokola". Vrchol nejblíž středu (mimo samotný střed) je
+ * sousední motiv, i když vzor jde šikmo (puntíky v kosočtverci, kde po
+ * řádcích nic opakovat nejde). Jemná struktura tkaniny se napřed rozmaže.
+ */
+export function periodaDlazdice(o: Obraz, dokola = true): number | null {
+  const N = 64;
+  const m = px.prevzorkuj(o, N, N);
+  const jas = new Float64Array(N * N);
+  for (let i = 0; i < N * N; i++) jas[i] = 0.3 * m.body[i * 4] + 0.59 * m.body[i * 4 + 1] + 0.11 * m.body[i * 4 + 2];
+  /* Rozmazat 3 × 3 (dokola) — vazba látky by přebila motiv */
+  const r = new Float64Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let s = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s += jas[((y + dy + N) % N) * N + ((x + dx + N) % N)];
+    r[y * N + x] = s / 9;
+  }
+  let prumer = 0;
+  for (let i = 0; i < r.length; i++) prumer += r[i];
+  prumer /= r.length;
+  let rozptyl = 0;
+  for (let i = 0; i < r.length; i++) { r[i] -= prumer; rozptyl += r[i] * r[i]; }
+  if (Math.sqrt(rozptyl / r.length) < 3) return null;
+  const H = N >> 1;
+  const kor = (dx: number, dy: number) => {
+    let c = 0;
+    if (dokola) {
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) c += r[y * N + x] * r[((y + dy + N) % N) * N + ((x + dx + N) % N)];
+      return c / rozptyl;
+    }
+    /* Výřez, ne dlaždice: jen překryv, normovaný na jeho velikost */
+    let n0 = 0; let n1 = 0;
+    for (let y = Math.max(0, -dy); y < Math.min(N, N - dy); y++) for (let x = Math.max(0, -dx); x < Math.min(N, N - dx); x++) {
+      const a = r[y * N + x]; const b2 = r[(y + dy) * N + x + dx];
+      c += a * b2; n0 += a * a; n1 += b2 * b2;
+    }
+    return n0 && n1 ? c / Math.sqrt(n0 * n1) : 0;
+  };
+  const K = new Float64Array(N * N);
+  for (let dy = -H; dy < H; dy++) for (let dx = -H; dx < H; dx++) K[(dy + H) * N + dx + H] = kor(dx, dy);
+  /* Nejbližší výrazný vrchol: místní maximum nad 0,3, dál než 3 body od středu */
+  let nej = 0;
+  let nejD = Infinity;
+  for (let dy = -H + 1; dy < H - 1; dy++) for (let dx = -H + 1; dx < H - 1; dx++) {
+    const d = Math.hypot(dx, dy);
+    if (d < 3.5) continue;
+    const v = K[(dy + H) * N + dx + H];
+    if (v < 0.3) continue;
+    let vrchol = true;
+    for (let ey = -1; ey <= 1 && vrchol; ey++) for (let ex = -1; ex <= 1; ex++) {
+      if ((ex || ey) && K[(dy + ey + H) * N + dx + ex + H] > v) { vrchol = false; break; }
+    }
+    if (vrchol && d < nejD) { nejD = d; nej = v; }
+  }
+  if (!nej || !Number.isFinite(nejD)) return null;
+  return nejD / N;
+}
+
+/**
+ * Rozteč motivu na nakreslené kravatě (v bodech) ve 2D — pro šikmé vzory
+ * (puntíky v kosočtverci), kde vodorovná perioda nevyjde. Čtverec uvnitř
+ * listu ve dvou třetinách délky.
+ */
+export function periodaNaListu(o: Obraz, tvar: Obraz): number | null {
+  const { sirka: W, vyska: H } = tvar;
+  let top = H; let bot = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (tvar.body[(y * W + x) * 4 + 3] > 200) { if (y < top) top = y; bot = y; break; }
+  if (bot < 0) return null;
+  const y = Math.round(top + (bot - top) * 0.68);
+  let x0 = -1; let x1 = -1;
+  for (let x = 0; x < W; x++) if (tvar.body[(y * W + x) * 4 + 3] > 200 && o.body[(y * W + x) * 4 + 3] > 200) { if (x0 < 0) x0 = x; x1 = x; }
+  if (x0 < 0) return null;
+  const s = Math.round((x1 - x0) * 0.8);
+  if (s < 32) return null;
+  const ctverec = px.vyrizniObdelnik(o, { x: Math.round((x0 + x1) / 2 - s / 2), y: Math.round(y - s / 2), w: s, h: s });
+  const p = periodaDlazdice(ctverec, false);
+  return p ? p * s : null;
 }
 
 /**
@@ -1627,6 +1744,66 @@ export function opravPasky(o: Obraz, pasky: Uint8Array): number {
  * produktových fotek je ale skoro dokonale jednobarevné, takže se zkusí
  * i zaplavení od okraje podle vzdálenosti od barvy pozadí s malou mezí.
  */
+/**
+ * Stín, který AI kreslí pod vystřižený kus (Patrik, 7. 12.: PMKVBM bílý
+ * motýlek s tmavou šedou svatozáří, LXS120V89 hranatý tmavý rámeček).
+ * Je šedý — barvu klíče nemá, takže ho mez klíče nechá. Pozná se tvarem:
+ * plynulý přechod od kraje dovnitř, bez vzoru, a u světlého kusu tmavší
+ * než látka. Od kraje se proto ubírá, dokud jas plyne po malých krocích
+ * (hrana látky je skok), nejvýš do hloubky 7 % šířky kusu. Barevné body
+ * (tmavě modrý lem) zůstanou.
+ */
+export function bezStinu(f: Obraz, maska: Uint8Array): Uint8Array {
+  const { sirka: w, vyska: h, body } = f;
+  const o = px.okraje(maska, w, h);
+  if (!o.w || !o.h) return maska;
+  const D = Math.max(4, Math.round(o.w * 0.07));
+  const jas = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) jas[i] = 0.3 * body[i * 4] + 0.59 * body[i * 4 + 1] + 0.11 * body[i * 4 + 2];
+  const sytost = (i: number) => Math.max(body[i * 4], body[i * 4 + 1], body[i * 4 + 2]) - Math.min(body[i * 4], body[i * 4 + 1], body[i * 4 + 2]);
+  /* Zrnitost okolí 3 × 3: úplet a vzor ji mají, stín ne */
+  const zrnitost = (i: number) => {
+    const x = i % w; const y = (i - x) / w;
+    let s = 0; let s2 = 0; let n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx; const yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const v = jas[yy * w + xx]; s += v; s2 += v * v; n += 1;
+    }
+    return Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2));
+  };
+  const vnitrek = px.zuz(maska, w, h, D);
+  const vzorky: number[] = [];
+  for (let i = 0; i < vnitrek.length; i += 7) if (vnitrek[i]) vzorky.push(jas[i]);
+  if (vzorky.length < 30) return maska;
+  vzorky.sort((a, b) => a - b);
+  const med = vzorky[vzorky.length >> 1];
+  const tmavy = med < 110;
+  /* U světlého kusu jen výrazně tmavší body — stínovaný záhyb bílé látky (kolem 170–210) zůstane */
+  const stin = (i: number) => sytost(i) < 35 && zrnitost(i) < 7 && (tmavy || jas[i] < Math.min(med - 22, med * 0.65));
+  const out = Uint8Array.from(maska);
+  const hloubka = new Int32Array(w * h).fill(-1);
+  const fronta: number[] = [];
+  /* Začíná se u bodů kusu, které sousedí s pozadím */
+  for (let i = 0; i < w * h; i++) {
+    if (!maska[i]) continue;
+    const x = i % w;
+    const uKraje = (x > 0 && !maska[i - 1]) || (x < w - 1 && !maska[i + 1]) || (i >= w && !maska[i - w]) || (i < (h - 1) * w && !maska[i + w]);
+    if (uKraje && stin(i)) { hloubka[i] = 0; out[i] = 0; fronta.push(i); }
+  }
+  for (let q = 0; q < fronta.length; q++) {
+    const i = fronta[q];
+    if (hloubka[i] >= D) continue;
+    const x = i % w;
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+      if (j < 0 || j >= w * h || !out[j] || hloubka[j] >= 0) continue;
+      if (Math.abs(jas[j] - jas[i]) > 14 || !stin(j)) continue;
+      hloubka[j] = hloubka[i] + 1; out[j] = 0; fronta.push(j);
+    }
+  }
+  return out;
+}
+
 function masekMotylku(f: Obraz, klic?: Klic): Uint8Array[] {
   const out: Uint8Array[] = [];
   const dokonci = (m: Uint8Array) => {
@@ -1681,7 +1858,7 @@ function masekMotylku(f: Obraz, klic?: Klic): Uint8Array[] {
     }
     const m = new Uint8Array(w * h);
     for (let i = 0; i < m.length; i++) m[i] = pozadi[i] ? 0 : 255;
-    dokonci(m);
+    dokonci(bezStinu(f, m));
   }
   dokonci(maskaVyrobku(f, px.pozadiOdKraje(f)));
   const bg = px.barvyKraje(f).barvy[0];
@@ -2074,7 +2251,14 @@ async function zeSamostatneho(
    * PMKV89 leží na kapesníčku) nemá před sadou přednost: sada se zkusí
    * vyříznout ze svých fotek (motýlek přes pásky jde, LXS120V89).
    */
-  if (kus.typ === 'kravata' && String(kus.varianta).startsWith('motylek') && (jeho.model === 'vzorek' || jeho.model === 'uplet')) return null;
+  /*
+   * Patrik (7. 12.): LXS120V89 „pořád to kreslí špatně" — motýlek se
+   * kopíroval z PMKV89, kde ho AI vystřihla i s kusy kapesníčku a stínem
+   * (hranatý obrys). Od samostatného se motýlek bere jen jako čistý výřez
+   * z fotky, nebo když ho člověk schválil; jinak se sada zkusí vyříznout
+   * ze svých fotek (motýlek přes pásky jde).
+   */
+  if (kus.typ === 'kravata' && String(kus.varianta).startsWith('motylek') && jeho.stav !== 'schvaleno' && jeho.model !== 'fotka') return null;
   const stare = store.vykresleni(kod).find(one => one.cast === cast && one.postava === postavaId);
   if (stare && stare.stav === 'schvaleno' && !moznosti.nahradit) {
     return { kod, cast, postava: postavaId, stav: 'schvaleno', potiz: '' };
@@ -2507,7 +2691,7 @@ const ZDARMA_OD = '2026-12-03T18:00:00.000Z';
  * znovu novým postupem (5. 12.: sady šablonou s látkou, kostrbaté
  * výřezy, otvíráky). Schválené se nekreslí nikdy.
  */
-const VERZE_ZDARMA = '2026-12-07';
+const VERZE_ZDARMA = '2026-12-07-2';
 function zdarmaOd(): string {
   if (getSetting('zkZdarmaVerze', '') !== VERZE_ZDARMA) {
     setSetting('zkZdarmaVerze', VERZE_ZDARMA);

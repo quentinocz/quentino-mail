@@ -1344,6 +1344,33 @@ const TEMPLATE = String.raw`
     return null;
   }
 
+  /*
+   * Velikosti od nejmenší (Patrik, 7. 12.: „seřadit to podle velikosti" —
+   * e-shop je měl 60, 70, 48, 80 cm). Podle prvního čísla v názvu
+   * varianty; bez čísel zůstane pořadí z e-shopu.
+   */
+  function seradVelikosti(seznam) {
+    var cislo = function (v) { var m = String(v.popis || "").replace(",", ".").match(/\d+(?:\.\d+)?/); return m ? Number(m[0]) : NaN; };
+    var s = seznam.map(function (v, i) { return { v: v, i: i, c: cislo(v) }; });
+    if (s.some(function (x) { return isNaN(x.c); })) return seznam.slice();
+    s.sort(function (a, b) { return a.c - b.c || a.i - b.i; });
+    return s.map(function (x) { return x.v; });
+  }
+
+  /*
+   * Říká název varianty sám, pro koho je („pro děti do 110 cm", „2–4 roky")?
+   * Pak je rada podle výšky modelu krok navíc (Patrik, 7. 12.) — zákazník
+   * vybírá rovnou podle názvu.
+   */
+  function velikostiSePopisuji(seznam) {
+    if (!seznam || !seznam.length) return false;
+    for (var i = 0; i < seznam.length; i++) {
+      var text = String(seznam[i].popis || "").toLowerCase();
+      if (!/(pro děti|pre deti|for kids|children|do \d{2,3}\s*cm|up to \d{2,3}|\d+\s*(?:-|–|až)?\s*\d*\s*(?:rok|roky|roků|let|rokov|year|měs|mes|month))/.test(text)) return false;
+    }
+    return true;
+  }
+
   function rokyPostavy(v) {
     var veky = katalog().veky || [];
     var def = null;
@@ -2713,8 +2740,9 @@ const TEMPLATE = String.raw`
       vyber.setAttribute("aria-label", t("velikost"));
       var rada = radaVelikosti(p, vzhled());
       if (!kus.velikost && rada && rada.kod) kus.velikost = rada.kod;
-      for (var i = 0; i < p.velikostiSeznam.length; i++) {
-        var vel = p.velikostiSeznam[i];
+      var serazene = seradVelikosti(p.velikostiSeznam);
+      for (var i = 0; i < serazene.length; i++) {
+        var vel = serazene[i];
         var o = document.createElement("option");
         o.value = vel.kod;
         o.textContent = vel.popis + (vel.skladem ? "" : " (" + t("neniSkladem") + ")");
@@ -2734,7 +2762,7 @@ const TEMPLATE = String.raw`
     telo.appendChild(ovladani);
 
     /* Rada s velikostí — hlavně u dětských kšand, kde na ní stojí nákup */
-    if (p && p.velikostiSeznam && p.velikostiSeznam.length > 1) {
+    if (p && p.velikostiSeznam && p.velikostiSeznam.length > 1 && !velikostiSePopisuji(p.velikostiSeznam)) {
       var r = radaVelikosti(p, vzhled());
       if (r && r.text) {
         var radaEl = el("div", "qkb-rada");

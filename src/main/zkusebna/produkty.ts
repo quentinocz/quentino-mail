@@ -935,6 +935,11 @@ const VERZE_KSAND = '2026-12-05';
  * Znovu se přečtou jen výrobky, kterých se změna týká.
  */
 const VERZE_NAZVU = '2026-12-05';
+/*
+ * Regaty (7. 12.): látka se brala z uzlu (věžička skladů) nebo z košile
+ * a na modelu byla „cihlová zeď". Teď z listu pod uzlem — přečtou se znovu.
+ */
+const VERZE_REGAT = '2026-12-07';
 
 /** Mění se u výrobku barva podle názvu s novým čtením? Pak se vzorek přečte znovu. */
 export function dotceNazvem(nazev: string): boolean {
@@ -1068,6 +1073,7 @@ export async function projdiKatalog(
   /* Kšandy (2. 12.): vzorek byl často spona nebo kůže — přečtou se znovu, i když jiné ne */
   const verzeKsand = getSetting('zkVzorkyKsandy', '') === VERZE_KSAND;
   const verzeNazvu = getSetting('zkVzorkyNazvu', '') === VERZE_NAZVU;
+  const verzeRegat = getSetting('zkVzorkyRegaty', '') === VERZE_REGAT;
   const nahrane = nahraneLatky();
 
   for (let offset = 0; offset < celkem; offset += krok) {
@@ -1083,7 +1089,8 @@ export async function projdiKatalog(
        * jako talíře. Takový se přečte znovu, i u schváleného produktu.
        */
       const staryVzorek = (!stare?.vzorekCm || !verzeVzorku || (!verzeKsand && (stare?.typ === 'ksandy' || !!stare?.casti?.length))
-        || (!verzeNazvu && dotceNazvem(produkt.title?.cz ?? ''))) && !nahrane.has(produkt.code);
+        || (!verzeNazvu && dotceNazvem(produkt.title?.cz ?? ''))
+        || (!verzeRegat && stare?.typ === 'kravata' && stare.varianta === 'regata')) && !nahrane.has(produkt.code);
       if (stare?.schvaleno) {
         /*
          * Schválený produkt si nechá typ i barvu, ale **varianta se
@@ -1203,6 +1210,7 @@ export async function projdiKatalog(
     setSetting('zkVzorkyVerze', VERZE_VZORKU);
     setSetting('zkVzorkyKsandy', VERZE_KSAND);
     setSetting('zkVzorkyNazvu', VERZE_NAZVU);
+    setSetting('zkVzorkyRegaty', VERZE_REGAT);
   }
   /* Sety pro tátu a syna až nakonec — berou z pánského setu, který právě dostal látky */
   zarazeno += prevezmiDvojice();

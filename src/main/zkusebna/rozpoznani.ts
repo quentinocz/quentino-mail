@@ -60,7 +60,8 @@ Return ONLY JSON:
           never a photo where it is worn by a person if another photo shows it,
   "ram": [x, y, w, h] whole item in that photo, fractions 0..1 of width/height,
   "latka": [x, y, w, h] a clean flat fabric rectangle COMPLETELY inside the item's fabric:
-           no background, knot, outer edge, seam, label, metal part, deep fold or shadow,
+           no background, knot, outer edge, seam, label, metal part, deep fold or shadow
+           (wedding cravat: on the lower blade below the pleated knot, never on the knot or its folds),
   "mira": [x1, y1, x2, y2] a measuring line on the SAME photo, fractions 0..1:
           tie / knitted tie / cravat: straight across the blade at its widest point just above
             the tip, from edge to edge, perpendicular to the blade;

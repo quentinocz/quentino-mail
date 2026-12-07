@@ -1480,6 +1480,30 @@ const vykresleniZkouska = async () => {
     }
     ok('  stín na klíčovací barvě kolem bílého motýlku nezůstane jako šedý lem', !!zS && sedych < plnych * 0.01,
       `${zS ? 'vyříznut' : 'nevzat'} · šedých ${sedych} z ${plnych}`);
+    /* Šedý stín bez barvy klíče (PMKVBM, LXS120V89 — 7. 12.): plynulý přechod kolem kusu pryč, tmavě modrý lem a záhyby zůstanou */
+    const fs3 = png.novyObraz(420, 280);
+    const vzdal = (x, y) => { for (let d = 0; d <= 14; d++) for (const [dx, dy] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, -d], [d, -d], [-d, d]]) if (naMot(x + dx, y + dy)) return d; return 99; };
+    for (let y = 0; y < 280; y++) for (let x = 0; x < 420; x++) {
+      const i = (y * 420 + x) * 4; fs3.body[i + 3] = 255;
+      let c = klic.rgb;
+      if (naMot(x, y)) {
+        const dx = Math.abs(x - 210);
+        c = dx > 168 ? [28, 34, 72] : (y > 150 && dx > 60 ? [205, 205, 208] : [246, 246, 246]);
+      } else {
+        const d = vzdal(x, y);
+        if (d <= 12) { const v = 55 + d * 6; c = [v, v + 2, v]; }
+      }
+      fs3.body[i] = c[0]; fs3.body[i + 1] = c[1]; fs3.body[i + 2] = c[2];
+    }
+    const zT = vyk.motylekZFotky([fs3], tvarM, klic);
+    let sedeStiny = 0; let modre = 0; let zahyb = 0;
+    if (zT) for (let i = 0; i < zT.body.length; i += 4) {
+      if (zT.body[i + 3] < 128) continue;
+      const [r, g, b] = [zT.body[i], zT.body[i + 1], zT.body[i + 2]];
+      if (b - r > 25) modre += 1; else if (r < 150) sedeStiny += 1; else if (r < 225) zahyb += 1;
+    }
+    ok('  šedý stín bez barvy klíče kolem bílého motýlku pryč, tmavě modrý lem a záhyb zůstanou',
+      !!zT && sedeStiny < 40 && modre > 30 && zahyb > 200, `${zT ? 'vyříznut' : 'nevzat'} · šedých ${sedeStiny} · modrých ${modre} · záhybu ${zahyb}`);
     ok('  zadání izolace chce klíčovací pozadí, ne bílé', /green \(#00B140\) chroma-key/.test(vyk.zadaniIzolace(['suspenders'], '', klic)) && !/white \(#FFFFFF\)/.test(vyk.zadaniIzolace(['suspenders'], '', klic)));
   }
 
@@ -2959,6 +2983,28 @@ console.log('\nskript pro e-shop');
   for (let i = 0; i < lm.obraz.body.length; i += 4) if (lm.obraz.body[i] > 150 && lm.obraz.body[i + 2] > 120) ruzovych += 1;
   ok('kravata s plameňáky: látka obsahuje motiv, ne jen modrý podklad',
     ruzovych / (lm.obraz.sirka * lm.obraz.vyska) > 0.03, `${Math.round(ruzovych / (lm.obraz.sirka * lm.obraz.vyska) * 100)} % motivu`);
+
+  /* Puntíky v kosočtverci (PKHVB28, 7. 12.: „vzor je správný, ale moc velký") — rozteč se změří ve 2D */
+  {
+    const vk = require(path.join(DIST, 'zkusebna/vykresleni.js'));
+    const N = 120; const t = png.novyObraz(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = (y * N + x) * 4;
+      /* Mřížka 30 × 30 a puntík i uprostřed každé buňky: nejbližší soused je 21 bodů šikmo */
+      const u = ((x % 30) + 30) % 30; const v = ((y % 30) + 30) % 30;
+      const puntik = (Math.hypot(u - 3, v - 3) < 3) || (Math.hypot(u - 18, v - 18) < 3);
+      const c = puntik ? [235, 235, 235] : [110 + ((x * 7 + y * 3) % 5), 25, 45];
+      t.body[i] = c[0]; t.body[i + 1] = c[1]; t.body[i + 2] = c[2]; t.body[i + 3] = 255;
+    }
+    const p = vk.periodaDlazdice(t);
+    ok('rozteč šikmých puntíků na dlaždici se změří (21 bodů ze 120)', !!p && Math.abs(p * N - 21.2) < 3, p ? String(Math.round(p * N * 10) / 10) : 'nic');
+    const uri = 'data:image/png;base64,' + png.uloz(t).toString('base64');
+    const m = vk.motivuZVzorku(uri, 4, 7);
+    ok('  počet motivů napříč listem z vzorku (4 cm dlaždice, 7 cm list → asi 10)', !!m && m > 8.5 && m < 11.5, m ? String(Math.round(m * 10) / 10) : 'nic');
+    const jednobarevna = png.novyObraz(60, 60);
+    for (let i = 0; i < jednobarevna.body.length; i += 4) { jednobarevna.body[i] = 120; jednobarevna.body[i + 3] = 255; }
+    ok('  jednobarevná látka rozteč nemá', vk.periodaDlazdice(jednobarevna) === null);
+  }
 
   /* Bílé pozadí na okraji výřezu (PIOMJ46L) pryč, bílý motýlek zůstane celý */
   {

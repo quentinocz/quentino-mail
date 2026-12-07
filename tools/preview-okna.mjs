@@ -158,8 +158,9 @@ try {
        * velikost nepřenese a musí se odeslat formulář z detailu.
        */
       { kod: 'KSA-D', nazev: 'Dětské kšandy modré', url: '/p/detske-ksandy-modre', cena: '389 Kč', cenaCislo: 389, obrazek: '', vzorek: vzorekUrl([44, 74, 124], [60, 94, 150]), typ: 'ksandy', varianta: 'uzke', hex: '#2c4a7c', velikosti: true, skladem: true, proVek: ['dite', 'kojenec'], velikostiSeznam: [
-        { kod: 'KSA-D-65', popis: 'Délka: 65 cm', skladem: true },
+        /* Na e-shopu nejsou velikosti seřazené (Patrik, 7. 12.) — kabina je seřadí */
         { kod: 'KSA-D-75', popis: 'Délka: 75 cm', skladem: true },
+        { kod: 'KSA-D-65', popis: 'Délka: 65 cm', skladem: true },
         { kod: 'KSA-D-90', popis: 'Délka: 90 cm', skladem: false }
       ] },
       /*
@@ -3627,8 +3628,8 @@ for (const okno of OKNA) {
   const vzhledyPoDetskem = await page.evaluate(() => Number((/\/(\d+)/.exec(document.querySelector('.qkb-vzhled-pocet')?.textContent ?? '') || [])[1] || 1));
   say('dětský kus k pánským dá kabina na nový vzhled s dětským modelem',
     /nový vzhled/i.test(detske.hlaska) && vzhledyPoDetskem === 3, `${detske.hlaska || 'bez hlášky'} · vzhledů ${vzhledyPoDetskem}`);
-  say('  a nabídne velikosti i s tím, co není skladem',
-    detske.velikosti.length === 3 && /není skladem/.test(detske.velikosti[2]),
+  say('  a nabídne velikosti od nejmenší, i s tím, co není skladem',
+    detske.velikosti.length === 3 && /65/.test(detske.velikosti[0]) && /75/.test(detske.velikosti[1]) && /není skladem/.test(detske.velikosti[2]),
     detske.velikosti.join(' · '));
   say('  rada s velikostí vychází z výšky a přizná, že je to odhad',
     /odhadujeme/.test(detske.rada) && detske.pomoc, detske.rada.slice(0, 90));
@@ -3663,8 +3664,9 @@ for (const okno of OKNA) {
   const kosikHtml = await kosik.text();
   const pata = await page.evaluate(() => (document.querySelector('.qkb-pata')?.textContent ?? '').trim());
   const kosikRadky = kosikHtml.replace(/\s+/g, ' ').replace(/.*<ul id="kosik">/, '');
+  /* 75 cm je ve fixture první velikost na stránce (option 2000) — kabina ji hledá podle názvu, ne podle pořadí */
   say('kusy se vloží do košíku formulářem e-shopu',
-    /1005 · 2001/.test(kosikRadky), kosikRadky.slice(0, 100));
+    /1005 · 2000/.test(kosikRadky), kosikRadky.slice(0, 100));
   /* Produkt bez velikostí posílá prázdné option_set_id, ne nějakou náhodnou */
   say('  a produkt bez velikostí žádnou velikost nepřidá',
     /1003 · — /.test(kosikRadky), kosikRadky.slice(0, 100));
