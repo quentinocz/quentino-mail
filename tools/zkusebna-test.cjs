@@ -2129,6 +2129,58 @@ const vykresleniZkouska = async () => {
     const pr = vyk.__test.prizpusobKresbu(kresba, { x: v.x, y: v.y, w: v.w, h: v.h }, tvar, posunuta, 2);
     ok('  přenos na jinou šablonu (širší, níž): kresba se posune a roztáhne', !!pr && pr.y > v.y + 20 && pr.w > v.w,
       pr ? `${v.x},${v.y} ${v.w}×${v.h} → ${pr.x},${pr.y} ${pr.w}×${pr.h}` : 'nic');
+    /*
+     * Patrik (7. 12.): pod špičkou kravaty (PKHVB22) a přes ramena kojence
+     * (kšandy) vodorovná šmouha přes celý výřez. Mimo tvar se nesmí nic
+     * natáhnout: ani u špičky delší než stará, ani u pásků, které začínají
+     * v jiné výšce.
+     */
+    {
+      const W = 120; const H = 200;
+      const tvar = (fn) => { const o = png.novyObraz(W, H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (fn(x, y)) o.body[(y * W + x) * 4 + 3] = 255; return o; };
+      const kravata = (delka) => (x, y) => y >= 10 && y < delka && Math.abs(x - 60) <= (y < delka - 20 ? 15 : Math.max(0, (delka - y) * 0.75));
+      const stary = tvar(kravata(150)); const novy = tvar(kravata(185));
+      const kresba = png.novyObraz(W * 2, H * 2);
+      for (let y = 0; y < H * 2; y++) for (let x = 0; x < W * 2; x++) if (stary.body[(Math.floor(y / 2) * W + Math.floor(x / 2)) * 4 + 3]) { const i = (y * W * 2 + x) * 4; kresba.body[i] = 120; kresba.body[i + 1] = 20; kresba.body[i + 2] = 40; kresba.body[i + 3] = 255; }
+      const venku = (pr, sab) => {
+        let n = 0;
+        for (let Y = 0; Y < pr.obraz.vyska; Y++) for (let X = 0; X < pr.obraz.sirka; X++) {
+          if (pr.obraz.body[(Y * pr.obraz.sirka + X) * 4 + 3] < 60) continue;
+          const gx = Math.floor(pr.x + X / 2); const gy = Math.floor(pr.y + Y / 2);
+          let blizko = false;
+          for (let dy = -5; dy <= 5 && !blizko; dy++) for (let dx = -5; dx <= 5; dx++) { const xx = gx + dx; const yy = gy + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && sab.body[(yy * W + xx) * 4 + 3]) { blizko = true; break; } }
+          if (!blizko) n += 1;
+        }
+        return n;
+      };
+      const pk = vyk.__test.prizpusobKresbu(kresba, { x: 0, y: 0, w: W, h: H }, stary, novy, 2);
+      ok('  delší špička: pod kravatou žádná čára přes výřez', !!pk && venku(pk, novy) < 20, pk ? `mimo tvar ${venku(pk, novy)} bodů` : 'nic');
+      /* Kšandy: levý pásek začíná výš než pravý */
+      const ksStary = tvar((x, y) => ((x >= 30 && x < 42) || (x >= 78 && x < 90)) && y >= 20 && y < 190);
+      const ksNovy = tvar((x, y) => ((x >= 25 && x < 38 && y >= 30) || (x >= 82 && x < 95 && y >= 45)) && y < 190);
+      const ksKresba = png.novyObraz(W * 2, H * 2);
+      for (let y = 0; y < H * 2; y++) for (let x = 0; x < W * 2; x++) if (ksStary.body[(Math.floor(y / 2) * W + Math.floor(x / 2)) * 4 + 3]) { const i = (y * W * 2 + x) * 4; ksKresba.body[i] = 70; ksKresba.body[i + 1] = 25; ksKresba.body[i + 2] = 40; ksKresba.body[i + 3] = 255; }
+      const pks = vyk.__test.prizpusobKresbu(ksKresba, { x: 0, y: 0, w: W, h: H }, ksStary, ksNovy, 2);
+      ok('  pásky kšand v jiné výšce: mezi pásky žádná šmouha', !!pks && venku(pks, ksNovy) < 20, pks ? `mimo tvar ${venku(pks, ksNovy)} bodů` : 'nic');
+    }
+    /* Uložené kresby se šmouhou se jednou očistí: čára přes výřez pryč, kravata zůstane */
+    {
+      const { setSetting } = require(path.join(DIST, 'db.js'));
+      const puvodni = fs.readFileSync(v.soubor);
+      const sm = png.nacti(puvodni);
+      const y = sm.vyska - 4;
+      for (let x = 0; x < sm.sirka; x++) { const i = (y * sm.sirka + x) * 4; sm.body[i] = 90; sm.body[i + 3] = 255; }
+      let predTim = 0; for (let i = 3; i < sm.body.length; i += 4) if (sm.body[i] > 128) predTim += 1;
+      fs.writeFileSync(v.soubor, png.uloz(sm));
+      setSetting('zkOcistaKreseb', '');
+      vyk.ocistiKresby();
+      const po = png.nacti(fs.readFileSync(v.soubor));
+      let radek = 0; for (let x = 0; x < po.sirka; x++) if (po.body[(y * po.sirka + x) * 4 + 3] > 0) radek += 1;
+      let zbylo = 0; for (let i = 3; i < po.body.length; i += 4) if (po.body[i] > 128) zbylo += 1;
+      ok('  očista uložených kreseb: čára přes celý výřez zmizí, kravata zůstane', radek < po.sirka * 0.2 && zbylo > (predTim - sm.sirka) * 0.97,
+        `na řádku ${radek} z ${po.sirka} · kresby ${zbylo} z ${predTim - sm.sirka}`);
+      fs.writeFileSync(v.soubor, puvodni);
+    }
   }
   vyk.nastavKreslire(null);
 };
@@ -3001,6 +3053,25 @@ console.log('\nskript pro e-shop');
     const uri = 'data:image/png;base64,' + png.uloz(t).toString('base64');
     const m = vk.motivuZVzorku(uri, 4, 7);
     ok('  počet motivů napříč listem z vzorku (4 cm dlaždice, 7 cm list → asi 10)', !!m && m > 8.5 && m < 11.5, m ? String(Math.round(m * 10) / 10) : 'nic');
+    /* Řídké motivy (buldočci PKT23, 7. 12.): dvakrát větší motiv na kresbě se pozná podle počtu na cm² */
+    const motivy = (W, H, rozestup, velikost) => {
+      const o = png.novyObraz(W, H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const rada = Math.floor(y / rozestup); const u = (x + (rada % 2) * rozestup / 2) % rozestup; const v = y % rozestup;
+        const m = u < velikost && v < velikost;
+        o.body[i] = m ? 230 : 95; o.body[i + 1] = m ? 215 : 20; o.body[i + 2] = m ? 190 : 45; o.body[i + 3] = 255;
+      }
+      return o;
+    };
+    /* Vzorek: 5 cm na 100 bodů, motiv po 1,6 cm. Kresba: list 7 cm × 30 cm po 16 bodech na cm */
+    const vz = motivy(100, 100, 32, 12);
+    const dobra = motivy(112, 480, 26, 10);
+    const velka = motivy(112, 480, 64, 25);
+    const pomerDobra = vk.pomerVelikostiMotivu(dobra, dobra, 16, vz, 5);
+    const pomerVelka = vk.pomerVelikostiMotivu(velka, velka, 16, vz, 5);
+    ok('  řídké motivy: správná velikost ≈ 1, dvaapůlkrát větší ≈ 2,5', !!pomerDobra && !!pomerVelka && Math.abs(pomerDobra - 1) < 0.25 && pomerVelka > 1.9,
+      `${pomerDobra && pomerDobra.toFixed(2)} · ${pomerVelka && pomerVelka.toFixed(2)}`);
     const jednobarevna = png.novyObraz(60, 60);
     for (let i = 0; i < jednobarevna.body.length; i += 4) { jednobarevna.body[i] = 120; jednobarevna.body[i + 3] = 255; }
     ok('  jednobarevná látka rozteč nemá', vk.periodaDlazdice(jednobarevna) === null);

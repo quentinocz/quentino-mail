@@ -538,6 +538,25 @@ export function pruhemVeVyrezu(tvar: Obraz, pasy: { top: number; bot: number; x0
   const prumer = n ? svetlo / n : 128;
   /* Bodů pruhu na cm (napříč je celá šířka pásku) */
   const naCmPruhu = pruh.sirka / (sirkaCm * 0.92);
+  /*
+   * Proužky podél pásku (PSSK120PTH2, 7. 12.): pruh opakovaný dokola dělal
+   * na každém navázání schod — proužky nejsou na fotce úplně svisle. Když
+   * se látka podél pásku skoro nemění, opakuje se tam a zpátky (zrcadlově)
+   * a navázání je plynulé. Motivy (kachničky) se dál opakují normálně.
+   */
+  let podel = 0; let napric = 0;
+  for (let y = 0; y + 1 < pruh.vyska; y++) for (let x = 0; x + 1 < pruh.sirka; x++) {
+    const i = (y * pruh.sirka + x) * 4;
+    podel += Math.abs(pruh.body[i] - pruh.body[i + pruh.sirka * 4]) + Math.abs(pruh.body[i + 1] - pruh.body[i + 1 + pruh.sirka * 4]);
+    napric += Math.abs(pruh.body[i] - pruh.body[i + 4]) + Math.abs(pruh.body[i + 1] - pruh.body[i + 5]);
+  }
+  const zrcadlit = napric > 0 && podel < napric * 0.45;
+  const radekPruhu = (d: number) => {
+    const n = Math.floor(d);
+    if (!zrcadlit) return n % pruh.vyska;
+    const m = n % (2 * pruh.vyska);
+    return m < pruh.vyska ? m : 2 * pruh.vyska - 1 - m;
+  };
   for (const p of pasy) {
     let delka = 0;
     let predchozi = -1;
@@ -547,7 +566,7 @@ export function pruhemVeVyrezu(tvar: Obraz, pasy: { top: number; bot: number; x0
       /* Délka podél pásku (šikmý pásek: přírůstek podle posunu středu) */
       delka += predchozi < 0 ? 0 : Math.hypot(1, stred - predchozi);
       predchozi = stred;
-      const sy = Math.floor(((delka / naCm) * naCmPruhu) % pruh.vyska);
+      const sy = radekPruhu((delka / naCm) * naCmPruhu);
       for (let x = p.x0[y]; x <= p.x1[y]; x++) {
         const i = (y * W + x) * 4;
         const a = body[i + 3];

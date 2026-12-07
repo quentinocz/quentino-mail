@@ -160,6 +160,7 @@ export function vrstvyPostavy(postavaId: string, sirkaNahledu = 150): ZkVrstvaPr
   prekresliMotylky();
   prekresliKapesnicky();
   prekresliRegaty();
+  vykresleniModul.ocistiKresby();
   const chci = new Map<string, ZkVrstva>();
   for (const one of store.vrstvy(postavaId)) chci.set(`${one.typ}:${one.varianta}`, one);
   const out: ZkVrstvaProOkno[] = [];
@@ -548,6 +549,7 @@ export function fronta(): ZkFrontaRadek[] {
   prekresliMotylky();
   prekresliKapesnicky();
   prekresliRegaty();
+  vykresleniModul.ocistiKresby();
   produkty.opravSlozeniSad();
   const vKabine = new Map(produkty.proKabinu(5000, true, true).map(one => [one.kod, one]));
   const vykreslene = new Set(vykresleniModul.doKabiny().keys());
@@ -710,6 +712,7 @@ export function nahledKabiny(): ZkNahled {
   prekresliMotylky();
   prekresliKapesnicky();
   prekresliRegaty();
+  vykresleniModul.ocistiKresby();
   const hotove = store.vrstvy().filter(one => one.stav === 'hotovo' || one.stav === 'schvaleno');
   const klicovac = new Map(hotove.map(one => [`${one.postava}:${one.typ}:${one.varianta}`, one]));
   const { url, data } = stashKabinu(
@@ -762,6 +765,7 @@ export function ulozVyber(co: Partial<KabinaVyber>): void {
 
 /** Vystaví kabinu na web a vrátí kód zavaděče do šablony. */
 export async function vystav(hlas?: (p: VystavPrubeh) => void) {
+  vykresleniModul.ocistiKresby();
   return vystavKabinu(
     /* Celý katalog: se stropem 400 se do kabiny na e-shopu nedostala víc než polovina zboží (6. 12.) */
     (adresa, vzorek, vykresleni) => kabina(adresa, 3000, {

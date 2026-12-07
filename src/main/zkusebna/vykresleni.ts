@@ -108,7 +108,7 @@ export function zadaniVykresleni(
   /** Poznámka člověka k výrobku — co z fotek není poznat */
   poznamka = '',
   /** Barva klíčovacího pozadí a jestli je obrys pevně daný šablonou */
-  moznosti: { klic?: { nazev: string; hex: string }; pevnyTvar?: boolean; ostatniVSade?: string[] } = {}
+  moznosti: { klic?: { nazev: string; hex: string }; pevnyTvar?: boolean; ostatniVSade?: string[]; pxNaCm?: number } = {}
 ): string {
   const kus = NAZVY_PRO_MODEL[druhKusu(typ, varianta)] ?? 'accessory';
   const predlohy = druhyFotek.map((d, i) => `Image ${i + 2} shows ${DRUH_PRO_MODEL[d] ?? 'the product'}.`).join(' ');
@@ -127,6 +127,14 @@ export function zadaniVykresleni(
     predlohy,
     mira ? `Real size: the ${co} ${String(mira.cm).replace(',', '.')} cm`
       + (mira.motivu ? `, and the pattern motif repeats about ${mira.motivu} times across it` : '') + '.'
+      /*
+       * Patrik (7. 12.: PKT23 buldočci dvakrát větší): počet motivů na
+       * centimetry AI nepřepočítá — dostane rovnou body v obrázku 1.
+       */
+      + (mira.motivu && moznosti.pxNaCm && moznosti.pxNaCm > 0
+        ? ` In Image 1 that width is about ${Math.round(mira.cm * moznosti.pxNaCm)} px, so one motif repeat is only about ${Math.max(2, Math.round((mira.cm * moznosti.pxNaCm) / mira.motivu))} px`
+          + ' — keep the motifs exactly that small and that densely spaced; do not enlarge them to make them more legible.'
+        : '')
       : sirka && sirka.tvar !== 'kapesnicek'
         ? (sirka.tvar === 'motylek' && sirka.vyskaCm
           ? `Real size: the bow tie is ${cm(sirka.sirkaCm)} cm wide and ${cm(sirka.vyskaCm)} cm tall — exactly as big as the placeholder; `
@@ -874,19 +882,68 @@ export interface VykresleniVysledek { kod: string; cast: number; postava: string
  * (člověk klikl na „Nakreslit znovu" a chce vidět nový). Hromadný běh
  * dobré vykreslení nepovedeným nepřepíše.
  */
+type MoznostiKresleni = {
+  fotky?: Obraz[]; nahradit?: boolean; bezPrenosu?: boolean; bezAi?: boolean; opravaVzoru?: number;
+  /** Co kontrola AI vytkla minulému pokusu (anglicky, pro kreslíře) */
+  oprava?: string;
+  /** Způsob kreslení pro tenhle pokus (kontrola: z fotky nesedí → AI) */
+  zpusob?: store.ZkZpusob;
+  /** Nekreslit z výrobku prodávaného samostatně (vnitřní — zabrání zacyklení) */
+  bezSamostatneho?: boolean;
+};
+
+/** Kresba, kterou jde udělat znovu zdarma na každé postavě (bez AI) */
+function kreslenaZdarma(model: string): boolean {
+  return ZDARMA.has(model) || String(model).startsWith('samostatny:');
+}
+
+/**
+ * Kus na postavě a k tomu na ostatních postavách výrobku.
+ *
+ * Patrik (7. 12.): „u kojence kšandy dělají divné fleky". Kresba se
+ * z hlavní postavy (dítě) na ostatní (kojenec) **přetvarovala** — u kšand
+ * to dalo vodorovnou šmouhu přes ramena, roztřepené konce a spony vedle
+ * pásků. Co jde nakreslit zdarma (z fotky, vzorkem, úpletem), se teď na
+ * každé postavě kreslí stejným postupem znovu, podle její vlastní
+ * šablony. Přetvaruje se jen kresba od AI — ta stojí peníze.
+ */
 export async function vykresliKus(
   kod: string,
   cast: number,
   postavaId: string,
-  moznosti: {
-    fotky?: Obraz[]; nahradit?: boolean; bezPrenosu?: boolean; bezAi?: boolean; opravaVzoru?: number;
-    /** Co kontrola AI vytkla minulému pokusu (anglicky, pro kreslíře) */
-    oprava?: string;
-    /** Způsob kreslení pro tenhle pokus (kontrola: z fotky nesedí → AI) */
-    zpusob?: store.ZkZpusob;
-    /** Nekreslit z výrobku prodávaného samostatně (vnitřní — zabrání zacyklení) */
-    bezSamostatneho?: boolean;
-  } = {}
+  moznosti: MoznostiKresleni = {}
+): Promise<VykresleniVysledek> {
+  const v = await vykresliKusNaPostave(kod, cast, postavaId, moznosti);
+  if (moznosti.bezPrenosu || dvojiceSady(kod) || (v.stav !== 'hotovo' && v.stav !== 'nesedi')) return v;
+  const ted = store.vykresleni(kod).find(one => one.cast === cast && one.postava === postavaId);
+  if (ted && kreslenaZdarma(ted.model)) await dokresliOstatni(kod, cast, postavaId, moznosti);
+  return v;
+}
+
+/** Ostatní postavy výrobku stejným (bezplatným) postupem, každá podle své šablony. */
+async function dokresliOstatni(kod: string, cast: number, zPostavy: string, moznosti: MoznostiKresleni, jen?: string[]): Promise<number> {
+  const proVek = proKabinu(5000, true, true).find(one => one.kod === kod)?.proVek;
+  let hotovo = 0;
+  for (const postava of jen ?? postavyPro(proVek)) {
+    if (postava === zPostavy) continue;
+    const stare = store.vykresleni(kod).find(one => one.cast === cast && one.postava === postava);
+    if (stare && (stare.stav === 'schvaleno' || stare.stav === 'zamitnuto') && stare.model !== 'přenos') continue;
+    try {
+      /* Stejným způsobem jako na hlavní postavě (kravata látkou z fotky místo AI) */
+      const hlavni = store.vykresleni(kod).find(one => one.cast === cast && one.postava === zPostavy);
+      const zpusob: store.ZkZpusob | undefined = hlavni?.model === 'vzorek' ? 'vzorek' : undefined;
+      const r = await vykresliKusNaPostave(kod, cast, postava, { fotky: moznosti.fotky, bezAi: true, bezPrenosu: true, nahradit: true, zpusob });
+      if (r.stav === 'hotovo' || r.stav === 'nesedi') hotovo += 1;
+    } catch { /* na téhle postavě nejde — kabina ukáže šablonu s látkou */ }
+  }
+  return hotovo;
+}
+
+async function vykresliKusNaPostave(
+  kod: string,
+  cast: number,
+  postavaId: string,
+  moznosti: MoznostiKresleni = {}
 ): Promise<VykresleniVysledek> {
   let row = store.produktyRows().find(one => one.kod === kod);
   if (!row || !row.typ) throw new Error('Produkt v kabině není zařazený.');
@@ -1266,7 +1323,7 @@ export async function vykresliKus(
     : miraAi;
   const zadani = zadaniVykresleni(kus.typ, kus.varianta, sada, rozpoznany?.popis ?? '', fotky.map(one => one.druh), mira, rozmer,
     store.poznamka(kod), {
-      klic, pevnyTvar: true,
+      klic, pevnyTvar: true, pxNaCm: naCm * (r.W / r.w),
       ostatniVSade: sada ? [{ typ: row.typ as ZkVrstvaTyp, varianta: row.varianta, cast: -1 }, ...(row.casti ?? []).map((c, i) => ({ ...c, cast: i }))]
         .filter(one => one.cast !== cast).map(one => NAZVY_PRO_MODEL[druhKusu(one.typ, one.varianta)] ?? 'accessory') : []
     }) + (moznosti.opravaVzoru && mira?.motivu
@@ -1329,12 +1386,35 @@ export async function vykresliKus(
    * jednou znovu s konkrétní opravou, a když ani pak, jde ke kontrole.
    */
   let potizVzoru = '';
-  if ((druh === 'kravata' || druh === 'pletena') && mira?.motivu && mira.cm > 0) {
-    const ocekavano = (mira.cm * naCm * (r.W / r.w)) / mira.motivu;
-    const zmereno = periodaVzoru(kusSAlfou, tvarVyrezu) ?? periodaNaListu(kusSAlfou, tvarVyrezu);
-    const pomer = zmereno ? zmereno / ocekavano : 0;
+  if (druh === 'kravata' || druh === 'pletena' || druh === 'regata') {
+    /*
+     * Samostatné motivy (buldočci, puntíky, kytky) se počítají na cm² proti
+     * vzorku z fotky — u řídkých motivů perioda změřit nejde (PKT23, 7. 12.).
+     * Jinak perioda vzoru proti počtu motivů napříč listem.
+     */
+    const pxNaCmKresby = naCm * (r.W / r.w);
+    const vzorekObr = vzorekZDat(kus.vzorek);
+    let pomer = vzorekObr && kus.vzorekCm && kus.vzorekCm > 0
+      ? (pomerVelikostiMotivu(kusSAlfou, tvarVyrezu, pxNaCmKresby, vzorekObr, kus.vzorekCm) ?? 0) : 0;
+    if (!pomer && mira?.motivu && mira.cm > 0) {
+      const ocekavano = (mira.cm * pxNaCmKresby) / mira.motivu;
+      const zmereno = periodaVzoru(kusSAlfou, tvarVyrezu) ?? periodaNaListu(kusSAlfou, tvarVyrezu);
+      pomer = zmereno ? zmereno / ocekavano : 0;
+    }
     if (pomer && (pomer > 1.28 || pomer < 0.78)) {
       if (!moznosti.opravaVzoru) return vykresliKus(kod, cast, postavaId, { ...moznosti, nahradit: true, opravaVzoru: pomer });
+      /*
+       * Ani podruhé AI velikost netrefila: kreslí se látkou z fotky ve
+       * změřeném měřítku (zdarma, velikost sedí) — špatná velikost vzoru
+       * je u kravaty horší než méně „fotografický" vzhled.
+       */
+      if (vzorekObr && !moznosti.zpusob) {
+        try {
+          const z = await vykresliKusNaPostave(kod, cast, postavaId, { fotky: moznosti.fotky, nahradit: true, zpusob: 'vzorek', bezPrenosu: true, bezSamostatneho: true });
+          /* Způsob se zapamatuje (v okně je vidět a dá se vrátit) — příště se za AI zbytečně neplatí */
+          if (z.stav === 'hotovo') { store.ulozZpusob(kod, cast, 'vzorek'); return z; }
+        } catch { /* zůstane kresba od AI s upozorněním */ }
+      }
       potizVzoru = `Vzor vyšel ${pomer > 1 ? 'větší' : 'menší'} než na fotce (${String(Math.round(pomer * 10) / 10).replace('.', ',')}×) — zkontroluj, případně dopiš velikost motivu do poznámky.`;
     }
   }
@@ -1479,6 +1559,75 @@ export function periodaDlazdice(o: Obraz, dokola = true): number | null {
   }
   if (!nej || !Number.isFinite(nejD)) return null;
   return nejD / N;
+}
+
+/**
+ * Kolik samostatných motivů (puntík, buldoček, kytka) připadá na cm²
+ * látky. Patrik (7. 12.: PKT23 „už to kolik jich je na obrázku na šířku
+ * kravaty a kolik jich je na modelu"): u řídkých motivů perioda nejde
+ * změřit — na listu kravaty se vejdou dva buldočci a autokorelace nic
+ * nenajde, takže kontrola dvakrát větší vzor pustila. Motivy na podkladu
+ * jde ale spočítat: body výrazně jiné než podklad, spojené do skvrn.
+ * Null, když látka samostatné motivy nemá (jednobarevná, hustý vzor).
+ */
+export function hustotaMotivu(o: Obraz, maska: Obraz | null, bodyNaCm: number): { naCm2: number; motivu: number } | null {
+  const { sirka: W, vyska: H, body } = o;
+  const uvnitr = (i: number) => body[i * 4 + 3] > 200 && (!maska || maska.body[i * 4 + 3] > 200);
+  /* Podklad: medián barvy uvnitř */
+  const rr: number[] = []; const gg: number[] = []; const bb: number[] = [];
+  for (let i = 0; i < W * H; i += 3) if (uvnitr(i)) { rr.push(body[i * 4]); gg.push(body[i * 4 + 1]); bb.push(body[i * 4 + 2]); }
+  if (rr.length < 200) return null;
+  const med = (a: number[]) => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
+  const podklad = [med(rr), med(gg), med(bb)];
+  const vzdal = (i: number) => Math.hypot(body[i * 4] - podklad[0], body[i * 4 + 1] - podklad[1], body[i * 4 + 2] - podklad[2]);
+  const d: number[] = [];
+  for (let i = 0; i < W * H; i += 3) if (uvnitr(i)) d.push(vzdal(i));
+  d.sort((x, y) => x - y);
+  /* Mez: kus nad typickým šumem podkladu (stín, vazba látky) */
+  const mez = Math.max(45, d[Math.floor(d.length * 0.6)] * 3);
+  const popredi = new Uint8Array(W * H);
+  let plocha = 0; let pop = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!uvnitr(i)) continue;
+    plocha += 1;
+    if (vzdal(i) > mez) { popredi[i] = 1; pop += 1; }
+  }
+  if (!plocha || pop / plocha < 0.015 || pop / plocha > 0.45) return null;
+  /* Skvrny; drobné (šum) se nepočítají, velké na kraji výřezu jako půlka */
+  const minBodu = Math.max(3, Math.round(0.04 * bodyNaCm * bodyNaCm));
+  const vid = new Uint8Array(W * H);
+  let motivu = 0;
+  for (let start = 0; start < W * H; start++) {
+    if (!popredi[start] || vid[start]) continue;
+    let n = 0; const fronta = [start]; vid[start] = 1;
+    while (fronta.length) {
+      const i = fronta.pop()!; n += 1;
+      const x = i % W; const y = (i - x) / W;
+      /* Spojení i přes mezeru jednoho bodu — motiv bývá skvrnitý */
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx; const yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const j = yy * W + xx;
+        if (popredi[j] && !vid[j]) { vid[j] = 1; fronta.push(j); }
+      }
+    }
+    if (n >= minBodu) motivu += 1;
+  }
+  if (motivu < 2) return null;
+  return { naCm2: motivu / (plocha / (bodyNaCm * bodyNaCm)), motivu };
+}
+
+/**
+ * Kolikrát je motiv na kresbě větší než na vzorku z fotky (podle hustoty
+ * motivů: dvakrát větší motiv = čtyřikrát méně motivů na cm²). Null,
+ * když se to spočítat nedá.
+ */
+export function pomerVelikostiMotivu(kresba: Obraz, tvar: Obraz, bodyNaCmKresby: number, vzorek: Obraz, vzorekCm: number): number | null {
+  const v = hustotaMotivu(vzorek, null, vzorek.sirka / vzorekCm);
+  if (!v || v.motivu < 4) return null;
+  const k = hustotaMotivu(kresba, tvar, bodyNaCmKresby);
+  if (!k) return null;
+  return Math.sqrt(v.naCm2 / k.naCm2);
 }
 
 /**
@@ -2362,6 +2511,8 @@ export function prenesNaDalsi(kod: string, cast: number, zPostavy: string): numb
   if (dvojiceSady(kod)) return 0;
   const v = store.vykresleni(kod).find(one => one.cast === cast && one.postava === zPostavy);
   if (!v || !v.soubor || !fs.existsSync(v.soubor)) return 0;
+  /* Zdarma nakreslené se nepřetvaruje — kreslí se na každé postavě znovu (vykresliKus, dokresliOstatni) */
+  if (kreslenaZdarma(v.model)) return 0;
   const proVek = proKabinu(5000, true, true).find(one => one.kod === kod)?.proVek;
   const kresba = nacti(fs.readFileSync(v.soubor));
   const staryTvar = fs.existsSync(cestaTvaru(v.soubor)) ? nacti(fs.readFileSync(cestaTvaru(v.soubor))) : null;
@@ -2479,6 +2630,22 @@ export function prizpusobKresbu(
   if (r2.w < 2 || r2.h < 2) return null;
 
   const usekyRadku = (mm: Uint8Array, w: number, y: number, h: number) => (y >= 0 && y < h ? useky(mm, w, y) : []);
+  /*
+   * Kresba smí přesahovat novou šablonu jen o kousek (stín, obrys) — ne
+   * pásek tam, kde nový ještě nezačíná. Kresba, která sama přesahuje
+   * svou šablonu (spony kšand jsou mimo šablonu pásků), se neořezává.
+   */
+  const T0sir = px.rozsir(T0, r.w, r.h, 3);
+  let mimo = 0; let celkem = 0;
+  for (let y = 0; y < H0; y += 2) for (let x = 0; x < W0; x += 2) {
+    if (stara.body[(y * W0 + x) * 4 + 3] < 128) continue;
+    celkem += 1;
+    const tx = Math.min(r.w - 1, Math.floor((x * r.w) / W0)); const ty = Math.min(r.h - 1, Math.floor((y * r.h) / H0));
+    if (!T0sir[ty * r.w + tx]) mimo += 1;
+  }
+  const povoleno = celkem && mimo / celkem > 0.03
+    ? null
+    : px.rozsir(T1, nova.sirka, nova.vyska, Math.min(6, Math.max(3, Math.round(0.06 * Math.min(k1.w, k1.h)))));
   const W1 = r2.w * m; const H1 = r2.h * m;
   const out = novyObraz(Math.round(W1), Math.round(H1));
   const vzorek = (x: number, y: number, c: number) => {
@@ -2497,13 +2664,28 @@ export function prizpusobKresbu(
     const ro = Math.max(k0.y, Math.min(k0.y + k0.h - 1, Math.round(ly0)));
     const nove = usekyRadku(T1, nova.sirka, rn, nova.vyska);
     const stare = usekyRadku(T0, r.w, ro, r.h);
-    /* Páry úseků: stejný počet po pořadí, jinak celý rozsah řádku */
+    /*
+     * Páry úseků: stejný počet po pořadí; jinak ke každému novému úseku
+     * nejbližší starý podle polohy v šabloně. Dřív se při různém počtu
+     * (jeden pásek kšand začíná výš než druhý) spojil celý rozsah řádku —
+     * mezera mezi pásky se natáhla z jednoho pásku a přes ramena vznikla
+     * vodorovná šmouha (kojenec, 7. 12.).
+     */
     let pary: [[number, number], [number, number]][];
     if (nove.length && stare.length && nove.length === stare.length) pary = nove.map((u, i) => [u, stare[i]]);
-    else if (nove.length && stare.length) pary = [[[nove[0][0], nove[nove.length - 1][1]], [stare[0][0], stare[stare.length - 1][1]]]];
-    else pary = [[[k1.x, k1.x + k1.w - 1], [k0.x, k0.x + k0.w - 1]]];
+    else if (nove.length && stare.length) {
+      const poloha = (u: [number, number], k: px.Okraje) => ((u[0] + u[1]) / 2 - k.x) / Math.max(1, k.w);
+      pary = nove.map(u => {
+        let nej = stare[0]; let d = Infinity;
+        for (const st of stare) { const dd = Math.abs(poloha(st, k0) - poloha(u, k1)); if (dd < d) { d = dd; nej = st; } }
+        return [u, nej] as [[number, number], [number, number]];
+      });
+    } else pary = [[[k1.x, k1.x + k1.w - 1], [k0.x, k0.x + k0.w - 1]]];
+    const gyi = Math.floor(gy);
     for (let X = 0; X < out.sirka; X++) {
       const gx = r2.x + (X + 0.5) / m;
+      const gxi = Math.floor(gx);
+      if (povoleno && (gxi < 0 || gyi < 0 || gxi >= nova.sirka || gyi >= nova.vyska || !povoleno[gyi * nova.sirka + gxi])) continue;
       /* Nejbližší úsek nové šablony určí natažení i pro body vedle něj */
       let nej = pary[0]; let vzd = Infinity;
       for (const par of pary) {
@@ -2512,7 +2694,12 @@ export function prizpusobKresbu(
       }
       const [[a0, a1], [b0, b1]] = nej;
       const delkaN = Math.max(1, a1 - a0 + 1); const delkaS = Math.max(1, b1 - b0 + 1);
-      const lx = b0 + (gx - a0) * (delkaS / delkaN);
+      /*
+       * Mimo úsek bod za bod, ne natažením: u špičky kravaty (starý úsek
+       * jeden bod, nový dvacet) se natažením celá šířka výřezu sbíhala do
+       * pár bodů špičky a pod kravatou byla přes celý výřez čára (PKHVB22).
+       */
+      const lx = gx < a0 ? b0 - (a0 - gx) : gx > a1 + 1 ? b1 + 1 + (gx - a1 - 1) : b0 + (gx - a0) * (delkaS / delkaN);
       const i = (Y * out.sirka + X) * 4;
       const xs = lx * m - 0.5; const ys = ly0 * m - 0.5;
       const alfa = vzorek(xs, ys, 3);
@@ -2524,6 +2711,56 @@ export function prizpusobKresbu(
     }
   }
   return { obraz: out, x: r2.x, y: r2.y, w: r2.w, h: r2.h, shoda };
+}
+
+/**
+ * Jednorázová očista uložených kreseb (Patrik, 7. 12.): přetvarováním
+ * vznikly šmouhy mimo tvar kusu — čára přes celý výřez pod špičkou
+ * kravaty (PKHVB22, PKBA06), pruh přes ramena kojence mezi pásky kšand.
+ * Všechno mimo šablonu kusu (s malým okrajem na obrys a stín) se
+ * zprůhlední. Motýlek z fotky má vlastní tvar, ten se nechá.
+ */
+const VERZE_OCISTY = '2026-12-07';
+export function ocistiKresby(): number {
+  if (getSetting('zkOcistaKreseb', '') === VERZE_OCISTY) return 0;
+  let opraveno = 0;
+  for (const v of store.vykresleni()) {
+    if (!v.soubor || !fs.existsSync(v.soubor) || String(v.varianta).startsWith('motylek')) continue;
+    const tvarSoubor = cestaTvaru(v.soubor);
+    if (!fs.existsSync(tvarSoubor)) continue;
+    try {
+      const tvar = nacti(fs.readFileSync(tvarSoubor));
+      const kresba = nacti(fs.readFileSync(v.soubor));
+      const T = new Uint8Array(tvar.sirka * tvar.vyska);
+      for (let i = 0; i < T.length; i++) T[i] = tvar.body[i * 4 + 3] > 128 ? 255 : 0;
+      const k = px.okraje(T, tvar.sirka, tvar.vyska);
+      if (!k.w) continue;
+      /* Kšandy: spony a posuvky jsou ve vrstvě kovu, ne v šabloně pásků */
+      const kovVrstva = v.typ === 'ksandy' ? store.vrstvy(v.postava).find(one => one.typ === 'ksandy' && one.varianta === v.varianta)?.kov : '';
+      if (kovVrstva && fs.existsSync(kovVrstva) && tvar.sirka === v.w && tvar.vyska === v.h) {
+        const kov = nacti(fs.readFileSync(kovVrstva));
+        for (let y = 0; y < v.h; y++) for (let x = 0; x < v.w; x++) {
+          const gx = v.x + x; const gy = v.y + y;
+          if (gx >= 0 && gy >= 0 && gx < kov.sirka && gy < kov.vyska && kov.body[(gy * kov.sirka + gx) * 4 + 3] > 32) T[y * v.w + x] = 255;
+        }
+      }
+      const povoleno = px.rozsir(T, tvar.sirka, tvar.vyska, Math.min(6, Math.max(3, Math.round(0.06 * Math.min(k.w, k.h)))));
+      const sx = tvar.sirka / kresba.sirka; const sy = tvar.vyska / kresba.vyska;
+      let zmen = 0;
+      for (let y = 0; y < kresba.vyska; y++) {
+        const ty = Math.min(tvar.vyska - 1, Math.floor(y * sy));
+        for (let x = 0; x < kresba.sirka; x++) {
+          const i = (y * kresba.sirka + x) * 4;
+          if (!kresba.body[i + 3]) continue;
+          if (povoleno[ty * tvar.sirka + Math.min(tvar.sirka - 1, Math.floor(x * sx))]) continue;
+          kresba.body[i + 3] = 0; zmen += 1;
+        }
+      }
+      if (zmen > 20) { fs.writeFileSync(v.soubor, uloz(kresba)); opraveno += 1; }
+    } catch { /* poškozený soubor nechat být */ }
+  }
+  setSetting('zkOcistaKreseb', VERZE_OCISTY);
+  return opraveno;
 }
 
 /**
@@ -2783,13 +3020,23 @@ export async function vykresliVse(
 ): Promise<{ hotovo: number; nesedi: number; chyb: number; posledniChyba: string; preskoceno: number; overeno: number; neoverena: number }> {
   /* Co má kresbu na hlavní postavě a chybí jinde, se dopočítá hned a zadarmo */
   const katalog = new Map(proKabinu(5000, true, true).map(one => [one.kod, one]));
-  for (const v of store.vykresleni()) {
+  const vsechnaVykresleni = store.vykresleni();
+  let doplneno = 0;
+  for (const v of vsechnaVykresleni) {
     if (kody && !kody.includes(v.kod)) continue;
+    doplneno += 1;
+    if (doplneno % 20 === 0) hlas?.({ hotovo: 0, celkem: 0, co: `Doplňuji ostatní postavy (${doplneno} z ${vsechnaVykresleni.length})` });
     const proVek = katalog.get(v.kod)?.proVek;
     if (v.postava === hlavniPostava(proVek) && v.model !== 'přenos') {
-      const chybi = postavyPro(proVek).some(id => id !== v.postava
-        && !store.vykresleni(v.kod).some(one => one.cast === v.cast && one.postava === id));
-      if (chybi) prenesNaDalsi(v.kod, v.cast, v.postava);
+      const zdarma = kreslenaZdarma(v.model);
+      /* Chybí — a u zdarma kreslených i staré přetvarované (kojenec se šmouhou, 7. 12.) */
+      const chybi = postavyPro(proVek).filter(id => {
+        if (id === v.postava) return false;
+        const o = store.vykresleni(v.kod).find(one => one.cast === v.cast && one.postava === id);
+        return !o || (zdarma && o.model === 'přenos' && o.stav !== 'schvaleno');
+      });
+      if (chybi.length && zdarma) await dokresliOstatni(v.kod, v.cast, v.postava, {}, chybi);
+      else if (chybi.length) prenesNaDalsi(v.kod, v.cast, v.postava);
     }
   }
   const ukoly = plan(rozsah, kody, bezAi);
