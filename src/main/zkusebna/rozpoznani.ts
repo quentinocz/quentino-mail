@@ -12,7 +12,7 @@ import * as obrazky from './obrazky';
 import { ROH_SABLONY, Rozmer, fotkyProduktu, nahraneLatky, rozmerProduktu, stahniFotku, textSady } from './produkty';
 import { Mereni, latkaZListu, maskaVyrobku, vyrizniOtocene, zmerMeritko } from './meritko';
 import { poSkupinach } from './vykresleni';
-import { bezSvu, vyrovnejSvetlo } from './latka';
+import { hotovaDlazdice, vyrovnejSvetlo } from './latka';
 
 /**
  * Rozpoznání produktu z fotek — co na nich je a kde je rovná látka.
@@ -90,8 +90,12 @@ Each physical item once; the same item seen in several photos only once.`;
  * velikost vzoru. Šest stojí o pár haléřů víc.
  */
 const FOTEK = 6;
-/** Verze rozpoznání — starší se při „Připravit" udělají znovu. */
-export const VERZE = 2;
+/**
+ * Verze rozpoznání — starší se při „Připravit" udělají znovu.
+ * 3 (7. 12.): látka s řídkými motivy se skládá z celých motivů (bez
+ * průsvitných dvojníků) — u kravaty se při „Vykreslit znovu" přečte znovu.
+ */
+export const VERZE = 3;
 
 type Zeptej = (fotky: { b64: string; mime: string }[], text: string) => Promise<{ text: string; model: string }>;
 
@@ -348,11 +352,9 @@ function nahled(o: Obraz, strana = 96): string {
 function dlazdice(vyrez: Obraz, cm: number): { obraz: Obraz; cm: number } {
   /* Stejně jako u výřezu bez AI: vyrovnat světlo z fotky a prolnout bez švů (latka.ts) */
   const rovny = vyrovnejSvetlo(vyrez);
-  const k = Math.min(1, 200 / Math.max(rovny.sirka, rovny.vyska));
-  const mensi = k < 1
-    ? px.prevzorkuj(rovny, Math.max(4, Math.round(rovny.sirka * k)), Math.max(4, Math.round(rovny.vyska * k)))
-    : rovny;
-  return { obraz: bezSvu(mensi), cm: Math.round(cm * 100) / 100 };
+  /* Řídké motivy (buldočci) se poskládají z celých motivů, ne prolnutím — to dělalo průsvitné dvojníky */
+  const { dlazdice: hotova, podil } = hotovaDlazdice(rovny);
+  return { obraz: hotova, cm: Math.round(cm * podil * 100) / 100 };
 }
 
 /**

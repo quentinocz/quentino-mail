@@ -2341,7 +2341,7 @@ const meritkoZkouska = async () => {
     svisle > vodorovne * 3, `svisle ${svisle}, vodorovně ${vodorovne}`);
   ok('  a opakování vzoru má na modelu 1 cm jako ve skutečnosti', Math.abs(proužekCm - 1) < 0.15, `${proužekCm.toFixed(2)} cm`);
   ok('  kontrola měřítka (fotka vedle vzorku) a role fotek jsou uložené',
-    !!kus.kontrolaMeritka && row.ai.verze === 2 && row.ai.fotky.length === 2 && row.ai.fotky[1].druh === 'na_modelu');
+    !!kus.kontrolaMeritka && row.ai.verze === rozpoznani.VERZE && row.ai.fotky.length === 2 && row.ai.fotky[1].druh === 'na_modelu');
   ok('  AI dostala skutečný rozměr kusu', /Real size of the main item: 7 cm/.test(dotazMer), dotazMer.slice(0, 160));
 
   /* Čára mimo výrobek → zůstane délka čáry od AI, a ví se to */
@@ -3072,6 +3072,28 @@ console.log('\nskript pro e-shop');
     const pomerVelka = vk.pomerVelikostiMotivu(velka, velka, 16, vz, 5);
     ok('  řídké motivy: správná velikost ≈ 1, dvaapůlkrát větší ≈ 2,5', !!pomerDobra && !!pomerVelka && Math.abs(pomerDobra - 1) < 0.25 && pomerVelka > 1.9,
       `${pomerDobra && pomerDobra.toFixed(2)} · ${pomerVelka && pomerVelka.toFixed(2)}`);
+    /* Dlaždice z celých motivů (PKT23 „zkreslené"): žádní průsvitní dvojníci, rozteč jako na fotce */
+    {
+      const lat = require(path.join(DIST, 'zkusebna/latka.js'));
+      const W = 300; const H = 420; const foto = png.novyObraz(W, H);
+      const roz = 90;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const rada = Math.floor((y + 20) / (roz / 2)); const u = ((x + 10 + (rada % 2) * roz / 2) % roz); const v = (y + 20) % (roz / 2);
+        const motiv = u > 30 && u < 58 && v > 6 && v < 36 && !(u > 40 && u < 48 && v > 26);
+        const sum = ((x * 13 + y * 7) % 9) - 4;
+        const c = motiv ? [235, 222, 196] : [100 + sum, 30 + sum, 50 + sum];
+        foto.body[i] = c[0]; foto.body[i + 1] = c[1]; foto.body[i + 2] = c[2]; foto.body[i + 3] = 255;
+      }
+      const d = lat.dlazdiceZMotivu(foto);
+      let mezi = 0; let svetle = 0;
+      if (d) for (let i = 0; i < d.obraz.body.length; i += 4) {
+        const r = d.obraz.body[i];
+        if (r > 200) svetle += 1; else if (r > 140) mezi += 1;
+      }
+      ok('  řídké motivy: dlaždice z celých motivů, bez průsvitných dvojníků', !!d && svetle > 800 && mezi < svetle * 0.25 && Math.abs(d.obraz.sirka - roz) <= 8,
+        d ? `${d.obraz.sirka}×${d.obraz.vyska} · světlých ${svetle} · napůl ${mezi}` : 'nic');
+    }
     const jednobarevna = png.novyObraz(60, 60);
     for (let i = 0; i < jednobarevna.body.length; i += 4) { jednobarevna.body[i] = 120; jednobarevna.body[i + 3] = 255; }
     ok('  jednobarevná látka rozteč nemá', vk.periodaDlazdice(jednobarevna) === null);

@@ -947,9 +947,10 @@ async function vykresliKusNaPostave(
 ): Promise<VykresleniVysledek> {
   let row = store.produktyRows().find(one => one.kod === kod);
   if (!row || !row.typ) throw new Error('Produkt v kabině není zařazený.');
-  const kus = cast < 0
-    ? { typ: row.typ as ZkVrstvaTyp, varianta: row.varianta, hex: row.hex, vzorek: row.vzorek, vzorekCm: row.vzorekCm }
-    : row.casti?.[cast];
+  const kusZRadku = (rr: store.ZkProduktRow) => cast < 0
+    ? { typ: rr.typ as ZkVrstvaTyp, varianta: rr.varianta, hex: rr.hex, vzorek: rr.vzorek, vzorekCm: rr.vzorekCm }
+    : rr.casti?.[cast];
+  let kus = kusZRadku(row);
   if (!kus) throw new Error('Tahle část sady neexistuje.');
   const p = store.postava(postavaId);
   if (!p || !p.hotovo) throw new Error('Postava není nakreslená.');
@@ -1081,11 +1082,23 @@ async function vykresliKusNaPostave(
    * obrázek): bez toho se nedá poznat, která látka je motýlek a která
    * kapesníček — u PMKV92 se motýlek obarvil krémovým kapesníčkem pod ním.
    */
-  if (!row.ai && (!moznosti.bezAi || sada) && !moznosti.fotky && !fotkyNaZkousku && zpusob !== 'vzorek' && zpusob !== 'lem') {
+  /*
+   * Patrik (7. 12.: PKT23 „velikost sedí, ale je to celé zkreslené"):
+   * látka kravaty ze starší přípravy byla prolnutá s posunutou kopií
+   * (průsvitní dvojníci buldočků). Při „Vykreslit znovu" se kravata se
+   * starou přípravou přečte znovu — levné čtení fotek, žádný obrázek.
+   */
+  const obnovitLatku = !!row.ai && !!moznosti.nahradit && cast < 0 && !moznosti.fotky && !fotkyNaZkousku
+    && (druh === 'kravata' || druh === 'pletena' || druh === 'regata');
+  if ((obnovitLatku || (!row.ai && (!moznosti.bezAi || sada) && zpusob !== 'vzorek' && zpusob !== 'lem')) && !moznosti.fotky && !fotkyNaZkousku) {
     try {
-      const { rozpoznej } = await import('./rozpoznani');
-      await rozpoznej(kod, { dokreslit: false });
-      row = store.produktyRows().find(one => one.kod === kod) ?? row;
+      const { rozpoznej, VERZE } = await import('./rozpoznani');
+      if (!row.ai || (row.ai.verze ?? 1) < VERZE) {
+        await rozpoznej(kod, { dokreslit: false });
+        row = store.produktyRows().find(one => one.kod === kod) ?? row;
+        /* Nová látka a barva z přípravy platí už pro tohle kreslení */
+        kus = kusZRadku(row) ?? kus;
+      }
     } catch { /* bez rozpoznání se kreslí jako dřív */ }
   }
 

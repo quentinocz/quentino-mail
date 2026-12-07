@@ -722,12 +722,8 @@ export function najdiLatku(
   };
   const plne = vyrizni(foto, kde);
   const vyrovnany = vyrovnejSvetlo(plne);
-  const k = Math.min(1, 200 / Math.max(vyrovnany.sirka, vyrovnany.vyska));
-  const finalni = k < 1
-    ? prevzorkuj(vyrovnany, Math.max(4, Math.round(vyrovnany.sirka * k)), Math.max(4, Math.round(vyrovnany.vyska * k)))
-    : vyrovnany;
-  const dlazdice = bezSvu(finalni);
-  const cm = Math.round(r.w * nej.k.cmNaBod * 100) / 100;
+  const { dlazdice, podil } = hotovaDlazdice(vyrovnany);
+  const cm = Math.round(r.w * nej.k.cmNaBod * podil * 100) / 100;
   const jistota = Math.max(0, Math.min(1, 1 - (nej.h.barva / 220) - nej.h.kov * 2 - nej.h.svetlo / 60));
   return { obraz: dlazdice, cm, hex: rgbNaHex(prumernaBarva(vyrovnany)), jistota, popis: nej.k.popis, kde: { foto: nej.k.foto, ...kde } };
 }
@@ -812,6 +808,264 @@ export function bezSvu(o: Obraz): Obraz {
     }
   }
   return out;
+}
+
+/**
+ * Dlaždice z výřezu s vyrovnaným světlem: z jednotlivých motivů (řídké
+ * motivy na podkladu), jinak prolnutím bez švů. Nejvýš 200 bodů; podil =
+ * kolik šířky výřezu dlaždice ukazuje (kvůli centimetrům).
+ */
+export function hotovaDlazdice(vyrovnany: Obraz): { dlazdice: Obraz; podil: number } {
+  const zMotivu = dlazdiceZMotivu(vyrovnany);
+  const zaklad = zMotivu ? zMotivu.obraz : vyrovnany;
+  const k = Math.min(1, 200 / Math.max(zaklad.sirka, zaklad.vyska));
+  const mensi = k < 1
+    ? prevzorkuj(zaklad, Math.max(4, Math.round(zaklad.sirka * k)), Math.max(4, Math.round(zaklad.vyska * k)))
+    : zaklad;
+  return zMotivu ? { dlazdice: mensi, podil: zMotivu.podil } : { dlazdice: bezSvu(mensi), podil: 1 };
+}
+
+/**
+ * Dlaždice podle opakování vzoru (Patrik, 7. 12.: PKT23 buldočci „sedí
+ * velikost vzoru, ale je to celé zkreslené"). bezSvu prolíná výřez s jeho
+ * posunutou kopií — u řídkých motivů tak vedle každého buldočka zůstal
+ * průsvitný druhý a látka vypadala rozmazaně. Když se vzor opakuje, dá se
+ * vyříznout přesně jedna (nebo víc celých) perioda vodorovně i svisle;
+ * taková dlaždice navazuje sama a na krajích se prolíná jen s tímtéž
+ * místem o periodu dál — duchové nevzniknou.
+ *
+ * Vrací dlaždici a jakou část šířky výřezu ukazuje (kvůli centimetrům),
+ * nebo null, když se opakování najít nedá (pak bezSvu).
+ */
+export function dlazdiceZOpakovani(o: Obraz): { obraz: Obraz; podil: number } | null {
+  const { sirka: W, vyska: H } = o;
+  if (W < 48 || H < 48) return null;
+  /* Hledá se na zmenšeném jasu (rychlost), výřez se pak bere z plného */
+  const N = 128;
+  const s = Math.min(1, N / Math.max(W, H));
+  const w = Math.max(16, Math.round(W * s)); const h = Math.max(16, Math.round(H * s));
+  const m = prevzorkuj(o, w, h);
+  const jas = new Float64Array(w * h);
+  let prumer = 0;
+  for (let i = 0; i < w * h; i++) { jas[i] = 0.3 * m.body[i * 4] + 0.59 * m.body[i * 4 + 1] + 0.11 * m.body[i * 4 + 2]; prumer += jas[i]; }
+  prumer /= w * h;
+  let rozptyl = 0;
+  for (let i = 0; i < w * h; i++) { jas[i] -= prumer; rozptyl += jas[i] * jas[i]; }
+  if (Math.sqrt(rozptyl / (w * h)) < 4) return null;
+  const kor = (dx: number, dy: number) => {
+    let c = 0; let n0 = 0; let n1 = 0;
+    for (let y = Math.max(0, -dy); y < Math.min(h, h - dy); y++) {
+      for (let x = Math.max(0, -dx); x < Math.min(w, w - dx); x++) {
+        const a = jas[y * w + x]; const b2 = jas[(y + dy) * w + x + dx];
+        c += a * b2; n0 += a * a; n1 += b2 * b2;
+      }
+    }
+    return n0 && n1 ? c / Math.sqrt(n0 * n1) : 0;
+  };
+  /* Nejmenší posun podél osy (s tolerancí ±2 body napříč), kde se vzor zopakuje */
+  const perioda = (vodorovne: boolean): number | null => {
+    const max = Math.floor((vodorovne ? w : h) * 0.62);
+    const hodnoty: number[] = [];
+    for (let d = 0; d <= max; d++) {
+      let nej = -1;
+      for (let q = -2; q <= 2; q++) nej = Math.max(nej, vodorovne ? kor(d, q) : kor(q, d));
+      hodnoty.push(nej);
+    }
+    /* Za prvním poklesem první výrazný vrchol */
+    let d = 2;
+    while (d < max && hodnoty[d] > hodnoty[d + 1]) d++;
+    for (; d < max; d++) {
+      if (hodnoty[d] > 0.4 && hodnoty[d] >= hodnoty[d - 1] && hodnoty[d] >= hodnoty[d + 1]) return d;
+    }
+    return null;
+  };
+  const px0 = perioda(true); const py0 = perioda(false);
+  if (!px0 || !py0) return null;
+  const Px = px0 / s; const Py = py0 / s;
+  /* Co nejvíc celých period, s rezervou na prolnutí krajů */
+  const okraj = Math.round(Math.min(Px, Py) * 0.18);
+  const kx = Math.floor((W - okraj) / Px); const ky = Math.floor((H - okraj) / Py);
+  if (kx < 1 || ky < 1) return null;
+  const tw = Math.round(kx * Px); const th = Math.round(ky * Py);
+  if (tw < 12 || th < 12 || tw + okraj > W || th + okraj > H) return null;
+  const x0 = Math.floor((W - tw - okraj) / 2); const y0 = Math.floor((H - th - okraj) / 2);
+  const out = novyObraz(tw, th);
+  const v = (x: number, y: number, c: number) => o.body[((y0 + y) * W + x0 + x) * 4 + c];
+  for (let y = 0; y < th; y++) {
+    for (let x = 0; x < tw; x++) {
+      /* Levý a horní kraj se prolne s místem o dlaždici dál — tam, kam navazuje pravý a dolní */
+      const wx = x < okraj ? (x + 0.5) / okraj : 1;
+      const wy = y < okraj ? (y + 0.5) / okraj : 1;
+      const i = (y * tw + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        const a = v(x, y, c); const bx = v(x + tw, y, c); const by = v(x, y + th, c); const bxy = v(x + tw, y + th, c);
+        const horni = a * wx + bx * (1 - wx);
+        const dolni = by * wx + bxy * (1 - wx);
+        out.body[i + c] = Math.round(horni * wy + dolni * (1 - wy));
+      }
+      out.body[i + 3] = 255;
+    }
+  }
+  return { obraz: out, podil: tw / W };
+}
+
+/**
+ * Dlaždice z jednotlivých motivů na podkladu (buldočci, kotvy, puntíky).
+ *
+ * Patrik (7. 12.: PKT23): z fotky svinuté kravaty se řídké motivy nedají
+ * vyříznout jako čistě navazující dlaždice — řady jsou nakřivo a kus
+ * motivu vždycky na kraji uřízne. Tady se motiv z fotky vezme celý a
+ * ostrý, podklad (vazba látky) zvlášť, a dlaždice se poskládá znovu:
+ * motivy v řadách s roztečí změřenou na fotce, sudé řady posunuté o půl,
+ * když jsou tak i na fotce. Velikost i rozteč zůstanou ve stejném
+ * měřítku jako výřez (podil = šířka dlaždice / šířka výřezu).
+ */
+export function dlazdiceZMotivu(o: Obraz): { obraz: Obraz; podil: number } | null {
+  const { sirka: W, vyska: H, body } = o;
+  if (W < 60 || H < 60) return null;
+  const rr: number[] = []; const gg: number[] = []; const bb: number[] = [];
+  for (let i = 0; i < W * H; i += 2) { rr.push(body[i * 4]); gg.push(body[i * 4 + 1]); bb.push(body[i * 4 + 2]); }
+  const med = (a: number[]) => { const c = a.slice().sort((x, y) => x - y); return c[c.length >> 1]; };
+  const pod = [med(rr), med(gg), med(bb)];
+  const vzd = (i: number) => Math.hypot(body[i * 4] - pod[0], body[i * 4 + 1] - pod[1], body[i * 4 + 2] - pod[2]);
+  const d: number[] = [];
+  for (let i = 0; i < W * H; i += 3) d.push(vzd(i));
+  d.sort((x, y) => x - y);
+  const mez = Math.max(45, d[Math.floor(d.length * 0.6)] * 3);
+  const fg = new Uint8Array(W * H);
+  let pocetFg = 0;
+  for (let i = 0; i < W * H; i++) if (vzd(i) > mez) { fg[i] = 1; pocetFg += 1; }
+  if (pocetFg / (W * H) < 0.02 || pocetFg / (W * H) > 0.35) return null;
+  /* Skvrny (s mezerou do dvou bodů, motiv bývá skvrnitý) */
+  const id = new Int32Array(W * H).fill(-1);
+  const skvrny: { x0: number; y0: number; x1: number; y1: number; n: number; cx: number; cy: number }[] = [];
+  for (let start = 0; start < W * H; start++) {
+    if (!fg[start] || id[start] >= 0) continue;
+    const k = skvrny.length;
+    const sk = { x0: W, y0: H, x1: 0, y1: 0, n: 0, cx: 0, cy: 0 };
+    const fronta = [start]; id[start] = k;
+    while (fronta.length) {
+      const i = fronta.pop()!; const x = i % W; const y = (i - x) / W;
+      sk.n += 1; sk.cx += x; sk.cy += y;
+      if (x < sk.x0) sk.x0 = x; if (x > sk.x1) sk.x1 = x; if (y < sk.y0) sk.y0 = y; if (y > sk.y1) sk.y1 = y;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx; const yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const j = yy * W + xx;
+        if (fg[j] && id[j] < 0) { id[j] = k; fronta.push(j); }
+      }
+    }
+    sk.cx /= sk.n; sk.cy /= sk.n;
+    skvrny.push(sk);
+  }
+  /* Motivy jsou ty velké skvrny; drobotina (vazba, kraj kravaty, odlesk) se nepočítá */
+  const nejvetsi = Math.max(0, ...skvrny.map(one => one.n));
+  const velke = skvrny.filter(one => one.n >= Math.max(12, nejvetsi * 0.3));
+  if (velke.length < 2) return null;
+  const typicka = med(velke.map(one => one.n));
+  /* Celé motivy: typické velikosti, nedotýkají se kraje */
+  const cele = velke.filter(one => one.n > typicka * 0.6 && one.n < typicka * 1.6
+    && one.x0 > 2 && one.y0 > 2 && one.x1 < W - 3 && one.y1 < H - 3);
+  const motivy = velke.filter(one => one.n > typicka * 0.4);
+  if (!cele.length || motivy.length < 3) return null;
+  /*
+   * Jen látka, kterou tvoří stejné motivy na podkladu: motivy dělají
+   * většinu popředí a jsou podobně velké. Květy, paisley a husté vzory
+   * (různé tvary, prolínají se) se skládat nesmí — vyšel by jeden květ
+   * dokola.
+   */
+  /* Druhý, menší motiv (křížky mezi kytkami — PKV18): skvrny střední velikosti, které nejsou na kraji výřezu */
+  const mensich = skvrny.filter(one => one.n >= typicka * 0.06 && one.n <= typicka * 0.4
+    && one.x0 > 2 && one.y0 > 2 && one.x1 < W - 3 && one.y1 < H - 3).length;
+  if (mensich >= Math.max(2, motivy.length * 0.5)) return null;
+  const vCelych = cele.map(one => one.n);
+  if (Math.max(...vCelych) > Math.min(...vCelych) * 1.8) return null;
+  /* Rozteč: nejbližší sousedé mezi středy motivů */
+  const vektory: [number, number][] = [];
+  for (const a of motivy) {
+    let nej: [number, number] | null = null; let nd = Infinity;
+    for (const b2 of motivy) {
+      if (a === b2) continue;
+      const dx = b2.cx - a.cx; const dy = b2.cy - a.cy; const dd = Math.hypot(dx, dy);
+      if (dd < nd) { nd = dd; nej = [dx, dy]; }
+    }
+    if (nej) vektory.push(nej);
+  }
+  const roztec = med(vektory.map(v => Math.hypot(v[0], v[1])));
+  const sirkaMotivu = med(cele.map(one => one.x1 - one.x0 + 1));
+  const vyskaMotivu = med(cele.map(one => one.y1 - one.y0 + 1));
+  /*
+   * Jen řídké motivy (buldoček, kachnička): mezi nimi je hodně podkladu.
+   * Drobné husté puntíky prolnutí bez švů snese — dvojníky na nich nejsou
+   * vidět a mřížku puntíků by skládání zbytečně riskovalo.
+   */
+  if (!(roztec > Math.max(sirkaMotivu, vyskaMotivu) * 1.8)) return null;
+  /* Řady: jsou nejbližší sousedé spíš vodorovně (čtvercová mřížka), nebo šikmo (řady posunuté o půl)? */
+  const sikmych = vektory.filter(v => Math.abs(v[1]) > Math.hypot(v[0], v[1]) * 0.35 && Math.abs(v[0]) > Math.hypot(v[0], v[1]) * 0.35).length;
+  const posunute = sikmych > vektory.length * 0.4;
+  /* Posunuté řady: sousedé šikmo pod úhlem ~45° → rozteč v řadě p = r·√2, řady po p/2 */
+  const p = posunute ? roztec * Math.SQRT2 : roztec;
+  const q = posunute ? p / 2 : roztec;
+  const tw = Math.round(p); const th = Math.round(q * 2);
+  if (tw < sirkaMotivu + 2 || th < 2 * vyskaMotivu * (posunute ? 1 : 0.5)) return null;
+  /* Podklad: výřez bez motivů — body motivů se nahradí podkladem o kus vedle */
+  const rozsirene = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!fg[y * W + x]) continue;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const xx = x + dx; const yy = y + dy;
+      if (xx >= 0 && yy >= 0 && xx < W && yy < H) rozsirene[yy * W + xx] = 1;
+    }
+  }
+  const podklad = (x: number, y: number): [number, number, number] => {
+    for (let k = 0; k < 12; k++) {
+      const xx = ((x + k * 7) % W + W) % W; const yy = ((y + k * 13) % H + H) % H;
+      const i = yy * W + xx;
+      if (!rozsirene[i]) return [body[i * 4], body[i * 4 + 1], body[i * 4 + 2]];
+    }
+    return [pod[0], pod[1], pod[2]];
+  };
+  /* Podklad navazující: levý a horní kraj se prolne s podkladem o dlaždici dál (kam navazuje pravý a dolní kraj) */
+  const out = novyObraz(tw, th);
+  const B = Math.max(4, Math.round(Math.min(tw, th) * 0.2));
+  for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+    const wx = x < B ? (x + 0.5) / B : 1; const wy = y < B ? (y + 0.5) / B : 1;
+    const a1 = podklad(x, y); const a2 = podklad(x + tw, y); const a3 = podklad(x, y + th); const a4 = podklad(x + tw, y + th);
+    const i = (y * tw + x) * 4;
+    for (let c = 0; c < 3; c++) {
+      const horni = a1[c] * wx + a2[c] * (1 - wx); const dolni = a3[c] * wx + a4[c] * (1 - wx);
+      out.body[i + c] = Math.round(horni * wy + dolni * (1 - wy));
+    }
+    out.body[i + 3] = 255;
+  }
+  /* Nejlepší celý motiv: velikost nejblíž typické */
+  const vzor = cele.slice().sort((a, b2) => Math.abs(a.n - typicka) - Math.abs(b2.n - typicka))[0];
+  const okraj = 3;
+  const mx0 = Math.max(0, vzor.x0 - okraj); const my0 = Math.max(0, vzor.y0 - okraj);
+  const mx1 = Math.min(W - 1, vzor.x1 + okraj); const my1 = Math.min(H - 1, vzor.y1 + okraj);
+  /* Měkká maska motivu: jeho body, rozšířené o bod a se změkčeným krajem */
+  const mw = mx1 - mx0 + 1; const mh = my1 - my0 + 1;
+  const alfa = new Float32Array(mw * mh);
+  const vlastni = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && id[y * W + x] === skvrny.indexOf(vzor);
+  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
+    let nej = 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      if (vlastni(mx0 + x + dx, my0 + y + dy)) nej = Math.max(nej, 1 - Math.hypot(dx, dy) / 3);
+    }
+    alfa[y * mw + x] = nej;
+  }
+  const poloz = (cx: number, cy: number) => {
+    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
+      const a = alfa[y * mw + x];
+      if (a <= 0) continue;
+      const tx = ((Math.round(cx - mw / 2 + x) % tw) + tw) % tw; const ty = ((Math.round(cy - mh / 2 + y) % th) + th) % th;
+      const si = ((my0 + y) * W + mx0 + x) * 4; const ti = (ty * tw + tx) * 4;
+      for (let c = 0; c < 3; c++) out.body[ti + c] = Math.round(out.body[ti + c] * (1 - a) + body[si + c] * a);
+    }
+  };
+  poloz(tw / 2, th / 4);
+  poloz(posunute ? 0 : tw / 2, (th * 3) / 4);
+  return { obraz: out, podil: tw / W };
 }
 
 export const __test = { pasky, hodnoceni, barvaZNazvu, bezSvu, vyrovnejSvetlo };
