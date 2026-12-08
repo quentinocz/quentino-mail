@@ -95,7 +95,8 @@ const FOTEK = 6;
  * 3 (7. 12.): látka s řídkými motivy se skládá z celých motivů (bez
  * průsvitných dvojníků) — u kravaty se při „Vykreslit znovu" přečte znovu.
  */
-export const VERZE = 3;
+/* 4 (8. 12.): látka jako dlaždice podle raportu (raport.ts) */
+export const VERZE = 4;
 
 type Zeptej = (fotky: { b64: string; mime: string }[], text: string) => Promise<{ text: string; model: string }>;
 
@@ -349,11 +350,11 @@ function nahled(o: Obraz, strana = 96): string {
 }
 
 /** Dlaždice z výřezu: zmenší se na rozumnou velikost a zrcadlí, aby navazovala. */
-function dlazdice(vyrez: Obraz, cm: number): { obraz: Obraz; cm: number } {
+function dlazdice(vyrez: Obraz, cm: number, raport = true): { obraz: Obraz; cm: number } {
   /* Stejně jako u výřezu bez AI: vyrovnat světlo z fotky a prolnout bez švů (latka.ts) */
   const rovny = vyrovnejSvetlo(vyrez);
-  /* Řídké motivy (buldočci) se poskládají z celých motivů, ne prolnutím — to dělalo průsvitné dvojníky */
-  const { dlazdice: hotova, podil } = hotovaDlazdice(rovny);
+  /* Přesný raport látky (raport.ts), jinak celé motivy (buldočci), jinak prolnutí */
+  const { dlazdice: hotova, podil } = hotovaDlazdice(rovny, raport);
   return { obraz: hotova, cm: Math.round(cm * podil * 100) / 100 };
 }
 
@@ -506,7 +507,12 @@ async function latkaKusu(
     const [a, b, c] = prumer(vyrez);
     const [x, y, z] = hexNa(hex);
     const rozdil = Math.abs(a - x) + Math.abs(b - y) + Math.abs(c - z);
-    if (kus.vzor === 'jednobarevny' && rozdil > 150) vyrez = null;
+    /*
+     * Kapesníček leží pod motýlkem a souřadnice od AI často padnou na
+     * motýlek — krémový kapesníček pak dostal bordó puntíky (PMKV92,
+     * Patrik 8. 12.). Výřez jiné barvy, než AI kapesníčku přisoudila, pryč.
+     */
+    if ((kus.vzor === 'jednobarevny' || typ === 'kapesnicek') && rozdil > 150) vyrez = null;
   }
   if (!vyrez) {
     /* Z celého kusu postaru: největší čtverec, kde je jen látka */
@@ -568,7 +574,7 @@ async function latkaKusu(
       };
     } catch { /* nedokreslilo se — zůstane výřez z fotky */ }
   }
-  const d = dlazdice(vyrez, cm || 2.8);
+  const d = dlazdice(vyrez, cm || 2.8, typ !== 'ksandy');
   return {
     hex: hex || prumerna, vzorek: `data:image/png;base64,${uloz(d.obraz).toString('base64')}`, vzorekCm: d.cm, zdroj: 'fotka',
     vyrez: nahledVyrezu, mira, kontrolaMeritka: m ? kontrolaMeritka(fotka, m, d.obraz, d.cm) : undefined

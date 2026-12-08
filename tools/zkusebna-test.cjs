@@ -714,8 +714,9 @@ console.log('\ntextura a sako');
     const latka = produkty.__test.vzorekZFotky(foto, 'kravata', 'kravata');
     let kytek = 0;
     if (latka) for (let i = 0; i < latka.obraz.body.length; i += 4) if (latka.obraz.body[i] > 200) kytek += 1;
-    ok('vzorek je velký, se vzorem (ne kus jednobarevného podkladu) a ví, kolik cm ukazuje',
-      !!latka && latka.obraz.sirka >= 128 && kytek > 0 && latka.cm > 2 && latka.cm < 12,
+    /* Pravidelný vzor dá přesný raport (malá dlaždice, 8. 12.) — měřítko musí sedět s velikostí */
+    ok('vzorek je se vzorem (ne kus jednobarevného podkladu) a ví, kolik cm ukazuje',
+      !!latka && latka.obraz.sirka >= 32 && kytek > 0 && latka.obraz.sirka / latka.cm > 30 && latka.obraz.sirka / latka.cm < 100,
       latka ? `${latka.obraz.sirka} bodů = ${latka.cm} cm, ${kytek} bodů kytek` : 'nic');
   }
 
@@ -3093,6 +3094,53 @@ console.log('\nskript pro e-shop');
       }
       ok('  řídké motivy: dlaždice z celých motivů, bez průsvitných dvojníků', !!d && svetle > 800 && mezi < svetle * 0.25 && Math.abs(d.obraz.sirka - roz) <= 8,
         d ? `${d.obraz.sirka}×${d.obraz.vyska} · světlých ${svetle} · napůl ${mezi}` : 'nic');
+    }
+    /* Raport látky (PKHVB19, PKT23 8. 12.): šikmá mřížka motivů, mírně pootočená — dlaždice navazuje sama */
+    {
+      const rap = require(path.join(DIST, 'zkusebna/raport.js'));
+      const W = 260; const H = 420; const foto = png.novyObraz(W, H);
+      const uhel = 0.03; const cs = Math.cos(uhel); const sn = Math.sin(uhel);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const X = x * cs - y * sn; const Y = x * sn + y * cs;
+        /* Centrovaná obdélníková mřížka 48 × 64, motiv: modrý kroužek + světlý čtvereček */
+        const rada = Math.floor(Y / 32); const u = (((X + (rada % 2) * 24) % 48) + 48) % 48; const v = ((Y % 32) + 32) % 32;
+        const kruh = Math.hypot(u - 24, v - 16) < 9;
+        const ctverec = Math.abs(u - 24) < 3 && Math.abs(v - 16) < 3;
+        const sum = ((x * 13 + y * 7) % 9) - 4;
+        const c = ctverec ? [240, 236, 220] : kruh ? [110, 150, 210] : [90 + sum, 28 + sum, 40 + sum];
+        foto.body[i] = c[0]; foto.body[i + 1] = c[1]; foto.body[i + 2] = c[2]; foto.body[i + 3] = 255;
+      }
+      const r = rap.dlazdiceZRaportu(foto);
+      /* Švy: sousední sloupce/řádky přes okraj dlaždice se liší jako uvnitř */
+      let sev = 0; let uvnitr = 0;
+      if (r) {
+        const t = r.obraz; const px = (x, y) => (((y + t.vyska) % t.vyska) * t.sirka + ((x + t.sirka) % t.sirka)) * 4;
+        const d = (a, b) => Math.abs(t.body[a] - t.body[b]) + Math.abs(t.body[a + 2] - t.body[b + 2]);
+        for (let y = 0; y < t.vyska; y++) { sev += d(px(t.sirka - 1, y), px(0, y)); uvnitr += d(px(t.sirka / 2 - 1, y), px(t.sirka / 2, y)); }
+      }
+      ok('  raport: mřížka nalezena, dlaždice 48 × 64 (± zaokrouhlení), cm podle šířky',
+        !!r && Math.abs(r.obraz.sirka - 48) <= 2 && Math.abs(r.obraz.vyska - 64) <= 3 && Math.abs(r.podil - 48 / W) < 0.02,
+        r ? `${r.obraz.sirka}×${r.obraz.vyska} · podíl ${r.podil.toFixed(3)} · chyba ${r.chyba.toFixed(2)}` : 'nic');
+      ok('  raport: na švu dlaždice žádný skok', !!r && sev < uvnitr * 1.6 + 200, `šev ${sev} · uvnitř ${uvnitr}`);
+      /* Náhodný šum se za raport vydávat nesmí */
+      const sum = png.novyObraz(200, 200); let z = 7;
+      for (let i = 0; i < sum.body.length; i += 4) { z = (z * 1103515245 + 12345) & 0x7fffffff; const v = z % 200; sum.body[i] = v; sum.body[i + 1] = (v * 3) % 200; sum.body[i + 2] = 255 - v; sum.body[i + 3] = 255; }
+      ok('  raport: šum bez opakování → nic', rap.dlazdiceZRaportu(sum) === null);
+      /* Kapesníček jiné barvy pod motýlkem (PMKV92): krémová plocha, bordó motýlek s puntíky */
+      const lat = require(path.join(DIST, 'zkusebna/latka.js'));
+      const f = png.novyObraz(300, 300);
+      for (let y = 0; y < 300; y++) for (let x = 0; x < 300; x++) {
+        const i = (y * 300 + x) * 4; let c = [255, 255, 255];
+        if (y > 150 && y < 280 && x > 30 && x < 270) c = [240, 236, 205];
+        if (y > 40 && y < 200 && x > 20 && x < 280) c = (x % 30 < 6 && y % 30 < 6) ? [200, 190, 170] : [54, 37, 40];
+        f.body[i] = c[0]; f.body[i + 1] = c[1]; f.body[i + 2] = c[2]; f.body[i + 3] = 255;
+      }
+      const kv = lat.kapesnicekVedle(f, '#362528');
+      ok('  kapesníček jiné barvy vedle motýlku se najde (krémový)', !!kv && parseInt(kv.hex.slice(1, 3), 16) > 220 && parseInt(kv.hex.slice(5, 7), 16) < 215, kv ? kv.hex : 'nic');
+      const stejny = png.novyObraz(300, 300);
+      for (let i = 0; i < stejny.body.length; i += 4) { const p = i / 4; const y = Math.floor(p / 300); const c = y > 40 && y < 280 ? [54, 37, 40] : [255, 255, 255]; stejny.body[i] = c[0]; stejny.body[i + 1] = c[1]; stejny.body[i + 2] = c[2]; stejny.body[i + 3] = 255; }
+      ok('  kapesníček z téže látky → nic', lat.kapesnicekVedle(stejny, '#362528') === null);
     }
     const jednobarevna = png.novyObraz(60, 60);
     for (let i = 0; i < jednobarevna.body.length; i += 4) { jednobarevna.body[i] = 120; jednobarevna.body[i + 3] = 255; }

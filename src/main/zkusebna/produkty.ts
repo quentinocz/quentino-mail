@@ -15,7 +15,7 @@ import {
 import { getField, productParameters } from '../ptrans/xml';
 import { Obraz, nacti, novyObraz, uloz } from './png';
 import { barvaProduktu, prevzorkuj, zmensi } from './pixely';
-import { barvaZNazvu, barvaZNazvuPodlePoradi, najdiLatku, rgbNaHex } from './latka';
+import { barvaZNazvu, barvaZNazvuPodlePoradi, kapesnicekVedle, najdiLatku, prumerHex, rgbNaHex } from './latka';
 import { kapesnicekZRohu } from './kapesnicek';
 import * as store from './store';
 
@@ -693,8 +693,12 @@ export async function zFotky(
       if (c.typ !== 'kapesnicek' || vysledkyCasti[i].vzorek) return;
       const nazevKap = castNazvu(nazev, 'kapesnicek');
       const barvaKap = nazevKap !== nazev ? barvaZNazvu(nazevKap, true) : null;
+      /* Na fotce je kapesníček vidět a má jinou barvu než hlavní kus (krémový pod puntíkovaným motýlkem, PMKV92) */
+      const vedle = hex && typ === 'kravata' && varianta.startsWith('motylek') && !/drev/.test(n)
+        ? kapesnicekVedle(fotky[0], hex, hlavni && !hlavni.roh ? prumerHex(hlavni.obraz) : '') : null;
       if (/bil\S* kapesn/.test(n)) vysledkyCasti[i] = { hex: '#f1ede3', vzorek: '', vzorekCm: 0 };
       else if (barvaKap) vysledkyCasti[i] = { hex: rgbNaHex(barvaKap), vzorek: '', vzorekCm: 0 };
+      else if (vedle) vysledkyCasti[i] = { hex: vedle.hex, vzorek: '', vzorekCm: 0 };
       /*
        * „Motýlek … včetně kapesníčku", „kravata … s kapesníčkem": kapesníček
        * je z téže látky. Dřív dostal jen barvu (často skoro černou) — na
@@ -926,7 +930,8 @@ export function zrcadli(o: Obraz): Obraz {
 
 /** Verze způsobu, jakým se vzorek z fotky bere. Změna = při projití katalogu znovu. */
 /* 6 (3. 12.): kapesníček — špička ve skutečné velikosti jako při vykreslení */
-const VERZE_VZORKU = '6';
+/* 7 (8. 12.): dlaždice podle raportu látky (raport.ts) — bez švů a dvojníků */
+const VERZE_VZORKU = '7';
 /* 3. 12.: znovu i sady — kapesníček sady dostane látku motýlku (byl šedý); 5. 12.: kus sady podle části názvu, kapesníček „včetně“ z látky výrobku */
 const VERZE_KSAND = '2026-12-05';
 /*

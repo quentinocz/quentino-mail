@@ -1,6 +1,7 @@
 import { kontrolaVzorkuPasku } from './ksandy';
 import { Obraz, novyObraz } from './png';
 import { pozadiOdKraje, prevzorkuj, zmensi } from './pixely';
+import { dlazdiceZRaportu } from './raport';
 import { ZkVrstvaTyp, sablonaPro } from '../../shared/zkusebna';
 
 /**
@@ -722,7 +723,7 @@ export function najdiLatku(
   };
   const plne = vyrizni(foto, kde);
   const vyrovnany = vyrovnejSvetlo(plne);
-  const { dlazdice, podil } = hotovaDlazdice(vyrovnany);
+  const { dlazdice, podil } = hotovaDlazdice(vyrovnany, !ksandy && moznosti.jenKus !== 'pasek');
   const cm = Math.round(r.w * nej.k.cmNaBod * podil * 100) / 100;
   const jistota = Math.max(0, Math.min(1, 1 - (nej.h.barva / 220) - nej.h.kov * 2 - nej.h.svetlo / 60));
   return { obraz: dlazdice, cm, hex: rgbNaHex(prumernaBarva(vyrovnany)), jistota, popis: nej.k.popis, kde: { foto: nej.k.foto, ...kde } };
@@ -815,7 +816,14 @@ export function bezSvu(o: Obraz): Obraz {
  * motivy na podkladu), jinak prolnutím bez švů. Nejvýš 200 bodů; podil =
  * kolik šířky výřezu dlaždice ukazuje (kvůli centimetrům).
  */
-export function hotovaDlazdice(vyrovnany: Obraz): { dlazdice: Obraz; podil: number } {
+export function hotovaDlazdice(vyrovnany: Obraz, raport = true): { dlazdice: Obraz; podil: number } {
+  /*
+   * Nejdřív přesný raport látky (raport.ts): dlaždice složená z mediánu
+   * všech opakování, navazuje sama. Kšandy ne — proužky se opakují jen
+   * jedním směrem a mají vlastní cestu (ksandyfoto).
+   */
+  const r = raport ? dlazdiceZRaportu(vyrovnany) : null;
+  if (r) return { dlazdice: r.obraz, podil: r.podil };
   const zMotivu = dlazdiceZMotivu(vyrovnany);
   const zaklad = zMotivu ? zMotivu.obraz : vyrovnany;
   const k = Math.min(1, 200 / Math.max(zaklad.sirka, zaklad.vyska));
@@ -1069,3 +1077,87 @@ export function dlazdiceZMotivu(o: Obraz): { obraz: Obraz; podil: number } | nul
 }
 
 export const __test = { pasky, hodnoceni, barvaZNazvu, bezSvu, vyrovnejSvetlo };
+
+/**
+ * Kapesníček jiné barvy vedle hlavního kusu na fotce sady.
+ *
+ * Patrik, 8. 12. (PMKV92): „kapesníček je úplně jiný". Bordó puntíkovaný
+ * motýlek leží na krémovém kapesníčku, ale kapesníček dostal barvu
+ * motýlku. Když na fotce je velká souvislá plocha výrobku úplně jiné
+ * barvy než hlavní kus (puntíky jsou malé ostrůvky, kapesníček velký
+ * kus), je to kapesníček — vrací se její barva. Jinak null (kapesníček je
+ * ze stejné látky, PMKVB).
+ */
+export function prumerHex(o: Obraz): string { return rgbNaHex(prumernaBarva(o)); }
+
+export function kapesnicekVedle(foto: Obraz, hlavniHex: string, latkaHex = ''): { hex: string; podil: number } | null {
+  if (!/^#[0-9a-f]{6}$/i.test(hlavniHex)) return null;
+  const m = zmensi(foto, Math.max(1, Math.round(foto.sirka / 300)));
+  const { sirka: W, vyska: H } = m;
+  /* Pozadí jen opravdu bílé od kraje — krémový kapesníček by s tolerancí zmizel v pozadí */
+  const pozadi = new Uint8Array(W * H);
+  const bila = (p: number) => {
+    const r = m.body[p * 4]; const g = m.body[p * 4 + 1]; const b = m.body[p * 4 + 2];
+    return m.body[p * 4 + 3] < 128 || (Math.min(r, g, b) > 232 && Math.max(r, g, b) - Math.min(r, g, b) < 12);
+  };
+  {
+    const f: number[] = [];
+    for (let x = 0; x < W; x++) f.push(x, (H - 1) * W + x);
+    for (let y = 0; y < H; y++) f.push(y * W, y * W + W - 1);
+    while (f.length) {
+      const p = f.pop()!;
+      if (pozadi[p] || !bila(p)) continue;
+      pozadi[p] = 1;
+      const x = p % W; const y = (p - x) / W;
+      if (x > 0) f.push(p - 1); if (x < W - 1) f.push(p + 1); if (y > 0) f.push(p - W); if (y < H - 1) f.push(p + W);
+    }
+  }
+  const [hr, hg, hb] = hexNaRgb(hlavniHex);
+  const jine = new Uint8Array(W * H);
+  let vyrobek = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (pozadi[i]) continue;
+    vyrobek++;
+    const d = Math.abs(m.body[i * 4] - hr) + Math.abs(m.body[i * 4 + 1] - hg) + Math.abs(m.body[i * 4 + 2] - hb);
+    if (d > 150) jine[i] = 1;
+  }
+  if (vyrobek < 400) return null;
+  /* Největší souvislá plocha */
+  const znacka = new Int32Array(W * H);
+  const fronta = new Int32Array(W * H);
+  let nej = 0; let nejZnacka = 0; let dalsi = 0;
+  for (let s = 0; s < W * H; s++) {
+    if (!jine[s] || znacka[s]) continue;
+    dalsi++;
+    let hlava = 0; let konec = 0;
+    fronta[konec++] = s; znacka[s] = dalsi;
+    while (hlava < konec) {
+      const p = fronta[hlava++];
+      const x = p % W; const y = (p - x) / W;
+      for (const q of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, y > 0 ? p - W : -1, y < H - 1 ? p + W : -1]) {
+        if (q >= 0 && jine[q] && !znacka[q]) { znacka[q] = dalsi; fronta[konec++] = q; }
+      }
+    }
+    if (konec > nej) { nej = konec; nejZnacka = dalsi; }
+  }
+  const podil = nej / vyrobek;
+  if (podil < 0.12 || podil > 0.75) return null;
+  /* Barva plochy bez okraje (stín, přechod do pozadí) */
+  const sum = [0, 0, 0]; let n = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const p = y * W + x;
+    if (znacka[p] !== nejZnacka || znacka[p - 1] !== nejZnacka || znacka[p + 1] !== nejZnacka || znacka[p - W] !== nejZnacka || znacka[p + W] !== nejZnacka) continue;
+    for (let c = 0; c < 3; c++) sum[c] += m.body[p * 4 + c];
+    n++;
+  }
+  if (n < 50) return null;
+  const barva = sum.map((v) => v / n);
+  /*
+   * Opravdu jiná barva: daleko od barvy motýlku i od průměru jeho látky.
+   * Jinak to byl stín, lesk nebo jiné místo téže látky (PMSK05L, PMKV08).
+   */
+  const od = (hex: string) => { const [r, g, b] = hexNaRgb(hex); return Math.abs(barva[0] - r) + Math.abs(barva[1] - g) + Math.abs(barva[2] - b); };
+  if (od(hlavniHex) < 300) return null;
+  if (/^#[0-9a-f]{6}$/i.test(latkaHex) && od(latkaHex) < 200) return null;
+  return { hex: rgbNaHex(barva), podil };
+}

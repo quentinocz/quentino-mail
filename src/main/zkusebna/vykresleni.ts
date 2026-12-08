@@ -332,6 +332,15 @@ function vzorekZDat(data: string | undefined): Obraz | null {
  * a pestrou kravatu s květy si musel vymyslet celou — a vymyslel ji
  * jinak (Patrik, 25. 11.).
  */
+/** Vodorovný střed kusu na šabloně (těžiště neprůhledných bodů). */
+function stredSablony(o: Obraz): number {
+  let s = 0; let n = 0;
+  for (let y = 0; y < o.vyska; y += 2) for (let x = 0; x < o.sirka; x++) {
+    if (o.body[(y * o.sirka + x) * 4 + 3] > 8) { s += x; n++; }
+  }
+  return n ? s / n : o.sirka / 2;
+}
+
 export function oblecVzorkem(
   sablona: Obraz,
   kus: { hex: string; vzorek?: string; vzorekCm?: number },
@@ -353,6 +362,8 @@ export function oblecVzorkem(
     const cm = (kus.vzorekCm || 2.8) * (meritko || 1);
     zmenseni = Math.max(0.05, (cm * naCm) / Math.max(1, vz.sirka));
   }
+  /* Dlaždice vystředěná na kus (8. 12.): řada buldočků jde středem kravaty, ne od kraje obrázku */
+  const posun = vz && !roh ? stredSablony(sablona) - (vz.sirka * zmenseni) / 2 : 0;
   for (let y = 0; y < vyska; y++) {
     for (let x = 0; x < sirka; x++) {
       const i = (y * sirka + x) * 4;
@@ -369,7 +380,7 @@ export function oblecVzorkem(
           b = roh.obraz.body[j + 2] * va + b * (1 - va);
         }
       } else if (vz) {
-        const sx = Math.floor(x / zmenseni) % vz.sirka;
+        const sx = ((Math.floor((x - posun) / zmenseni) % vz.sirka) + vz.sirka) % vz.sirka;
         const sy = Math.floor(y / zmenseni) % vz.vyska;
         const j = (sy * vz.sirka + sx) * 4;
         if (vz.body[j + 3] > 0) { r = vz.body[j]; g = vz.body[j + 1]; b = vz.body[j + 2]; }
@@ -408,11 +419,12 @@ export function vzorkemVeVyrezu(
   const { sirka, vyska } = tvar;
   const out = novyObraz(sirka, vyska);
   const zaklad = barvaPodMapu(kus.hex || '#808080');
+  const posun = Math.round(stredSablony(tvar) - tw / 2);
   for (let y = 0; y < vyska; y++) for (let x = 0; x < sirka; x++) {
     const i = (y * sirka + x) * 4;
     const a = tvar.body[i + 3];
     if (!a) continue;
-    const j = ((y % th) * tw + (x % tw)) * 4;
+    const j = ((y % th) * tw + ((((x - posun) % tw) + tw) % tw)) * 4;
     const va = t.body[j + 3] / 255;
     const stin = tvar.body[i];
     out.body[i] = hardLight(t.body[j] * va + zaklad.r * (1 - va), stin);
@@ -2774,6 +2786,49 @@ export function ocistiKresby(): number {
   }
   setSetting('zkOcistaKreseb', VERZE_OCISTY);
   return opraveno;
+}
+
+/**
+ * Starší kresby kravat od AI s jinou velikostí vzoru než na fotce.
+ *
+ * Patrik, 8. 12. (PKHVB09): „tady zase velikost vzoru nepasuje vůbec".
+ * Kresba byla ze 4. 12., z doby před kontrolou velikosti vzoru — ta běží
+ * jen při kreslení. Tady se jednou projdou uložené neschválené kresby
+ * kravat od AI a ty, kde hustota motivů nesedí se vzorkem z fotky o víc
+ * než třetinu, se označí „nesedí" s důvodem. Nic se nemaže ani nekreslí
+ * (vzorek může být ještě ze staré přípravy) — „Vykreslit znovu" pak
+ * přečte látku znovu, zkontroluje velikost a případně kreslí vzorkem.
+ */
+const VERZE_KONTROLY_VZORU = '2026-12-08';
+export function oznacVelikostVzoru(): number {
+  if (getSetting('zkKontrolaVzoru', '') === VERZE_KONTROLY_VZORU) return 0;
+  let oznaceno = 0;
+  const radky = new Map(store.produktyRows().map(one => [one.kod, one]));
+  for (const v of store.vykresleni()) {
+    if (v.stav !== 'hotovo' || !v.soubor || kreslenaZdarma(v.model) || v.model === 'přenos') continue;
+    const druh = druhKusu(v.typ as ZkVrstvaTyp, v.varianta);
+    if (druh !== 'kravata' && druh !== 'pletena' && druh !== 'regata') continue;
+    const row = radky.get(v.kod);
+    const kus = row ? (v.cast < 0 ? row : row.casti?.[v.cast]) : undefined;
+    const vzorek = kus ? vzorekZDat(kus.vzorek) : null;
+    const postava = store.postava(v.postava);
+    if (!kus || !vzorek || !(kus.vzorekCm && kus.vzorekCm > 0) || !postava) continue;
+    const tvarSoubor = cestaTvaru(v.soubor);
+    if (!fs.existsSync(v.soubor) || !fs.existsSync(tvarSoubor)) continue;
+    try {
+      const kresba = nacti(fs.readFileSync(v.soubor));
+      const tvar = nacti(fs.readFileSync(tvarSoubor));
+      if (tvar.sirka !== kresba.sirka || tvar.vyska !== kresba.vyska || !v.w) continue;
+      const naCm = (postava.podrazka - postava.temeno) / Math.max(40, postava.vyskaCm);
+      const pomer = pomerVelikostiMotivu(kresba, tvar, naCm * (kresba.sirka / v.w), vzorek, kus.vzorekCm);
+      if (!pomer || (pomer <= 1.35 && pomer >= 0.74)) continue;
+      const kolik = pomer > 1 ? `asi ${pomer.toFixed(1).replace('.', ',')}× větší` : `asi ${(1 / pomer).toFixed(1).replace('.', ',')}× menší`;
+      store.zapisVykresleni({ ...v, stav: 'nesedi', potiz: `Vzor je ${kolik} než na fotce — dej Vykreslit znovu (přečte látku a velikost zkontroluje).` });
+      oznaceno += 1;
+    } catch { /* poškozený soubor nechat být */ }
+  }
+  setSetting('zkKontrolaVzoru', VERZE_KONTROLY_VZORU);
+  return oznaceno;
 }
 
 /**
