@@ -1073,6 +1073,43 @@ async function vykresliKusNaPostave(
     const hotovy = px.slozeni([{ obraz: latka }, { obraz: kovy }], r.W, r.H);
     return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, '', pruhJde || kontrola.ok ? 'vzorek' : 'uplet', moznosti);
   }
+  /*
+   * Výrobek bez AI přípravy kreslený vzorkem (Patrik, 8. 12.: „pořád to
+   * dělá stejné chyby"): při „Vykreslit znovu" se vzorek z fotek přečte
+   * znovu — jinak zůstala stará dlaždice se švy, dokud se neprošel celý
+   * katalog. Zdarma, jen fotky z e-shopu. Ručně nahranou látku nechat.
+   * S AI přípravou se přečte znovu příprava (levné čtení fotek). Dřív se
+   * to dělo až za kreslením vzorkem, takže vzorek se nikdy neobnovil.
+   */
+  if (zpusob === 'vzorek' && moznosti.nahradit && cast < 0 && !moznosti.fotky && !fotkyNaZkousku
+    && row.ai && (druh === 'kravata' || druh === 'pletena' || druh === 'regata')) {
+    try {
+      const { rozpoznej, VERZE } = await import('./rozpoznani');
+      if ((row.ai.verze ?? 1) < VERZE) {
+        await rozpoznej(kod, { dokreslit: false });
+        row = store.produktyRows().find(one => one.kod === kod) ?? row;
+        kus = kusZRadku(row) ?? kus;
+      }
+    } catch (e: any) {
+      console.warn(`[kabina] ${kod}: příprava látky selhala — kreslí se se starou`, e?.message ?? e);
+    }
+  }
+  if (!row.ai && moznosti.nahradit && cast < 0 && zpusob === 'vzorek' && !moznosti.fotky && !fotkyNaZkousku) {
+    try {
+      const produkty = await import('./produkty');
+      if (!produkty.nahraneLatky().has(kod) && row.typ) {
+        const n = await produkty.zFotky(produkty.fotkyProduktu(kod, 6), row.typ, row.varianta, produkty.nazevProduktu(kod),
+          (row.casti ?? []).map(c => ({ typ: c.typ, varianta: c.varianta })));
+        if (n.vzorek) {
+          store.zapisProdukt({ ...row, vzorek: n.vzorek, vzorekCm: n.vzorekCm, hex: row.rucne ? row.hex : (n.hex || row.hex) });
+          row = store.produktyRows().find(one => one.kod === kod) ?? row;
+          kus = kusZRadku(row) ?? kus;
+        }
+      }
+    } catch (e: any) {
+      console.warn(`[kabina] ${kod}: vzorek z fotek se nepřečetl`, e?.message ?? e);
+    }
+  }
   if (zpusob === 'vzorek' && kus.vzorek) {
     const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
     const kovV = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
@@ -1111,7 +1148,10 @@ async function vykresliKusNaPostave(
         /* Nová látka a barva z přípravy platí už pro tohle kreslení */
         kus = kusZRadku(row) ?? kus;
       }
-    } catch { /* bez rozpoznání se kreslí jako dřív */ }
+    } catch (e: any) {
+      /* Bez rozpoznání se kreslí jako dřív — ale ať je v logu proč (8. 12.: PKT23 pořád se starou látkou) */
+      console.warn(`[kabina] ${kod}: příprava látky selhala — kreslí se se starou`, e?.message ?? e);
+    }
   }
 
   /* Fotky se stahují dřív než cokoli se zaplatí — bez fotky se nekreslí */

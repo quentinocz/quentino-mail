@@ -109,10 +109,10 @@ const mezi = (a: V, b: V) => Math.abs(a[0] * b[1] - a[1] * b[0]) / Math.max(1e-9
 function mrizka(k: { j: Float32Array; c: Float32Array }, w: number, h: number): { a: V; b: V; sila: number } | null {
   const RX = Math.floor(w * 0.7); const RY = Math.floor(h * 0.7);
   const sx = 2 * RX + 1;
-  const mapa = new Float32Array(sx * (RY + 1)).fill(-1);
+  const mapa = new Float32Array(sx * (RY + 1)).fill(NaN);
   const at = (dx: number, dy: number) => {
     if (dy < 0) { dx = -dx; dy = -dy; }
-    if (dy > RY || Math.abs(dx) > RX) return -1;
+    if (dy > RY || Math.abs(dx) > RX) return NaN;
     return mapa[dy * sx + dx + RX];
   };
   for (let dy = 0; dy <= RY; dy++) {
@@ -129,7 +129,7 @@ function mrizka(k: { j: Float32Array; c: Float32Array }, w: number, h: number): 
     for (let dx = -RX; dx <= RX; dx++) {
       if (dy === 0 && dx <= 0) continue;
       const c = at(dx, dy);
-      if (c < 0.25 || dx * dx + dy * dy < 6) continue;
+      if (!(c >= 0.25) || dx * dx + dy * dy < 6) continue;
       let max = true;
       for (let oy = -1; oy <= 1 && max; oy++) {
         for (let ox = -1; ox <= 1; ox++) {
@@ -153,12 +153,16 @@ function mrizka(k: { j: Float32Array; c: Float32Array }, w: number, h: number): 
   /* Mřížka musí sedět i na součtu a rozdílu (jinak to byly dva náhodné vrcholy) */
   const blizko = (v: V) => {
     const x = Math.round(v[0]); const y = Math.round(v[1]);
-    let m = -1;
-    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) m = Math.max(m, at(x + ox, y + oy));
+    let m = NaN;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const c = at(x + ox, y + oy);
+      if (!Number.isNaN(c)) m = Number.isNaN(m) ? c : Math.max(m, c);
+    }
     return m;
   };
-  const soucet = Math.max(blizko(plus(a.v, b.v)), blizko(plus(a.v, krat(b.v, -1))));
-  if (soucet < prah * 0.75) return null;
+  /* Součet i rozdíl mimo změřený rozsah (výřez jen na dvě opakování) — nedá se ověřit, nechá se být */
+  const overeni = [blizko(plus(a.v, b.v)), blizko(plus(a.v, krat(b.v, -1)))].filter((c) => !Number.isNaN(c));
+  if (overeni.length && Math.max(...overeni) < prah * 0.75) return null;
   return { a: a.v, b: b.v, sila: Math.min(a.c, b.c) };
 }
 
@@ -223,7 +227,8 @@ export function dlazdiceZRaportu(o: Obraz, max = 200): Raport | null {
         kk.j[y * vyrez + x] = k2.j[(y + oy) * w2 + x + ox]; kk.c[y * vyrez + x] = k2.c[(y + oy) * w2 + x + ox];
       }
       const jemne = mrizka(kk, vyrez, vyrez);
-      if (jemne) { hrube = jemne; sx1 = W / w2; sy1 = H / h2; }
+      /* Ve středovém čtverci se musí vejít aspoň tři opakování — jinak je to náhoda */
+      if (jemne && Math.max(delka(jemne.a), delka(jemne.b)) <= vyrez * 0.34) { hrube = jemne; sx1 = W / w2; sy1 = H / h2; }
     }
   }
   if (!hrube) return null;
@@ -279,7 +284,7 @@ export function dlazdiceZRaportu(o: Obraz, max = 200): Raport | null {
   }
   if (!nejlepsi) return null;
   const Lx = Math.round(delka(nejlepsi.h)); const Ly = Math.round(delka(nejlepsi.v));
-  if (Lx * Ly > 420 * 420) return null;
+  if (Lx * Ly > 900 * 900) return null;
   const hv = nejlepsi.h; const vv = nejlepsi.v;
   /* Dlaždice → výřez: t = (x/Lx)·hv + (y/Ly)·vv */
   const naVyrez = (x: number, y: number): V => [x / Lx * hv[0] + y / Ly * vv[0], x / Lx * hv[1] + y / Ly * vv[1]];

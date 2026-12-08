@@ -723,10 +723,51 @@ export function najdiLatku(
   };
   const plne = vyrizni(foto, kde);
   const vyrovnany = vyrovnejSvetlo(plne);
-  const { dlazdice, podil } = hotovaDlazdice(vyrovnany, !ksandy && moznosti.jenKus !== 'pasek');
-  const cm = Math.round(r.w * nej.k.cmNaBod * podil * 100) / 100;
+  const raport = !ksandy && moznosti.jenKus !== 'pasek';
+  let { dlazdice, podil } = hotovaDlazdice(vyrovnany, raport);
+  let sirkaVyrezu = r.w;
+  /*
+   * Řídký vzor (buldočci PKT23, medailony PKHVB09, 8. 12.): do vybraného
+   * čtverce se vejde jen jedno opakování a raport nejde najít. Zkusí se
+   * výřez zvětšený, kam až sahá výrobek — z většího se raport najde.
+   */
+  if (raport && !moznosti.jenKus) {
+    const v = zvetsiVProduktu(masky[nej.k.foto], mensi[nej.k.foto].sirka, mensi[nej.k.foto].vyska, r);
+    if (v.w * v.h >= r.w * r.h * 1.6) {
+      const kv = {
+        x: Math.round(v.x * meritko), y: Math.round(v.y * meritko),
+        w: Math.max(4, Math.min(foto.sirka - Math.round(v.x * meritko), Math.round(v.w * meritko))),
+        h: Math.max(4, Math.min(foto.vyska - Math.round(v.y * meritko), Math.round(v.h * meritko)))
+      };
+      const d = dlazdiceZRaportu(vyrovnejSvetlo(vyrizni(foto, kv)));
+      if (d) { dlazdice = d.obraz; podil = d.podil; sirkaVyrezu = v.w; }
+    }
+  }
+  const cm = Math.round(sirkaVyrezu * nej.k.cmNaBod * podil * 100) / 100;
   const jistota = Math.max(0, Math.min(1, 1 - (nej.h.barva / 220) - nej.h.kov * 2 - nej.h.svetlo / 60));
   return { obraz: dlazdice, cm, hex: rgbNaHex(prumernaBarva(vyrovnany)), jistota, popis: nej.k.popis, kde: { foto: nej.k.foto, ...kde } };
+}
+
+/** Obdélník zvětšený na všechny strany, dokud leží celý na výrobku (maska 255 = výrobek). */
+function zvetsiVProduktu(maska: Uint8Array, W: number, H: number, r: Obd): Obd {
+  let { x, y, w, h } = r;
+  const krok = Math.max(2, Math.round(Math.min(W, H) / 150));
+  const plny = (x0: number, y0: number, x1: number, y1: number) => {
+    if (x0 < 0 || y0 < 0 || x1 > W || y1 > H) return false;
+    let mimo = 0; let n = 0;
+    for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) { n++; if (!maska[yy * W + xx]) mimo++; }
+    return mimo <= n * 0.01;
+  };
+  const max = Math.min(W, H) * 0.9;
+  for (let kolo = 0; kolo < 400; kolo++) {
+    let rostl = false;
+    if (w < max && plny(x - krok, y, x, y + h)) { x -= krok; w += krok; rostl = true; }
+    if (w < max && plny(x + w, y, x + w + krok, y + h)) { w += krok; rostl = true; }
+    if (h < max && plny(x, y - krok, x + w, y)) { y -= krok; h += krok; rostl = true; }
+    if (h < max && plny(x, y + h, x + w, y + h + krok)) { h += krok; rostl = true; }
+    if (!rostl) break;
+  }
+  return { x, y, w, h };
 }
 
 /* ------------------------------------------------------ úprava výřezu */
@@ -1076,7 +1117,7 @@ export function dlazdiceZMotivu(o: Obraz): { obraz: Obraz; podil: number } | nul
   return { obraz: out, podil: tw / W };
 }
 
-export const __test = { pasky, hodnoceni, barvaZNazvu, bezSvu, vyrovnejSvetlo };
+export const __test = { pasky, hodnoceni, barvaZNazvu, bezSvu, vyrovnejSvetlo, zvetsiVProduktu };
 
 /**
  * Kapesníček jiné barvy vedle hlavního kusu na fotce sady.

@@ -3127,6 +3127,15 @@ console.log('\nskript pro e-shop');
       const sum = png.novyObraz(200, 200); let z = 7;
       for (let i = 0; i < sum.body.length; i += 4) { z = (z * 1103515245 + 12345) & 0x7fffffff; const v = z % 200; sum.body[i] = v; sum.body[i + 1] = (v * 3) % 200; sum.body[i + 2] = 255 - v; sum.body[i + 3] = 255; }
       ok('  raport: šum bez opakování → nic', rap.dlazdiceZRaportu(sum) === null);
+      /* Srolovaná kravata (PKT23, PKHVB09): tětiva přes list a roli je delší než čára od AI → platí čára od AI */
+      {
+        const mer = require(path.join(DIST, 'zkusebna/meritko.js'));
+        const f = png.novyObraz(400, 400); const mask = new Uint8Array(400 * 400);
+        for (let y = 0; y < 400; y++) for (let x = 100; x < 300; x++) mask[y * 400 + x] = 1;
+        const m = mer.zmerMeritko(f, mask, [100 / 400, 300 / 400, 200 / 400, 300 / 400], 7, 'list');
+        ok('  srolovaná kravata: šířka listu z čáry od AI, ne přes roli', !!m && Math.abs(m.bodu - 100) < 2 && Math.abs(m.uhel) < 0.05,
+          m ? `${Math.round(m.bodu)} bodů, úhel ${m.uhel.toFixed(2)}` : 'nic');
+      }
       /* Kapesníček jiné barvy pod motýlkem (PMKV92): krémová plocha, bordó motýlek s puntíky */
       const lat = require(path.join(DIST, 'zkusebna/latka.js'));
       const f = png.novyObraz(300, 300);

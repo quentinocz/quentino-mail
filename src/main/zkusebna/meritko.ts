@@ -152,6 +152,16 @@ export function zmerMeritko(
     }
   }
   if (nej.delka < delkaAi * 0.6 || nej.delka > delkaAi * 1.3) return zAi();
+  /*
+   * Směr listu musí zhruba sedět s čárou od AI (ta vede napříč listem).
+   * U srolované kravaty (PKT23) se nejkratší tětiva chytila přes list
+   * a roli — list vyšel skoro vodorovně, výřez otočený o 60° a buldočci
+   * na modelu leželi na boku. Pak platí čára od AI.
+   */
+  const rozdil = Math.abs(((-nej.uhel - zAi().uhel) % Math.PI + Math.PI * 1.5) % Math.PI - Math.PI / 2);
+  if (rozdil > 0.45) return zAi();
+  /* Tětiva o hodně delší než čára od AI vede i přes roli srolované kravaty (PKHVB09: 748 bodů místo 615) */
+  if (druh === 'list' && nej.delka > delkaAi * 1.12) return zAi();
   return {
     bodyNaCm: nej.delka / cm, bodu: nej.delka,
     /* Osa pruhu je kolmo na nejkratší tětivu (cos a, sin a) → (−sin a, cos a) */
