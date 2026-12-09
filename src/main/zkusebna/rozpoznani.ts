@@ -12,7 +12,8 @@ import * as obrazky from './obrazky';
 import { ROH_SABLONY, Rozmer, fotkyProduktu, nahraneLatky, rozmerProduktu, stahniFotku, textSady } from './produkty';
 import { Mereni, latkaZListu, maskaVyrobku, vyrizniOtocene, zmerMeritko } from './meritko';
 import { poSkupinach } from './vykresleni';
-import { hotovaDlazdice, vyrovnejSvetlo } from './latka';
+import { hotovaDlazdice, vyrovnejSvetlo, zvetsiVProduktu } from './latka';
+import { dlazdiceZRaportu } from './raport';
 
 /**
  * Rozpoznání produktu z fotek — co na nich je a kde je rovná látka.
@@ -96,7 +97,8 @@ const FOTEK = 6;
  * průsvitných dvojníků) — u kravaty se při „Vykreslit znovu" přečte znovu.
  */
 /* 4 (8. 12.): látka jako dlaždice podle raportu (raport.ts) */
-export const VERZE = 4;
+/* 5 (9. 12.): směr a šířka srolované kravaty podle čáry od AI, raport i z většího výřezu */
+export const VERZE = 5;
 
 type Zeptej = (fotky: { b64: string; mime: string }[], text: string) => Promise<{ text: string; model: string }>;
 
@@ -350,12 +352,12 @@ function nahled(o: Obraz, strana = 96): string {
 }
 
 /** Dlaždice z výřezu: zmenší se na rozumnou velikost a zrcadlí, aby navazovala. */
-function dlazdice(vyrez: Obraz, cm: number, raport = true): { obraz: Obraz; cm: number } {
+function dlazdice(vyrez: Obraz, cm: number, raport = true): { obraz: Obraz; cm: number; raport: boolean } {
   /* Stejně jako u výřezu bez AI: vyrovnat světlo z fotky a prolnout bez švů (latka.ts) */
   const rovny = vyrovnejSvetlo(vyrez);
   /* Přesný raport látky (raport.ts), jinak celé motivy (buldočci), jinak prolnutí */
-  const { dlazdice: hotova, podil } = hotovaDlazdice(rovny, raport);
-  return { obraz: hotova, cm: Math.round(cm * podil * 100) / 100 };
+  const { dlazdice: hotova, podil, zpusob } = hotovaDlazdice(rovny, raport);
+  return { obraz: hotova, cm: Math.round(cm * podil * 100) / 100, raport: zpusob === 'raport' };
 }
 
 /**
@@ -574,7 +576,24 @@ async function latkaKusu(
       };
     } catch { /* nedokreslilo se — zůstane výřez z fotky */ }
   }
-  const d = dlazdice(vyrez, cm || 2.8, typ !== 'ksandy');
+  let d = dlazdice(vyrez, cm || 2.8, typ !== 'ksandy');
+  /*
+   * Kravata, kde se z pruhu podél listu raport nenašel (řídký vzor, list
+   * krátký nebo otočený): zkusí se větší rovný výřez kolem místa měření,
+   * kam až sahá výrobek. Prolnutá dlaždice dělá švy a dvojníky (PKT23,
+   * Patrik 9. 12.: „ať dám s AI nebo bez AI, tak to nesedí").
+   */
+  if (!d.raport && m && typ === 'kravata') {
+    const strana = Math.round(m.bodu * 0.4);
+    const start = { x: Math.round(m.stred.x - strana / 2), y: Math.round(m.stred.y - strana / 2), w: strana, h: strana };
+    if (start.x >= 0 && start.y >= 0 && start.x + strana <= fotka.sirka && start.y + strana <= fotka.vyska) {
+      const v = zvetsiVProduktu(maska, fotka.sirka, fotka.vyska, start);
+      if (v.w * v.h > start.w * start.h * 1.3) {
+        const r = dlazdiceZRaportu(vyrovnejSvetlo(px.vyrizniObdelnik(fotka, v)));
+        if (r) d = { obraz: r.obraz, cm: Math.round((v.w / m.bodyNaCm) * r.podil * 100) / 100, raport: true };
+      }
+    }
+  }
   return {
     hex: hex || prumerna, vzorek: `data:image/png;base64,${uloz(d.obraz).toString('base64')}`, vzorekCm: d.cm, zdroj: 'fotka',
     vyrez: nahledVyrezu, mira, kontrolaMeritka: m ? kontrolaMeritka(fotka, m, d.obraz, d.cm) : undefined

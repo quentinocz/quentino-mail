@@ -748,8 +748,8 @@ export function najdiLatku(
   return { obraz: dlazdice, cm, hex: rgbNaHex(prumernaBarva(vyrovnany)), jistota, popis: nej.k.popis, kde: { foto: nej.k.foto, ...kde } };
 }
 
-/** Obdélník zvětšený na všechny strany, dokud leží celý na výrobku (maska 255 = výrobek). */
-function zvetsiVProduktu(maska: Uint8Array, W: number, H: number, r: Obd): Obd {
+/** Obdélník zvětšený na všechny strany, dokud leží celý na výrobku (maska nenulová = výrobek). */
+export function zvetsiVProduktu(maska: Uint8Array, W: number, H: number, r: Obd): Obd {
   let { x, y, w, h } = r;
   const krok = Math.max(2, Math.round(Math.min(W, H) / 150));
   const plny = (x0: number, y0: number, x1: number, y1: number) => {
@@ -857,21 +857,21 @@ export function bezSvu(o: Obraz): Obraz {
  * motivy na podkladu), jinak prolnutím bez švů. Nejvýš 200 bodů; podil =
  * kolik šířky výřezu dlaždice ukazuje (kvůli centimetrům).
  */
-export function hotovaDlazdice(vyrovnany: Obraz, raport = true): { dlazdice: Obraz; podil: number } {
+export function hotovaDlazdice(vyrovnany: Obraz, raport = true): { dlazdice: Obraz; podil: number; zpusob: 'raport' | 'motivy' | 'prolnuti' } {
   /*
    * Nejdřív přesný raport látky (raport.ts): dlaždice složená z mediánu
    * všech opakování, navazuje sama. Kšandy ne — proužky se opakují jen
    * jedním směrem a mají vlastní cestu (ksandyfoto).
    */
   const r = raport ? dlazdiceZRaportu(vyrovnany) : null;
-  if (r) return { dlazdice: r.obraz, podil: r.podil };
+  if (r) return { dlazdice: r.obraz, podil: r.podil, zpusob: 'raport' };
   const zMotivu = dlazdiceZMotivu(vyrovnany);
   const zaklad = zMotivu ? zMotivu.obraz : vyrovnany;
   const k = Math.min(1, 200 / Math.max(zaklad.sirka, zaklad.vyska));
   const mensi = k < 1
     ? prevzorkuj(zaklad, Math.max(4, Math.round(zaklad.sirka * k)), Math.max(4, Math.round(zaklad.vyska * k)))
     : zaklad;
-  return zMotivu ? { dlazdice: mensi, podil: zMotivu.podil } : { dlazdice: bezSvu(mensi), podil: 1 };
+  return zMotivu ? { dlazdice: mensi, podil: zMotivu.podil, zpusob: 'motivy' } : { dlazdice: bezSvu(mensi), podil: 1, zpusob: 'prolnuti' };
 }
 
 /**

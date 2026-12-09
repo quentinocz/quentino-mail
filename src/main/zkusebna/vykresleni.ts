@@ -1081,17 +1081,25 @@ async function vykresliKusNaPostave(
    * S AI přípravou se přečte znovu příprava (levné čtení fotek). Dřív se
    * to dělo až za kreslením vzorkem, takže vzorek se nikdy neobnovil.
    */
+  /*
+   * Patrik, 9. 12. (PKT23 pořád se starou dlaždicí i po nové verzi):
+   * podmínka „jen starší verze přípravy" nestačila — příprava mohla
+   * proběhnout se starým kódem a mít už novou verzi. „Vykreslit znovu"
+   * u kravaty kreslené vzorkem proto přečte látku vždycky (jedno čtení
+   * fotek, haléře). A když se to nepovede, napíše se proč — dřív to
+   * tiše kreslilo se starou látkou.
+   */
+  let varovaniLatky = '';
   if (zpusob === 'vzorek' && moznosti.nahradit && cast < 0 && !moznosti.fotky && !fotkyNaZkousku
     && row.ai && (druh === 'kravata' || druh === 'pletena' || druh === 'regata')) {
     try {
-      const { rozpoznej, VERZE } = await import('./rozpoznani');
-      if ((row.ai.verze ?? 1) < VERZE) {
-        await rozpoznej(kod, { dokreslit: false });
-        row = store.produktyRows().find(one => one.kod === kod) ?? row;
-        kus = kusZRadku(row) ?? kus;
-      }
+      const { rozpoznej } = await import('./rozpoznani');
+      await rozpoznej(kod, { dokreslit: false });
+      row = store.produktyRows().find(one => one.kod === kod) ?? row;
+      kus = kusZRadku(row) ?? kus;
     } catch (e: any) {
       console.warn(`[kabina] ${kod}: příprava látky selhala — kreslí se se starou`, e?.message ?? e);
+      varovaniLatky = `Látku se nepodařilo z fotek přečíst znovu (${String(e?.message ?? e).slice(0, 120)}) — kreslí se se starou.`;
     }
   }
   if (!row.ai && moznosti.nahradit && cast < 0 && zpusob === 'vzorek' && !moznosti.fotky && !fotkyNaZkousku) {
@@ -1108,6 +1116,7 @@ async function vykresliKusNaPostave(
       }
     } catch (e: any) {
       console.warn(`[kabina] ${kod}: vzorek z fotek se nepřečetl`, e?.message ?? e);
+      varovaniLatky = `Vzorek se nepodařilo z fotek přečíst znovu (${String(e?.message ?? e).slice(0, 120)}) — kreslí se se starým.`;
     }
   }
   if (zpusob === 'vzorek' && kus.vzorek) {
@@ -1116,7 +1125,7 @@ async function vykresliKusNaPostave(
     /* Měřítko produktu patří hlavnímu kusu; kus sady má vlastní (vzorekCm) — jako v sablonouSLatkou */
     const vzorkem = vzorkemVeVyrezu(tvarV, kus, cast < 0 ? (row.meritko ?? 1) : 1, naCm * (r.W / r.w));
     const hotovy = kovV ? px.slozeni([{ obraz: vzorkem }, { obraz: kovV }], r.W, r.H) : vzorkem;
-    return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, '', 'vzorek', moznosti);
+    return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, varovaniLatky, 'vzorek', moznosti);
   }
 
   /*
