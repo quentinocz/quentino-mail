@@ -3147,6 +3147,14 @@ console.log('\nskript pro e-shop');
       }
       const kv = lat.kapesnicekVedle(f, '#362528');
       ok('  kapesníček jiné barvy vedle motýlku se najde (krémový)', !!kv && parseInt(kv.hex.slice(1, 3), 16) > 220 && parseInt(kv.hex.slice(5, 7), 16) < 215, kv ? kv.hex : 'nic');
+      const bk = lat.bezKapesnicku(f, '#362528');
+      let bileKap = 0; let tmaveMot = 0;
+      if (bk) for (let y = 0; y < 300; y++) for (let x = 0; x < 300; x++) {
+        const i = (y * 300 + x) * 4;
+        if (y > 220 && y < 270 && x > 40 && x < 260 && bk.body[i] > 250 && bk.body[i + 2] > 250) bileKap++;
+        if (y > 60 && y < 180 && x > 40 && x < 260 && bk.body[i] < 80) tmaveMot++;
+      }
+      ok('  fotka sady bez kapesníčku: krémová plocha bílá, motýlek zůstane', !!bk && bileKap > 50 * 210 * 0.95 && tmaveMot > 120 * 220 * 0.8, `${bileKap} · ${tmaveMot}`);
       const stejny = png.novyObraz(300, 300);
       for (let i = 0; i < stejny.body.length; i += 4) { const p = i / 4; const y = Math.floor(p / 300); const c = y > 40 && y < 280 ? [54, 37, 40] : [255, 255, 255]; stejny.body[i] = c[0]; stejny.body[i + 1] = c[1]; stejny.body[i + 2] = c[2]; stejny.body[i + 3] = 255; }
       ok('  kapesníček z téže látky → nic', lat.kapesnicekVedle(stejny, '#362528') === null);

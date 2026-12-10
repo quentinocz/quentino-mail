@@ -1131,7 +1131,7 @@ export const __test = { pasky, hodnoceni, barvaZNazvu, bezSvu, vyrovnejSvetlo, z
  */
 export function prumerHex(o: Obraz): string { return rgbNaHex(prumernaBarva(o)); }
 
-export function kapesnicekVedle(foto: Obraz, hlavniHex: string, latkaHex = ''): { hex: string; podil: number } | null {
+export function kapesnicekVedle(foto: Obraz, hlavniHex: string, latkaHex = ''): { hex: string; podil: number; maska: Uint8Array; sirka: number; vyska: number } | null {
   if (!/^#[0-9a-f]{6}$/i.test(hlavniHex)) return null;
   const m = zmensi(foto, Math.max(1, Math.round(foto.sirka / 300)));
   const { sirka: W, vyska: H } = m;
@@ -1200,5 +1200,49 @@ export function kapesnicekVedle(foto: Obraz, hlavniHex: string, latkaHex = ''): 
   const od = (hex: string) => { const [r, g, b] = hexNaRgb(hex); return Math.abs(barva[0] - r) + Math.abs(barva[1] - g) + Math.abs(barva[2] - b); };
   if (od(hlavniHex) < 300) return null;
   if (/^#[0-9a-f]{6}$/i.test(latkaHex) && od(latkaHex) < 200) return null;
-  return { hex: rgbNaHex(barva), podil };
+  const maska = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) if (znacka[i] === nejZnacka) maska[i] = 1;
+  return { hex: rgbNaHex(barva), podil, maska, sirka: W, vyska: H };
+}
+
+/**
+ * Fotka sady bez kapesníčku jiné barvy (PMKV92, Patrik 10. 12.: bordó
+ * motýlek leží na krémovém kapesníčku a výřez od AI měl kolem křídel
+ * šedokrémový lem). Plocha kapesníčku se přebarví na bílé pozadí a motýlek
+ * se pak vyřízne z fotky jako samotný — bez AI. Null, když tam jiný
+ * kapesníček není.
+ */
+export function bezKapesnicku(foto: Obraz, hlavniHex: string, latkaHex = ''): Obraz | null {
+  const k = kapesnicekVedle(foto, hlavniHex, latkaHex);
+  if (!k) return null;
+  const { sirka: w, vyska: h, maska } = k;
+  /* O bod rozšířit — přechod kapesníčku do pozadí a stín pod motýlkem */
+  const siroka = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!maska[y * w + x]) continue;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const xx = x + ox; const yy = y + oy;
+      if (xx >= 0 && yy >= 0 && xx < w && yy < h) siroka[yy * w + xx] = 1;
+    }
+  }
+  const [kr, kg, kb] = hexNaRgb(k.hex);
+  const [hr, hg, hb] = hexNaRgb(hlavniHex);
+  const out = novyObraz(foto.sirka, foto.vyska);
+  out.body.set(foto.body);
+  for (let y = 0; y < foto.vyska; y++) {
+    const my = Math.min(h - 1, Math.floor(y * h / foto.vyska));
+    for (let x = 0; x < foto.sirka; x++) {
+      const mx = Math.min(w - 1, Math.floor(x * w / foto.sirka));
+      if (!siroka[my * w + mx]) continue;
+      const i = (y * foto.sirka + x) * 4;
+      /* V rozšířeném pásu jen body bližší kapesníčku než motýlku */
+      if (!maska[my * w + mx]) {
+        const dk = Math.abs(foto.body[i] - kr) + Math.abs(foto.body[i + 1] - kg) + Math.abs(foto.body[i + 2] - kb);
+        const dh = Math.abs(foto.body[i] - hr) + Math.abs(foto.body[i + 1] - hg) + Math.abs(foto.body[i + 2] - hb);
+        if (dk >= dh) continue;
+      }
+      out.body[i] = 255; out.body[i + 1] = 255; out.body[i + 2] = 255; out.body[i + 3] = 255;
+    }
+  }
+  return out;
 }

@@ -2,7 +2,7 @@ import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
 import { konceKsand, kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, pasky, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
 import { KoncovkaZFotky, bezLatkyPodKoncovkou, koncovkyZFotky, orizniPruh, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
-import { barvaZNazvu, hexNaRgb, najdiLatku, rozdilBarev } from './latka';
+import { barvaZNazvu, bezKapesnicku, hexNaRgb, najdiLatku, rozdilBarev } from './latka';
 import { kapesnicekNaKarte, kapesnicekZRohu } from './kapesnicek';
 import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
 import { Obraz, nacti, novyObraz, uloz } from './png';
@@ -1186,6 +1186,21 @@ async function vykresliKusNaPostave(
     const k = Math.min(1, 1024 / Math.max(one.obraz.sirka, one.obraz.vyska));
     return k < 1 ? px.prevzorkuj(one.obraz, Math.round(one.obraz.sirka * k), Math.round(one.obraz.vyska * k)) : one.obraz;
   });
+  /*
+   * Kapesníček sady ze stejné látky jako motýlek (PMKVB „včetně
+   * kapesníčku", Patrik 10. 12.: špička napůl vzorovaná, napůl šedá).
+   * Na fotce sady leží složený pod motýlkem a „špička" z ní vyřezaná
+   * chytila kus přehybu ve stínu. Látku známe — tvar šablony a vzorek.
+   */
+  if (zpusob === 'fotka' && druh === 'kapesnicek' && cast >= 0 && kus.vzorek
+    && /^#[0-9a-f]{6}$/i.test(kus.hex ?? '') && /^#[0-9a-f]{6}$/i.test(row.hex ?? '')
+    && rozdilBarev(hexNaRgb(kus.hex), hexNaRgb(row.hex)) < 60) {
+    const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
+    const kovV = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
+    const vzorkem = vzorkemVeVyrezu(tvarV, kus, 1, naCm * (r.W / r.w));
+    const hotovy = kovV ? px.slozeni([{ obraz: vzorkem }, { obraz: kovV }], r.W, r.H) : vzorkem;
+    return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy, '', 'vzorek', moznosti);
+  }
   if (zpusob === 'fotka' && druh === 'kapesnicek') {
     /* Složený na kartičce (KKDS): skutečný tvar z fotky; kapsa šablony ho ořízne zespodu (vrstva saka je nad ním jen u kapsy) */
     const karta = cast < 0 ? kapesnicekNaKarte(tvarVyrezu, cele) : null;
@@ -1255,6 +1270,16 @@ async function vykresliKusNaPostave(
       const ocistene = cele.map(f => bezPasku(f)).filter((one): one is Obraz => !!one);
       const zBezPasku = ocistene.length ? motylekZFotky(ocistene, tvarVyrezu) : null;
       if (zBezPasku && drsnostObrysu(zBezPasku).drsnost <= 0.012) primo = zBezPasku;
+    }
+    /*
+     * Motýlek ležící na kapesníčku jiné barvy (PMKV92, Patrik 10. 12.:
+     * krémový lem kolem křídel z výřezu AI). Kapesníček se z fotky
+     * přebarví na pozadí a motýlek se vyřízne přímo — bez AI a bez lemu.
+     */
+    if (!primo && sada && (row.casti ?? []).some(one => one.typ === 'kapesnicek') && /^#[0-9a-f]{6}$/i.test(kus.hex ?? '')) {
+      const bezKap = cele.map(f => bezKapesnicku(f, kus.hex)).filter((one): one is Obraz => !!one);
+      const zBezKap = bezKap.length ? motylekZFotky(bezKap, tvarVyrezu) : null;
+      if (zBezKap && drsnostObrysu(zBezKap).drsnost <= 0.012) primo = zBezKap;
     }
     if (!primo && (sada || row.ai)) {
       /* Motýlek ze sady: výřez z místa, kde ho na fotce našla AI (sám, bez kšand a kapesníčku kolem) */
