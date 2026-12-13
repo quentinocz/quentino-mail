@@ -1215,16 +1215,31 @@ export function kapesnicekVedle(foto: Obraz, hlavniHex: string, latkaHex = ''): 
 export function bezKapesnicku(foto: Obraz, hlavniHex: string, latkaHex = ''): Obraz | null {
   const k = kapesnicekVedle(foto, hlavniHex, latkaHex);
   if (!k) return null;
-  const { sirka: w, vyska: h, maska } = k;
-  /* O bod rozšířit — přechod kapesníčku do pozadí a stín pod motýlkem */
-  const siroka = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (!maska[y * w + x]) continue;
-    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-      const xx = x + ox; const yy = y + oy;
-      if (xx >= 0 && yy >= 0 && xx < w && yy < h) siroka[yy * w + xx] = 1;
+  const { sirka: w, vyska: h } = k;
+  /*
+   * Jen „tělo" kapesníčku: maska se otevře (zúží a zase rozšíří), takže
+   * tenké krémové čáry, které s ní souvisí — béžový lem po kraji křídel
+   * a proužky na uzlíku PMKV92 — zůstanou motýlku. Dřív se přebarvily
+   * s kapesníčkem a motýlek přišel o uzel (Patrik, 13. 12.).
+   */
+  const r = Math.max(2, Math.round(Math.min(w, h) * 0.025));
+  const kolem = (m: Uint8Array, polomer: number, vse: boolean) => {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = vse ? 1 : 0;
+      for (let oy = -polomer; oy <= polomer && (vse ? v : !v); oy++) for (let ox = -polomer; ox <= polomer; ox++) {
+        const xx = x + ox; const yy = y + oy;
+        const z = xx >= 0 && yy >= 0 && xx < w && yy < h ? m[yy * w + xx] : 0;
+        if (vse && !z) { v = 0; break; }
+        if (!vse && z) { v = 1; break; }
+      }
+      out[y * w + x] = v;
     }
-  }
+    return out;
+  };
+  const maska = kolem(kolem(k.maska, r, true), r, false);
+  /* O bod rozšířit — přechod kapesníčku do pozadí a stín pod motýlkem */
+  const siroka = kolem(maska, 1, false);
   const [kr, kg, kb] = hexNaRgb(k.hex);
   const [hr, hg, hb] = hexNaRgb(hlavniHex);
   const out = novyObraz(foto.sirka, foto.vyska);

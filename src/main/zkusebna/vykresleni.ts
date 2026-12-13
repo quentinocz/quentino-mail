@@ -2404,8 +2404,10 @@ export function motylekZFotky(fotky: Obraz[], sablona: Obraz, klic?: Klic): Obra
    * (zaoblené rohy, mírně prohnutý konec), trochu rozšířeným, ať se
    * skutečný tvar nezmenší.
    */
+  /* Jen když křídlo opravdu sahá k okraji fotky — celé křídlo (PMKV92) se tvarem šablony neořezává, vyšlo by hranaté */
+  const uriznute = o.x <= ram + 2 || o.x + o.w >= f.sirka - ram - 2;
   const rozsirena = px.rozsir(ms, W, H, Math.max(1, Math.round(t.w * 0.025)));
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  if (uriznute) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const rel = Math.abs(x + 0.5 - (t.x + t.w / 2)) / (t.w / 2);
     if (rel < 0.6) continue;
     const i = y * W + x;
