@@ -2006,7 +2006,7 @@ export function bezStinu(f: Obraz, maska: Uint8Array, kresba = false): Uint8Arra
   const o = px.okraje(maska, w, h);
   if (!o.w || !o.h) return maska;
   /* Kresba od AI na klíči: stín bývá široký měkký přechod (až pětina šířky) */
-  const D = Math.max(4, Math.round(o.w * (kresba ? 0.2 : 0.07)));
+  const D = Math.max(4, Math.round(o.w * (kresba ? 0.12 : 0.07)));
   const jas = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) jas[i] = 0.3 * body[i * 4] + 0.59 * body[i * 4 + 1] + 0.11 * body[i * 4 + 2];
   const sytost = (i: number) => Math.max(body[i * 4], body[i * 4 + 1], body[i * 4 + 2]) - Math.min(body[i * 4], body[i * 4 + 1], body[i * 4 + 2]);
@@ -2030,8 +2030,14 @@ export function bezStinu(f: Obraz, maska: Uint8Array, kresba = false): Uint8Arra
   const med = vzorky[vzorky.length >> 1];
   const tmavy = med < 110;
   /* U světlého kusu jen výrazně tmavší body — stínovaný záhyb bílé látky (kolem 170–210) zůstane */
-  /* Na kresbě od AI stín světlého kusu přechází do světla plynule — bere se až do 85 % jasu látky */
-  const mez = kresba ? med * 0.85 : Math.min(med - 22, med * 0.65);
+  /*
+   * Jen výrazně tmavší body než látka — i na kresbě od AI. Mez 85 % jasu
+   * (13. 12.) brala u matného bílého motýlku (PMSK56M) i jeho vlastní
+   * stínované okraje, výřez pak neprošel kontrolou tvaru a kreslila AI
+   * bez modrých pruhů. Stín od AI na klíči je tmavá zelená a ten pozná
+   * už zaplavení klíčem (poměr převahy k jasu).
+   */
+  const mez = Math.min(med - 22, med * 0.65);
   const stin = (i: number) => sytost(i) < 35 && zrnitost(i) < 7 && (tmavy || jas[i] < mez);
   const out = Uint8Array.from(maska);
   const hloubka = new Int32Array(w * h).fill(-1);

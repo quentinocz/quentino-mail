@@ -1514,8 +1514,9 @@ const vykresleniZkouska = async () => {
       if (naMot(x, y)) c = [244, 244, 246];
       else {
         const d = vzdal4(x, y);
-        if (d <= 20) { const v = 30 + (20 - d) * 8; c = [v, v, v]; }
-        else if (d <= 32) { const t = (d - 20) / 12; c = [Math.round(4 * t), Math.round(12 + 165 * t), Math.round(6 + 58 * t)]; }
+        /* Stín od AI na klíči: zelená tmavne až skoro do černé, u kusu tenký neutrálně tmavý pás */
+        if (d <= 4) { const v = 40 + (4 - d) * 10; c = [v, v, v]; }
+        else if (d <= 32) { const t = (d - 4) / 28; c = [Math.round(3 + 1 * t), Math.round(10 + 167 * t), Math.round(5 + 59 * t)]; }
       }
       fs4.body[i] = c[0]; fs4.body[i + 1] = c[1]; fs4.body[i + 2] = c[2];
     }
@@ -1526,6 +1527,29 @@ const vykresleniZkouska = async () => {
       if (zH.body[i] < 160) tmave += 1; else svetle += 1;
     }
     ok('  široká černošedá svatozář kolem bílého motýlku pryč', !!zH && tmave < svetle * 0.03 && svetle > 500, `${zH ? 'vyříznut' : 'nevzat'} · tmavých ${tmave} · světlých ${svetle}`);
+    /* Matný bílý motýlek se stínovanými okraji (PMSK56M, 13. 12.) se stínem od AI nesmí okousat — výřez musí projít */
+    const fs5 = png.novyObraz(420, 280);
+    for (let y = 0; y < 280; y++) for (let x = 0; x < 420; x++) {
+      const i = (y * 420 + x) * 4; fs5.body[i + 3] = 255;
+      let c = klic.rgb;
+      if (naMot(x, y)) {
+        const dx = Math.abs(x - 210); const kraj = Math.min(Math.abs(y - 140) / (20 + dx * 0.45), 1);
+        const v = Math.round(238 - 70 * kraj * kraj);
+        c = dx > 168 ? [24, 32, 74] : [v, v, v + 2];
+      } else {
+        const d = vzdal4(x, y);
+        if (d <= 24) { const t = d / 24; c = [Math.round(4 * t), Math.round(20 + 157 * t), Math.round(8 + 56 * t)]; }
+      }
+      fs5.body[i] = c[0]; fs5.body[i + 1] = c[1]; fs5.body[i + 2] = c[2];
+    }
+    const zM = vyk.motylekZFotky([fs5], tvarM, klic);
+    let pT5 = 0; let pZ5 = 0; let modre5 = 0;
+    if (zM) for (let i = 0; i < tvarM.body.length; i += 4) {
+      if (zM.body[i + 3] > 128 && zM.body[i + 2] - zM.body[i] > 25) modre5 += 1;
+      if (tvarM.body[i + 3] > 128) { pT5 += 1; if (zM.body[i + 3] > 128) pZ5 += 1; }
+    }
+    ok('  matný bílý motýlek se stínovanými okraji a modrými konci se vyřízne celý', !!zM && pZ5 > pT5 * 0.8 && modre5 > 30,
+      `${zM ? 'vyříznut' : 'nevzat'} · pokrytí ${pT5 ? Math.round(pZ5 / pT5 * 100) : 0} % · modrých ${modre5}`);
     ok('  zadání izolace chce klíčovací pozadí, ne bílé', /green \(#00B140\) chroma-key/.test(vyk.zadaniIzolace(['suspenders'], '', klic)) && !/white \(#FFFFFF\)/.test(vyk.zadaniIzolace(['suspenders'], '', klic)));
   }
 
