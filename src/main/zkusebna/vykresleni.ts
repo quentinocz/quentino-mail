@@ -2001,11 +2001,12 @@ export function opravPasky(o: Obraz, pasky: Uint8Array): number {
  * (hrana látky je skok), nejvýš do hloubky 7 % šířky kusu. Barevné body
  * (tmavě modrý lem) zůstanou.
  */
-export function bezStinu(f: Obraz, maska: Uint8Array): Uint8Array {
+export function bezStinu(f: Obraz, maska: Uint8Array, kresba = false): Uint8Array {
   const { sirka: w, vyska: h, body } = f;
   const o = px.okraje(maska, w, h);
   if (!o.w || !o.h) return maska;
-  const D = Math.max(4, Math.round(o.w * 0.07));
+  /* Kresba od AI na klíči: stín bývá široký měkký přechod (až pětina šířky) */
+  const D = Math.max(4, Math.round(o.w * (kresba ? 0.2 : 0.07)));
   const jas = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) jas[i] = 0.3 * body[i * 4] + 0.59 * body[i * 4 + 1] + 0.11 * body[i * 4 + 2];
   const sytost = (i: number) => Math.max(body[i * 4], body[i * 4 + 1], body[i * 4 + 2]) - Math.min(body[i * 4], body[i * 4 + 1], body[i * 4 + 2]);
@@ -2015,12 +2016,13 @@ export function bezStinu(f: Obraz, maska: Uint8Array): Uint8Array {
     let s = 0; let s2 = 0; let n = 0;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const xx = x + dx; const yy = y + dy;
-      if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      /* Jen body kusu — skok do (vymazaného) pozadí není zrnitost látky */
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h || !maska[yy * w + xx]) continue;
       const v = jas[yy * w + xx]; s += v; s2 += v * v; n += 1;
     }
-    return Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2));
+    return n ? Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2)) : 0;
   };
-  const vnitrek = px.zuz(maska, w, h, D);
+  const vnitrek = px.zuz(maska, w, h, Math.max(4, Math.round(o.w * 0.07)));
   const vzorky: number[] = [];
   for (let i = 0; i < vnitrek.length; i += 7) if (vnitrek[i]) vzorky.push(jas[i]);
   if (vzorky.length < 30) return maska;
@@ -2028,7 +2030,9 @@ export function bezStinu(f: Obraz, maska: Uint8Array): Uint8Array {
   const med = vzorky[vzorky.length >> 1];
   const tmavy = med < 110;
   /* U světlého kusu jen výrazně tmavší body — stínovaný záhyb bílé látky (kolem 170–210) zůstane */
-  const stin = (i: number) => sytost(i) < 35 && zrnitost(i) < 7 && (tmavy || jas[i] < Math.min(med - 22, med * 0.65));
+  /* Na kresbě od AI stín světlého kusu přechází do světla plynule — bere se až do 85 % jasu látky */
+  const mez = kresba ? med * 0.85 : Math.min(med - 22, med * 0.65);
+  const stin = (i: number) => sytost(i) < 35 && zrnitost(i) < 7 && (tmavy || jas[i] < mez);
   const out = Uint8Array.from(maska);
   const hloubka = new Int32Array(w * h).fill(-1);
   const fronta: number[] = [];
@@ -2092,7 +2096,15 @@ function masekMotylku(f: Obraz, klic?: Klic): Uint8Array[] {
        * lemu zešedl. Látku klíč nemá (klíč se volí co nejdál od barev
        * výrobku), takže se mezí 10 neokouše.
        */
-      if (pozadi[i] || klic.prevaha(body[i * 4], body[i * 4 + 1], body[i * 4 + 2]) <= 10) return;
+      if (pozadi[i]) return;
+      const r = body[i * 4]; const g = body[i * 4 + 1]; const b = body[i * 4 + 2];
+      const p = klic.prevaha(r, g, b);
+      /*
+       * Taky tmavý stín na klíči (13. 12.: bílé motýlky PMSK56M, PMKJ01,
+       * PMVZBA03 s černošedou svatozáří): skoro černá zelená má převahu
+       * jen pár bodů, ale v poměru k jasu je to pořád klíč.
+       */
+      if (p <= 10 && !(p > 2 && p / Math.max(1, r, g, b) > 0.3)) return;
       pozadi[i] = 1; fronta[konec++] = i;
     };
     for (let x = 0; x < w; x++) { pridej(x); pridej((h - 1) * w + x); }
@@ -2106,7 +2118,13 @@ function masekMotylku(f: Obraz, klic?: Klic): Uint8Array[] {
     }
     const m = new Uint8Array(w * h);
     for (let i = 0; i < m.length; i++) m[i] = pozadi[i] ? 0 : 255;
-    dokonci(bezStinu(f, m));
+    dokonci(bezStinu(f, m, true));
+    /*
+     * Kresba na klíči má jen masky podle klíče. Masky podle „barvy
+     * pozadí" braly i stín, který AI pod kus nakreslila — a protože tvarem
+     * víc připomínaly šablonu, vyhrály (černošedá svatozář, 13. 12.).
+     */
+    return out;
   }
   dokonci(maskaVyrobku(f, px.pozadiOdKraje(f)));
   const bg = px.barvyKraje(f).barvy[0];

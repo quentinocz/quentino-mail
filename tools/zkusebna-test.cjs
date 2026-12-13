@@ -1505,6 +1505,27 @@ const vykresleniZkouska = async () => {
     }
     ok('  šedý stín bez barvy klíče kolem bílého motýlku pryč, tmavě modrý lem a záhyb zůstanou',
       !!zT && sedeStiny < 40 && modre > 30 && zahyb > 200, `${zT ? 'vyříznut' : 'nevzat'} · šedých ${sedeStiny} · modrých ${modre} · záhybu ${zahyb}`);
+    /* Široká černošedá svatozář (PMSK56M, PMKJ01, PMVZBA03 — 13. 12.): tmavá zelená do černé a pak neutrální šedá do světla */
+    const fs4 = png.novyObraz(420, 280);
+    const vzdal4 = (x, y) => { for (let d = 0; d <= 34; d += 1) for (const [dx, dy] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, -d], [d, -d], [-d, d]]) if (naMot(x + dx, y + dy)) return d; return 99; };
+    for (let y = 0; y < 280; y++) for (let x = 0; x < 420; x++) {
+      const i = (y * 420 + x) * 4; fs4.body[i + 3] = 255;
+      let c = klic.rgb;
+      if (naMot(x, y)) c = [244, 244, 246];
+      else {
+        const d = vzdal4(x, y);
+        if (d <= 20) { const v = 30 + (20 - d) * 8; c = [v, v, v]; }
+        else if (d <= 32) { const t = (d - 20) / 12; c = [Math.round(4 * t), Math.round(12 + 165 * t), Math.round(6 + 58 * t)]; }
+      }
+      fs4.body[i] = c[0]; fs4.body[i + 1] = c[1]; fs4.body[i + 2] = c[2];
+    }
+    const zH = vyk.motylekZFotky([fs4], tvarM, klic);
+    let tmave = 0; let svetle = 0;
+    if (zH) for (let i = 0; i < zH.body.length; i += 4) {
+      if (zH.body[i + 3] < 128) continue;
+      if (zH.body[i] < 160) tmave += 1; else svetle += 1;
+    }
+    ok('  široká černošedá svatozář kolem bílého motýlku pryč', !!zH && tmave < svetle * 0.03 && svetle > 500, `${zH ? 'vyříznut' : 'nevzat'} · tmavých ${tmave} · světlých ${svetle}`);
     ok('  zadání izolace chce klíčovací pozadí, ne bílé', /green \(#00B140\) chroma-key/.test(vyk.zadaniIzolace(['suspenders'], '', klic)) && !/white \(#FFFFFF\)/.test(vyk.zadaniIzolace(['suspenders'], '', klic)));
   }
 
