@@ -348,8 +348,47 @@ export async function getMessageFull(dbId: number): Promise<MessageFull> {
     bodyText: row.body_text,
     attachments: atts,
     detectedLang: row.detected_lang,
-    translationCz: row.translation_cz
+    translationCz: row.translation_cz,
+    replyTo: row.reply_to || undefined,
+    replyTarget: komuOdpovedet(row)
   };
+}
+
+/**
+ * Komu jde odpověď (Patrik, 14. 12.: „když dám odpovědět na mail
+ * s přijatou objednávkou, mělo by se odpovídat zákazníkovi, ne na
+ * info@quentino.cz").
+ *
+ * `replyAddress` (formmail.ts) byl napsaný už v srpnu, ale do zprávy se
+ * nikdy nepředal — odpověď šla vždycky na `From`. Potvrzení objednávky
+ * posílá e-shop z naší adresy (často s Reply-To zase na nás) zákazníkovi
+ * a my máme kopii. Když tedy odpověď míří na naši vlastní adresu nebo
+ * doménu, patří zákazníkovi: prvnímu cizímu příjemci zprávy.
+ */
+export function komuOdpovedet(row: {
+  from_addr?: string | null; from_name?: string | null; reply_to?: string | null;
+  to_addr?: string | null; cc?: string | null; subject?: string | null;
+  body_text?: string | null; body_html?: string | null;
+}, vlastni?: string[]): NonNullable<MessageFull['replyTarget']> {
+  const cil = replyAddress({
+    fromAddr: row.from_addr, fromName: row.from_name, replyTo: row.reply_to,
+    subject: row.subject, bodyText: row.body_text, bodyHtml: row.body_html
+  });
+  const form = cil.source === 'formulář' ? formContact({ fromAddr: row.from_addr, subject: row.subject, bodyText: row.body_text, bodyHtml: row.body_html }) : null;
+  const vysledek = { address: cil.address, name: cil.name, source: cil.source as string, phone: form?.phone ?? '', form: form?.form ?? '' };
+  const nase = (vlastni ?? (getDb().prepare('SELECT email FROM accounts').all() as { email: string }[]).map(one => one.email))
+    .map(one => (one ?? '').toLowerCase().trim()).filter(Boolean);
+  const domeny = new Set(nase.map(one => one.split('@')[1]).filter(Boolean));
+  const jeNase = (a: string) => {
+    const x = a.toLowerCase().trim();
+    return nase.includes(x) || domeny.has(x.split('@')[1] ?? '');
+  };
+  if (cil.source !== 'formulář' && jeNase(vysledek.address)) {
+    const prijemci = [row.to_addr, row.cc].join(',').split(',').map(one => one.trim()).filter(Boolean);
+    const zakaznik = prijemci.find(one => !jeNase(one));
+    if (zakaznik) return { address: zakaznik, name: '', source: 'příjemce', phone: '', form: '' };
+  }
+  return vysledek;
 }
 
 async function fetchAndStoreFull(row: any): Promise<void> {

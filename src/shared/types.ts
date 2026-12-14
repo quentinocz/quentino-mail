@@ -146,7 +146,7 @@ export interface MessageFull extends MessageHeader {
   replyTarget?: {
     address: string;
     name: string;
-    /** `reply-to` · `formulář` · `odesílatel` — do popisku v rozhraní */
+    /** `reply-to` · `formulář` · `příjemce` (naše potvrzení zákazníkovi) · `odesílatel` — do popisku v rozhraní */
     source: string;
     /** Telefon, který zákazník do formuláře napsal */
     phone: string;

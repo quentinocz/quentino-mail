@@ -447,7 +447,9 @@ export default function MessageView(p: Props) {
                   <small>
                     {target.source === 'formulář'
                       ? ` — adresa ze zprávy${target.form ? `, formulář „${target.form}"` : ''}`
-                      : ' — odesílatel si přeje odpověď sem'}
+                      : target.source === 'příjemce'
+                        ? ' — zákazník, kterému e-shop zprávu poslal'
+                        : ' — odesílatel si přeje odpověď sem'}
                   </small>
                 </span>
               </div>

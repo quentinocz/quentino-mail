@@ -16,7 +16,7 @@ import {
 import { searchProducts, refreshFeed, feedStatus, listProducts, productFacets,
   productDetail, findByCode, suggestForStockin, productCodes, refreshStock, stockSyncedAt } from './products';
 import { searchContacts } from './contacts';
-import { getSyncConfig, saveSyncConfig, runSync, pushVouchersSoon, syncVouchersNow } from './appsync';
+import { getSyncConfig, saveSyncConfig, runSync, pushVouchersSoon, syncVouchersNow, syncVouchersCloud } from './appsync';
 import * as live from './live';
 import * as shoot from './shoot';
 import { openToolWindow, closeToolWindow, toolWindowOpen, openTools, takeToolArg,
@@ -388,7 +388,7 @@ export function registerIpc() {
    * někdo čeká na kódy z druhého zařízení, je lepší mít tlačítko než hádat,
    * jestli se něco děje. (Rychlost dodání souboru řídí cloud, ne my.)
    */
-  handle('vouchers:sync', () => { syncVouchersNow(); return listTemplates(); });
+  handle('vouchers:sync', async () => { syncVouchersNow(); await syncVouchersCloud(); return listTemplates(); });
   handle('vouchers:clashes', () => listClashes());
   handle('vouchers:clearClash', (id: string, code: string) => clearClash(id, code));
   /** Odebere kód ze šablony a rovnou z něj vysází PDF do přílohy */

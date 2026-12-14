@@ -467,3 +467,6 @@ export function syncStav(): { zapnuto: boolean; kdy: string; pripraveno: boolean
 export function zapniSync(zapnout: boolean): void {
   setSetting('zkSyncZapnuto', zapnout ? '1' : '0');
 }
+
+/** Soukromý kbelík pro další synchronizace (poukazy) — stejné stahování a nahrávání. */
+export { stahni as stahniZPrace, nahraj as nahrajDoPrace };

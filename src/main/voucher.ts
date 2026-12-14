@@ -2,6 +2,7 @@ import { BrowserWindow, app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { getSetting } from './db';
+import { listAccounts } from './accounts';
 import type { VoucherSpec, MailLang } from '../shared/types';
 
 /**
@@ -106,10 +107,45 @@ function fontFaces(): string {
   return out.join('\n');
 }
 
+/**
+ * Logo s neprůhledným světlým pozadím (typicky logo podpisu jako JPEG/PNG
+ * na bílé). Přebarvení na bílou by z něj udělalo bílý obdélník — takové se
+ * jen převrátí (bílé pozadí zčerná do černého poukazu, tmavé písmo zbělá).
+ */
+let logoSPozadim = false;
+function maSvetlePozadi(p: string): boolean {
+  try {
+    const { nativeImage } = require('electron') as typeof import('electron');
+    if (!nativeImage) return false;
+    const img = nativeImage.createFromPath(p);
+    const { width: w, height: h } = img.getSize();
+    if (!w || !h) return false;
+    const bmp = img.toBitmap();
+    /* Rohy: BGRA */
+    const roh = (x: number, y: number) => {
+      const i = (y * w + x) * 4;
+      return bmp[i + 3] > 200 && bmp[i] > 200 && bmp[i + 1] > 200 && bmp[i + 2] > 200;
+    };
+    return roh(0, 0) && roh(w - 1, 0) && roh(0, h - 1) && roh(w - 1, h - 1);
+  } catch {
+    return false;
+  }
+}
+
 /** Logo jako data URL, aby se do PDF vysadilo bez síťového požadavku. */
 function logoDataUrl(): string | null {
-  const p = getSetting('voucherLogo', '') ?? '';
+  /*
+   * Patrik, 14. 12.: „v poukazech je nahoře vpravo místo loga jen nápis
+   * quentino". Logo poukazu je zvláštní nastavení, které na tomhle Macu
+   * nebylo vyplněné (nebo soubor zmizel) — pak se vezme logo z podpisu
+   * e-mailového účtu, které tu je skoro vždycky. Nápis až když není nic.
+   */
+  let p = getSetting('voucherLogo', '') ?? '';
+  if (!p || !fs.existsSync(p)) {
+    try { p = listAccounts().find(one => one.logoPath)?.logoPath ?? ''; } catch { p = ''; }
+  }
   if (!p || !fs.existsSync(p)) return null;
+  logoSPozadim = maSvetlePozadi(p);
   try {
     const ext = path.extname(p).toLowerCase();
     const mime = ext === '.svg' ? 'image/svg+xml' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png';
@@ -162,6 +198,7 @@ export function voucherHtml(spec: VoucherSpec, code: string): string {
     text-transform: uppercase; color: rgba(255,255,255,0.55);
   }
   .logo { max-height: 20pt; max-width: 110pt; filter: brightness(0) invert(1); opacity: 0.92; }
+  .logo.s-pozadim { filter: grayscale(1) invert(1) contrast(1.4); }
   .wordmark { font-size: 10pt; font-weight: 600; letter-spacing: 0.38em; text-transform: uppercase; }
 
   .middle { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 14pt 0; }
@@ -199,7 +236,7 @@ export function voucherHtml(spec: VoucherSpec, code: string): string {
   <div class="sheet">
     <div class="top">
       <div class="eyebrow">${esc(t.tagline)}</div>
-      ${logo ? `<img class="logo" src="${logo}" alt="">` : '<div class="wordmark">Quentino</div>'}
+      ${logo ? `<img class="logo${logoSPozadim ? ' s-pozadim' : ''}" src="${logo}" alt="">` : '<div class="wordmark">Quentino</div>'}
     </div>
     <div class="rule"></div>
 

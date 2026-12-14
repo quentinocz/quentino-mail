@@ -15,6 +15,10 @@ import { eventsExport, eventsImport } from './events';
 import * as live from './live';
 import * as igStore from './instagram/store';
 import { syncVault } from './vault';
+import zlib from 'zlib';
+import { webStorage } from './webtexts';
+import { KBELIK, stahniZPrace, nahrajDoPrace } from './zkusebna/synchronizace';
+import { seznamKbeliku } from './kabina/vystav';
 
 /**
  * Synchronizace mezi zařízeními přes sdílenou složku (Dropbox, OneDrive, Google Drive,
@@ -459,6 +463,85 @@ function publishVouchers(): void {
   } catch { /* posel je jen zkratka, složka doručí */ }
 }
 
+/* ---------- Poukazy: přes Supabase (bez sdílené složky) ---------- */
+
+/**
+ * Deníky poukazů v soukromém kbelíku Supabase (Patrik, 14. 12.: „zda jsme
+ * to neudělali v mezičase nějak efektivněji").
+ *
+ * Kabina se od 7. 12. synchronizuje přes soukromý kbelík, poukazy pořád
+ * jen přes sdílenou složku (iCloud/Dropbox) a rychlého posla. Složka ale
+ * musí být na každém Macu nastavená, iCloud deníky „uklízí" z disku a
+ * posel nedoručí, když druhý Mac zrovna neběží nebo je deník velký.
+ *
+ * Tady je stejný deník jako ve složce — `poukazy/<zařízení>.json.gz`,
+ * každé zařízení píše jen svůj, cizí čte — a slučuje se týmž kódem
+ * (mergeTemplates/mergeCodes). Cizí deník se stahuje, jen když se od
+ * minula změnil (podle času v seznamu kbelíku); svůj se nahrává, jen když
+ * se změnil obsah. Běží vedle složky, ne místo ní: co doručí kterákoli
+ * cesta, sloučí se stejně a podruhé se už nic nezmění.
+ */
+const POUKAZY = 'poukazy/';
+let cloudBezi = false;
+
+export async function syncVouchersCloud(): Promise<{ changed: number; clashes: number; nahrano: boolean } | null> {
+  const s = webStorage();
+  if (!s.url || !s.key || cloudBezi) return null;
+  cloudBezi = true;
+  try {
+    const me = deviceId();
+    let videno: Record<string, number> = {};
+    try { videno = JSON.parse(getSetting('supabaseSeen:poukazy', '{}') || '{}'); } catch { videno = {}; }
+    let objekty: { cesta: string; kdy: number }[] = [];
+    try { objekty = await seznamKbeliku(POUKAZY, KBELIK); } catch { objekty = []; /* kbelík ještě není — vznikne nahráním */ }
+    const cizi = objekty.filter(o => o.cesta !== `${POUKAZY}${me}.json.gz` && o.kdy > (videno[o.cesta] ?? 0));
+    const journals: VoucherJournal[] = [];
+    for (const o of cizi) {
+      const b = await stahniZPrace(o.cesta);
+      if (!b) continue;
+      try {
+        const j = JSON.parse(zlib.gunzipSync(b).toString('utf8')) as VoucherJournal;
+        if (j && Array.isArray(j.codes) && j.device !== me) journals.push(j);
+        videno[o.cesta] = o.kdy;
+      } catch { /* rozbitý deník — zkusí se příště */ }
+    }
+    let changed = 0; let clashes = 0;
+    if (journals.length) {
+      const names = deviceNames(journals);
+      getDb().transaction(() => {
+        for (const j of journals) {
+          changed += mergeTemplates(j.templates ?? []);
+          const r = mergeCodes(j.codes ?? [], names);
+          changed += r.changed; clashes += r.clashes;
+        }
+      })();
+      claimAll();
+    }
+    setSetting('supabaseSeen:poukazy', JSON.stringify(videno));
+
+    /* Svůj deník — jen když se obsah změnil od posledního nahrání */
+    const d = getDb();
+    const templates = d.prepare('SELECT * FROM voucher_templates').all() as any[];
+    const codes = d.prepare('SELECT * FROM voucher_codes').all() as any[];
+    const body = JSON.stringify({ templates, codes });
+    const otisk = crypto.createHash('sha1').update(body).digest('hex');
+    let nahrano = false;
+    if ((templates.length || codes.length) && otisk !== getSetting('supabaseSeen:poukazyOtisk', '')) {
+      const out: VoucherJournal = { device: me, name: deviceLabel(), updatedAt: new Date().toISOString(), templates, codes };
+      await nahrajDoPrace(`${POUKAZY}${me}.json.gz`, zlib.gzipSync(Buffer.from(JSON.stringify(out), 'utf8')), 'application/gzip');
+      setSetting('supabaseSeen:poukazyOtisk', otisk);
+      nahrano = true;
+    }
+    if (changed) emit('vouchers:changed', {});
+    if (clashes) emit('vouchers:clash', {});
+    return { changed, clashes, nahrano };
+  } catch {
+    return null; /* bez připojení nebo klíče — složka a posel dál fungují */
+  } finally {
+    cloudBezi = false;
+  }
+}
+
 export function syncVouchersNow(): void {
   const cfg = getSyncConfig();
   if (!cfg.enabled || !cfg.folder || vouchersRunning) return;
@@ -489,6 +572,7 @@ export function pushVouchersSoon(): void {
      */
     publishVouchers();
     syncVouchersNow();
+    void syncVouchersCloud();
   }, 500);
 }
 
@@ -829,6 +913,8 @@ let running = false;
 
 export async function runSync(): Promise<string> {
   const cfg = getSyncConfig();
+  /* Poukazy přes Supabase běží i bez sdílené složky */
+  void syncVouchersCloud();
   if (!cfg.enabled || !cfg.folder) return 'Synchronizace není zapnutá.';
   if (running) return 'Synchronizace už běží.';
   if (!fs.existsSync(cfg.folder)) return 'Synchronizační složka není dostupná.';

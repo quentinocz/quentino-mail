@@ -8,6 +8,7 @@ import { ComposeDraft } from '../shared/types';
 import { translateHtml } from './ai';
 import { rememberAddressList } from './contacts';
 import { getCaCertificates } from './systemca';
+import { proMail } from './obrazekProMail';
 
 /** Sestaví MIME zprávu jednou — použije se pro odeslání i kopii do Odeslané pošty. */
 async function buildRaw(
@@ -35,9 +36,12 @@ async function buildRaw(
       finalHtml = finalHtml.replace(new RegExp(`<img[^>]*cid:${img.cid}[^>]*>`, 'gi'), '');
       continue;
     }
+    /* SVG, WebP, HEIC a obří fotky poštovní programy nevykreslí — převede se na PNG (obrazekProMail.ts) */
+    const obr = await proMail(content, img.path, img.cid === 'sig-logo' ? 288 : 480);
     attachments.push({
-      filename: path.basename(img.path),
-      content,
+      filename: obr.nazev,
+      content: obr.data,
+      contentType: obr.typ,
       cid: img.cid,
       contentDisposition: 'inline'
     });
