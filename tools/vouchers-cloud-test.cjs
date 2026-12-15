@@ -148,6 +148,18 @@ const cloud = async device => { active = device; return appsync.syncVouchersClou
   const r = await cloud('pc');
   check('bez změn se nic nestahuje ani nenahrává', stazeni === pred && r && !r.nahrano, `stažení ${stazeni - pred}, nahráno ${r && r.nahrano}`);
   check('každé zařízení má v kbelíku jeden deník', [...kbelik.keys()].filter(k => k.includes('poukazy/')).length === 2, [...kbelik.keys()].join(', '));
+  /* Hlídání dvojího poslání: kód vydaný k objednávce vidí i druhé zařízení (15. 12.) */
+  const po = require(path.join(DIST, 'poukazObjednavky.js'));
+  const k2 = on('pc', () => vouchers.takeCode(T, 'jan@novak.cz · obj. 2024017')).code;
+  await cloud('pc');
+  await cloud('phone');
+  const stopy = on('phone', () => po.uzOdeslano('2024017', 'jan@novak.cz', ''));
+  check('telefon ví, že poukaz k objednávce 2024017 už vydal počítač',
+    stopy.some(u => u.jistota === 'objednavka' && u.kod === k2 && u.kdo === 'jiné zařízení'), JSON.stringify(stopy));
+  check('k jiné objednávce stejného zákazníka je jen „možná" (kód na e-mail)',
+    on('phone', () => po.uzOdeslano('2024099', 'jan@novak.cz', '2020-01-01')).every(u => u.jistota !== 'objednavka'));
+  check('číslo objednávky se nesplete s delším (20240171)',
+    !on('phone', () => po.uzOdeslano('20240171', '', '')).some(u => u.jistota === 'objednavka'));
   console.log(bad ? `\n${bad} věcí nesedí` : '\npoukazy jdou přes Supabase i bez sdílené složky');
   process.exit(bad ? 1 : 0);
 })();

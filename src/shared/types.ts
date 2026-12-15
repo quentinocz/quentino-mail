@@ -4501,6 +4501,21 @@ export interface PoukazObjednavky {
   zdroj: 'api' | 'feed' | 'nic';
   feedKdy: string;
   feedChyba: string;
+  /** Stopy, že poukaz k objednávce už odešel (nejnovější první) */
+  uzOdeslano: PoukazOdeslany[];
+}
+
+/** Stopa, že poukaz už odešel — aby ho někdo neposlal podruhé */
+export interface PoukazOdeslany {
+  /** `objednavka` = kód vydaný k číslu objednávky (jisté), `email` = kód na e-mail zákazníka, `odeslana` = e-mail v Odeslané poště */
+  jistota: 'objednavka' | 'email' | 'odeslana';
+  kod: string;
+  sablona: string;
+  kdy: string;
+  /** „tento počítač" / „jiné zařízení" / '' */
+  kdo: string;
+  /** Pro koho byl kód vydán, nebo předmět odeslaného e-mailu */
+  popis: string;
 }
 
 export interface TextPoukazu { predmet: string; text: string }

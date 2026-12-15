@@ -4,7 +4,9 @@ import { getOrderFeeds, refreshFeed } from './orderfeed';
 import { upgatesConfigured, orderLive } from './upgates';
 import { listTemplates, takeCode, releaseCode, specFromTemplate } from './vouchers';
 import { createVouchers, formatValue } from './voucher';
-import type { MailLang, OrderCard, VoucherSpec, VoucherTemplate, PoukazPolozka, PoukazObjednavky, TextyPoukazu } from '../shared/types';
+import type { MailLang, OrderCard, VoucherSpec, VoucherTemplate, PoukazPolozka, PoukazObjednavky, PoukazOdeslany, TextyPoukazu } from '../shared/types';
+import { deviceId } from './device';
+import { syncVouchersNow, syncVouchersCloud } from './appsync';
 
 /**
  * Dárkový poukaz zakoupený v e-shopu → e-mail s poukazem na jedno kliknutí.
@@ -136,10 +138,61 @@ export async function poukazyObjednavky(dbId: number): Promise<PoukazObjednavky 
     zaplaceno = radek.paid === 1; zaplacenoKdy = radek.paid_date ?? ''; stav = radek.status ?? ''; zdroj = 'feed';
   }
   const jmeno = (card.billing?.name ?? radek?.name ?? '').trim();
+  const email = card.customerEmail ?? radek?.email ?? '';
   return {
-    cislo: card.orderNumber, email: card.customerEmail ?? radek?.email ?? '', jmeno, jazyk,
-    polozky: vysledek, zaplaceno, zaplacenoKdy, stav, zdroj, feedKdy: feed.kdy, feedChyba: feed.chyba
+    cislo: card.orderNumber, email, jmeno, jazyk,
+    polozky: vysledek, zaplaceno, zaplacenoKdy, stav, zdroj, feedKdy: feed.kdy, feedChyba: feed.chyba,
+    uzOdeslano: uzOdeslano(card.orderNumber, email, card.placedAt ?? radek?.created_at ?? '')
   };
+}
+
+/* ---------- hlídání, aby poukaz neodešel dvakrát ---------- */
+
+/**
+ * Patrik, 15. 12.: „ještě hlídání, zda už se poukaz odeslal, aby někdo
+ * neposlal poukaz další".
+ *
+ * Tři stopy, od nejjistější:
+ *  1. **Kód vydaný k číslu objednávky** — „Připravit e-mail s poukazem"
+ *     zapisuje ke kódu „e-mail · obj. číslo". Kódy se synchronizují mezi
+ *     všemi zařízeními (složka, Supabase, rychlý posel), takže to vidí každé.
+ *  2. **Kód vydaný na e-mail zákazníka** po datu objednávky — poukaz
+ *     poslaný ručně přes dialog Dárkový poukaz (bez čísla objednávky).
+ *  3. **E-mail v Odeslané poště** zákazníkovi s „poukaz/voucher/gift"
+ *     v předmětu po datu objednávky — odeslaná pošta je na serveru,
+ *     tedy společná všem zařízením se stejným účtem.
+ */
+export function uzOdeslano(cislo: string, email: string, od: string): PoukazOdeslany[] {
+  const d = getDb();
+  const out: PoukazOdeslany[] = [];
+  const me = deviceId();
+  const sablony = new Map((d.prepare('SELECT id, name FROM voucher_templates').all() as { id: string; name: string }[]).map(t => [t.id, t.name]));
+  const cisla = [...new Set([cislo, cislo.replace(/^0+/, '')])].filter(Boolean);
+  const radky = d.prepare('SELECT template_id, code, used_at, used_for, used_by FROM voucher_codes WHERE used_at IS NOT NULL').all() as any[];
+  const odKdy = od && !Number.isNaN(Date.parse(od)) ? new Date(Date.parse(od) - 3_600_000).toISOString() : '';
+  const em = email.trim().toLowerCase();
+  for (const r of radky) {
+    const pro = String(r.used_for ?? '');
+    const kdo = !r.used_by ? '' : r.used_by === me ? 'tento počítač' : 'jiné zařízení';
+    if (cisla.some(c => { const cis = c.replace(/[^0-9a-z-]/gi, ''); return !!cis && new RegExp(`obj\\.\\s*0*${cis.replace(/^0+/, '')}(?![0-9])`, 'i').test(pro); })) {
+      out.push({ jistota: 'objednavka', kod: r.code, sablona: sablony.get(r.template_id) ?? '', kdy: r.used_at, kdo, popis: pro });
+    } else if (em && pro.toLowerCase().includes(em) && (!odKdy || r.used_at >= odKdy)) {
+      out.push({ jistota: 'email', kod: r.code, sablona: sablony.get(r.template_id) ?? '', kdy: r.used_at, kdo, popis: pro });
+    }
+  }
+  if (em) {
+    try {
+      const zpravy = d.prepare(
+        `SELECT subject, date, folder FROM messages
+         WHERE lower(to_addr) LIKE ? AND (lower(folder) LIKE '%sent%' OR lower(folder) LIKE '%odeslan%')
+           AND (lower(subject) LIKE '%poukaz%' OR lower(subject) LIKE '%voucher%' OR lower(subject) LIKE '%gift%')
+           ${odKdy ? 'AND date >= ?' : ''}
+         ORDER BY date DESC LIMIT 5`
+      ).all(...([`%${em}%`, ...(odKdy ? [odKdy] : [])] as any[])) as { subject: string; date: string }[];
+      for (const z of zpravy) out.push({ jistota: 'odeslana', kod: '', sablona: '', kdy: z.date, kdo: '', popis: z.subject });
+    } catch { /* bez tabulky zpráv (testy) */ }
+  }
+  return out.sort((a, b) => (a.kdy < b.kdy ? 1 : -1));
 }
 
 /* ---------- text e-mailu ---------- */
@@ -192,12 +245,18 @@ function datum(iso: string, jazyk: MailLang): string {
  * Vydá kódy (tolik, kolik kusů zákazník koupil), vysází PDF a vrátí
  * předvyplněný e-mail. Když se sazba nepovede, kódy se vrátí do zásoby.
  */
-export async function pripravMailSPoukazem(dbId: number, volby: { sablony?: Record<number, string> } = {}): Promise<{
+export async function pripravMailSPoukazem(dbId: number, volby: { sablony?: Record<number, string>; presto?: boolean } = {}): Promise<{
   to: string; subject: string; body: string; files: string[]; kody: string[]; jazyk: MailLang;
   vydane: { sablona: string; kod: string }[];
 }> {
+  /* Nejdřív srovnat poukazy s ostatními zařízeními — kolega mohl poukaz vydat před chvílí */
+  try { syncVouchersNow(); await syncVouchersCloud(); } catch { /* bez sítě se rozhodne podle toho, co víme */ }
   const info = await poukazyObjednavky(dbId);
   if (!info) throw new Error('V objednávce jsem dárkový poukaz nenašel.');
+  const jiste = info.uzOdeslano.filter(u => u.jistota === 'objednavka');
+  if (jiste.length && !volby.presto) {
+    throw new Error(`UZ_VYDANO: Poukaz k objednávce ${info.cislo} už je vydaný (${jiste.map(u => u.kod).join(', ')}). Další se nevydal.`);
+  }
   const vydane: { sablona: string; kod: string }[] = [];
   const files: string[] = [];
   const hodnoty: string[] = [];

@@ -392,7 +392,7 @@ export function registerIpc() {
   handle('vouchers:sync', async () => { syncVouchersNow(); await syncVouchersCloud(); return listTemplates(); });
   /* Poukaz koupený v e-shopu: co zákazník koupil, zda je zaplaceno, a hotový e-mail s poukazem */
   handle('vouchers:forOrder', (dbId: number) => poukazyObjednavky(dbId));
-  handle('vouchers:mailForOrder', async (dbId: number, volby?: { sablony?: Record<number, string> }) => {
+  handle('vouchers:mailForOrder', async (dbId: number, volby?: { sablony?: Record<number, string>; presto?: boolean }) => {
     const res = await pripravMailSPoukazem(dbId, volby ?? {});
     changed(null);
     return res;

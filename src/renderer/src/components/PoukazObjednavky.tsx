@@ -54,16 +54,25 @@ export default function PoukazObjednavky({ dbId, accountId, onCompose }: {
   const chybiSablona = info.polozky.some((p, i) => !p.sablona && !vyber[i]);
   const nezaplaceno = info.zaplaceno === false;
 
+  /* Stopy, že poukaz už odešel — jisté (kód vydaný k téhle objednávce) a možné (kód na e-mail, Odeslaná pošta) */
+  const jiste = info.uzOdeslano.filter(u => u.jistota === 'objednavka');
+  const mozna = info.uzOdeslano.filter(u => u.jistota !== 'objednavka');
+
   const priprav = async () => {
+    const presto = jiste.length > 0;
+    if (presto && !window.confirm(`Poukaz k téhle objednávce už je vydaný (${jiste.map(u => u.kod).join(', ')}). Opravdu vydat a poslat další?`)) return;
+    if (!presto && mozna.length && !window.confirm('Zákazníkovi už možná poukaz odešel (viz upozornění). Opravdu připravit další?')) return;
     if (nezaplaceno && !window.confirm('Objednávka podle e-shopu ještě není zaplacená. Opravdu připravit e-mail s poukazem?')) return;
     setBusy('pripravuji');
     try {
-      const m = await api.vouchers.mailForOrder(dbId, { sablony: vyber });
+      const m = await api.vouchers.mailForOrder(dbId, { sablony: vyber, presto });
       onCompose({ mode: 'new', accountId, to: m.to, subject: m.subject, body: m.body, attachmentPaths: m.files, originalLang: m.jazyk, vydanePoukazy: m.vydane });
       toast(m.kody.length === 1 ? `Poukaz ${m.kody[0]} je v příloze.` : `Poukazy ${m.kody.join(', ')} jsou v příloze.`);
       void nacti();
     } catch (e: any) {
-      toast(e.message, 'error');
+      /* Mezitím ho vydal někdo jiný (druhé zařízení) — ukázat a nic dalšího nevydat */
+      toast(String(e.message ?? e).replace(/^(Error: )?UZ_VYDANO: /, ''), 'error');
+      if (/UZ_VYDANO/.test(String(e.message ?? e))) void nacti();
     } finally {
       setBusy(null);
     }
@@ -72,7 +81,7 @@ export default function PoukazObjednavky({ dbId, accountId, onCompose }: {
   const zdroj = info.zdroj === 'api' ? 'podle Upgates' : info.zdroj === 'feed' ? `podle feedu${info.feedKdy ? ` z ${kdy(info.feedKdy)}` : ''}` : '';
 
   return (
-    <div className={`pouk-banner${nezaplaceno ? ' pouk-pozor' : ''}`}>
+    <div className={`pouk-banner${jiste.length ? ' pouk-hotovo' : nezaplaceno || mozna.length ? ' pouk-pozor' : ''}`}>
       <div className="pouk-hlava">
         <Icon name="card" size={14} />
         <b>Zákazník koupil dárkový poukaz</b>
@@ -103,9 +112,21 @@ export default function PoukazObjednavky({ dbId, accountId, onCompose }: {
           <span className="pouk-ne">Stav zaplacení neznám — objednávka zatím není ve feedu{info.feedChyba ? ` (feed: ${info.feedChyba})` : ''}.</span>
         )}
       </div>
+      {info.uzOdeslano.length > 0 && (
+        <ul className="pouk-odeslano">
+          {info.uzOdeslano.map((u, i) => (
+            <li key={i} className={u.jistota === 'objednavka' ? 'pouk-ok' : 'pouk-ne'}>
+              {u.jistota === 'objednavka' && <>✓ Poukaz k objednávce už je vydaný: <b>{u.kod}</b>{u.sablona ? ` (${u.sablona})` : ''}</>}
+              {u.jistota === 'email' && <>⚠ Zákazníkovi už byl vydán kód <b>{u.kod}</b>{u.sablona ? ` (${u.sablona})` : ''} — bez čísla objednávky</>}
+              {u.jistota === 'odeslana' && <>⚠ V Odeslané poště je e-mail zákazníkovi: „{u.popis}“</>}
+              <small> {kdy(u.kdy)}{u.kdo ? ` · ${u.kdo}` : ''}</small>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="pouk-akce">
-        <button className="btn primary" disabled={!!busy || chybiSablona} onClick={() => void priprav()}>
-          {busy === 'pripravuji' ? <span className="spin" /> : <Icon name="mail" size={13} />} Připravit e-mail s poukazem
+        <button className={`btn ${jiste.length ? 'ghost' : 'primary'}`} disabled={!!busy || chybiSablona} onClick={() => void priprav()}>
+          {busy === 'pripravuji' ? <span className="spin" /> : <Icon name="mail" size={13} />} {jiste.length ? 'Vydat další poukaz' : 'Připravit e-mail s poukazem'}
         </button>
         <button className="btn ghost" disabled={!!busy} onClick={() => void nacti()} data-tip="Znovu načíst stav zaplacení (obnoví feed posledních 24 h)">
           {busy === 'nacitam' ? <span className="spin" /> : <Icon name="refresh" size={13} />} Ověřit platbu

@@ -1930,6 +1930,9 @@ input:focus, textarea:focus, select:focus {
 
 /* Poukaz koupený v objednávce (PoukazObjednavky.tsx) */
 .pouk-banner { margin: 14px 24px 0; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); display: grid; gap: 8px; }
+.pouk-banner.pouk-hotovo { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.pouk-odeslano { margin: 0; padding-left: 20px; display: grid; gap: 3px; }
+.pouk-odeslano small { opacity: .7; font-weight: 400; }
 .pouk-banner.pouk-pozor { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .pouk-hlava { display: flex; align-items: center; gap: 6px; }
 .pouk-polozky { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
