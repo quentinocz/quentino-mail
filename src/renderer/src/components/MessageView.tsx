@@ -5,6 +5,7 @@ import { api } from '../api';
 import { useToast } from '../toast';
 import type { ComposerInit } from './Composer';
 import Icon from './Icon';
+import PoukazObjednavky from './PoukazObjednavky';
 import { Sheet, SheetActions } from './Sheet';
 import { useIsPhone } from '../mobile';
 import OrderCard from './OrderCard';
@@ -473,6 +474,10 @@ export default function MessageView(p: Props) {
                 api.orderLinks.resolve(d.id, value).then(p.onChanged).catch((e: any) => toast(e.message, 'error'));
               }}
             />
+          )}
+
+          {order && (
+            <PoukazObjednavky dbId={d.id} accountId={d.accountId} onCompose={p.onCompose} />
           )}
 
           {order && (

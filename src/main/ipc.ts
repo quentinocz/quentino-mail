@@ -56,6 +56,7 @@ import * as reviews from './reviews';
 import { customerContext, customerConversation, messageText } from './customer';
 import { relearnPhase } from './shipphase';
 import { createVouchers } from './voucher';
+import { poukazyObjednavky, pripravMailSPoukazem, textyPoukazu, ulozTextyPoukazu } from './poukazObjednavky';
 import {
   listTemplates, saveTemplate, deleteTemplate, addCodes, listCodes, deleteCode,
   takeCode, releaseCode, specFromTemplate, listClashes, clearClash
@@ -389,6 +390,15 @@ export function registerIpc() {
    * jestli se něco děje. (Rychlost dodání souboru řídí cloud, ne my.)
    */
   handle('vouchers:sync', async () => { syncVouchersNow(); await syncVouchersCloud(); return listTemplates(); });
+  /* Poukaz koupený v e-shopu: co zákazník koupil, zda je zaplaceno, a hotový e-mail s poukazem */
+  handle('vouchers:forOrder', (dbId: number) => poukazyObjednavky(dbId));
+  handle('vouchers:mailForOrder', async (dbId: number, volby?: { sablony?: Record<number, string> }) => {
+    const res = await pripravMailSPoukazem(dbId, volby ?? {});
+    changed(null);
+    return res;
+  });
+  handle('vouchers:mailTexts', () => textyPoukazu());
+  handle('vouchers:saveMailTexts', (t: any) => ulozTextyPoukazu(t));
   handle('vouchers:clashes', () => listClashes());
   handle('vouchers:clearClash', (id: string, code: string) => clearClash(id, code));
   /** Odebere kód ze šablony a rovnou z něj vysází PDF do přílohy */

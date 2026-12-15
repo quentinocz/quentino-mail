@@ -1928,6 +1928,19 @@ input:focus, textarea:focus, select:focus {
 /* Karta objednávky — drží se stylu .thread-box, aby nevypadala jako cizí prvek */
 .oc-wrap { margin: 14px 24px 0; }
 
+/* Poukaz koupený v objednávce (PoukazObjednavky.tsx) */
+.pouk-banner { margin: 14px 24px 0; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); display: grid; gap: 8px; }
+.pouk-banner.pouk-pozor { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.pouk-hlava { display: flex; align-items: center; gap: 6px; }
+.pouk-polozky { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.pouk-polozky li span { font-weight: 600; margin-right: 6px; }
+.pouk-polozky small { color: var(--muted, #777); }
+.pouk-polozky select { margin-left: 6px; max-width: 100%; }
+.pouk-stav small { opacity: .7; margin-left: 4px; }
+.pouk-ok { color: var(--ok); font-weight: 600; }
+.pouk-ne { color: var(--warn); font-weight: 600; }
+.pouk-akce { display: flex; gap: 8px; flex-wrap: wrap; }
+
 .oc-toggle {
   display: flex;
   align-items: center;

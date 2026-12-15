@@ -26,6 +26,12 @@ export interface ComposerInit {
   originalLang?: string | null;
   /** Předvyplněné tělo — prostý text (AI návrh) nebo HTML (obnova po „Zpět") */
   body?: string;
+  /**
+   * Kódy poukazů vydané pro tenhle e-mail (poukaz koupený v e-shopu).
+   * Když se okno zavře bez odeslání, vrátí se do zásoby — jinak by
+   * propadly, i když je zákazník nikdy nedostal.
+   */
+  vydanePoukazy?: { sablona: string; kod: string }[];
 }
 
 export interface UndoInfo {
@@ -539,8 +545,18 @@ export default function Composer(p: Props) {
     }
   });
 
+  /* Zavřít bez odeslání: vydané kódy poukazů zpátky do zásoby */
+  const zavrit = () => {
+    const vydane = p.init.vydanePoukazy ?? [];
+    if (vydane.length) {
+      Promise.all(vydane.map(v => api.vouchers.release(v.sablona, v.kod).catch(() => undefined)))
+        .then(() => toast(vydane.length === 1 ? `Kód ${vydane[0].kod} se vrátil do zásoby.` : `Kódy ${vydane.map(v => v.kod).join(', ')} se vrátily do zásoby.`));
+    }
+    p.onClose();
+  };
+
   return (
-    <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) p.onClose(); }}>
+    <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) zavrit(); }}>
       {voucherOpen && (
         <VoucherDialog
           recipient={to}
@@ -580,7 +596,7 @@ export default function Composer(p: Props) {
                 <Icon name="expand" size={14} style={maximized ? { transform: 'rotate(180deg)' } : undefined} />
               </button>
             )}
-            <button className="icon-btn" data-tip="Zavřít bez odeslání" onClick={p.onClose}><Icon name="x" size={15} /></button>
+            <button className="icon-btn" data-tip="Zavřít bez odeslání" onClick={zavrit}><Icon name="x" size={15} /></button>
           </div>
         </div>
 
@@ -802,7 +818,7 @@ export default function Composer(p: Props) {
             </button>
           </div>
           <span className="toolbar-spacer" />
-          <button className="btn ghost" onClick={p.onClose}>Zavřít</button>
+          <button className="btn ghost" onClick={zavrit}>Zavřít</button>
           <button className="btn primary" disabled={busy === 'send'} onClick={send}>
             {busy === 'send' ? <span className="spinner-inline" /> : scheduleOpen && sendAt ? 'Naplánovat odeslání' : 'Odeslat'}
           </button>

@@ -1,0 +1,234 @@
+import { getDb, getSetting, setSetting } from './db';
+import { buildOrderCard } from './ordercard';
+import { getOrderFeeds, refreshFeed } from './orderfeed';
+import { upgatesConfigured, orderLive } from './upgates';
+import { listTemplates, takeCode, releaseCode, specFromTemplate } from './vouchers';
+import { createVouchers, formatValue } from './voucher';
+import type { MailLang, OrderCard, VoucherSpec, VoucherTemplate, PoukazPolozka, PoukazObjednavky, TextyPoukazu } from '../shared/types';
+
+/**
+ * Dárkový poukaz zakoupený v e-shopu → e-mail s poukazem na jedno kliknutí.
+ *
+ * Patrik, 15. 12.: „aplikace by mohla automaticky poznat, jaký typ/hodnotu
+ * poukazu zákazník koupil, a na jedno kliknutí nabídnout vytvořit mail
+ * s poukazem ze správné šablony… a upozornit, pokud ve feedu není
+ * objednávka zatím v zaplaceném stavu, použít ten feed, co se častěji
+ * obnovuje".
+ *
+ *  1. Z potvrzení objednávky (a z feedu, když mail položky nemá) se vyberou
+ *     položky, které jsou poukaz — podle názvu a kódu produktu.
+ *  2. Hodnota a měna se čtou z názvu („Dárkový poukaz 1 000 Kč"), jinak
+ *     z ceny položky. K nim se najde šablona se stejnou hodnotou, měnou
+ *     a jazykem (jazyk podle e-shopu, kde zákazník nakoupil).
+ *  3. Zaplacení: nejdřív živě z Upgates API, je-li nastavené; jinak
+ *     z feedu s posledními 24 h, který se před dotazem obnoví (obnovuje se
+ *     po pár minutách, celý export jen jednou denně).
+ *  4. „Připravit e-mail" vezme z každé šablony tolik kódů, kolik kusů
+ *     zákazník koupil, vysází PDF a předvyplní text z nastavení.
+ */
+
+/** Položka objednávky, která je dárkový poukaz */
+export function jePoukaz(nazev: string, kod = '', cena = ''): boolean {
+  const t = `${nazev} ${kod}`.toLowerCase();
+  /* Uplatněný poukaz nebo sleva v objednávce není koupený poukaz (záporná cena, „sleva", „kupón") */
+  if (/-\s*\d/.test(cena) || /sleva|zľava|discount|kup[oó]n|uplatn|coupon/.test(t)) return false;
+  return /poukaz|poukáž|voucher|gift ?card|dárkov[áa] karta|giftcard/.test(t);
+}
+
+/** Hodnota a měna z názvu („Dárkový poukaz 1 000 Kč", „Gift card €50", „50 EUR"). */
+export function hodnotaZNazvu(nazev: string): { hodnota: string; jednotka: VoucherSpec['unit'] } | null {
+  const t = nazev.replace(/ /g, ' ');
+  const pred = t.match(/(€|eur)\s*(\d[\d\s.,]*)/i);
+  const za = t.match(/(\d[\d\s.,]*)\s*(kč|czk|€|eur|%)/i);
+  const cislo = (s: string) => String(Math.round(Number(s.replace(/\s/g, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'))));
+  if (za) {
+    const j = za[2].toLowerCase();
+    return { hodnota: cislo(za[1]), jednotka: j === '%' ? 'percent' : j === 'kč' || j === 'czk' ? 'CZK' : 'EUR' };
+  }
+  if (pred) return { hodnota: cislo(pred[2]), jednotka: 'EUR' };
+  return null;
+}
+
+/** Hodnota z ceny („1 000 Kč", „50,00 €") — když ji název neříká. */
+function hodnotaZCeny(cena: string, ks: number, jazyk: MailLang): { hodnota: string; jednotka: VoucherSpec['unit'] } | null {
+  const h = hodnotaZNazvu(cena);
+  if (h) {
+    const n = Number(h.hodnota);
+    return { hodnota: String(Math.round(ks > 1 && n > 0 ? n / ks : n)), jednotka: h.jednotka };
+  }
+  const n = Number(cena.replace(/[^\d,.-]/g, '').replace(',', '.'));
+  if (!(n > 0)) return null;
+  return { hodnota: String(Math.round(ks > 1 ? n / ks : n)), jednotka: jazyk === 'cz' ? 'CZK' : 'EUR' };
+}
+
+/** Nejlepší šablona: stejná hodnota a měna, přednostně stejný jazyk a s volnými kódy. */
+export function najdiSablonu(sablony: VoucherTemplate[], hodnota: string, jednotka: VoucherSpec['unit'], jazyk: MailLang): PoukazPolozka['sablona'] {
+  const stejne = sablony.filter(t => t.unit === jednotka && Number(t.value) === Number(hodnota));
+  if (!stejne.length) return null;
+  const skore = (t: VoucherTemplate) =>
+    (t.lang === jazyk ? 0 : 10) + (t.codeMode === 'unique' && t.codesFree === 0 ? 5 : 0);
+  const t = [...stejne].sort((a, b) => skore(a) - skore(b))[0];
+  return { id: t.id, nazev: t.name, volnych: t.codeMode === 'fixed' ? -1 : t.codesFree, jazyk: t.lang, presna: t.lang === jazyk };
+}
+
+/** Rychlý feed (posledních 24 h) trhu obnovit, když je starší než minuta. */
+async function obnovRychlyFeed(trh: string): Promise<{ kdy: string; chyba: string }> {
+  const feedy = getOrderFeeds().filter(f => f.enabled && f.market === trh);
+  /* Ten, co se obnovuje nejčastěji — obvykle „posledních 24 h" */
+  const rychly = [...feedy].sort((a, b) => (Number(b.recent) - Number(a.recent)) || (a.everyMinutes - b.everyMinutes))[0];
+  if (!rychly) return { kdy: '', chyba: '' };
+  const posledni = getSetting(`orderFeedSync:${rychly.id}`, '') || '';
+  if (!posledni || Date.now() - Date.parse(posledni) > 60_000) {
+    try { await refreshFeed(rychly.id); } catch { /* chyba je v nastavení feedu */ }
+  }
+  return { kdy: getSetting(`orderFeedSync:${rychly.id}`, '') || '', chyba: getSetting(`orderFeedError:${rychly.id}`, '') || '' };
+}
+
+function radekFeedu(cislo: string, trh: string): any {
+  const c = cislo.trim().replace(/^#/, '');
+  return getDb().prepare(
+    'SELECT * FROM shop_orders WHERE (code = ? OR code = ?) ORDER BY (market = ?) DESC, created_at DESC LIMIT 1'
+  ).get(c, c.replace(/^0+/, ''), trh) as any;
+}
+
+export async function poukazyObjednavky(dbId: number): Promise<PoukazObjednavky | null> {
+  const card: OrderCard | null = await buildOrderCard(dbId, false);
+  if (!card || !card.orderNumber) return null;
+  const jazyk = card.lang;
+  const trh = jazyk;
+  /* Feed se obnovuje (síť) až když je jasné, že objednávka poukaz obsahuje — tohle běží u každého potvrzení */
+  let radek = radekFeedu(card.orderNumber, trh);
+
+  /* Položky: z mailu, a když v něm poukaz není, z feedu */
+  let polozky = card.items.filter(it => jePoukaz(it.title, it.code ?? '', it.price ?? '')).map(it => ({ nazev: it.title, ks: it.qty || 1, cena: it.price }));
+  if (!polozky.length && radek?.items_json) {
+    try {
+      const items = JSON.parse(radek.items_json) as { title: string; code: string; quantity: number; price: number; unitPrice?: number }[];
+      polozky = items.filter(it => jePoukaz(it.title, it.code, String(it.price))).map(it => ({
+        nazev: it.title, ks: it.quantity || 1,
+        cena: String(it.unitPrice ?? (it.quantity > 1 ? it.price / it.quantity : it.price))
+      }));
+    } catch { /* rozbitý řádek */ }
+  }
+  if (!polozky.length) return null;
+  const feed = await obnovRychlyFeed(trh);
+  radek = radekFeedu(card.orderNumber, trh) ?? radek;
+
+  const sablony = listTemplates();
+  const vysledek: PoukazPolozka[] = polozky.map(p => {
+    const h = hodnotaZNazvu(p.nazev) ?? hodnotaZCeny(p.cena, p.ks, jazyk);
+    return {
+      nazev: p.nazev, ks: p.ks,
+      hodnota: h?.hodnota ?? '', jednotka: h?.jednotka ?? null,
+      sablona: h ? najdiSablonu(sablony, h.hodnota, h.jednotka, jazyk) : null
+    };
+  });
+
+  /* Zaplacení: živé API má přednost, pak rychlý feed */
+  let zaplaceno: boolean | null = null; let zaplacenoKdy = ''; let stav = ''; let zdroj: PoukazObjednavky['zdroj'] = 'nic';
+  if (upgatesConfigured()) {
+    try {
+      const live = await orderLive(card.orderNumber, card.customerEmail);
+      if (live) { zaplaceno = live.paid; zaplacenoKdy = live.paidDate ?? ''; stav = live.status ?? ''; zdroj = 'api'; }
+    } catch { /* API není dostupné — zůstane feed */ }
+  }
+  if (zdroj === 'nic' && radek) {
+    zaplaceno = radek.paid === 1; zaplacenoKdy = radek.paid_date ?? ''; stav = radek.status ?? ''; zdroj = 'feed';
+  }
+  const jmeno = (card.billing?.name ?? radek?.name ?? '').trim();
+  return {
+    cislo: card.orderNumber, email: card.customerEmail ?? radek?.email ?? '', jmeno, jazyk,
+    polozky: vysledek, zaplaceno, zaplacenoKdy, stav, zdroj, feedKdy: feed.kdy, feedChyba: feed.chyba
+  };
+}
+
+/* ---------- text e-mailu ---------- */
+
+export const VYCHOZI_TEXTY: TextyPoukazu = {
+  cz: {
+    predmet: 'Váš dárkový poukaz k objednávce {cislo}',
+    text: 'Dobrý den{jmeno_carka},\n\nděkujeme za nákup. V příloze posíláme dárkový poukaz v hodnotě {hodnota}. Kód poukazu: {kody}\nPoukaz platí do {platnost}.\n\nAť udělá radost!'
+  },
+  sk: {
+    predmet: 'Váš darčekový poukaz k objednávke {cislo}',
+    text: 'Dobrý deň{jmeno_carka},\n\nďakujeme za nákup. V prílohe posielame darčekový poukaz v hodnote {hodnota}. Kód poukazu: {kody}\nPoukaz platí do {platnost}.\n\nNech urobí radosť!'
+  },
+  en: {
+    predmet: 'Your gift card for order {cislo}',
+    text: 'Hello{jmeno_carka},\n\nthank you for your order. Please find your gift card worth {hodnota} attached. Gift card code: {kody}\nValid until {platnost}.\n\nEnjoy!'
+  }
+};
+
+export function textyPoukazu(): TextyPoukazu {
+  try {
+    const ulozene = JSON.parse(getSetting('voucherMailTexts', '') || '{}') as Partial<TextyPoukazu>;
+    return {
+      cz: { ...VYCHOZI_TEXTY.cz, ...(ulozene.cz ?? {}) },
+      sk: { ...VYCHOZI_TEXTY.sk, ...(ulozene.sk ?? {}) },
+      en: { ...VYCHOZI_TEXTY.en, ...(ulozene.en ?? {}) }
+    };
+  } catch {
+    return VYCHOZI_TEXTY;
+  }
+}
+
+export function ulozTextyPoukazu(t: TextyPoukazu): TextyPoukazu {
+  setSetting('voucherMailTexts', JSON.stringify(t));
+  return textyPoukazu();
+}
+
+/** Doplnění zástupných značek: {jmeno} {jmeno_carka} {cislo} {hodnota} {kody} {platnost} */
+export function doplnText(sablona: string, data: Record<string, string>): string {
+  return sablona.replace(/\{(\w+)\}/g, (cele, klic: string) => (klic in data ? data[klic] : cele));
+}
+
+function datum(iso: string, jazyk: MailLang): string {
+  if (!iso) return jazyk === 'en' ? 'no expiry' : jazyk === 'sk' ? 'bez obmedzenia' : 'bez omezení';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(jazyk === 'en' ? 'en-GB' : jazyk === 'sk' ? 'sk-SK' : 'cs-CZ');
+}
+
+/**
+ * Vydá kódy (tolik, kolik kusů zákazník koupil), vysází PDF a vrátí
+ * předvyplněný e-mail. Když se sazba nepovede, kódy se vrátí do zásoby.
+ */
+export async function pripravMailSPoukazem(dbId: number, volby: { sablony?: Record<number, string> } = {}): Promise<{
+  to: string; subject: string; body: string; files: string[]; kody: string[]; jazyk: MailLang;
+  vydane: { sablona: string; kod: string }[];
+}> {
+  const info = await poukazyObjednavky(dbId);
+  if (!info) throw new Error('V objednávce jsem dárkový poukaz nenašel.');
+  const vydane: { sablona: string; kod: string }[] = [];
+  const files: string[] = [];
+  const hodnoty: string[] = [];
+  let platnost = '';
+  try {
+    for (let i = 0; i < info.polozky.length; i++) {
+      const p = info.polozky[i];
+      const id = volby.sablony?.[i] ?? p.sablona?.id;
+      if (!id) throw new Error(`Pro „${p.nazev}" není šablona se stejnou hodnotou — vyber ji ručně nebo ji založ v Poukazech.`);
+      for (let k = 0; k < Math.max(1, p.ks); k++) {
+        const { code } = takeCode(id, `${info.email} · obj. ${info.cislo}`);
+        vydane.push({ sablona: id, kod: code });
+        const spec = specFromTemplate(id, code);
+        files.push(...await createVouchers(spec));
+        hodnoty.push(formatValue(spec));
+        platnost = platnost || spec.validUntil;
+      }
+    }
+  } catch (e) {
+    for (const v of vydane) { try { releaseCode(v.sablona, v.kod); } catch { /* už vrácený */ } }
+    throw e;
+  }
+  const t = textyPoukazu()[info.jazyk] ?? VYCHOZI_TEXTY.cz;
+  const krestni = info.jmeno.split(/\s+/)[0] ?? '';
+  const data: Record<string, string> = {
+    jmeno: info.jmeno, krestni, jmeno_carka: info.jmeno ? `, ${info.jmeno}` : '',
+    cislo: info.cislo, hodnota: [...new Set(hodnoty)].join(', '),
+    kody: vydane.map(v => v.kod).join(', '), platnost: datum(platnost, info.jazyk)
+  };
+  return {
+    to: info.email, subject: doplnText(t.predmet, data), body: doplnText(t.text, data),
+    files, kody: vydane.map(v => v.kod), jazyk: info.jazyk, vydane
+  };
+}

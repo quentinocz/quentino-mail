@@ -3,6 +3,7 @@ import type { MailLang, VoucherClash, VoucherCode, VoucherSpec, VoucherTemplate 
 import { api } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
+import { TextyPoukazuEditor } from './TextyPoukazu';
 
 /**
  * Dárkové poukazy do přílohy.
@@ -60,7 +61,7 @@ interface Props {
 
 export default function VoucherDialog({ onClose, onCreated, recipient, lang: mailLang }: Props) {
   const toast = useToast();
-  const [view, setView] = useState<'pick' | 'custom' | 'manage'>('pick');
+  const [view, setView] = useState<'pick' | 'custom' | 'manage' | 'texty'>('pick');
   const [templates, setTemplates] = useState<VoucherTemplate[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -119,7 +120,7 @@ export default function VoucherDialog({ onClose, onCreated, recipient, lang: mai
         <div className="modal-head">
           <span className="modal-title">
             <Icon name="card" size={15} />
-            {view === 'manage' ? ' Šablony poukazů' : view === 'custom' ? ' Vlastní poukaz' : ' Dárkový poukaz'}
+            {view === 'manage' ? ' Šablony poukazů' : view === 'custom' ? ' Vlastní poukaz' : view === 'texty' ? ' Text e-mailu s poukazem' : ' Dárkový poukaz'}
           </span>
           <button className="icon-btn" onClick={onClose} disabled={!!busy}><Icon name="x" size={16} /></button>
         </div>
@@ -173,6 +174,9 @@ export default function VoucherDialog({ onClose, onCreated, recipient, lang: mai
               <button className="btn ghost" onClick={() => setView('manage')}>
                 <Icon name="settings" size={13} /> Spravovat šablony
               </button>
+              <button className="btn ghost" onClick={() => setView('texty')} data-tip="Text e-mailu k poukazu koupenému v e-shopu">
+                <Icon name="mail" size={13} /> Text e-mailu
+              </button>
               <span style={{ flex: 1 }} />
               <button className="btn ghost" onClick={onClose}>Zrušit</button>
               <button className="btn primary" onClick={() => setView('custom')}>
@@ -190,6 +194,8 @@ export default function VoucherDialog({ onClose, onCreated, recipient, lang: mai
             onCreated={onCreated}
           />
         )}
+
+        {view === 'texty' && <TextyPoukazuEditor onBack={() => setView('pick')} />}
 
         {view === 'manage' && (
           <TemplateManager

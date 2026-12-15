@@ -55,7 +55,7 @@ export interface VidPopis {
   vyska: number;
   zvuk: boolean;
 }
-import type { ShopEvent, ShopEventImpact } from '@shared/types';
+import type { ShopEvent, ShopEventImpact, PoukazObjednavky, TextyPoukazu, MailLang as MailLangP } from '@shared/types';
 
 /** Jeden řádek podkladu pro štítky — kód, popis a kolikrát se vytiskne */
 export interface LabelItemRow {
@@ -649,7 +649,15 @@ export const api = {
     /** Kódy, které vydala dvě zařízení naráz — normálně prázdné pole */
     clashes: () => call<VoucherClash[]>('vouchers:clashes'),
     /** „Vyřešeno" — hláška o kolizi může zmizet */
-    clearClash: (id: string, code: string) => call<VoucherClash[]>('vouchers:clearClash', id, code)
+    clearClash: (id: string, code: string) => call<VoucherClash[]>('vouchers:clearClash', id, code),
+    /** Poukaz koupený v objednávce: položky, odpovídající šablony a stav zaplacení (null = žádný poukaz) */
+    forOrder: (dbId: number) => call<PoukazObjednavky | null>('vouchers:forOrder', dbId),
+    /** Vydá kódy, vysází PDF a vrátí předvyplněný e-mail */
+    mailForOrder: (dbId: number, volby?: { sablony?: Record<number, string> }) =>
+      call<{ to: string; subject: string; body: string; files: string[]; kody: string[]; jazyk: MailLangP; vydane: { sablona: string; kod: string }[] }>('vouchers:mailForOrder', dbId, volby),
+    /** Text e-mailu s poukazem pro každý jazyk ({jmeno}, {cislo}, {hodnota}, {kody}, {platnost}) */
+    mailTexts: () => call<TextyPoukazu>('vouchers:mailTexts'),
+    saveMailTexts: (t: TextyPoukazu) => call<TextyPoukazu>('vouchers:saveMailTexts', t)
   },
   ship: {
     /** Ruční oprava zařazení hlášky dopravce; aplikace si ji zapamatuje */

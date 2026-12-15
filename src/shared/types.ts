@@ -4476,3 +4476,33 @@ export interface ZdrojeNastaveni {
   skript: string;
   sql: string;
 }
+
+/* ---------- Poukaz koupený v e-shopu (poukazObjednavky.ts) ---------- */
+
+export interface PoukazPolozka {
+  nazev: string;
+  ks: number;
+  hodnota: string;
+  jednotka: VoucherSpec['unit'] | null;
+  sablona: { id: string; nazev: string; volnych: number; jazyk: MailLang; presna: boolean } | null;
+}
+
+export interface PoukazObjednavky {
+  cislo: string;
+  email: string;
+  jmeno: string;
+  jazyk: MailLang;
+  polozky: PoukazPolozka[];
+  /** true / false podle e-shopu, null = nevíme (feed ani API objednávku nemají) */
+  zaplaceno: boolean | null;
+  zaplacenoKdy: string;
+  stav: string;
+  /** Odkud je stav zaplacení: živé API, feed (s časem stažení), nebo nic */
+  zdroj: 'api' | 'feed' | 'nic';
+  feedKdy: string;
+  feedChyba: string;
+}
+
+export interface TextPoukazu { predmet: string; text: string }
+export type TextyPoukazu = Record<MailLang, TextPoukazu>;
+
