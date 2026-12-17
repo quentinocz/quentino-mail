@@ -655,7 +655,7 @@ const DESKTOP_ONLY = [
    * Poukaz koupený v e-shopu (15. 12.): sazba PDF poukazu běží jen na
    * počítači (skryté okno Chromia), takže i pruh u objednávky je zatím jen tam.
    */
-  'vouchers:forOrder', 'vouchers:mailForOrder', 'vouchers:mailTexts', 'vouchers:saveMailTexts',
+  'vouchers:forOrder', 'vouchers:useCustom', 'vouchers:mailForOrder', 'vouchers:mailTexts', 'vouchers:saveMailTexts',
   /*
    * Úklid schránky (mazání velkých příloh) běží jen na počítači; kontrola
    * ho dřív neviděla, protože volání je zalomené na dva řádky.

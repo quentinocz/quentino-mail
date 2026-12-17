@@ -204,6 +204,8 @@ export default function Composer(p: Props) {
   };
   const [attachments, setAttachments] = useState<string[]>(p.init.attachmentPaths ?? []);
   const [voucherOpen, setVoucherOpen] = useState(false);
+  /** Poukazy přiložené z dialogu — když e-mail neodejde, kódy se zruší */
+  const [vydaneVDialogu, setVydaneVDialogu] = useState<{ sablona: string; kod: string }[]>([]);
   const [aiNote, setAiNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -547,7 +549,7 @@ export default function Composer(p: Props) {
 
   /* Zavřít bez odeslání: vydané kódy poukazů zpátky do zásoby */
   const zavrit = () => {
-    const vydane = p.init.vydanePoukazy ?? [];
+    const vydane = [...(p.init.vydanePoukazy ?? []), ...vydaneVDialogu];
     if (vydane.length) {
       Promise.all(vydane.map(v => api.vouchers.release(v.sablona, v.kod).catch(() => undefined)))
         .then(() => toast(vydane.length === 1
@@ -564,7 +566,10 @@ export default function Composer(p: Props) {
           recipient={to}
           lang={mailLang}
           onClose={() => setVoucherOpen(false)}
-          onCreated={files => setAttachments(prev => [...prev, ...files])}
+          onCreated={(files, vydane) => {
+            setAttachments(prev => [...prev, ...files]);
+            if (vydane?.length) setVydaneVDialogu(prev => [...prev, ...vydane]);
+          }}
         />
       )}
       {browserOpen && (

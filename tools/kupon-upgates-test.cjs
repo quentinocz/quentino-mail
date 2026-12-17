@@ -53,6 +53,18 @@ let hodila = false;
 try { v.parametryZeSablony(radek({ value: '' }), '', '#', dnes); } catch { hodila = true; }
 ok('bez hodnoty se kupón nezaloží', hodila);
 
+console.log('\nvlastní poukaz:\n');
+const vl = v.parametryZadani({ nazev: 'Vlastní poukaz', value: '1 500', unit: 'CZK', platnostDo: '2027-03-01', minObjednavka: '2000', vAkci: false, predpona: 'VIP' }, 'petr@example.cz', '#qa7', dnes);
+ok('hodnota a datum z ručního zadání', vl.hodnota === 1500 && vl.platnostDo === '2027-03-01' && vl.odHodnoty === 2000 && vl.vAkci === false, vl);
+ok('předpona i u vlastního', /^VIP[A-Z2-9]{8}$/.test(vl.kod), vl.kod);
+ok('poznámka říká „Vlastní poukaz"', vl.poznamka.includes('Vlastní poukaz') && vl.poznamka.includes('#qa7'), vl.poznamka);
+ok('nesmyslné datum se nepošle', v.parametryZadani({ nazev: 'x', value: '10', unit: 'EUR', platnostDo: '1. 3.', minObjednavka: '', vAkci: true, predpona: '' }, '', '#', dnes).platnostDo === '');
+(async () => {
+  let chyba = '';
+  try { await v.vydejVlastni({ value: '', unit: 'CZK', platnostDo: '', minObjednavka: '', vAkci: true, predpona: '' }, 1, ''); } catch (e) { chyba = e.message; }
+  ok('bez hodnoty se administrace vůbec neotevře', /platnou hodnotu/.test(chyba), chyba);
+})();
+
 console.log('\nověření uloženého kupónu:\n');
 const P = { typ: 'price', hodnota: 1000, mena: 'CZK', platnostOd: '2026-12-17', platnostDo: '2027-12-17', odHodnoty: null, vAkci: true, poznamka: 'x #qa9', kod: 'ABC' };
 const K = { kod: 'ABC', cena: '1000', procento: '', poznamka: 'x #qa9', mena: 'CZK', platnostDo: '2027-12-17', typ: 'price', aktivni: true };

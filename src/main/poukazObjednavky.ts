@@ -176,9 +176,9 @@ export function uzOdeslano(cislo: string, email: string, od: string): PoukazOdes
     const pro = String(r.used_for ?? '');
     const kdo = !r.used_by ? '' : r.used_by === me ? 'tento počítač' : 'jiné zařízení';
     if (cisla.some(c => { const cis = c.replace(/[^0-9a-z-]/gi, ''); return !!cis && new RegExp(`obj\\.\\s*0*${cis.replace(/^0+/, '')}(?![0-9])`, 'i').test(pro); })) {
-      out.push({ jistota: 'objednavka', kod: r.code, sablona: sablony.get(r.template_id) ?? '', kdy: r.used_at, kdo, popis: pro });
+      out.push({ jistota: 'objednavka', kod: r.code, sablona: sablony.get(r.template_id) ?? (r.template_id === '_vlastni' ? 'Vlastní poukaz' : ''), kdy: r.used_at, kdo, popis: pro });
     } else if (em && pro.toLowerCase().includes(em) && (!odKdy || r.used_at >= odKdy)) {
-      out.push({ jistota: 'email', kod: r.code, sablona: sablony.get(r.template_id) ?? '', kdy: r.used_at, kdo, popis: pro });
+      out.push({ jistota: 'email', kod: r.code, sablona: sablony.get(r.template_id) ?? (r.template_id === '_vlastni' ? 'Vlastní poukaz' : ''), kdy: r.used_at, kdo, popis: pro });
     }
   }
   if (em) {

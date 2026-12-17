@@ -29,7 +29,7 @@ const ALLOWED_INVOKE = [
   'shorthand:list', 'shorthand:save',
   'voucher:create',
   'vouchers:list', 'vouchers:save', 'vouchers:delete', 'vouchers:addCodes',
-  'vouchers:codes', 'vouchers:deleteCode', 'vouchers:release', 'vouchers:use',
+  'vouchers:codes', 'vouchers:deleteCode', 'vouchers:release', 'vouchers:use', 'vouchers:useCustom',
   'vouchers:clashes', 'vouchers:clearClash', 'vouchers:sync', 'vouchers:forOrder', 'vouchers:mailForOrder', 'vouchers:mailTexts', 'vouchers:saveMailTexts', 'ship:relearn', 'customer:context', 'customer:conversation', 'customer:messageText', 'orderlinks:refresh', 'orderlinks:pending', 'orderlinks:resolve',
   'packing:scan', 'packing:setItem', 'packing:setCount', 'packing:setDone', 'packing:reset',
   'packing:scanItem', 'packing:openOrder', 'packing:mailFor', 'packing:working',

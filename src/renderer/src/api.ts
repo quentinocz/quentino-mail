@@ -643,7 +643,10 @@ export const api = {
     release: (id: string, code: string) => call<void>('vouchers:release', id, code),
     /** Odebere kód a vysází z něj PDF poukaz do přílohy */
     use: (id: string, forWhom: string) =>
-      call<{ code: string; remaining: number; files: string[] }>('vouchers:use', id, forWhom),
+      call<{ code: string; remaining: number; files: string[]; vydane: { sablona: string; kod: string }[] }>('vouchers:use', id, forWhom),
+    /** Vlastní poukaz: kódy založí aplikace v administraci Upgates */
+    useCustom: (spec: Omit<VoucherSpec, 'codes'>, volby: { minObjednavka: string; vAkci: boolean; predpona: string }, pocet: number, forWhom: string) =>
+      call<{ codes: string[]; files: string[]; vydane: { sablona: string; kod: string }[] }>('vouchers:useCustom', spec, volby, pocet, forWhom),
     /** Sladí poukazy se sdílenou složkou hned, bez čekání na další kolo */
     sync: () => call<VoucherTemplate[]>('vouchers:sync'),
     /** Kódy, které vydala dvě zařízení naráz — normálně prázdné pole */

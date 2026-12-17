@@ -1,5 +1,5 @@
 import { ipcMain, shell, dialog, BrowserWindow, app, safeStorage } from 'electron';
-import { vydejKod, vratKod } from './vydaniPoukazu';
+import { vydejKod, vratKod, vydejVlastni, VLASTNI } from './vydaniPoukazu';
 import { secureMode, setSecureMode } from './secure';
 import fs from 'fs';
 import path from 'path';
@@ -409,9 +409,31 @@ export function registerIpc() {
     try {
       const files = await createVouchers(specFromTemplate(id, code, platnost));
       changed(null); // ubraný kód ať druhé zařízení ví hned
-      return { code, remaining, files };
+      // Pevný kód se nevrací ani neruší — jen zásoba a kupóny z Upgates
+      const vratny = remaining >= 0 || platnost !== undefined;
+      return { code, remaining, files, vydane: vratny ? [{ sablona: id, kod: code }] : [] };
     } catch (e) {
       await vratKod(id, code).catch(() => {}); // sazba selhala — kód se vrací
+      changed(null);
+      throw e;
+    }
+  });
+
+  /**
+   * Vlastní poukaz s kódem, který se založí v Upgates — stejně jako
+   * u šablony, jen s nastavením zadaným ručně.
+   */
+  handle('vouchers:useCustom', async (spec: any, volby: any, pocet: number, forWhom: string) => {
+    const kody = await vydejVlastni({
+      value: String(spec?.value ?? ''), unit: String(spec?.unit ?? 'CZK'), platnostDo: String(spec?.validUntil ?? ''),
+      minObjednavka: String(volby?.minObjednavka ?? ''), vAkci: volby?.vAkci === true, predpona: String(volby?.predpona ?? '')
+    }, pocet, forWhom ?? '');
+    try {
+      const files = await createVouchers({ ...spec, codes: kody });
+      changed(null);
+      return { codes: kody, files, vydane: kody.map(kod => ({ sablona: VLASTNI, kod })) };
+    } catch (e) {
+      for (const kod of kody) await vratKod(VLASTNI, kod).catch(() => {});
       changed(null);
       throw e;
     }

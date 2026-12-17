@@ -52,7 +52,8 @@ function dateLabel(iso: string, lang: MailLang): string {
 
 interface Props {
   onClose: () => void;
-  onCreated: (files: string[]) => void;
+  /** `vydane` = kódy, které se mají zrušit, když e-mail nakonec neodejde */
+  onCreated: (files: string[], vydane?: { sablona: string; kod: string }[]) => void;
   /** Komu se poukaz posílá — zapíše se ke spotřebovanému kódu */
   recipient?: string;
   /** Jazyk rozepsaného e-mailu; předvyplní jazyk ručního poukazu */
@@ -86,7 +87,7 @@ export default function VoucherDialog({ onClose, onCreated, recipient, lang: mai
     setBusy(t.id);
     try {
       const res = await api.vouchers.use(t.id, recipient ?? '');
-      onCreated(res.files);
+      onCreated(res.files, res.vydane);
       toast(res.remaining >= 0
         ? `Poukaz ${res.code} přiložen — v zásobě zbývá ${res.remaining}.`
         : `Poukaz ${res.code} přiložen.`);
@@ -188,6 +189,7 @@ export default function VoucherDialog({ onClose, onCreated, recipient, lang: mai
         {view === 'custom' && (
           <CustomVoucher
             lang={mailLang ?? 'cz'}
+            recipient={recipient ?? ''}
             onBack={() => setView('pick')}
             onClose={onClose}
             onCreated={onCreated}
@@ -210,13 +212,20 @@ export default function VoucherDialog({ onClose, onCreated, recipient, lang: mai
 
 /* ---------- Ruční poukaz ---------- */
 
-function CustomVoucher({ lang: initialLang, onBack, onClose, onCreated }: {
+function CustomVoucher({ lang: initialLang, recipient, onBack, onClose, onCreated }: {
   lang: MailLang;
+  recipient: string;
   onBack: () => void;
   onClose: () => void;
-  onCreated: (files: string[]) => void;
+  onCreated: (files: string[], vydane?: { sablona: string; kod: string }[]) => void;
 }) {
   const toast = useToast();
+  /** Odkud kód: založí ho aplikace v Upgates, nebo ho člověk opíše */
+  const [zdroj, setZdroj] = useState<'upgates' | 'vlastni'>('upgates');
+  const [pocet, setPocet] = useState(1);
+  const [minObjednavka, setMinObjednavka] = useState('');
+  const [vAkci, setVAkci] = useState(true);
+  const [predpona, setPredpona] = useState('');
   const [codes, setCodes] = useState('');
   const [value, setValue] = useState('1000');
   const [unit, setUnit] = useState<VoucherSpec['unit']>('CZK');
@@ -232,8 +241,17 @@ function CustomVoucher({ lang: initialLang, onBack, onClose, onCreated }: {
 
   const spec = (): VoucherSpec => ({ codes: codeList, value, unit, validUntil, lang, note });
 
+  const zUpgates = zdroj === 'upgates';
+  /** Kolik poukazů vznikne */
+  const kolik = zUpgates ? pocet : codeList.length;
+  /** Ukázkový kód do náhledu — skutečný přidělí až Upgates */
+  const ukazka = zUpgates ? (predpona ? `${predpona}XXXXXXXX` : 'KÓD Z UPGATES') : (codeList[0] ?? 'KÓD');
+
   const validate = () => {
-    if (codeList.length === 0) { toast('Zadej alespoň jeden kód poukazu.', 'error'); return false; }
+    if (!zUpgates && codeList.length === 0) { toast('Zadej alespoň jeden kód poukazu.', 'error'); return false; }
+    if (zUpgates && unit !== 'shipping' && !(Number(value.replace(/\s/g, '').replace(',', '.')) > 0)) {
+      toast('Zadej hodnotu poukazu — podle ní se založí kupón v Upgates.', 'error'); return false;
+    }
     if (unit !== 'shipping' && !value.trim()) { toast('Zadej hodnotu poukazu.', 'error'); return false; }
     return true;
   };
@@ -242,6 +260,14 @@ function CustomVoucher({ lang: initialLang, onBack, onClose, onCreated }: {
     if (!validate()) return;
     setBusy('create');
     try {
+      if (zUpgates) {
+        const { codes: _c, ...bezKodu } = spec();
+        const res = await api.vouchers.useCustom(bezKodu, { minObjednavka, vAkci, predpona }, pocet, recipient);
+        onCreated(res.files, res.vydane);
+        toast(res.codes.length === 1 ? `Kupón ${res.codes[0]} založen v Upgates a přiložen.` : `Kupóny ${res.codes.join(', ')} založeny v Upgates a přiloženy.`);
+        onClose();
+        return;
+      }
       const files = await api.voucher.create(spec());
       onCreated(files);
       toast(files.length === 1 ? 'Poukaz přiložen.' : `${files.length} poukazů přiloženo.`);
@@ -257,7 +283,7 @@ function CustomVoucher({ lang: initialLang, onBack, onClose, onCreated }: {
     if (!validate()) return;
     setBusy('preview');
     try {
-      const files = await api.voucher.create({ ...spec(), codes: [codeList[0]] });
+      const files = await api.voucher.create({ ...spec(), codes: [zUpgates ? 'NÁHLED' : codeList[0]] });
       if (files[0]) await api.files.openAttachment(files[0]);
     } catch (e: any) {
       toast(e.message, 'error');
@@ -272,15 +298,58 @@ function CustomVoucher({ lang: initialLang, onBack, onClose, onCreated }: {
     <>
       <div className="modal-body">
         <div className="field">
-          <label>Kódy poukazů</label>
-          <textarea rows={3} value={codes} onChange={e => setCodes(e.target.value)}
-            placeholder="6ds6myr7zx&#10;nebo více kódů oddělených mezerou, čárkou či na samostatných řádcích" />
-          <div className="desc">
-            {codeList.length === 0
-              ? 'Na každý kód vznikne samostatné PDF se stejnou hodnotou.'
-              : `Vytvoří se ${codeList.length} ${codeList.length === 1 ? 'poukaz' : codeList.length < 5 ? 'poukazy' : 'poukazů'}: ${codeList.join(', ')}`}
+          <label>Kód</label>
+          <div className="lang-switch" style={{ alignSelf: 'flex-start' }}>
+            <button className={`lang-btn ${zUpgates ? 'active' : ''}`} onClick={() => setZdroj('upgates')}>Založit v Upgates</button>
+            <button className={`lang-btn ${!zUpgates ? 'active' : ''}`} onClick={() => setZdroj('vlastni')}>Mám vlastní kód</button>
           </div>
         </div>
+
+        {zUpgates ? (
+          <>
+            <div className="field-grid">
+              <div className="field">
+                <label>Počet poukazů</label>
+                <input type="number" min={1} max={20} value={pocet}
+                  onChange={e => setPocet(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} />
+              </div>
+              <div className="field">
+                <label>Začátek kódu (nepovinné)</label>
+                <input value={predpona} placeholder="kód vygeneruje Upgates"
+                  onChange={e => setPredpona(e.target.value.replace(/[^A-Za-z0-9_-]/g, ''))} />
+              </div>
+            </div>
+            <div className="field-grid">
+              <div className="field">
+                <label>Od hodnoty objednávky (nepovinné)</label>
+                <input value={minObjednavka} inputMode="decimal" placeholder="bez omezení"
+                  onChange={e => setMinObjednavka(e.target.value)} />
+              </div>
+              <div className="field" style={{ justifyContent: 'flex-end' }}>
+                <label className="check-row">
+                  <input type="checkbox" checked={vAkci} onChange={e => setVAkci(e.target.checked)} />
+                  Platí i na zboží v akci
+                </label>
+              </div>
+            </div>
+            <div className="desc">
+              Aplikace založí v administraci Upgates {pocet === 1 ? 'nový slevový kupón' : `${pocet} slevových kupónů`} (jeden kód,
+              jedno použití) s hodnotou a platností níže, ověří, že se uložil, a kód dá na poukaz.
+              Když e-mail nakonec neodešleš, kupón se zase smaže.
+            </div>
+          </>
+        ) : (
+          <div className="field">
+            <label>Kódy poukazů</label>
+            <textarea rows={3} value={codes} onChange={e => setCodes(e.target.value)}
+              placeholder="6ds6myr7zx&#10;nebo více kódů oddělených mezerou, čárkou či na samostatných řádcích" />
+            <div className="desc">
+              {codeList.length === 0
+                ? 'Na každý kód vznikne samostatné PDF se stejnou hodnotou. Kód musí v e-shopu už existovat.'
+                : `Vytvoří se ${codeList.length} ${codeList.length === 1 ? 'poukaz' : codeList.length < 5 ? 'poukazy' : 'poukazů'}: ${codeList.join(', ')}`}
+            </div>
+          </div>
+        )}
 
         <div className="field-grid">
           <div className="field">
@@ -330,7 +399,7 @@ function CustomVoucher({ lang: initialLang, onBack, onClose, onCreated }: {
           </div>
           <div className="vch-pv-row">
             <div className="vch-pv-value" style={unit === 'shipping' ? { fontSize: 21, lineHeight: 1.1 } : undefined}>{shownValue}</div>
-            <div className="vch-pv-code">{codeList[0] ?? 'KÓD'}</div>
+            <div className="vch-pv-code">{ukazka}</div>
           </div>
           <div className="vch-pv-foot">
             <span style={{ letterSpacing: '0.06em', color: 'rgba(255,255,255,0.62)' }}>
@@ -344,13 +413,14 @@ function CustomVoucher({ lang: initialLang, onBack, onClose, onCreated }: {
       <div className="modal-foot">
         <button className="btn ghost" onClick={onBack} disabled={!!busy}>Zpět</button>
         <span style={{ flex: 1 }} />
-        <button className="btn ghost" onClick={preview} disabled={!!busy || codeList.length === 0}
+        <button className="btn ghost" onClick={preview} disabled={!!busy || kolik === 0}
           data-tip="Vysází první kód a otevře PDF, aniž by se přiložilo k e-mailu">
           {busy === 'preview' ? <span className="spinner-inline" /> : <Icon name="eye" size={13} />} Náhled PDF
         </button>
-        <button className="btn primary" onClick={create} disabled={!!busy || codeList.length === 0}>
+        <button className="btn primary" onClick={create} disabled={!!busy || kolik === 0}>
           {busy === 'create' ? <span className="spinner-inline" /> : <Icon name="paperclip" size={13} />}
-          {codeList.length > 1 ? ` Vytvořit a přiložit (${codeList.length})` : ' Vytvořit a přiložit'}
+          {busy === 'create' && zUpgates ? ' Zakládám v Upgates…'
+            : kolik > 1 ? ` Vytvořit a přiložit (${kolik})` : ' Vytvořit a přiložit'}
         </button>
       </div>
     </>
