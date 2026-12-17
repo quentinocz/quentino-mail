@@ -1,4 +1,5 @@
 import { ipcMain, shell, dialog, BrowserWindow, app, safeStorage } from 'electron';
+import { vydejKod, vratKod } from './vydaniPoukazu';
 import { secureMode, setSecureMode } from './secure';
 import fs from 'fs';
 import path from 'path';
@@ -59,7 +60,7 @@ import { createVouchers } from './voucher';
 import { poukazyObjednavky, pripravMailSPoukazem, textyPoukazu, ulozTextyPoukazu } from './poukazObjednavky';
 import {
   listTemplates, saveTemplate, deleteTemplate, addCodes, listCodes, deleteCode,
-  takeCode, releaseCode, specFromTemplate, listClashes, clearClash
+  specFromTemplate, listClashes, clearClash
 } from './vouchers';
 import { listOutbox, cancelOutbox, processOutbox } from './scheduler';
 import { getDb } from './db';
@@ -382,7 +383,7 @@ export function registerIpc() {
   handle('vouchers:addCodes', (id: string, raw: string) => changed(addCodes(id, raw ?? '')));
   handle('vouchers:codes', (id: string) => listCodes(id));
   handle('vouchers:deleteCode', (id: string, code: string) => changed(deleteCode(id, code)));
-  handle('vouchers:release', (id: string, code: string) => changed(releaseCode(id, code)));
+  handle('vouchers:release', async (id: string, code: string) => changed(await vratKod(id, code)));
   /** Kódy, které podle synchronizace vydala dvě zařízení — normálně prázdné */
   /**
    * Sladit poukazy hned. Aplikace to dělá sama každých pár vteřin, ale když
@@ -403,13 +404,14 @@ export function registerIpc() {
   handle('vouchers:clearClash', (id: string, code: string) => clearClash(id, code));
   /** Odebere kód ze šablony a rovnou z něj vysází PDF do přílohy */
   handle('vouchers:use', async (id: string, forWhom: string) => {
-    const { code, remaining } = takeCode(id, forWhom ?? '');
+    // U šablony „Vytvořit v Upgates" se tu kupón zakládá v administraci
+    const { code, remaining, platnost } = await vydejKod(id, forWhom ?? '');
     try {
-      const files = await createVouchers(specFromTemplate(id, code));
+      const files = await createVouchers(specFromTemplate(id, code, platnost));
       changed(null); // ubraný kód ať druhé zařízení ví hned
       return { code, remaining, files };
     } catch (e) {
-      releaseCode(id, code); // sazba selhala — kód se vrací do zásoby
+      await vratKod(id, code).catch(() => {}); // sazba selhala — kód se vrací
       changed(null);
       throw e;
     }

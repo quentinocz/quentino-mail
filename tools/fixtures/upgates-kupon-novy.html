@@ -1,0 +1,402 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><title>Nový kupón :: Administrační systém Upgates</title></head><body>
+<form action="/setup/shop/discount-voucher/edit/?discount_voucher_id=11503&amp;do=voucherForm-voucherForm-submit" method="post" id="frm-voucherForm-voucherForm" onsubmit="return nette.validateForm(this)">
+	<div class="fieldset-hidding IconTabsFielsetsSource" data-fieldset-id="discountVoucherFieldset" data-fieldset-open="all">
+		<fieldset class="fieldset-open">
+			<legend><a href="#fieldset-main">Hlavní<hr></a></legend>
+			<div id="main" class="fieldset-hide content-form opened" data-mobile-header-initialized="true"><div class="header-top header-top-fieldset FieldSetHeader header-top-no-icons">
+   <div class="header-top-left"><a href="#" class="header-top-back header-top-back-text">Hlavní</a></div>
+  </div>
+				<div class="row form-row">
+					<div class="col-md-6 col-xxl-4">
+						<div class="form-group">
+							<input type="checkbox" name="active_yn" id="frmvoucherForm-voucherForm-active_yn" checked="checked"><label for="frmvoucherForm-voucherForm-active_yn">Aktivní<i class="tip hlp" data-tip="&lt;p&gt;Slevový kupón lze / nelze uplatnit zákazníkem v košíku na e-shopu.&lt;/p&gt;"></i></label>
+						</div>
+					</div>
+						<div class="col-md-6 col-xxl-4">
+							<div class="md-form select-wrap required">
+								<select onfocus="this.onmousewheel=function(){return false}" name="code_count" id="frmvoucherForm-voucherForm-code_count"><option value="single">Jeden kód</option><option value="multiple">Více kódů</option></select><label for="frmvoucherForm-voucherForm-code_count" class="active">Počet kódů, které se budou generovat<i class="tip hlp" data-tip="&lt;p&gt;Počet unikátních kupónů, které se mají vygenerovat&lt;/p&gt;
+&lt;a href='https://www.upgates.cz/a/slevove-karty#vytvoreni-slevoveho-kuponu' class='chip'&gt;&lt;/a&gt;"></i></label>
+							</div>
+						</div>
+					<div class="col-md-6 col-xxl-4 voucherCodeSingle" style="display: block;">
+
+						<div class="md-form required">
+							<input type="text" maxlength="50" class="text" name="voucher_code" id="frmvoucherForm-voucherForm-voucher_code" value="lg2fkypg1u"><label for="frmvoucherForm-voucherForm-voucher_code" class="active">Kód kupónu<i class="tip hlp" data-tip="&lt;p&gt;Unikátní kód automaticky vygenerovaný po vytvoření kupónu. Lze ho upravit do vlastní podoby.&lt;/p&gt;
+&lt;a href='https://www.upgates.cz/a/slevove-karty#kod-slevoveho-kuponu' class='chip'&gt;&lt;/a&gt;"></i></label>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4 voucherCodeMultiple" style="display: none;">
+
+						<div class="md-form required">
+							<input type="text" class="text" name="count" id="frmvoucherForm-voucherForm-count" value="2"><label for="frmvoucherForm-voucherForm-count" class="active">Počet <small>(max. 10 000)</small><i class="tip hlp" data-tip="&lt;p&gt;Počet unikátních kupónů, které se mají vygenerovat&lt;/p&gt;
+&lt;a href='https://www.upgates.cz/a/slevove-karty#vytvoreni-slevoveho-kuponu' class='chip'&gt;&lt;/a&gt;"></i></label>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4">
+						<div class="form-group">
+								<input type="checkbox" name="global_yn" id="frmvoucherForm-voucherForm-global_yn"><label for="frmvoucherForm-voucherForm-global_yn">Opakované použití</label>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4 voucherUsageLimits" style="display: none;">
+						<div class="md-form">
+							<input type="number" inputmode="decimal" min="1" step="any" class="text" name="max_usage_count" id="frmvoucherForm-voucherForm-max_usage_count" value=""><label for="frmvoucherForm-voucherForm-max_usage_count">Maximální počet použití<i class="tip hlp" data-tip="&lt;p&gt;Maximální počet použití kupónu (celkem).&lt;/p&gt;
+&lt;p&gt;Počítají se objednávky, ve kterých byl kód použit&lt;br&gt;— stornované a smazané se nezapočítávají&lt;/p&gt;
+&lt;p&gt;Pokud je pole prázdné, znamená to, že kupón není omezen na celkový počet použití.&lt;/p&gt;"></i></label>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4 voucherUsageLimits" style="display: none;">
+						<div class="md-form">
+							<input type="number" inputmode="decimal" min="1" step="any" class="text" name="max_usage_per_customer" id="frmvoucherForm-voucherForm-max_usage_per_customer" value=""><label for="frmvoucherForm-voucherForm-max_usage_per_customer">Maximální počet použití na zákazníka<i class="tip hlp" data-tip="&lt;p&gt;Maximální počet použití kupónu jedním zákazníkem.&lt;/p&gt;
+&lt;p&gt;Omezení probíhá na základě emailu v objednávce.&lt;/p&gt;
+&lt;p&gt;Pokud je pole prázdné, znamená to, že kupón není omezen na použití jedním zákazníkem.&lt;/p&gt;"></i></label>
+						</div>
+					</div>
+				</div>
+				<div class="row form-row">
+					<div class="col-md-6 col-xxl-4">
+						<div class="form-container radiolist">
+							<div class="label active">Typ<i class="tip hlp" data-tip="&lt;ul&gt;
+  &lt;li&gt;&lt;strong&gt;Cena&lt;/strong&gt; - Hodnota kupónu bude pevně daná.&lt;/li&gt;
+  &lt;li&gt;&lt;strong&gt;Procento&lt;/strong&gt; - Hodnota kupónu bude procento z hodnoty košíku.&lt;/li&gt;
+  &lt;li&gt;&lt;strong&gt;Doprava a platba&lt;/strong&gt; - Hodnota kupónu bude zrušení poplatku za dopravu a platbu (&lt;a href='https://www.upgates.cz/a/slevove-karty#kupon-na-dopravu-a-platbu' target='_blank'&gt;více zde&lt;/a&gt;).&lt;/li&gt;
+&lt;/ul&gt;"></i></div>
+							<div class="form-group">
+								<input type="radio" name="type" id="frmvoucherForm-voucherForm-type-0" checked="checked" value="price" class="price"><label for="frmvoucherForm-voucherForm-type-0">Cena</label> <input type="radio" name="type" id="frmvoucherForm-voucherForm-type-1" value="percentage" class="percentage"><label for="frmvoucherForm-voucherForm-type-1">Procenta</label> <input type="radio" name="type" id="frmvoucherForm-voucherForm-type-2" value="payment_shipment" class="payment_shipment"><label for="frmvoucherForm-voucherForm-type-2">Doprava a platba</label>
+							</div>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4 voucherPrice">
+						<div class="md-form required">
+							<input type="number" inputmode="decimal" min="0" step="any" class="text" name="price" id="frmvoucherForm-voucherForm-price" value=""><label for="frmvoucherForm-voucherForm-price">Cena<small class="ml-1">(<span class="currencyID">CZK</span>, s DPH)</small><i class="tip hlp" data-tip="&lt;p&gt;Hodnota slevového kupónu, o kterou se sníží výše objednávky na e-shopu.&lt;/p&gt;"></i></label>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4 voucherPercent" style="display: none;">
+						<div class="md-form required">
+							<input type="number" inputmode="decimal" min="0" max="100" step="any" class="text" name="percentage" id="frmvoucherForm-voucherForm-percentage" value=""><label for="frmvoucherForm-voucherForm-percentage">Procento<small class="ml-1">(%, s DPH)</small><i class="tip hlp" data-tip="&lt;p&gt;Hodnota slevového kupónu, o kterou se sníží výše objednávky na e-shopu.&lt;/p&gt;"></i></label>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4">
+						<div class="md-form select-wrap">
+							<select onfocus="this.onmousewheel=function(){return false}" name="currency_id" id="frmvoucherForm-voucherForm-currency_id"><option value="CZK">Kč</option><option value="EUR">EUR</option></select><label for="frmvoucherForm-voucherForm-currency_id" class="active">Měna<a href="/setup/shop/currency/" class="icon icon-text" target="_blank"><i class="fa fa-gear"></i></a><i class="tip hlp" data-tip="&lt;p&gt;Možnost uplatnění kupónu pouze v jazykové mutaci, u které je nastavena daná &lt;a href='/setup/shop/currency/'&gt;měna&lt;/a&gt;.&lt;/p&gt;"></i></label>
+						</div>
+					</div>
+				</div>
+				<div class="row form-row">
+					<div class="col-md-12 col-xxl-12">
+						<div class="md-form">
+							<textarea cols="40" rows="10" name="note" id="frmvoucherForm-voucherForm-note" style="overflow: hidden; overflow-wrap: break-word; resize: none; height: 66px;"></textarea><label for="frmvoucherForm-voucherForm-note">Interní poznámka</label>
+						</div>
+					</div>
+				</div>
+			</div>
+		</fieldset>
+
+		<fieldset class="fieldset-open">
+			<legend><a href="#fieldset-limitations">Omezení<hr></a></legend>
+			<div id="limitations" class="fieldset-hide content-form opened" data-mobile-header-initialized="true"><div class="header-top header-top-fieldset FieldSetHeader header-top-no-icons">
+   <div class="header-top-left"><a href="#" class="header-top-back header-top-back-text">Omezení</a></div>
+  </div>
+				<div class="row form-row">
+					<div class="col-md-6 col-xxl-4">
+						<div class="md-form">
+							<input type="date" class="text" name="date_from" id="frmvoucherForm-voucherForm-date_from" value="2026-12-17"><label for="frmvoucherForm-voucherForm-date_from">Platnost od<i class="tip hlp" data-tip="&lt;p&gt;Datum, od kterého je kupón platný a jeho kód bude možné uplatnit v košíku e-shopu.&lt;/p&gt;
+&lt;a href='https://www.upgates.cz/slevove-kupony' class='chip'&gt;&lt;/a&gt;"></i></label>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4">
+						<div class="md-form">
+							<input type="date" class="text" name="date_to" id="frmvoucherForm-voucherForm-date_to" value=""><label for="frmvoucherForm-voucherForm-date_to">Platnost do<i class="tip hlp" data-tip="&lt;p&gt;Datum, do kterého je kupón platný a jeho kód bude možné uplatnit v košíku e-shopu.&lt;/p&gt;"></i></label>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4">
+						<div class="md-form">
+								<input type="number" inputmode="decimal" min="0" step="any" class="text" name="used_from" id="frmvoucherForm-voucherForm-used_from" value=""><label for="frmvoucherForm-voucherForm-used_from">Od hodnoty objednávky<small class="ml-1">(<span class="currencyID">CZK</span>, s DPH)</small><i class="tip hlp" data-tip="&lt;p&gt;Hodnota nákupu v košíku, od které je možné slevový kupón použít.&lt;/p&gt;"></i></label>
+						</div>
+					</div>
+				</div>
+				<div class="row form-row">
+					<div class="col-md-6 col-xxl-4 voucherManufacturers">
+						<div class="md-form">
+							<label>Pouze výrobci</label>
+	<div class="md-form select-wrap select-wrap-list SmartSelectContainer multiselect AutocompleteMultiselect  ">
+	
+			<div id="SmartSelect-voucherForm-manufacturersSmartSelect" class="select SmartSelect dropdown CustomDropdown IgnoreMouseOver CustomDropdownLoaded" data-id="SmartSelectDropdownContainer-voucherForm-manufacturersSmartSelect" data-text="" data-default-text="--" data-name="manufacturers" data-for="frmvoucherForm-voucherForm-manufacturers"><div class="dropdown-menu dropdown-menu-multiselect MultiSelect smart-select s-s-sm SmartSelectDropdown" data-smart_select_id="SmartSelect-voucherForm-manufacturersSmartSelect" data-redirectsavebuttontitle="Uložit a přejít na detail" data-savebuttontitle="Uložit" data-deletebuttontitle="Odstranit" data-controls_new="name:Název" data-controls_edit="name:Název" data-unique_id="voucherForm-manufacturersSmartSelect" data-detaillink="/setup/shop/manufacturer/edit/?manufacturer_id=__id__">
+		<div id="SmartSelectCollapse-voucherForm-manufacturersSmartSelect-Search" class="SmartSelectCollapseContainer" data-type="Search">
+		<div class="s-s-header d-flex justify-content-between align-items-center">
+			<a href="#" class="s-s-back SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-manufacturersSmartSelect-Search"><i class="fa fa-chevron-left"></i></a>
+			<label class="s-s-title d-flex justify-content-center mr-auto SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-manufacturersSmartSelect-Search">Výrobci</label>			<a href="/setup/shop/manufacturer/" title="Nastavení" target="_blank" class="s-s-close text-color"><i class="fa fa-gear m-0"></i></a>
+		</div>
+			<div class="SmartSelectScroll">			<div class="position-relative">
+				<span class="icon-search cursor-default d-block"><i class="fa fa-search"></i></span>
+				<input type="text" data-autocomplete-query-placeholder="__QUERY_PLACEHOLDER__" data-type="multi_select" class=" AutocompleteFilterInput" data-autocomplete-url="/setup/shop/manufacturer/get/?likeName=__QUERY_PLACEHOLDER__" data-hidden_id="frmvoucherForm-voucherForm-manufacturers_id" name="manufacturers" id="frmvoucherForm-voucherForm-manufacturers" value="">
+			</div>
+			</div>			<div class="d-flex justify-content-between mt-25 SmartSelectCreateButtonContainer">
+
+				<a href="#" data-collapse_id="#SmartSelectCollapse-voucherForm-manufacturersSmartSelect-New" class="btn btn-primary btn-md btn-outline btn-block text-center s-s-btn SmartSelectCollapse"><i class="fa fa-plus m-0 mr-2"></i>Nový <span class="ml-1 text-initial SmartSelectCreateText"></span></a>
+			</div>
+		</div>
+		<div id="SmartSelectCollapse-voucherForm-manufacturersSmartSelect-New" class="SmartSelectCollapseContainer" data-type="New" data-load_type="API" data-load_link="/setup/shop/manufacturer/get/?manufacturer_id=__id__" data-save_link="/setup/shop/manufacturer/post/" style="display: none;">
+		<div class="s-s-header d-flex justify-content-between align-items-center">
+			<a href="#" class="s-s-back active SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-manufacturersSmartSelect-Search"><i class="fa fa-chevron-left"></i></a>
+			<label class="s-s-title d-flex justify-content-center mr-auto SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-manufacturersSmartSelect-Search">Přidat výrobce</label>			<a href="/setup/shop/manufacturer/" title="Nastavení" target="_blank" class="s-s-close text-color"><i class="fa fa-gear m-0"></i></a>
+		</div>
+							<div class="content-flex-column s-s-body-new SmartSelectCollapseForm"></div>
+					</div>
+		<div id="SmartSelectCollapse-voucherForm-manufacturersSmartSelect-Edit" class="SmartSelectCollapseContainer" data-type="Edit" data-load_type="API" data-load_link="/setup/shop/manufacturer/get/?manufacturer_id=__id__" data-save_link="/setup/shop/manufacturer/put/" data-delete_link="/setup/shop/manufacturer/delete/" style="display: none;">
+		<div class="s-s-header d-flex justify-content-between align-items-center">
+			<a href="#" class="s-s-back active SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-manufacturersSmartSelect-Search"><i class="fa fa-chevron-left"></i></a>
+			<label class="s-s-title d-flex justify-content-center mr-auto SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-manufacturersSmartSelect-Search">Upravit výrobce</label>			<a href="/setup/shop/manufacturer/" title="Nastavení" target="_blank" class="s-s-close text-color"><i class="fa fa-gear m-0"></i></a>
+		</div>
+							<div class="content-flex-column s-s-body-edit SmartSelectCollapseForm"></div>
+					</div>
+	</div>
+		</div>	
+	</div>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4">
+						<div class="md-form">
+							<label>Pouze jazyk<i class="tip hlp" data-tip="&lt;p&gt;Možnost omezit uplatnění kupónu jen na konkrétní jazykovou mutaci e-shopu.&lt;/p&gt;"></i></label>
+	<div class="md-form select-wrap select-wrap-list SmartSelectContainer   ">
+	
+			<div id="SmartSelect-voucherForm-languageSmartSelect" class="select SmartSelect dropdown CustomDropdown IgnoreMouseOver CustomDropdownLoaded" data-id="SmartSelectDropdownContainer-voucherForm-languageSmartSelect" data-text="--" data-default-text="--" data-name="language" data-for="frmvoucherForm-voucherForm-language"><div class="dropdown-menu smart-select s-s-sm SmartSelectDropdown" data-smart_select_id="SmartSelect-voucherForm-languageSmartSelect" data-redirectsavebuttontitle="Uložit a přejít na detail" data-savebuttontitle="Uložit" data-controls_new="name:Název" data-controls_edit="name:Název" data-unique_id="voucherForm-languageSmartSelect" data-detaillink="/setup/global/languages/?language_id=__id__" disabled-create-items="" disabled-edit-items="" disabled-delete-items="">
+		<div id="SmartSelectCollapse-voucherForm-languageSmartSelect-Search" class="SmartSelectCollapseContainer" data-type="Search">
+		<div class="s-s-header d-flex justify-content-between align-items-center">
+			<a href="#" class="s-s-back SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-languageSmartSelect-Search"><i class="fa fa-chevron-left"></i></a>
+			<label class="s-s-title d-flex justify-content-center mr-auto SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-languageSmartSelect-Search">Jazyky</label>			<a href="/setup/global/languages/" title="Nastavení" target="_blank" class="s-s-close text-color"><i class="fa fa-gear m-0"></i></a>
+		</div>
+			<div class="SmartSelectScroll">			<div class="position-relative">
+				<span class="icon-search cursor-default d-block"><i class="fa fa-search"></i></span>
+				<input type="text" data-autocomplete-query-placeholder="__QUERY_PLACEHOLDER__" data-type="select" class=" AutocompleteFilterInput" data-autocomplete-url="/setup/global/languages/default/get/?likeName=__QUERY_PLACEHOLDER__&amp;currency_id=CZK" data-hidden_id="frmvoucherForm-voucherForm-language_id" name="language" id="frmvoucherForm-voucherForm-language" value="--">
+			</div>
+			</div>		</div>
+		<div id="SmartSelectCollapse-voucherForm-languageSmartSelect-New" class="SmartSelectCollapseContainer" data-type="New" data-load_type="API" data-load_link="" data-save_link="" style="display: none;">
+		<div class="s-s-header d-flex justify-content-between align-items-center">
+			<a href="#" class="s-s-back active SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-languageSmartSelect-Search"><i class="fa fa-chevron-left"></i></a>
+			<label class="s-s-title d-flex justify-content-center mr-auto SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-languageSmartSelect-Search">Nový</label>			<a href="/setup/global/languages/" title="Nastavení" target="_blank" class="s-s-close text-color"><i class="fa fa-gear m-0"></i></a>
+		</div>
+							<div class="content-flex-column s-s-body-new SmartSelectCollapseForm"></div>
+					</div>
+		<div id="SmartSelectCollapse-voucherForm-languageSmartSelect-Edit" class="SmartSelectCollapseContainer" data-type="Edit" data-load_type="API" data-load_link="" data-save_link="" style="display: none;">
+		<div class="s-s-header d-flex justify-content-between align-items-center">
+			<a href="#" class="s-s-back active SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-languageSmartSelect-Search"><i class="fa fa-chevron-left"></i></a>
+			<label class="s-s-title d-flex justify-content-center mr-auto SmartSelectCollapse" data-collapse_id="#SmartSelectCollapse-voucherForm-languageSmartSelect-Search">Upravit</label>			<a href="/setup/global/languages/" title="Nastavení" target="_blank" class="s-s-close text-color"><i class="fa fa-gear m-0"></i></a>
+		</div>
+							<div class="content-flex-column s-s-body-edit SmartSelectCollapseForm"></div>
+					</div>
+	</div>
+				--
+		</div>	
+	</div>
+						</div>
+					</div>
+					<div class="col-md-6 col-xxl-4 voucherActionYn">
+						<div class="form-group">
+							<input type="checkbox" name="for_products_in_action_yn" id="frmvoucherForm-voucherForm-for_products_in_action_yn"><label for="frmvoucherForm-voucherForm-for_products_in_action_yn">Zahrnout produkty v akci<i class="tip hlp" data-tip="&lt;p&gt;Pokud zákazník přidá do košíku produkt, který má zaškrtnutý příznak akce, bude / nebude se na něj vztahovat sleva z kupónu.&lt;/p&gt;"></i></label>
+						</div>
+					</div>
+				</div>
+			</div>
+		</fieldset>
+
+		<fieldset class="voucherCategoriesFieldset fieldset-open">
+			<legend class="is-note"><a href="#fieldset-categories">Omezení na kategorie <small class="CountElements" data-format="%d" data-datagrid_selector="#grid-voucherForm-categoryRestrictionGrid">0</small><hr></a></legend>
+			<div id="categories" class="fieldset-hide opened" data-mobile-header-initialized="true"><div class="header-top header-top-fieldset FieldSetHeader short header-top-no-icons">
+   <div class="header-top-left"><a href="#" class="header-top-back header-top-back-text">Omezení na kategorie </a></div>
+  <div class="header-top-right d-xl-none FieldsetButtonsMobile">
+
+			<a href="#" class=" btns-add btnsAdd" data-hash="categories-new" onclick="discountVoucherFormScripts.dialogChooseCategory('voucherFormCategory'); return false;"><i class="fa fa-plus"></i></a>
+
+	<div class="dropdown dropdown-hover btns-others">
+
+		<a href="#"><i class="far fa-ellipsis-h"></i></a>
+		<div class="dropdown-menu">
+							<a href="#" class="dropdown-item ShowDataGridFilters" data-grid-name="voucherForm-categoryRestrictionGrid"><i class="fa fa-filter"></i>Filtry</a>
+							<a href="#" class="dropdown-item ShowHideableColumns d-none" data-grid-name="voucherForm-categoryRestrictionGrid"><i class="fa fa-columns"></i>Sloupce</a>
+		</div>
+	</div>
+	</div></div>
+
+<div class="buttons MainButtonsDesktop">
+					<a href="#" class="btn btn-primary " data-hash="categories-new" onclick="discountVoucherFormScripts.dialogChooseCategory('voucherFormCategory'); return false;"><i class="fa fa-plus"></i>Přidat</a>
+					<a href="#" class="btn btn-default ShowDataGridFilters d-none" data-grid-name="voucherForm-categoryRestrictionGrid"><i class="fa fa-filter"></i>Filtry</a>
+</div>
+<template data-template-type="FieldsetButtonsMobile">
+	<div class="header-top-right d-xl-none FieldsetButtonsMobile">
+
+			<a href="#" class=" btns-add btnsAdd" data-hash="new" onclick="discountVoucherFormScripts.dialogChooseCategory('voucherFormCategory'); return false;"><i class="fa fa-plus"></i></a>
+
+	<div class="dropdown dropdown-hover btns-others">
+
+		<a href="#"><i class="far fa-ellipsis-h"></i></a>
+		<div class="dropdown-menu">
+							<a href="#" class="dropdown-item ShowDataGridFilters" data-grid-name="voucherForm-categoryRestrictionGrid"><i class="fa fa-filter"></i>Filtry</a>
+							<a href="#" class="dropdown-item ShowHideableColumns" data-grid-name="voucherForm-categoryRestrictionGrid"><i class="fa fa-columns"></i>Sloupce</a>
+		</div>
+	</div>
+	</div>
+</template>
+				<div id="snippet-voucherForm-categoryRestrictionGrid-rows">
+<!-- DATAGRID "voucherForm-categoryRestrictionGrid" -->
+<div id="grid-voucherForm-categoryRestrictionGrid" class="datagrid ajax noborder SmartSelectEventSet" data-grid-name="voucherForm-categoryRestrictionGrid" data-data_count="0" data-actual_page="1">
+
+		<div class="form-ajax" data-action="/setup/shop/discount-voucher/edit/?discount_voucher_id=11503&amp;do=voucherForm-categoryRestrictionGrid-form-submit" data-method="post">
+
+	
+	
+	
+
+		<div class="alert alert-default alert-sm above-table alert-filter pr-45 cursor-pointer ShowDataGridFilters DataGridFiltersAlert none d-none" data-grid-name="voucherForm-categoryRestrictionGrid"><i>Aktivní filtry:</i> <span class="word-break DataGridFiltersAlertContent"></span><a href="#" class="alert-close DatagridResetButton2" data-grid-filter="voucherForm-categoryRestrictionGrid" title="Zrušit"><i class="fa fa-times"></i></a></div>
+		<div id="grid-voucherForm-categoryRestrictionGrid-FiltersContainer" class="card-body card-default-light position-relative card-above-grid above-table grid-input pr-sm-1 datagrid-filters advanced-filters-grid DataGridFilters none AdditionalFilters">
+			<a href="#" class="alert-close ShowDataGridFilters d-none" style="top: 0;" data-grid-name="voucherForm-categoryRestrictionGrid"><i class="fa fa-times"></i></a>
+			<h4 class="af-header-main">Filtry</h4>
+						<div class="md-form dynamic-form form-sm">
+							<input type="text" id="categoryRestrictionGrid-code_column" class="DatagridColumnFilter" name="column_code" data-filter_id="categoryRestrictionGrid-code" value=""><label for="categoryRestrictionGrid-code_column">Kód</label>
+						</div>
+						<div class="md-form dynamic-form form-sm">
+							<input type="text" id="categoryRestrictionGrid-name_column" class="DatagridColumnFilter" name="column_name" data-filter_id="categoryRestrictionGrid-name" value=""><label for="categoryRestrictionGrid-name_column">Název</label>
+						</div>
+						<div class="md-form dynamic-form form-sm select-wrap">
+							<select id="categoryRestrictionGrid-withSubcategories_yn_column" class="smallSelect DatagridColumnFilter" name="column_withSubcategories_yn" data-filter_id="categoryRestrictionGrid-withSubcategories_yn">
+										<option value=""></option>
+										<option value="1">Ano</option>
+										<option value="0">Ne</option>
+							</select>
+							<label for="categoryRestrictionGrid-withSubcategories_yn_column">Včetně podkategorií</label>
+						</div>
+							<input type="hidden" name="filter[filter_primary_ids]" id="frmform-filter-filter_primary_ids" value="">
+							<input type="hidden" translate="" name="filter[filter_primary_ids_text]" id="frmform-filter-filter_primary_ids_text" value="">
+							<div class="md-form dynamic-form form-sm select-wrap" title="Jen aktivní"><select onfocus="this.onmousewheel=function(){return false}" class="smallSelect" name="filter[active]" id="categoryRestrictionGrid-active"><option value="" selected="selected"></option><option value="1">Ano</option><option value="0">Ne</option></select><label onclick="document.getElementById(this.htmlFor).focus();return false" for="categoryRestrictionGrid-active">Jen aktivní</label></div>
+								<div class="clearfix"></div>
+			<div class="clearfix"></div>
+			<div class="pt-3 w-100 datagrid-filters-button">
+				<a href="#" class="btn btn-primary btn-md mr-2 DatagridFilterButton" data-grid-filter="voucherForm-categoryRestrictionGrid">Zobrazit</a>			</div>
+		</div>
+		<span id="SendFilters-voucherForm-categoryRestrictionGrid" class="SendFilters hidden"><input type="submit" name="filter[filter]" id="frmform-filter-filter" value="Filtr"></span>
+		<div id="grid-voucherForm-categoryRestrictionGrid-HideableColumnsContainer" class="card-body card-default-light card-above-grid above-table pr-1 position-relative datagrid-columns HideableColumns none">
+
+		<a href="#" class="alert-close ShowHideableColumns d-none" style="top: 0;" data-grid-name="voucherForm-categoryRestrictionGrid"><i class="fa fa-times"></i></a>
+		<h4 class="af-header-main">Sloupce</h4>
+			<div class="form-group"><input id="voucherForm-categoryRestrictionGrid-hideableColumn-code" data-column_class="col-code" type="checkbox" data-show_large_desktop="1" data-show_desktop="1" data-show_tablet="1" data-show_mobile="0"><label for="voucherForm-categoryRestrictionGrid-hideableColumn-code">Kód</label></div>
+			<div class="form-group"><input id="voucherForm-categoryRestrictionGrid-hideableColumn-name" data-column_class="col-name" type="checkbox" data-show_large_desktop="1" data-show_desktop="1" data-show_tablet="1" data-show_mobile="1"><label for="voucherForm-categoryRestrictionGrid-hideableColumn-name">Název</label></div>
+			<div class="form-group"><input id="voucherForm-categoryRestrictionGrid-hideableColumn-withSubcategories_yn" data-column_class="col-withSubcategories_yn" type="checkbox" data-show_large_desktop="1" data-show_desktop="1" data-show_tablet="1" data-show_mobile="0"><label for="voucherForm-categoryRestrictionGrid-hideableColumn-withSubcategories_yn">Včetně podkategorií</label></div>
+			<div class="form-group"><input id="voucherForm-categoryRestrictionGrid-hideableColumn-active_yn" data-column_class="col-active_yn" type="checkbox" data-show_large_desktop="1" data-show_desktop="0" data-show_tablet="0" data-show_mobile="0"><label for="voucherForm-categoryRestrictionGrid-hideableColumn-active_yn">Aktivní</label></div>
+				<div class="form-group ActionButtonsColumnCheckerContainer"><input id="voucherForm-categoryRestrictionGrid-hideableColumn-FixActions" data-column_class="FixActions" type="checkbox" data-show_large_desktop="0" data-show_desktop="0" data-show_tablet="0" data-show_mobile="0"><label for="voucherForm-categoryRestrictionGrid-hideableColumn-FixActions" style="display: none;">Akční tlačítka</label></div>
+	</div>
+
+		<div class="no-item">Žádná položka</div>			
+			
+			
+			
+			
+			
+			
+			
+			
+			
+	</div> <!-- div class ajax -->
+	
+</div>
+</div>			</div>
+		</fieldset>
+
+		<fieldset class="voucherProductsFieldset fieldset-open">
+			<legend class="is-note"><a href="#fieldset-products">Omezení na produkty <small class="CountElements" data-format="%d" data-datagrid_selector="#grid-voucherForm-productRestrictionGrid">0</small><hr></a></legend>
+			<div id="products" class="fieldset-hide opened" data-mobile-header-initialized="true"><div class="header-top header-top-fieldset FieldSetHeader short header-top-no-icons">
+   <div class="header-top-left"><a href="#" class="header-top-back header-top-back-text">Omezení na produkty </a></div>
+  <div class="header-top-right d-xl-none FieldsetButtonsMobile">
+
+			<a href="#" class=" btns-add btnsAdd" data-hash="products-new" onclick="discountVoucherFormScripts.dialogChooseProducts('/setup/shop/discount-voucher/add-product-dialog/?discount_voucher_id=11503', '/setup/shop/discount-voucher/edit/?discount_voucher_id=11503&amp;do=voucherForm-addProduct', 'voucherForm-productId', 'voucherForm-productRestrictionGrid'); return false;"><i class="fa fa-plus"></i></a>
+
+	<div class="dropdown dropdown-hover btns-others">
+
+		<a href="#"><i class="far fa-ellipsis-h"></i></a>
+		<div class="dropdown-menu">
+							<a href="#" class="dropdown-item ShowDataGridFilters" data-grid-name="voucherForm-productRestrictionGrid"><i class="fa fa-filter"></i>Filtry</a>
+							<a href="#" class="dropdown-item ShowHideableColumns d-none" data-grid-name="voucherForm-productRestrictionGrid"><i class="fa fa-columns"></i>Sloupce</a>
+		</div>
+	</div>
+	</div></div>
+
+<div class="buttons MainButtonsDesktop">
+					<a href="#" class="btn btn-primary " data-hash="products-new" onclick="discountVoucherFormScripts.dialogChooseProducts('/setup/shop/discount-voucher/add-product-dialog/?discount_voucher_id=11503', '/setup/shop/discount-voucher/edit/?discount_voucher_id=11503&amp;do=voucherForm-addProduct', 'voucherForm-productId', 'voucherForm-productRestrictionGrid'); return false;"><i class="fa fa-plus"></i>Přidat</a>
+					<a href="#" class="btn btn-default ShowDataGridFilters d-none" data-grid-name="voucherForm-productRestrictionGrid"><i class="fa fa-filter"></i>Filtry</a>
+</div>
+<template data-template-type="FieldsetButtonsMobile">
+	<div class="header-top-right d-xl-none FieldsetButtonsMobile">
+
+			<a href="#" class=" btns-add btnsAdd" data-hash="new" onclick="discountVoucherFormScripts.dialogChooseProducts('/setup/shop/discount-voucher/add-product-dialog/?discount_voucher_id=11503', '/setup/shop/discount-voucher/edit/?discount_voucher_id=11503&amp;do=voucherForm-addProduct', 'voucherForm-productId', 'voucherForm-productRestrictionGrid'); return false;"><i class="fa fa-plus"></i></a>
+
+	<div class="dropdown dropdown-hover btns-others">
+
+		<a href="#"><i class="far fa-ellipsis-h"></i></a>
+		<div class="dropdown-menu">
+							<a href="#" class="dropdown-item ShowDataGridFilters" data-grid-name="voucherForm-productRestrictionGrid"><i class="fa fa-filter"></i>Filtry</a>
+							<a href="#" class="dropdown-item ShowHideableColumns" data-grid-name="voucherForm-productRestrictionGrid"><i class="fa fa-columns"></i>Sloupce</a>
+		</div>
+	</div>
+	</div>
+</template>
+				<div id="snippet-voucherForm-productRestrictionGrid-rows">
+<!-- DATAGRID "voucherForm-productRestrictionGrid" -->
+<div id="grid-voucherForm-productRestrictionGrid" class="datagrid ajax noborder SmartSelectEventSet" data-grid-name="voucherForm-productRestrictionGrid" data-data_count="0" data-actual_page="1">
+
+		<div class="form-ajax" data-action="/setup/shop/discount-voucher/edit/?discount_voucher_id=11503&amp;do=voucherForm-productRestrictionGrid-form-submit" data-method="post">
+
+	
+	
+	
+
+		<div class="alert alert-default alert-sm above-table alert-filter pr-45 cursor-pointer ShowDataGridFilters DataGridFiltersAlert none d-none" data-grid-name="voucherForm-productRestrictionGrid"><i>Aktivní filtry:</i> <span class="word-break DataGridFiltersAlertContent"></span><a href="#" class="alert-close DatagridResetButton2" data-grid-filter="voucherForm-productRestrictionGrid" title="Zrušit"><i class="fa fa-times"></i></a></div>
+		<div id="grid-voucherForm-productRestrictionGrid-FiltersContainer" class="card-body card-default-light position-relative card-above-grid above-table grid-input pr-sm-1 datagrid-filters advanced-filters-grid DataGridFilters none AdditionalFilters">
+			<a href="#" class="alert-close ShowDataGridFilters d-none" style="top: 0;" data-grid-name="voucherForm-productRestrictionGrid"><i class="fa fa-times"></i></a>
+			<h4 class="af-header-main">Filtry</h4>
+						<div class="md-form dynamic-form form-sm">
+							<input type="text" id="productRestrictionGrid-code_column" class="DatagridColumnFilter" name="column_code" data-filter_id="productRestrictionGrid-code" value=""><label for="productRestrictionGrid-code_column">Kód</label>
+						</div>
+						<div class="md-form dynamic-form form-sm">
+							<input type="text" id="productRestrictionGrid-title_column" class="DatagridColumnFilter" name="column_title" data-filter_id="productRestrictionGrid-title" value=""><label for="productRestrictionGrid-title_column">Název</label>
+						</div>
+							<input type="hidden" name="filter[filter_primary_ids]" id="frmform-filter-filter_primary_ids" value="">
+							<input type="hidden" translate="" name="filter[filter_primary_ids_text]" id="frmform-filter-filter_primary_ids_text" value="">
+							<div class="md-form dynamic-form form-sm select-wrap" title="Jen aktivní"><select onfocus="this.onmousewheel=function(){return false}" class="smallSelect" name="filter[active]" id="productRestrictionGrid-active"><option value="" selected="selected"></option><option value="1">Ano</option><option value="0">Ne</option></select><label onclick="document.getElementById(this.htmlFor).focus();return false" for="productRestrictionGrid-active">Jen aktivní</label></div>
+							<div class="md-form dynamic-form form-sm select-wrap" title="Jen archivní"><select onfocus="this.onmousewheel=function(){return false}" class="smallSelect" name="filter[archived]" id="productRestrictionGrid-archived"><option value="" selected="selected"></option><option value="1">Ano</option><option value="0">Ne</option></select><label onclick="document.getElementById(this.htmlFor).focus();return false" for="productRestrictionGrid-archived">Jen archivní</label></div>
+								<div class="clearfix"></div>
+			<div class="clearfix"></div>
+			<div class="pt-3 w-100 datagrid-filters-button">
+				<a href="#" class="btn btn-primary btn-md mr-2 DatagridFilterButton" data-grid-filter="voucherForm-productRestrictionGrid">Zobrazit</a>			</div>
+		</div>
+		<span id="SendFilters-voucherForm-productRestrictionGrid" class="SendFilters hidden"><input type="submit" name="filter[filter]" id="frmform-filter-filter" value="Filtr"></span>
+		<div id="grid-voucherForm-productRestrictionGrid-HideableColumnsContainer" class="card-body card-default-light card-above-grid above-table pr-1 position-relative datagrid-columns HideableColumns none">
+
+		<a href="#" class="alert-close ShowHideableColumns d-none" style="top: 0;" data-grid-name="voucherForm-productRestrictionGrid"><i class="fa fa-times"></i></a>
+		<h4 class="af-header-main">Sloupce</h4>
+			<div class="form-group"><input id="voucherForm-productRestrictionGrid-hideableColumn-code" data-column_class="col-code" type="checkbox" data-show_large_desktop="1" data-show_desktop="1" data-show_tablet="1" data-show_mobile="0"><label for="voucherForm-productRestrictionGrid-hideableColumn-code">Kód</label></div>
+			<div class="form-group"><input id="voucherForm-productRestrictionGrid-hideableColumn-title" data-column_class="col-title" type="checkbox" data-show_large_desktop="1" data-show_desktop="1" data-show_tablet="1" data-show_mobile="1"><label for="voucherForm-productRestrictionGrid-hideableColumn-title">Název</label></div>
+				<div class="form-group ActionButtonsColumnCheckerContainer"><input id="voucherForm-productRestrictionGrid-hideableColumn-FixActions" data-column_class="FixActions" type="checkbox" data-show_large_desktop="0" data-show_desktop="0" data-show_tablet="0" data-show_mobile="0"><label for="voucherForm-productRestrictionGrid-hideableColumn-FixActions" style="display: none;">Akční tlačítka</label></div>
+	</div>
+
+		<div class="no-item">Žádná položka</div>			
+			
+			
+			
+			
+			
+			
+			
+			
+			
+	</div> <!-- div class ajax -->
+	
+</div>
+</div>			</div>
+		</fieldset>
+
+
+			<div class="d-none">
+				<input type="submit" class="button" name="save" id="frmvoucherForm-voucherForm-save" value="Uložit">
+			</div>
+	</div>
+<div style="display:none"><input type="hidden" name="_token_" id="frmvoucherForm-_token_" value="TOKEN"><input type="hidden" name="manufacturers_id" id="frmvoucherForm-voucherForm-manufacturers_id" value=""><input type="hidden" name="language_id" id="frmvoucherForm-voucherForm-language_id" value=""><input type="hidden" name="fast_buttons__save_and_new" id="frmvoucherForm-fast_buttons__save_and_new" value="0"><input type="hidden" name="fast_buttons__save_and_back" id="frmvoucherForm-fast_buttons__save_and_back" value="0"></div>
+</form>
+<div class="container side-fab FastButtons"><a href="#" onclick="$('#frmvoucherForm-voucherForm-save').click(); return false;" class="btn">Uložit</a></div></body></html>

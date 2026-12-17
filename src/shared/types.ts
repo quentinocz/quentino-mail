@@ -300,9 +300,15 @@ export interface VoucherTemplate {
   validUntil: string;
   note: string;
   lang: MailLang;
-  /** `fixed` = pořád stejný kód, `unique` = odebírá se ze zásoby */
-  codeMode: 'fixed' | 'unique';
+  /**
+   * `fixed` = pořád stejný kód, `unique` = odebírá se ze zásoby,
+   * `upgates` = aplikace při vydání sama založí nový slevový kupón
+   * v administraci Upgates a vezme si jeho kód
+   */
+  codeMode: 'fixed' | 'unique' | 'upgates';
   fixedCode: string;
+  /** Nastavení kupónu zakládaného v Upgates (jen u `codeMode: 'upgates'`) */
+  upgates?: UpgatesKuponNastaveni;
   codesTotal: number;
   codesFree: number;
   /** Kolik volných kódů má zamluvených tohle zařízení (zbytek si drží ostatní) */
@@ -310,6 +316,18 @@ export interface VoucherTemplate {
   /** Kolik kódů vydala dvě zařízení — mělo by být vždycky 0 */
   codesDup: number;
   updatedAt: string;
+}
+
+/** Jak se má založit slevový kupón v Upgates, když šablona kódy nemá v zásobě */
+export interface UpgatesKuponNastaveni {
+  /** Platnost v měsících od vydání; 0 = platí pevné datum ze šablony */
+  mesicu: number;
+  /** „Od hodnoty objednávky" — prázdné = bez omezení */
+  minObjednavka: string;
+  /** Kupón platí i na zboží v akci */
+  vAkci: boolean;
+  /** Vlastní začátek kódu (např. DARek-); prázdné = kód vygeneruje Upgates */
+  predpona: string;
 }
 
 /** Jeden kód ze zásoby šablony */
@@ -4484,7 +4502,7 @@ export interface PoukazPolozka {
   ks: number;
   hodnota: string;
   jednotka: VoucherSpec['unit'] | null;
-  sablona: { id: string; nazev: string; volnych: number; jazyk: MailLang; presna: boolean } | null;
+  sablona: { id: string; nazev: string; volnych: number; jazyk: MailLang; presna: boolean; zUpgates?: boolean } | null;
 }
 
 export interface PoukazObjednavky {

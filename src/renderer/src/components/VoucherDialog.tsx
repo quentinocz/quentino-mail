@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { MailLang, VoucherClash, VoucherCode, VoucherSpec, VoucherTemplate } from '@shared/types';
+import type { MailLang, UpgatesKuponNastaveni, VoucherClash, VoucherCode, VoucherSpec, VoucherTemplate } from '@shared/types';
 import { api } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
@@ -144,16 +144,15 @@ export default function VoucherDialog({ onClose, onCreated, recipient, lang: mai
                           className="vch-tpl-main"
                           disabled={!!busy || empty}
                           onClick={() => useTemplate(t)}
-                          data-tip={empty ? 'Zásoba kódů je prázdná' : 'Vysází poukaz a přiloží ho k e-mailu'}
+                          data-tip={empty ? 'Zásoba kódů je prázdná'
+                            : t.codeMode === 'upgates' ? 'Založí kupón v Upgates, vysází poukaz a přiloží ho k e-mailu'
+                            : 'Vysází poukaz a přiloží ho k e-mailu'}
                         >
                           <span className="vch-tpl-value">{valueLabel(t)}</span>
                           <span className="vch-tpl-body">
                             <span className="vch-tpl-name">{t.name}</span>
                             <span className="vch-tpl-meta">
-                              platí do {dateLabel(t.validUntil, t.lang)} · {LANGS.find(l => l.id === t.lang)?.label}
-                              {t.codeMode === 'unique'
-                                ? ` · ${t.codesFree} z ${t.codesTotal} kódů volných`
-                                : ` · kód ${t.fixedCode || '—'}`}
+                              {platnostText(t)} · {LANGS.find(l => l.id === t.lang)?.label} · {kodText(t)}
                             </span>
                           </span>
                           {busy === t.id
@@ -362,8 +361,22 @@ function CustomVoucher({ lang: initialLang, onBack, onClose, onCreated }: {
 
 const EMPTY: Partial<VoucherTemplate> & { name: string } = {
   name: '', value: '1000', unit: 'CZK', validUntil: defaultValidity(),
-  note: '', lang: 'cz', codeMode: 'fixed', fixedCode: ''
+  note: '', lang: 'cz', codeMode: 'upgates', fixedCode: '',
+  upgates: { mesicu: 12, minObjednavka: '', vAkci: true, predpona: '' }
 };
+
+/** Co šablona říká o platnosti — u kupónu z Upgates může být „od vydání". */
+function platnostText(t: VoucherTemplate): string {
+  if (t.codeMode === 'upgates' && (t.upgates?.mesicu ?? 0) > 0) return `platí ${t.upgates!.mesicu} měs. od vydání`;
+  return `platí do ${dateLabel(t.validUntil, t.lang)}`;
+}
+
+/** Odkud se bere kód — krátce do řádku šablony. */
+function kodText(t: VoucherTemplate): string {
+  if (t.codeMode === 'upgates') return 'kupón založí v Upgates';
+  if (t.codeMode === 'unique') return `${t.codesFree} z ${t.codesTotal} kódů volných`;
+  return `kód ${t.fixedCode || '—'}`;
+}
 
 /**
  * Kód, který vydala dvě zařízení naráz.
@@ -448,7 +461,11 @@ function TemplateManager({ templates, onChanged, onBack }: {
 
   const save = async () => {
     if (!editing?.name.trim()) { toast('Vyplň interní název šablony.', 'error'); return; }
-    if (editing.codeMode === 'fixed' && !editing.fixedCode?.trim()) {
+    if (editing.codeMode === 'upgates' && editing.unit !== 'shipping' && !(Number(String(editing.value ?? '').replace(',', '.')) > 0)) {
+      toast('Vyplň hodnotu poukazu — podle ní se založí kupón v Upgates.', 'error');
+      return;
+    }
+    if ((editing.codeMode ?? 'fixed') === 'fixed' && !editing.fixedCode?.trim()) {
       toast('U pevného kódu vyplň, jaký kód se má posílat.', 'error');
       return;
     }
@@ -478,6 +495,8 @@ function TemplateManager({ templates, onChanged, onBack }: {
         {!editing && (
           <>
             <div className="desc">
+              Šablona je předvyplněné nastavení poukazu. S volbou „Založit v Upgates" si aplikace
+              kupón v e-shopu založí sama při vydání, zásobu kódů nepotřebuje.
               Šablony i zásoba kódů se synchronizují mezi zařízeními — co nastavíš tady,
               použiješ i na druhém počítači. Každé zařízení si navíc kus zásoby zamluví
               dopředu, takže se stejný kód nemůže rozeslat dvakrát.
@@ -498,8 +517,8 @@ function TemplateManager({ templates, onChanged, onBack }: {
                               <span className="only-desk"> · {t.codesMine} zamluvených tady</span>
                             )}
                           </>
-                        : `pevný kód ${t.fixedCode || '—'}`}
-                      {' · '}platí do {dateLabel(t.validUntil, t.lang)}
+                        : t.codeMode === 'upgates' ? 'kupón se založí v Upgates při vydání' : `pevný kód ${t.fixedCode || '—'}`}
+                      {' · '}{platnostText(t)}
                     </span>
                   </span>
                   <span className="vch-tpl-cta">Upravit</span>
@@ -550,6 +569,8 @@ function TemplateForm({ value: t, onChange }: {
   const [codes, setCodes] = useState<VoucherCode[]>([]);
   const [paste, setPaste] = useState('');
   const set = (patch: Partial<VoucherTemplate>) => onChange({ ...t, ...patch } as any);
+  const up: UpgatesKuponNastaveni = t.upgates ?? { mesicu: 12, minObjednavka: '', vAkci: true, predpona: '' };
+  const setUp = (patch: Partial<UpgatesKuponNastaveni>) => set({ upgates: { ...up, ...patch } });
 
   const reloadCodes = useCallback(() => {
     if (!t.id) { setCodes([]); return; }
@@ -597,10 +618,25 @@ function TemplateForm({ value: t, onChange }: {
             </div>
           </div>
         </div>
-        <div className="field">
-          <label>Platnost do</label>
-          <input type="date" value={t.validUntil ?? ''} onChange={e => set({ validUntil: e.target.value })} />
-        </div>
+        {t.codeMode === 'upgates' ? (
+          <div className="field">
+            <label>Platnost od vydání</label>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input type="number" min={0} max={120} style={{ width: 80 }} value={up.mesicu}
+                onChange={e => setUp({ mesicu: Math.max(0, Number(e.target.value) || 0) })} />
+              <span className="desc">měsíců</span>
+            </div>
+            {up.mesicu === 0 && (
+              <input type="date" value={t.validUntil ?? ''} onChange={e => set({ validUntil: e.target.value })} />
+            )}
+            <span className="desc">{up.mesicu > 0 ? 'Datum se spočítá při vydání.' : '0 = pevné datum:'}</span>
+          </div>
+        ) : (
+          <div className="field">
+            <label>Platnost do</label>
+            <input type="date" value={t.validUntil ?? ''} onChange={e => set({ validUntil: e.target.value })} />
+          </div>
+        )}
       </div>
 
       <div className="field">
@@ -622,14 +658,42 @@ function TemplateForm({ value: t, onChange }: {
       <div className="field">
         <label>Kódy</label>
         <div className="lang-switch" style={{ alignSelf: 'flex-start' }}>
-          <button className={`lang-btn ${t.codeMode !== 'unique' ? 'active' : ''}`}
+          <button className={`lang-btn ${t.codeMode === 'upgates' ? 'active' : ''}`}
+            onClick={() => set({ codeMode: 'upgates', upgates: up })}>Založit v Upgates</button>
+          <button className={`lang-btn ${(t.codeMode ?? 'fixed') === 'fixed' ? 'active' : ''}`}
             onClick={() => set({ codeMode: 'fixed' })}>Pořád stejný</button>
           <button className={`lang-btn ${t.codeMode === 'unique' ? 'active' : ''}`}
             onClick={() => set({ codeMode: 'unique' })}>Ze seznamu unikátních</button>
         </div>
       </div>
 
-      {t.codeMode !== 'unique' ? (
+      {t.codeMode === 'upgates' ? (
+        <>
+          <div className="field-grid">
+            <div className="field">
+              <label>Od hodnoty objednávky (nepovinné)</label>
+              <input value={up.minObjednavka} inputMode="decimal" placeholder="bez omezení"
+                onChange={e => setUp({ minObjednavka: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>Začátek kódu (nepovinné)</label>
+              <input value={up.predpona} placeholder="kód vygeneruje Upgates"
+                onChange={e => setUp({ predpona: e.target.value.replace(/[^A-Za-z0-9_-]/g, '') })} />
+            </div>
+          </div>
+          <label className="check-row">
+            <input type="checkbox" checked={up.vAkci} onChange={e => setUp({ vAkci: e.target.checked })} />
+            Platí i na zboží v akci
+          </label>
+          <span className="desc">
+            Šablona je jen předvyplněné nastavení — zásobu kódů nepotřebuje. Při vydání poukazu
+            aplikace sama založí v administraci Upgates nový slevový kupón (jeden kód, jedno použití)
+            s touhle hodnotou, měnou a platností, ověří, že se uložil, a jeho kód dá na poukaz.
+            Když e-mail nakonec neodešle, kupón v Upgates zase smaže. Přihlašuje se uloženým heslem
+            (Nastavení → Přihlášení do portálů), jinak se okno administrace ukáže k přihlášení.
+          </span>
+        </>
+      ) : t.codeMode !== 'unique' ? (
         <div className="field">
           <label>Kód</label>
           <input value={t.fixedCode ?? ''} onChange={e => set({ fixedCode: e.target.value })}

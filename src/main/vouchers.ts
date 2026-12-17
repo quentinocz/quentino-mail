@@ -35,7 +35,7 @@ import crypto from 'crypto';
 import { getDb } from './db';
 import { touchState } from './settings';
 import { deviceId } from './device';
-import type { MailLang, VoucherClash, VoucherCode, VoucherSpec, VoucherTemplate } from '../shared/types';
+import type { MailLang, UpgatesKuponNastaveni, VoucherClash, VoucherCode, VoucherSpec, VoucherTemplate } from '../shared/types';
 
 /** Kolik kódů si zařízení drží zamluvených dopředu. */
 const CLAIM_AHEAD = 20;
@@ -47,7 +47,28 @@ const CLAIM_AHEAD = 20;
  */
 const CLAIM_SETTLE_MS = 2 * 60_000;
 
+/**
+ * Nastavení kupónu z Upgates.
+ *
+ * Leží ve sloupci `fixed_code`, který šablona bez pevného kódu jinak
+ * nepoužívá. Vlastní sloupec by znamenal měnit schéma i slučování na všech
+ * zařízeních včetně telefonu — a starší verze by ho při synchronizaci
+ * zahodily. Takhle ho každá verze přenese beze změny.
+ */
+export function upgatesNastaveni(raw: unknown): UpgatesKuponNastaveni {
+  let o: any = {};
+  try { o = typeof raw === 'string' && raw.trim().startsWith('{') ? JSON.parse(raw) : {}; } catch { o = {}; }
+  const mesicu = Math.max(0, Math.min(120, Math.round(Number(o.mesicu) || 0)));
+  return {
+    mesicu,
+    minObjednavka: String(o.minObjednavka ?? '').replace(/[^0-9.,]/g, '').replace(',', '.'),
+    vAkci: o.vAkci === true,
+    predpona: String(o.predpona ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20)
+  };
+}
+
 function rowToTemplate(r: any): VoucherTemplate {
+  const upgates = r.code_mode === 'upgates';
   return {
     id: r.id,
     name: r.name,
@@ -56,8 +77,9 @@ function rowToTemplate(r: any): VoucherTemplate {
     validUntil: r.valid_until,
     note: r.note,
     lang: r.lang as MailLang,
-    codeMode: r.code_mode === 'unique' ? 'unique' : 'fixed',
-    fixedCode: r.fixed_code,
+    codeMode: r.code_mode === 'unique' ? 'unique' : upgates ? 'upgates' : 'fixed',
+    fixedCode: upgates ? '' : r.fixed_code,
+    ...(upgates ? { upgates: upgatesNastaveni(r.fixed_code) } : {}),
     codesTotal: r.codes_total ?? 0,
     codesFree: r.codes_free ?? 0,
     codesMine: r.codes_mine ?? 0,
@@ -93,7 +115,9 @@ export function saveTemplate(t: Partial<VoucherTemplate> & { name: string }): Vo
        archived = 0, updated_at = excluded.updated_at`
   ).run(
     id, t.name.trim(), t.value ?? '', t.unit ?? 'CZK', t.validUntil ?? '', t.note ?? '',
-    t.lang ?? 'cz', t.codeMode ?? 'fixed', (t.fixedCode ?? '').trim(), new Date().toISOString()
+    t.lang ?? 'cz', t.codeMode ?? 'fixed',
+    t.codeMode === 'upgates' ? JSON.stringify(upgatesNastaveni(JSON.stringify(t.upgates ?? {}))) : (t.fixedCode ?? '').trim(),
+    new Date().toISOString()
   );
   touchState();
   return listTemplates();
@@ -223,6 +247,10 @@ export function takeCode(templateId: string, forWhom = ''): { code: string; rema
   const t = d.prepare('SELECT * FROM voucher_templates WHERE id = ?').get(templateId) as any;
   if (!t) throw new Error('Šablona nenalezena.');
 
+  if (t.code_mode === 'upgates') {
+    // Kupón se zakládá v administraci a to je asynchronní — viz `vydejKod`
+    throw new Error('Tahle šablona zakládá kupón v Upgates — použij vydejKod.');
+  }
   if (t.code_mode !== 'unique') {
     if (!t.fixed_code?.trim()) throw new Error('Šablona nemá vyplněný kód.');
     return { code: t.fixed_code.trim(), remaining: -1 };
@@ -331,15 +359,33 @@ export function markClash(templateId: string, code: string, other: string): void
 }
 
 /** Zadání poukazu poskládané ze šablony — hodnoty jdou rovnou do sazby PDF. */
-export function specFromTemplate(templateId: string, code: string): VoucherSpec {
+export function specFromTemplate(templateId: string, code: string, platnost?: string): VoucherSpec {
   const t = getDb().prepare('SELECT * FROM voucher_templates WHERE id = ?').get(templateId) as any;
   if (!t) throw new Error('Šablona nenalezena.');
   return {
     codes: [code],
     value: t.value,
     unit: t.unit,
-    validUntil: t.valid_until,
+    validUntil: platnost || platnostSablony(t),
     lang: t.lang,
     note: t.note
   };
+}
+
+/**
+ * Do kdy poukaz platí. U kupónu z Upgates s platností v měsících se počítá
+ * od dneška — stejné datum se zapíše do kupónu v administraci i na PDF.
+ */
+export function platnostSablony(t: any, dnes = new Date()): string {
+  if (t?.code_mode === 'upgates') {
+    const n = upgatesNastaveni(t.fixed_code);
+    if (n.mesicu > 0) {
+      const d = new Date(dnes.getFullYear(), dnes.getMonth() + n.mesicu, dnes.getDate());
+      // 31. ledna + 1 měsíc by v JS skočilo na 3. března — zůstane se na konci února
+      if (d.getDate() !== dnes.getDate()) d.setDate(0);
+      const p = (x: number) => String(x).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+  }
+  return t?.valid_until ?? '';
 }

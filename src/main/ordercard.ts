@@ -149,7 +149,7 @@ function isOurShop(card: OrderCard, fromAddr: string): boolean {
  * odvodí se z domény obrázků ve feedu — „quentino.s19.cdn-upgates.com" má
  * administraci na „quentino.admin.s19.upgates.com".
  */
-function adminBase(): string | null {
+export function adminBase(): string | null {
   const cfg = getSetting('upgatesUrl', '');
   if (cfg) return cfg.replace(/\/+$/, '');
   try {

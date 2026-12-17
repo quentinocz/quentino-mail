@@ -550,7 +550,9 @@ export default function Composer(p: Props) {
     const vydane = p.init.vydanePoukazy ?? [];
     if (vydane.length) {
       Promise.all(vydane.map(v => api.vouchers.release(v.sablona, v.kod).catch(() => undefined)))
-        .then(() => toast(vydane.length === 1 ? `Kód ${vydane[0].kod} se vrátil do zásoby.` : `Kódy ${vydane.map(v => v.kod).join(', ')} se vrátily do zásoby.`));
+        .then(() => toast(vydane.length === 1
+          ? `Poukaz se neodeslal — kód ${vydane[0].kod} je zrušený.`
+          : `Poukazy se neodeslaly — kódy ${vydane.map(v => v.kod).join(', ')} jsou zrušené.`));
     }
     p.onClose();
   };

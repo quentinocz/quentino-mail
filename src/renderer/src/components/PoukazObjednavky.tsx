@@ -95,6 +95,7 @@ export default function PoukazObjednavky({ dbId, accountId, onCompose }: {
                 → šablona „{p.sablona.nazev}"{!p.sablona.presna ? ` (${p.sablona.jazyk.toUpperCase()})` : ''}
                 {p.sablona.volnych >= 0 ? ` · volných kódů ${p.sablona.volnych}` : ''}
                 {p.sablona.volnych >= 0 && p.sablona.volnych < p.ks ? ' — málo!' : ''}
+                {p.sablona.zUpgates ? ' · kupón se založí v Upgates' : ''}
               </small>
             ) : (
               <select value={vyber[i] ?? ''} onChange={e => setVyber(v => ({ ...v, [i]: e.target.value }))}>
@@ -126,7 +127,9 @@ export default function PoukazObjednavky({ dbId, accountId, onCompose }: {
       )}
       <div className="pouk-akce">
         <button className={`btn ${jiste.length ? 'ghost' : 'primary'}`} disabled={!!busy || chybiSablona} onClick={() => void priprav()}>
-          {busy === 'pripravuji' ? <span className="spin" /> : <Icon name="mail" size={13} />} {jiste.length ? 'Vydat další poukaz' : 'Připravit e-mail s poukazem'}
+          {busy === 'pripravuji' ? <span className="spin" /> : <Icon name="mail" size={13} />}{' '}
+          {busy === 'pripravuji' && info.polozky.some(p => p.sablona?.zUpgates) ? 'Zakládám kupón v Upgates…'
+            : jiste.length ? 'Vydat další poukaz' : 'Připravit e-mail s poukazem'}
         </button>
         <button className="btn ghost" disabled={!!busy} onClick={() => void nacti()} data-tip="Znovu načíst stav zaplacení (obnoví feed posledních 24 h)">
           {busy === 'nacitam' ? <span className="spin" /> : <Icon name="refresh" size={13} />} Ověřit platbu

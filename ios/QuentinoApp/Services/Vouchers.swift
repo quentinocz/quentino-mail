@@ -64,8 +64,10 @@ enum Vouchers {
                 "validUntil": row["valid_until"] ?? "",
                 "note": row["note"] ?? "",
                 "lang": row["lang"] ?? "cz",
-                "codeMode": (row["code_mode"] as? String) == "unique" ? "unique" : "fixed",
-                "fixedCode": row["fixed_code"] ?? "",
+                "codeMode": codeMode(row["code_mode"] as? String),
+                "fixedCode": (row["code_mode"] as? String) == "upgates" ? "" : (row["fixed_code"] ?? ""),
+                // Kupón z Upgates: nastavení leží v `fixed_code` jako JSON (viz desktop vouchers.ts)
+                "upgates": (row["code_mode"] as? String) == "upgates" ? upgatesSettings(row["fixed_code"] as? String) : NSNull(),
                 "codesTotal": row["codes_total"] ?? 0,
                 "codesFree": row["codes_free"] ?? 0,
                 "codesMine": row["codes_mine"] ?? 0,
@@ -73,6 +75,37 @@ enum Vouchers {
                 "updatedAt": row["updated_at"] ?? ""
             ]
         }
+    }
+
+    private static func codeMode(_ raw: String?) -> String {
+        switch raw {
+        case "unique": return "unique"
+        case "upgates": return "upgates"
+        default: return "fixed"
+        }
+    }
+
+    /// Nastavení kupónu zakládaného v Upgates — stejný tvar jako na počítači.
+    private static func upgatesSettings(_ raw: String?) -> [String: Any] {
+        let data = (raw ?? "").data(using: .utf8) ?? Data()
+        let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        return [
+            "mesicu": max(0, min(120, (o["mesicu"] as? NSNumber)?.intValue ?? 0)),
+            "minObjednavka": o["minObjednavka"] as? String ?? "",
+            "vAkci": o["vAkci"] as? Bool ?? false,
+            "predpona": o["predpona"] as? String ?? ""
+        ]
+    }
+
+    private static func upgatesJSON(_ patch: [String: Any]) -> String {
+        let clean: [String: Any] = [
+            "mesicu": max(0, min(120, (patch["mesicu"] as? NSNumber)?.intValue ?? 0)),
+            "minObjednavka": patch["minObjednavka"] as? String ?? "",
+            "vAkci": patch["vAkci"] as? Bool ?? false,
+            "predpona": patch["predpona"] as? String ?? ""
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: clean, options: [.sortedKeys]) else { return "{}" }
+        return String(data: data, encoding: .utf8) ?? "{}"
     }
 
     static func saveTemplate(_ patch: [String: Any]) throws -> [[String: Any]] {
@@ -99,7 +132,9 @@ enum Vouchers {
                 .text(patch["note"] as? String ?? ""),
                 .text(patch["lang"] as? String ?? "cz"),
                 .text(patch["codeMode"] as? String ?? "fixed"),
-                .text((patch["fixedCode"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)),
+                .text((patch["codeMode"] as? String) == "upgates"
+                      ? upgatesJSON(patch["upgates"] as? [String: Any] ?? [:])
+                      : (patch["fixedCode"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)),
                 .text(Formats.iso())
             ]
         )
@@ -263,6 +298,10 @@ enum Vouchers {
             throw BridgeError.message("Šablona nenalezena.")
         }
 
+        if (template["code_mode"] as? String) == "upgates" {
+            // Kupón v administraci Upgates zakládá jen počítač (okno administrace)
+            throw BridgeError.message("Tahle šablona zakládá kupón v Upgates — poukaz z ní vydej na počítači.")
+        }
         if (template["code_mode"] as? String) != "unique" {
             let fixed = (template["fixed_code"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !fixed.isEmpty else { throw BridgeError.message("Šablona nemá vyplněný kód.") }

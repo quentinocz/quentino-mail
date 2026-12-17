@@ -2,7 +2,8 @@ import { getDb, getSetting, setSetting } from './db';
 import { buildOrderCard } from './ordercard';
 import { getOrderFeeds, refreshFeed } from './orderfeed';
 import { upgatesConfigured, orderLive } from './upgates';
-import { listTemplates, takeCode, releaseCode, specFromTemplate } from './vouchers';
+import { listTemplates, specFromTemplate } from './vouchers';
+import { vydejKod, vratKod } from './vydaniPoukazu';
 import { createVouchers, formatValue } from './voucher';
 import type { MailLang, OrderCard, VoucherSpec, VoucherTemplate, PoukazPolozka, PoukazObjednavky, PoukazOdeslany, TextyPoukazu } from '../shared/types';
 import { deviceId } from './device';
@@ -70,7 +71,7 @@ export function najdiSablonu(sablony: VoucherTemplate[], hodnota: string, jednot
   const skore = (t: VoucherTemplate) =>
     (t.lang === jazyk ? 0 : 10) + (t.codeMode === 'unique' && t.codesFree === 0 ? 5 : 0);
   const t = [...stejne].sort((a, b) => skore(a) - skore(b))[0];
-  return { id: t.id, nazev: t.name, volnych: t.codeMode === 'fixed' ? -1 : t.codesFree, jazyk: t.lang, presna: t.lang === jazyk };
+  return { id: t.id, nazev: t.name, volnych: t.codeMode === 'unique' ? t.codesFree : -1, jazyk: t.lang, presna: t.lang === jazyk, zUpgates: t.codeMode === 'upgates' };
 }
 
 /** Rychlý feed (posledních 24 h) trhu obnovit, když je starší než minuta. */
@@ -267,16 +268,16 @@ export async function pripravMailSPoukazem(dbId: number, volby: { sablony?: Reco
       const id = volby.sablony?.[i] ?? p.sablona?.id;
       if (!id) throw new Error(`Pro „${p.nazev}" není šablona se stejnou hodnotou — vyber ji ručně nebo ji založ v Poukazech.`);
       for (let k = 0; k < Math.max(1, p.ks); k++) {
-        const { code } = takeCode(id, `${info.email} · obj. ${info.cislo}`);
+        const { code, platnost: plat } = await vydejKod(id, `${info.email} · obj. ${info.cislo}`);
         vydane.push({ sablona: id, kod: code });
-        const spec = specFromTemplate(id, code);
+        const spec = specFromTemplate(id, code, plat);
         files.push(...await createVouchers(spec));
         hodnoty.push(formatValue(spec));
         platnost = platnost || spec.validUntil;
       }
     }
   } catch (e) {
-    for (const v of vydane) { try { releaseCode(v.sablona, v.kod); } catch { /* už vrácený */ } }
+    for (const v of vydane) { try { await vratKod(v.sablona, v.kod); } catch { /* už vrácený */ } }
     throw e;
   }
   const t = textyPoukazu()[info.jazyk] ?? VYCHOZI_TEXTY.cz;
