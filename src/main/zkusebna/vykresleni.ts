@@ -2,7 +2,7 @@ import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
 import { konceKsand, kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, pasky, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
 import { KoncovkaZFotky, bezLatkyPodKoncovkou, koncovkyZFotky, orizniPruh, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
-import { barvaZNazvu, bezKapesnicku, hexNaRgb, najdiLatku, rozdilBarev } from './latka';
+import { barvaZNazvu, bezKapesnicku, hexNaRgb, hotovaDlazdice, najdiLatku, rozdilBarev } from './latka';
 import { kapesnicekNaKarte, kapesnicekZRohu } from './kapesnicek';
 import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
 import { Obraz, nacti, novyObraz, uloz } from './png';
@@ -333,6 +333,24 @@ function vzorekZDat(data: string | undefined): Obraz | null {
  * jinak (Patrik, 25. 11.).
  */
 /** Vodorovný střed kusu na šabloně (těžiště neprůhledných bodů). */
+/**
+ * Světlo šablony na látce s potiskem.
+ *
+ * `hardLight` (sdílený s kabinou pro jednobarevné oblečení) prosvětluje
+ * „screenem" — na světlé ploše šablony barvu vybělí do šedi. U kapesníčku
+ * sady PMKVB (Patrik, 10. a 18. 12.) tak osvětlená půlka špičky vyšla
+ * šedá, jako jiná látka. Látka na světle ve skutečnosti hlavně zjasní
+ * (násobení) a jen trochu se leskne. Ve stínu (pod 128) je to totéž co
+ * hardLight, šedá 128 dá přesně barvu látky.
+ */
+export function svetloLatky(c: number, s: number): number {
+  if (s <= 128) return Math.round((c * s) / 128);
+  const zdvih = (s - 128) / 127;
+  const nasobek = c * (1 + 0.55 * zdvih);
+  const lesk = 255 - (255 - c) * (1 - zdvih);
+  return Math.max(0, Math.min(255, Math.round(nasobek * 0.75 + lesk * 0.25)));
+}
+
 function stredSablony(o: Obraz): number {
   let s = 0; let n = 0;
   for (let y = 0; y < o.vyska; y += 2) for (let x = 0; x < o.sirka; x++) {
@@ -386,9 +404,11 @@ export function oblecVzorkem(
         if (vz.body[j + 3] > 0) { r = vz.body[j]; g = vz.body[j + 1]; b = vz.body[j + 2]; }
       }
       const stin = sablona.body[i];
-      out.body[i] = hardLight(r, stin);
-      out.body[i + 1] = hardLight(g, stin);
-      out.body[i + 2] = hardLight(b, stin);
+      /* Jednobarevná látka jako dřív (kabina ji barví stejně), vzor jemněji — ať osvětlená plocha nezšedne */
+      const svetlo = vz || roh ? svetloLatky : hardLight;
+      out.body[i] = svetlo(r, stin);
+      out.body[i + 1] = svetlo(g, stin);
+      out.body[i + 2] = svetlo(b, stin);
       out.body[i + 3] = a;
     }
   }
@@ -427,9 +447,9 @@ export function vzorkemVeVyrezu(
     const j = ((y % th) * tw + ((((x - posun) % tw) + tw) % tw)) * 4;
     const va = t.body[j + 3] / 255;
     const stin = tvar.body[i];
-    out.body[i] = hardLight(t.body[j] * va + zaklad.r * (1 - va), stin);
-    out.body[i + 1] = hardLight(t.body[j + 1] * va + zaklad.g * (1 - va), stin);
-    out.body[i + 2] = hardLight(t.body[j + 2] * va + zaklad.b * (1 - va), stin);
+    out.body[i] = svetloLatky(t.body[j] * va + zaklad.r * (1 - va), stin);
+    out.body[i + 1] = svetloLatky(t.body[j + 1] * va + zaklad.g * (1 - va), stin);
+    out.body[i + 2] = svetloLatky(t.body[j + 2] * va + zaklad.b * (1 - va), stin);
     out.body[i + 3] = a;
   }
   return out;
@@ -1187,6 +1207,27 @@ async function vykresliKusNaPostave(
     return k < 1 ? px.prevzorkuj(one.obraz, Math.round(one.obraz.sirka * k), Math.round(one.obraz.vyska * k)) : one.obraz;
   });
   /*
+   * Sada motýlek + kapesníček bez přečtení fotek AI (Patrik, 18. 12.):
+   * látka z plochy kapesníčku na fotce sady (mimo motýlek) — tvar
+   * šablony, žádná AI. Dřív tu kreslila AI.
+   */
+  const rozpKusu = row.ai?.kusy.find(one => one.cast === cast);
+  let zeSady: { vzorek: string; hex: string; cm: number; strana: 'nahore' | 'dole' } | null = null;
+  if (zpusob === 'fotka' && druh === 'kapesnicek' && sada && cast >= 0 && row.typ === 'kravata' && row.varianta.startsWith('motylek')
+    && (!rozpKusu || rozpKusu.zdroj === 'barva') && !nahraneLatky().has(`${kod}~${cast}`)) {
+    zeSady = latkaKapesnickuZeSady(cele, pomerSablony(postavaId, 'kravata', row.varianta), rozmerProduktu(kod).sirkaCm && rozmerProduktu(kod).sirkaCm! < 17 ? rozmerProduktu(kod).sirkaCm : 12);
+    /* Kapesníček pod motýlkem: hned. Vějíř nad motýlkem: napřed špička z fotky (skutečný přehyb), tohle až po ní */
+    {
+      const l = zeSady?.strana === 'nahore' ? zeSady : null;
+      if (l) {
+        const kusL = { ...kus, hex: l.hex, vzorek: l.vzorek, vzorekCm: l.cm };
+        const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
+        const vzorkem = vzorkemVeVyrezu(tvarV, kusL, 1, naCm * (r.W / r.w));
+        return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, vzorkem, '', 'vzorek', moznosti);
+      }
+    }
+  }
+  /*
    * Kapesníček sady ze stejné látky jako motýlek (PMKVB „včetně
    * kapesníčku", Patrik 10. 12.: špička napůl vzorovaná, napůl šedá).
    * Na fotce sady leží složený pod motýlkem a „špička" z ní vyřezaná
@@ -1253,6 +1294,11 @@ async function vykresliKusNaPostave(
       const s2 = sablonouSLatkou();
       if (s2) return s2;
     }
+    /* Vějíř nad motýlkem: špička z fotky se nepovedla — tvar šablony s látkou z fotky sady */
+    if (zeSady) {
+      const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
+      return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, vzorkemVeVyrezu(tvarV, { ...kus, hex: zeSady.hex, vzorek: zeSady.vzorek, vzorekCm: zeSady.cm }, 1, naCm * (r.W / r.w)), '', 'vzorek', moznosti);
+    }
     if (moznosti.bezAi) return { kod, cast, postava: postavaId, stav: 'preskoceno', potiz: '' };
     /* Fotka kosočtverec nebyla — kreslí AI (níž) */
   } else if (zpusob === 'fotka') {
@@ -1280,6 +1326,22 @@ async function vykresliKusNaPostave(
       const bezKap = cele.map(f => bezKapesnicku(f, kus.hex)).filter((one): one is Obraz => !!one);
       const zBezKap = bezKap.length ? motylekZFotky(bezKap, tvarVyrezu) : null;
       if (zBezKap && drsnostObrysu(zBezKap).drsnost <= 0.012) primo = zBezKap;
+    }
+    /*
+     * Motýlek na kapesníčku ze stejné látky, nebo před vějířem kapesníčku
+     * (PMKVB, PMKV12, DRM…, PMSKV… — Patrik, 18. 12.): barvou to nejde,
+     * tvarem ano — spodek motýlku je zrcadlo jeho čisté horní hrany.
+     */
+    if (!primo && sada && (row.casti ?? []).some(one => one.typ === 'kapesnicek')) {
+      const pomer = (() => {
+        const m = new Uint8Array(tvarVyrezu.sirka * tvarVyrezu.vyska);
+        for (let i = 0; i < m.length; i++) m[i] = tvarVyrezu.body[i * 4 + 3] > 128 ? 255 : 0;
+        const t = px.okraje(m, tvarVyrezu.sirka, tvarVyrezu.vyska);
+        return t.w ? t.h / t.w : 0;
+      })();
+      const rozdelene = cele.map(f => rozdelSadu(f, pomer)?.motylek).filter((one): one is Obraz => !!one);
+      const zRozdelene = rozdelene.length ? motylekZFotky(rozdelene, tvarVyrezu) : null;
+      if (zRozdelene && drsnostObrysu(zRozdelene).drsnost <= 0.012) primo = zRozdelene;
     }
     if (!primo && (sada || row.ai)) {
       /* Motýlek ze sady: výřez z místa, kde ho na fotce našla AI (sám, bez kšand a kapesníčku kolem) */
@@ -1334,7 +1396,7 @@ async function vykresliKusNaPostave(
       if (sada && d.drsnost > 0.012) primo = null;
       else if (d.drsnost > 0.012) primo = px.vyhladObrys(d.uhlazeny, 1.5);
     }
-    if (primo) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, primo, '', 'fotka', moznosti);
+    if (primo) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, stinPodKusem(primo), '', 'fotka', moznosti);
     /*
      * Motýlek ležící na jiném kusu sady. Bez AI jen tvar šablony s látkou
      * z fotky — s AI se nejdřív zkusí vystřihnout (níž). Dřív se šablona
@@ -2441,6 +2503,306 @@ export function motylekZFotky(fotky: Obraz[], sablona: Obraz, klic?: Klic): Obra
 }
 
 /**
+ * Měkký stín pod kusem vyříznutým z fotky (motýlek). Bez něj motýlek na
+ * košili „visel ve vzduchu" jako nálepka — skutečný motýlek vrhá na
+ * límec a košili jemný stín dolů. Zapéká se do vrstvy, kabina ho tak
+ * ukáže stejně na každém pozadí.
+ */
+export function stinPodKusem(o: Obraz, sila = 0.3): Obraz {
+  const { sirka: w, vyska: h } = o;
+  const m = new Uint8Array(w * h);
+  for (let i = 0; i < m.length; i++) m[i] = o.body[i * 4 + 3];
+  const ok = px.okraje(Uint8Array.from(m, v => (v > 128 ? 255 : 0)), w, h);
+  if (!ok.w || !ok.h) return o;
+  const r = Math.max(2, Math.round(ok.w * 0.022));
+  const dy = Math.max(1, Math.round(ok.h * 0.05));
+  /* Rozmazání: třikrát průměr v okně (blíží se Gaussovi), napřed řádky, pak sloupce */
+  let a = Float32Array.from(m, v => v / 255);
+  const tmp = new Float32Array(w * h);
+  for (let kolo = 0; kolo < 3; kolo++) {
+    for (let y = 0; y < h; y++) {
+      let sum = 0;
+      for (let x = -r; x <= r; x++) sum += a[y * w + Math.max(0, Math.min(w - 1, x))];
+      for (let x = 0; x < w; x++) {
+        tmp[y * w + x] = sum / (2 * r + 1);
+        sum += a[y * w + Math.min(w - 1, x + r + 1)] - a[y * w + Math.max(0, x - r)];
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (let y = -r; y <= r; y++) sum += tmp[Math.max(0, Math.min(h - 1, y)) * w + x];
+      for (let y = 0; y < h; y++) {
+        a[y * w + x] = sum / (2 * r + 1);
+        sum += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+      }
+    }
+  }
+  const out = novyObraz(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    const ka = o.body[i * 4 + 3] / 255;
+    const st = (y - dy >= 0 ? a[(y - dy) * w + x] : 0) * sila;
+    const oa = ka + st * (1 - ka);
+    if (oa <= 0) continue;
+    /* Stín je skoro černý s nádechem látky — na bílé košili šedý, ne modrý */
+    out.body[i * 4] = Math.round((o.body[i * 4] * ka + 20 * st * (1 - ka)) / oa);
+    out.body[i * 4 + 1] = Math.round((o.body[i * 4 + 1] * ka + 20 * st * (1 - ka)) / oa);
+    out.body[i * 4 + 2] = Math.round((o.body[i * 4 + 2] * ka + 24 * st * (1 - ka)) / oa);
+    out.body[i * 4 + 3] = Math.round(oa * 255);
+  }
+  return out;
+}
+
+/** Obraz převrácený shora dolů (motýlek před vějířem kapesníčku se řeší jako motýlek na kapesníčku). */
+function prevratSvisle(o: Obraz): Obraz {
+  const out = novyObraz(o.sirka, o.vyska);
+  const radek = o.sirka * 4;
+  for (let y = 0; y < o.vyska; y++) out.body.set(o.body.subarray(y * radek, (y + 1) * radek), (o.vyska - 1 - y) * radek);
+  return out;
+}
+
+/**
+ * Sada „motýlek + kapesníček" na jedné fotce, kde se kusy barvou oddělit
+ * nedají — kapesníček je ze stejné látky (PMKVB, PMKV12, DRM…), nebo je
+ * motýlek před kapesníčkem složeným do vějíře (PMSKV…).
+ *
+ * Patrik (18. 12.): „výsledek je pak stále nepřesný" — motýlek se z takové
+ * fotky nevyřízl a kreslila ho AI („izolace"), která látku překreslila do
+ * rozmazaného dojmu. V simulaci nad katalogem šlo 59 z 80 sad motýlků
+ * na AI. Motýlek je ale souměrný shora dolů: na fotce je vidět jeho čistá
+ * horní hrana proti pozadí (s uzlíkem), spodní splývá s kapesníčkem.
+ * Spodek se proto doplní zrcadlem horní hrany kolem středu motýlku
+ * (výška podle poměru stran šablony) a z fotky se vezmou body uvnitř —
+ * motýlek leží navrchu, takže jsou to jeho body, ne kapesníčku. Vějíř
+ * nad motýlkem je totéž, jen převrácené.
+ *
+ * Vrací fotku, kde je mimo motýlek pozadí (vyřízne ji pak motylekZFotky
+ * se všemi kontrolami tvaru), a masku kapesníčku (zbytek výrobku).
+ */
+export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnicek: Uint8Array; strana: 'nahore' | 'dole'; sirkaMotylku: number } | null {
+  if (f.sirka < 120 || f.vyska < 80 || !(pomer > 0.2 && pomer < 1.2)) return null;
+  const pozadi = px.pozadiOdKraje(f);
+  const vyrobek = px.jenVelke(maskaVyrobku(f, pozadi), f.sirka, f.vyska, 0.99);
+  /*
+   * Vějíř kapesníčku stojí v bílém plastovém držáku a motýlek je před ním
+   * (PMSKV…): držák je součástí „výrobku" a zalije zářez pod uzlíkem.
+   * Druhá maska je bez skoro bílých, nebarevných bodů (u barevného motýlku).
+   */
+  const bezBile = Uint8Array.from(vyrobek);
+  let bilych = 0;
+  /* Držák je šedobílý a nebarevný; odebírá se jen u barevné látky (šedý motýlek by přišel o sebe) */
+  const sytosti: number[] = [];
+  for (let i = 0; i < vyrobek.length; i += 7) if (vyrobek[i]) sytosti.push(Math.max(f.body[i * 4], f.body[i * 4 + 1], f.body[i * 4 + 2]) - Math.min(f.body[i * 4], f.body[i * 4 + 1], f.body[i * 4 + 2]));
+  sytosti.sort((a, b) => a - b);
+  const barevna = sytosti.length > 0 && sytosti[sytosti.length >> 1] > 35;
+  for (let i = 0; i < bezBile.length; i++) {
+    if (!bezBile[i]) continue;
+    const r = f.body[i * 4]; const g = f.body[i * 4 + 1]; const b = f.body[i * 4 + 2];
+    const syt = Math.max(r, g, b) - Math.min(r, g, b);
+    if ((Math.min(r, g, b) > 185 && syt < 28) || (barevna && syt < 16 && 0.3 * r + 0.59 * g + 0.11 * b > 110)) { bezBile[i] = 0; bilych += 1; }
+  }
+  const masky = [vyrobek];
+  if (bilych > 0) masky.push(px.jenVelke(px.zuz(px.rozsir(bezBile, f.sirka, f.vyska, 2), f.sirka, f.vyska, 2), f.sirka, f.vyska, 0.99));
+  let nej: { motylek: Obraz; kapesnicek: Uint8Array; strana: 'nahore' | 'dole'; skore: number; sirkaMotylku: number } | null = null;
+  for (const vyrobekM of masky) for (const strana of ['nahore', 'dole'] as const) {
+    const foto = strana === 'nahore' ? f : prevratSvisle(f);
+    const { sirka: w, vyska: h } = foto;
+    const m = new Uint8Array(w * h);
+    /* Celý výrobek (i s odlesky, které maska bez bílé vynechala) — body motýlku se berou z něj */
+    const cely = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const zdrojI = (strana === 'nahore' ? y : h - 1 - y) * w + x;
+      m[y * w + x] = vyrobekM[zdrojI]; cely[y * w + x] = vyrobek[zdrojI];
+    }
+    const o = px.okraje(m, w, h);
+    if (o.w < 60 || o.h < 30) continue;
+    /* Horní hrana výrobku v každém sloupci */
+    const horni = new Int32Array(w).fill(-1);
+    for (let x = o.x; x < o.x + o.w; x++) for (let y = o.y; y < o.y + o.h; y++) if (m[y * w + x]) { horni[x] = y; break; }
+    const platne = [...horni].filter(v => v >= 0).sort((a, b) => a - b);
+    if (platne.length < 40) continue;
+    const yT = platne[Math.floor(platne.length * 0.03)];
+    /* Šířka motýlku těsně pod vrcholy křídel — kapesníček pod ním tam ještě není */
+    const yR = Math.min(o.y + o.h - 1, yT + Math.max(3, Math.round(o.w * 0.06)));
+    /* Od prvního do posledního bodu řádku — zářez uzlíku řádek rozdělí na dvě křídla */
+    let xL = -1; let xR = -1;
+    for (let x = o.x; x < o.x + o.w; x++) if (m[yR * w + x]) { if (xL < 0) xL = x; xR = x; }
+    const W = xR - xL + 1;
+    if (xL < 0 || W < o.w * 0.45 || W < 60) continue;
+    const xc = (xL + xR) / 2;
+    const med = (od: number, k: number) => {
+      const v: number[] = [];
+      for (let x = Math.round(od); x <= Math.round(k); x++) if (x >= xL && x <= xR && horni[x] >= 0) v.push(horni[x]);
+      v.sort((a, b) => a - b);
+      return v.length ? v[v.length >> 1] : -1;
+    };
+    /* Uzlík: uprostřed je horní hrana níž než u křídel */
+    const stred = med(xc - W * 0.04, xc + W * 0.04);
+    /* Křídla: nejvyšší místo horní hrany v každé vnější čtvrtině (u vějíře je spodní hrana křídel šikmá) */
+    const krajni = (od: number, k: number) => { let v = Infinity; for (let x = Math.round(od); x <= Math.round(k); x++) if (horni[x] >= 0) v = Math.min(v, horni[x]); return Number.isFinite(v) ? v : -1; };
+    const kridlaK = Math.min(med(xL + W * 0.15, xL + W * 0.25), med(xR - W * 0.25, xR - W * 0.15), Math.max(krajni(xL, xL + W * 0.25), krajni(xR - W * 0.25, xR)));
+    const H = W * pomer;
+    const zarez = stred - kridlaK;
+    if (stred < 0 || kridlaK < 0 || zarez < W * 0.015 || zarez > H * 0.45) continue;
+    /* Souměrnost zleva doprava */
+    let odchylka = 0; let n = 0;
+    for (let d = 0; d < W / 2; d++) {
+      const a = horni[Math.round(xc - d)]; const b = horni[Math.round(xc + d)];
+      if (a < 0 || b < 0) continue;
+      odchylka += Math.abs(a - b); n += 1;
+    }
+    if (!n || odchylka / n > W * 0.05) continue;
+    /* Bílý nebo šedý nebarevný bod u uzlíku — držák vějíře, ne látka */
+    const jeDrzak = (i: number) => {
+      const R = foto.body[i * 4]; const G = foto.body[i * 4 + 1]; const B = foto.body[i * 4 + 2];
+      return 0.3 * R + 0.59 * G + 0.11 * B > 150 && Math.max(R, G, B) - Math.min(R, G, B) < 30;
+    };
+    /* Spodní hrana = zrcadlo horní kolem středu motýlku */
+    const yc = yT + H / 2;
+    const tvar = new Uint8Array(w * h);
+    let uvnitr = 0; let naVyrobku = 0;
+    for (let x = xL; x <= xR; x++) {
+      const a = horni[x];
+      if (a < 0 || a >= yc) continue;
+      const b = Math.min(h - 1, Math.round(2 * yc - a));
+      for (let y = a; y <= b; y++) {
+        uvnitr += 1;
+        /* Uprostřed (u uzlíku) jen bez bílé — prosvítá tam držák vějíře; jinde i s odlesky */
+        const uzel = Math.abs(x - xc) < W * 0.16;
+        const i = y * w + x;
+        const drzak = uzel && jeDrzak(i);
+        if (!drzak && (m[i] || (!uzel && cely[i]))) { naVyrobku += 1; tvar[i] = 255; } else if (drzak) naVyrobku += 1;
+      }
+    }
+    /* Doplněný spodek musí ležet na výrobku (na kapesníčku) — jinak je odhad výšky vedle */
+    if (!uvnitr || naVyrobku / uvnitr < 0.85) continue;
+    /* Drobné zákusy do obrysu (přehyby vějíře, odlesky) zacelit — jen uvnitř obrysu motýlku */
+    {
+      const zacelene = px.vyplnDiry(px.zavriDiry(tvar, w, h, Math.max(2, Math.round(W * 0.015))), w, h, Math.round(W * W * 0.02));
+      for (let x = xL; x <= xR; x++) {
+        const a = horni[x];
+        if (a < 0 || a >= yc) continue;
+        const b = Math.min(h - 1, Math.round(2 * yc - a));
+        const uzel = Math.abs(x - xc) < W * 0.16;
+        for (let y = a; y <= b; y++) {
+          const i = y * w + x;
+          if (zacelene[i] && (m[i] || cely[i]) && !(uzel && jeDrzak(i))) tvar[i] = 255;
+        }
+      }
+    }
+    /* Kus bílého držáku v motýlku (vějíř, tmavší látka) — radši nic než motýlek s bílou skvrnou */
+    {
+      let svetlych = 0; let bodu = 0; let jas = 0;
+      for (let i = 0; i < tvar.length; i++) {
+        if (!tvar[i]) continue;
+        bodu += 1;
+        jas += 0.3 * foto.body[i * 4] + 0.59 * foto.body[i * 4 + 1] + 0.11 * foto.body[i * 4 + 2];
+        if (jeDrzak(i)) svetlych += 1;
+      }
+      if (strana === 'dole' && bodu && jas / bodu < 170 && svetlych > bodu * 0.012) continue;
+    }
+    let zbytek = 0;
+    for (let i = 0; i < m.length; i++) if (m[i] && !tvar[i]) zbytek += 1;
+    /* Bez kapesníčku kolem to není tenhle případ (obyčejný výřez to zvládne sám) */
+    if (zbytek < naVyrobku * 0.12) continue;
+    const bg = px.barvyKraje(foto).barvy[0] ?? [255, 255, 255];
+    const vystup = novyObraz(w, h);
+    const kap = new Uint8Array(w * h);
+    const okoli = px.rozsir(tvar, w, h, Math.max(2, Math.round(W * 0.03)));
+    for (let i = 0; i < m.length; i++) {
+      if (tvar[i]) {
+        vystup.body[i * 4] = foto.body[i * 4]; vystup.body[i * 4 + 1] = foto.body[i * 4 + 1]; vystup.body[i * 4 + 2] = foto.body[i * 4 + 2];
+      } else {
+        vystup.body[i * 4] = bg[0]; vystup.body[i * 4 + 1] = bg[1]; vystup.body[i * 4 + 2] = bg[2];
+      }
+      vystup.body[i * 4 + 3] = 255;
+      if (m[i] && !okoli[i]) kap[i] = 255;
+    }
+    /* Výraznější zářez uzlíku = spolehlivější strana (motýlek na kapesníčku má zářez nahoře, kapesníček dole rovnou hranu) */
+    const skore = odchylka / n / W + Math.abs(zarez / H - 0.25) - 2 * (zarez / W);
+    if (!nej || skore < nej.skore) {
+      nej = {
+        motylek: strana === 'nahore' ? vystup : prevratSvisle(vystup),
+        kapesnicek: strana === 'nahore' ? kap : Uint8Array.from({ length: kap.length }, (_, i) => kap[(h - 1 - Math.floor(i / w)) * w + (i % w)]),
+        strana, skore, sirkaMotylku: W
+      };
+    }
+  }
+  return nej ? { motylek: nej.motylek, kapesnicek: nej.kapesnicek, strana: nej.strana, sirkaMotylku: nej.sirkaMotylku } : null;
+}
+
+/** Poměr výška/šířka šablony kusu na postavě (u motýlku kolem 0,5). */
+function pomerSablony(postavaId: string, typ: ZkVrstvaTyp, varianta: string): number {
+  const s2 = nactiVrstvu(postavaId, typ, varianta);
+  if (!s2) return 0;
+  const m = new Uint8Array(s2.sirka * s2.vyska);
+  for (let i = 0; i < m.length; i++) m[i] = s2.body[i * 4 + 3] > 128 ? 255 : 0;
+  const t = px.okraje(m, s2.sirka, s2.vyska);
+  return t.w ? t.h / t.w : 0;
+}
+
+/**
+ * Látka kapesníčku ze sady, kde leží pod motýlkem (nebo za ním vějířem):
+ * plocha výrobku mimo motýlek, čtverec celý na ní, velikost podle šířky
+ * motýlku na fotce (motýlek má ~12 cm). Bez AI — dřív to u sad bez
+ * přečtení fotek AI kreslila AI celý kapesníček.
+ */
+export function latkaKapesnickuZeSady(fotky: Obraz[], pomer: number, motylekCm = 12): { vzorek: string; hex: string; cm: number; strana: 'nahore' | 'dole' } | null {
+  for (const f of fotky) {
+    const r = rozdelSadu(f, pomer);
+    if (!r) continue;
+    const bg = px.barvyKraje(f).barvy[0] ?? [255, 255, 255];
+    const jen = novyObraz(f.sirka, f.vyska);
+    let bodu = 0;
+    /* Dál od přehybů a hran (světlé linky by se v dlaždici opakovaly jako pruhy) */
+    const vnitrek = px.zuz(r.kapesnicek, f.sirka, f.vyska, Math.max(3, Math.round(r.sirkaMotylku * 0.03)));
+    for (let i = 0; i < vnitrek.length; i++) {
+      const v = vnitrek[i];
+      if (v) bodu += 1;
+      jen.body[i * 4] = v ? f.body[i * 4] : bg[0];
+      jen.body[i * 4 + 1] = v ? f.body[i * 4 + 1] : bg[1];
+      jen.body[i * 4 + 2] = v ? f.body[i * 4 + 2] : bg[2];
+      jen.body[i * 4 + 3] = 255;
+    }
+    /*
+     * Kapesníček ze stejné látky jako motýlek (PMKVB, PMKV84…): látka se
+     * vezme z křídel motýlku — jsou velká a rovná. Z pruhu kapesníčku pod
+     * motýlkem se do čtverce dostal přehyb a hrana a na špičce z nich
+     * byly pruhy. Jiná látka (PMKV94, DRM…) z plochy kapesníčku.
+     */
+    const prumer = (o: Obraz, m: (i: number) => boolean) => {
+      let n = 0; let rr = 0; let gg = 0; let bb = 0;
+      for (let i = 0; i < o.sirka * o.vyska; i += 3) if (m(i)) { n += 1; rr += o.body[i * 4]; gg += o.body[i * 4 + 1]; bb += o.body[i * 4 + 2]; }
+      return n ? [rr / n, gg / n, bb / n] as [number, number, number] : null;
+    };
+    const jeBg = (o: Obraz, i: number) => Math.abs(o.body[i * 4] - bg[0]) + Math.abs(o.body[i * 4 + 1] - bg[1]) + Math.abs(o.body[i * 4 + 2] - bg[2]) < 12;
+    const kapB = prumer(f, i => r.kapesnicek[i] > 0);
+    const motB = prumer(r.motylek, i => !jeBg(r.motylek, i));
+    const stejna = !!kapB && !!motB && rozdilBarev(kapB, motB) < 45;
+    if (!stejna && bodu < r.sirkaMotylku * r.sirkaMotylku * 0.01) continue;
+    const zdroj = stejna ? r.motylek : jen;
+    /* Pod motýlkem bývá z kapesníčku vidět jen pruh — zkouší se menší a menší čtverec, bez kousku pozadí */
+    let vz: Obraz | null = null;
+    for (const dil of stejna ? [0.24, 0.17, 0.12] : [0.3, 0.2, 0.13, 0.09]) {
+      vz = px.vzorekLatky(zdroj, Math.round(r.sirkaMotylku * dil), 0.01, 'prumer');
+      if (vz && vz.sirka >= 24) {
+        let pozadi = 0;
+        for (let i = 0; i < vz.sirka * vz.vyska; i++) if (jeBg(vz, i)) pozadi += 1;
+        if (pozadi <= vz.sirka * vz.vyska * 0.01) break;
+      }
+      vz = null;
+    }
+    if (!vz) continue;
+    /* Dlaždice bez švů (raport, jinak prolnutí) — jinak by se na špičce opakovaly hrany čtverce */
+    try { vz = hotovaDlazdice(vz).dlazdice; } catch { /* zůstane čtverec */ }
+    const hex = px.barvaProduktu(vz).hex;
+    return { vzorek: `data:image/png;base64,${uloz(vz).toString('base64')}`, hex, cm: vz.sirka * (motylekCm / r.sirkaMotylku), strana: r.strana };
+  }
+  return null;
+}
+
+
+/**
  * Kus dorovnaný na skutečnou velikost (šířku šablony) a na její místo.
  *
  * Patrik (26. 11.): „motýlky stále zlobí velikostí". Model se drží
@@ -3216,6 +3578,28 @@ export async function vykresliVse(
   }
   let hotovo = 0; let nesedi = 0; let chyb = 0; let posledniChyba = ''; let preskoceno = 0;
   let dokonceno = 0;
+  /*
+   * Patrik (18. 12.): „když to ještě stále kreslí, tak se vrchní vrstva
+   * tváří jako hotová". Výrobek má víc úkolů (kusy sady × postavy) a okno
+   * dostávalo „hotovo" už po prvním. Konečný stav se teď hlásí až po
+   * posledním úkolu výrobku; do té doby se hlásí, co se zrovna kreslí.
+   */
+  const zbyva = new Map<string, number>();
+  const horsi = new Map<string, { faze: 'nesedi' | 'chyba'; potiz: string }>();
+  for (const u of ukoly) zbyva.set(u.kod, (zbyva.get(u.kod) ?? 0) + 1);
+  const kusuCelkem = new Map(zbyva);
+  const doHlasu = (u: PlanVykresleni, faze: 'hotovo' | 'nesedi' | 'chyba', potiz: string) => {
+    const zb = (zbyva.get(u.kod) ?? 1) - 1;
+    zbyva.set(u.kod, zb);
+    if (faze !== 'hotovo' && !horsi.has(u.kod)) horsi.set(u.kod, { faze, potiz });
+    const celkemKusu = kusuCelkem.get(u.kod) ?? 1;
+    if (zb > 0) {
+      hlas?.({ hotovo: dokonceno, celkem: ukoly.length, co: `${u.nazev}: hotovo ${celkemKusu - zb} z ${celkemKusu} kusů`, kod: u.kod, faze: 'kresli' });
+      return;
+    }
+    const h = horsi.get(u.kod);
+    hlas?.({ hotovo: dokonceno, celkem: ukoly.length, co: `Vykresleno ${dokonceno} z ${ukoly.length}`, kod: u.kod, faze: h?.faze ?? 'hotovo', potiz: h?.potiz ?? potiz });
+  };
   const jeden = async (u: PlanVykresleni) => {
     kresliSe.set(u.kod, new Date().toISOString());
     hlas?.({ hotovo: dokonceno, celkem: ukoly.length, co: `Vykresluji ${u.nazev} (${dokonceno + 1} z ${ukoly.length})`, kod: u.kod, faze: 'kresli' });
@@ -3224,13 +3608,12 @@ export async function vykresliVse(
       const r = await vykresliKus(u.kod, u.cast, u.postava, { nahradit: !!kody, bezAi });
       if (r.stav === 'hotovo') hotovo += 1; else if (r.stav === 'preskoceno') preskoceno += 1; else nesedi += 1;
       dokonceno += 1;
-      hlas?.({ hotovo: dokonceno, celkem: ukoly.length, co: `Vykresleno ${dokonceno} z ${ukoly.length}`, kod: u.kod,
-        faze: r.stav === 'hotovo' || r.stav === 'preskoceno' ? 'hotovo' : 'nesedi', potiz: r.potiz });
+      doHlasu(u, r.stav === 'hotovo' || r.stav === 'preskoceno' ? 'hotovo' : 'nesedi', r.potiz);
     } catch (e: any) {
       chyb += 1;
       dokonceno += 1;
       posledniChyba = String(e?.message ?? e);
-      hlas?.({ hotovo: dokonceno, celkem: ukoly.length, co: `Vykresleno ${dokonceno} z ${ukoly.length}`, kod: u.kod, faze: 'chyba', potiz: posledniChyba });
+      doHlasu(u, 'chyba', posledniChyba);
       throw e;
     } finally {
       kresliSe.delete(u.kod);
@@ -3255,8 +3638,11 @@ export async function vykresliVse(
       hlas?.({ hotovo: dokonceno, celkem: ukoly.length, co: `Kontroluji výsledek AI (${i} z ${kodyKontroly.length})`, kod, faze: 'kresli' });
       try {
         const k = await kontrolaAOprava(kod, katalog.get(kod)?.proVek, bezAi, kontrola);
-        if (k) { if (k.sedi) overeno += 1; else neoverena += 1; }
+        if (k) { if (k.sedi) overeno += 1; else if (!k.problemy.some(p => p.co === kontrola.NECITELNA)) neoverena += 1; }
       } catch { /* kontrola je nadstavba — bez ní zůstává výsledek ke kontrole člověkem */ }
+      /* Konec kontroly = konec práce na výrobku: okno odemkne schvalování a načte nový náhled */
+      const h = horsi.get(kod);
+      hlas?.({ hotovo: dokonceno, celkem: ukoly.length, co: `Zkontrolováno ${i} z ${kodyKontroly.length}`, kod, faze: h?.faze ?? 'hotovo', potiz: h?.potiz ?? '' });
     });
   }
   setSetting('zkVykreslenoKdy', new Date().toISOString());
@@ -3320,6 +3706,8 @@ async function kontrolaAOprava(
   const zkontroluj = () => kontrola.zkontrolujProdukt(kod, nahled(), podklad, kusyZvlast());
   let k = await zkontroluj();
   if (k.sedi) return k;
+  /* Nečitelná odpověď kontroly není výtka — nic se kvůli ní nepřekresluje (a neplatí) */
+  if (k.problemy.some(p => p.co === kontrola.NECITELNA)) return k;
   const row = store.produktyRows().find(one => one.kod === kod);
   if (!row) return k;
   /* Snímek kreseb (a měřítek) — oprava, která dopadne hůř, se vrátí */
@@ -3479,44 +3867,21 @@ export function nahledProduktu(kod: string, postavaId?: string, vyska = 560): { 
   let vykresleno = false;
   const hotova = store.vykresleni(kod).filter(one => one.postava === postava && (one.stav === 'hotovo' || one.stav === 'schvaleno'));
   const poradi = (t: string, v = '') => (t === 'ksandy' ? 0 : t === 'kapesnicek' ? 3 : t === 'kravata' && v.startsWith('motylek') ? 2 : 1);
-  const vrstvyKusu: { typ: string; motylek: boolean; obrazy: Obraz[] }[] = [];
+  /*
+   * Patrik (18. 12.): výsledek „nepřesný" — v okně kontroly byl náhled
+   * složený v rozlišení postavy (motýlek ~100 bodů) a okno ho zvětšilo
+   * třikrát až čtyřikrát, takže i dobrá kresba vypadala rozmazaně. Kresby
+   * se ukládají ve dvojnásobném rozlišení (MERITKO) — náhled se teď skládá
+   * v něm, jen pro výřez kolem výrobku. Tak vypadá i v kabině (plátno 2×).
+   */
+  const sKusy: { k: (typeof kusy)[number]; sablona: Obraz; v?: store.ZkVykresleniRow }[] = [];
   for (const k of [...kusy].sort((a, b) => poradi(a.typ, a.varianta) - poradi(b.typ, b.varianta))) {
     const sablona = sablonaKusu(postava, k.typ, k.varianta, kod, k.cast);
     if (!sablona) continue;
     for (let i = 0; i < kde.length; i++) if (sablona.body[i * 4 + 3] > 8) kde[i] = 255;
-    const obrazy: Obraz[] = [];
     const v = hotova.find(one => one.cast === k.cast && one.varianta === k.varianta && one.soubor && fs.existsSync(one.soubor));
-    if (v) {
-      const maly = px.prevzorkuj(nacti(fs.readFileSync(v.soubor)), v.w, v.h);
-      obrazy.push(px.vlozObdelnik(novyObraz(p.sirka, p.vyska), maly, { x: v.x, y: v.y, w: v.w, h: v.h }));
-      vykresleno = true;
-    } else {
-      obrazy.push(oblecVzorkem(sablona, k, row.meritko ?? 1, naCm));
-      const kov = nactKovBezpecne(postava, k.typ, k.varianta);
-      if (kov) obrazy.push(kov);
-    }
-    vrstvyKusu.push({ typ: k.typ, motylek: k.typ === 'kravata' && k.varianta.startsWith('motylek'), obrazy });
+    sKusy.push({ k, sablona, v });
   }
-  const sKapesnickem = vrstvyKusu.some(one => one.typ === 'kapesnicek');
-  const sKsandami = vrstvyKusu.some(one => one.typ === 'ksandy');
-  const sako = sKapesnickem ? nactiVrstvu(postava, 'sako', 'jednoradove') : null;
-  const regata = kusy.some(one => one.typ === 'kravata' && one.varianta === 'regata');
-  const scenaS = (sakem: boolean): Obraz => {
-    const vrstvy: { obraz: Obraz }[] = [{ obraz: scena }];
-    let sakoUz = !sakem || !sako;
-    for (const k of vrstvyKusu) {
-      if (!sakem && k.typ === 'kapesnicek') continue;
-      if (!sakoUz && (k.typ === 'kapesnicek' || k.motylek)) { vrstvy.push({ obraz: px.slozeni([{ obraz: sako!, hex: ZK_PODKLAD_HEX.sako }], p.sirka, p.vyska) }); sakoUz = true; }
-      for (const o2 of k.obrazy) vrstvy.push({ obraz: o2 });
-    }
-    if (!sakoUz && sako) vrstvy.push({ obraz: px.slozeni([{ obraz: sako, hex: ZK_PODKLAD_HEX.sako }], p.sirka, p.vyska) });
-    /* Regata se nosí pod vestou — jako v kabině (vestaKRegate) */
-    if (regata) {
-      const vesta = nactiVrstvu(postava, 'vesta', 'klasicka');
-      if (vesta) vrstvy.splice(vrstvy.length - (sakem ? 0 : 0), 0, { obraz: px.slozeni([{ obraz: vesta, hex: ZK_PODKLAD_HEX.vesta }], p.sirka, p.vyska) });
-    }
-    return px.slozeni(vrstvy, p.sirka, p.vyska);
-  };
   const o = px.okraje(kde, p.sirka, p.vyska);
   if (!o.w) throw new Error('Postava nemá šablonu pro tenhle kus — překresli šablony ve Vizuálech.');
   /* Výřez: kus s okrajem, aspoň 22 cm na šířku, poměr 3 : 4 */
@@ -3527,20 +3892,61 @@ export function nahledProduktu(kod: string, postavaId?: string, vyska = 560): { 
   const x = Math.max(0, Math.min(p.sirka - w, o.x + o.w / 2 - w / 2));
   const y = Math.max(0, Math.min(p.vyska - h, o.y + o.h / 2 - h / 2));
   const r0 = { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+  const M = MERITKO;
+  const W2 = r0.w * M; const H2 = r0.h * M;
+  /* Vrstva přes celou postavu → výřez zvětšený na M× */
+  const doVyrezu = (obraz: Obraz) => px.prevzorkuj(px.vyrizniObdelnik(obraz, r0), W2, H2);
+  const vrstvyKusu: { typ: string; motylek: boolean; obrazy: Obraz[] }[] = [];
+  for (const { k, sablona, v } of sKusy) {
+    const obrazy: Obraz[] = [];
+    if (v) {
+      /* Kresba je uložená v M× — do výřezu bez zmenšení */
+      const velka = nacti(fs.readFileSync(v.soubor));
+      const kus = velka.sirka === v.w * M && velka.vyska === v.h * M ? velka : px.prevzorkuj(velka, v.w * M, v.h * M);
+      obrazy.push(px.vlozObdelnik(novyObraz(W2, H2), kus, { x: (v.x - r0.x) * M, y: (v.y - r0.y) * M, w: v.w * M, h: v.h * M }));
+      vykresleno = true;
+    } else {
+      obrazy.push(doVyrezu(oblecVzorkem(sablona, k, row.meritko ?? 1, naCm)));
+      const kov = nactKovBezpecne(postava, k.typ, k.varianta);
+      if (kov) obrazy.push(doVyrezu(kov));
+    }
+    vrstvyKusu.push({ typ: k.typ, motylek: k.typ === 'kravata' && k.varianta.startsWith('motylek'), obrazy });
+  }
+  const sKapesnickem = vrstvyKusu.some(one => one.typ === 'kapesnicek');
+  const sKsandami = vrstvyKusu.some(one => one.typ === 'ksandy');
+  const sako = sKapesnickem ? nactiVrstvu(postava, 'sako', 'jednoradove') : null;
+  const sakoV = sako ? doVyrezu(sako) : null;
+  const regata = kusy.some(one => one.typ === 'kravata' && one.varianta === 'regata');
+  const vestaPlna = regata ? nactiVrstvu(postava, 'vesta', 'klasicka') : null;
+  const vestaV = vestaPlna ? doVyrezu(vestaPlna) : null;
+  const scenaV = doVyrezu(scena);
+  const scenaS = (sakem: boolean): Obraz => {
+    const vrstvy: { obraz: Obraz; hex?: string }[] = [{ obraz: scenaV }];
+    let sakoUz = !sakem || !sakoV;
+    for (const k of vrstvyKusu) {
+      if (!sakem && k.typ === 'kapesnicek') continue;
+      if (!sakoUz && (k.typ === 'kapesnicek' || k.motylek)) { vrstvy.push({ obraz: sakoV!, hex: ZK_PODKLAD_HEX.sako }); sakoUz = true; }
+      for (const o2 of k.obrazy) vrstvy.push({ obraz: o2 });
+    }
+    if (!sakoUz && sakoV) vrstvy.push({ obraz: sakoV, hex: ZK_PODKLAD_HEX.sako });
+    /* Regata se nosí pod vestou — jako v kabině (vestaKRegate) */
+    if (vestaV) vrstvy.push({ obraz: vestaV, hex: ZK_PODKLAD_HEX.vesta });
+    return px.slozeni(vrstvy, W2, H2);
+  };
   let slozene: Obraz;
-  let r = r0;
-  if (sKsandami && sKapesnickem && sako) {
-    const a1 = px.vyrizniObdelnik(scenaS(false), r0); const a2 = px.vyrizniObdelnik(scenaS(true), r0);
-    const mezera = Math.round(r0.w * 0.03);
-    slozene = px.vlozObdelnik(px.vlozObdelnik(novyObraz(r0.w * 2 + mezera, r0.h), a1, { x: 0, y: 0, w: r0.w, h: r0.h }), a2, { x: r0.w + mezera, y: 0, w: r0.w, h: r0.h });
-    r = { ...r0, w: r0.w * 2 + mezera };
+  let rw = W2; const rh = H2;
+  if (sKsandami && sKapesnickem && sakoV) {
+    const a1 = scenaS(false); const a2 = scenaS(true);
+    const mezera = Math.round(W2 * 0.03);
+    slozene = px.vlozObdelnik(px.vlozObdelnik(novyObraz(W2 * 2 + mezera, H2), a1, { x: 0, y: 0, w: W2, h: H2 }), a2, { x: W2 + mezera, y: 0, w: W2, h: H2 });
+    rw = W2 * 2 + mezera;
   } else {
-    slozene = px.vyrizniObdelnik(scenaS(sKapesnickem), r0);
+    slozene = scenaS(sKapesnickem);
   }
   /* Velký náhled (okno nad mřížkou) v plném rozlišení výřezu, malý pro mřížku zmenšený */
   const cil = Math.max(200, Math.min(2400, vyska));
-  const k = Math.min(1, cil / r.h);
-  const maly = px.prevzorkuj(slozene, Math.max(1, Math.round(r.w * k)), Math.max(1, Math.round(r.h * k)));
+  const k = Math.min(1, cil / rh);
+  const maly = px.prevzorkuj(slozene, Math.max(1, Math.round(rw * k)), Math.max(1, Math.round(rh * k)));
   for (let i = 0; i < maly.body.length; i += 4) {
     const a = maly.body[i + 3] / 255;
     for (let c = 0; c < 3; c++) maly.body[i + c] = Math.round(maly.body[i + c] * a + 246 * (1 - a));

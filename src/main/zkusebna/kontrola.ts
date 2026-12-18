@@ -92,7 +92,8 @@ let zeptej: Zeptej = async (obrazky, text) => {
   const model = getSetting('zkVisionModel', '') || getSettings().draftModel;
   const res = await client().messages.create({
     model,
-    max_tokens: 2000,
+    /* U sady se třemi kusy a výčtem vad se 2000 tokenů nevešlo — uříznutá odpověď byla „nečitelná" */
+    max_tokens: 4000,
     system: SYSTEM,
     messages: [{
       role: 'user',
@@ -365,6 +366,9 @@ export async function zkontrolujProdukt(
   if (k.problemy.length === 1 && k.problemy[0].co === NECITELNA) {
     odpoved = await zeptej(obrazky, text + ' Your previous answer was not valid JSON. Answer with the JSON object ONLY — no text before or after it.');
     k = rozeberKontrolu(odpoved.text, odpoved.model, poslane.map(one => ({ cast: one.cast, kus: one.kus })));
+    if (k.problemy.length === 1 && k.problemy[0].co === NECITELNA) {
+      console.warn(`[kabina] ${kod}: kontrola AI (${odpoved.model}) nevrátila JSON:`, String(odpoved.text ?? '').slice(0, 400) || '(prázdná odpověď)');
+    }
   }
   ulozKontrolu(kod, k);
   return k;

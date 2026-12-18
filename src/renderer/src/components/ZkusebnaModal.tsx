@@ -1220,6 +1220,10 @@ const NAZEV_KUSU: Record<string, string> = {
 
 function OdznakKontroly({ k }: { k: ZkFrontaRadek['kontrolaAi'] }) {
   if (!k) return null;
+  /* Nečitelná odpověď není „nesedí" — kontrola prostě neproběhla */
+  if (!k.sedi && k.problemy.some(one => /nečitelnou/.test(one.co))) {
+    return <em className="zk-odznak" data-tip="Kontrola AI nevrátila čitelnou odpověď — zkusí se znovu při další kontrole. Posuď sám.">AI: nezkontrolováno</em>;
+  }
   return k.sedi
     ? <em className="zk-odznak zk-odznak-ai-ok" data-tip={`AI porovnala výrobek na modelu s fotkami a sedí (${k.skore}/10)`}>AI: sedí</em>
     : <em className="zk-odznak zk-odznak-ai-ne" data-tip={k.problemy.map(one => one.co).join(' · ') || 'AI: neodpovídá fotkám'}>AI: nesedí</em>;
@@ -1333,8 +1337,16 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
     setVelke(prev => { const n = { ...prev }; delete n[k]; return n; });
   };
 
+  /*
+   * Výrobky, které člověk poslal kreslit (R, Vykreslit znovu). Patrik
+   * (18. 12.): „když to ještě stále kreslí, tak se vrchní vrstva tváří
+   * jako hotová a že se kreslí, jde vidět jen v levém horním rohu". Kreslí
+   * se, dokud nedoběhne celý běh — všechny kusy, postavy i kontrola AI.
+   */
+  const [bezi, setBezi] = useState<Record<string, { od: string; co: string }>>({});
   /* Průběh kreslení: karta se rozsvítí, když se na ní začne, a překreslí, když je hotová */
   useEffect(() => api.on('zk:katalog-krok', (krok: any) => {
+    if (krok?.kod && krok.co) setBezi(prev => (prev[krok.kod] ? { ...prev, [krok.kod]: { ...prev[krok.kod], co: String(krok.co) } } : prev));
     if (!krok?.kod || !krok.faze) return;
     setPrubeh(krok.celkem ? { hotovo: krok.hotovo ?? 0, celkem: krok.celkem } : null);
     setFronta(prev => prev.map(one => {
@@ -1353,7 +1365,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
         filtr === 'vse' ? true
           : filtr === 'kontrola' ? one.kresba === 'hotovo'
             : filtr === 'overeno' ? one.kresba === 'hotovo' && !!one.kontrolaAi?.sedi
-            : filtr === 'nesedi' ? one.kresba === 'nesedi' || (one.kresba === 'hotovo' && !!one.kontrolaAi && !one.kontrolaAi.sedi)
+            : filtr === 'nesedi' ? one.kresba === 'nesedi' || (one.kresba === 'hotovo' && !!one.kontrolaAi && !one.kontrolaAi.sedi && !one.kontrolaAi.problemy.some(p => /nečitelnou/.test(p.co)))
               : filtr === 'nevykresleno' ? one.kresba === 'zadne'
                 : one.kresba === 'schvaleno' || one.schvaleno));
   }, [fronta, filtr, hledat]);
@@ -1394,6 +1406,11 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   /* Kreslení běží na pozadí — okno se dá dál používat, schvalovat, kreslit další */
   const vykresli = async (rozsah: 'chybi' | 'vse', kody?: string[], bezAi = false) => {
     setBehu(n => n + 1);
+    const jednotlive = kody && kody.length <= 20 ? kody : [];
+    if (jednotlive.length) {
+      const od = new Date().toISOString();
+      setBezi(prev => ({ ...prev, ...Object.fromEntries(jednotlive.map(k => [k, { od, co: 'Připravuji fotky a látku' }])) }));
+    }
     try {
       const r = await api.zk.vykresli(rozsah, kody, bezAi);
       toast(`Vykresleno ${r.hotovo}${r.nesedi ? `, ${r.nesedi} ke kontrole` : ''}${r.preskoceno ? `, ${r.preskoceno} potřebuje AI (vynecháno)` : ''}${r.chyb ? `, ${r.chyb} chyb: ${r.posledniChyba}` : ''}.`
@@ -1403,6 +1420,10 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
     setBehu(n => n - 1);
     setPracuje('');
     await nactiFrontu();
+    if (jednotlive.length) {
+      for (const k of jednotlive) zahodNahled(k);
+      setBezi(prev => { const n = { ...prev }; for (const k of jednotlive) delete n[k]; return n; });
+    }
   };
 
   const kontrolujAi = async (kody?: string[]) => {
@@ -1450,10 +1471,10 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
       if (e.key === 'Escape' && otevreno) { e.preventDefault(); setOtevreno(false); return; }
       if (!aktivni || !ted) return;
       if (cil && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(cil.tagName)) return;
-      if (e.key === 'Enter' && ted.kresba !== 'zadne') { e.preventDefault(); void schval('schvalit'); }
+      if (e.key === 'Enter' && ted.kresba !== 'zadne' && !kresli) { e.preventDefault(); void schval('schvalit'); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); posun(1); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); posun(-1); }
-      else if ((e.key === 'r' || e.key === 'R') && !ted.kresliSe) { e.preventDefault(); void vykresli('vse', [ted.kod]); }
+      else if ((e.key === 'r' || e.key === 'R') && !kresli) { e.preventDefault(); void vykresli('vse', [ted.kod]); }
     };
     window.addEventListener('keydown', klavesa);
     return () => window.removeEventListener('keydown', klavesa);
@@ -1466,7 +1487,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
     overeno: fronta.filter(one => one.kresba === 'hotovo' && one.kontrolaAi?.sedi).length,
     bezKontroly: fronta.filter(one => (one.kresba === 'hotovo' || one.kresba === 'nesedi') && !one.kresliSe
       && (!one.kontrolaAi || one.kontrolaAi.problemy.some(p => /nečitelnou|neposoudila všechny/.test(p.co)))).length,
-    nesedi: fronta.filter(one => one.kresba === 'nesedi' || (one.kresba === 'hotovo' && one.kontrolaAi && !one.kontrolaAi.sedi)).length,
+    nesedi: fronta.filter(one => one.kresba === 'nesedi' || (one.kresba === 'hotovo' && one.kontrolaAi && !one.kontrolaAi.sedi && !one.kontrolaAi.problemy.some(p => /nečitelnou/.test(p.co)))).length,
     nevykresleno: fronta.filter(one => one.kresba === 'zadne').length,
     kresli: fronta.filter(one => one.kresliSe).length
   };
@@ -1474,6 +1495,8 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   const cena = (n: number) => (zaKus ? ` · ~${(Math.round(n * zaKus * 100) / 100).toLocaleString('cs-CZ')} $` : '');
   const nahled = ted ? nahledy[ted.kod] : undefined;
   const def = ted?.typ ? vrstvaDef(ted.typ) : null;
+  /* Kreslí se teď vybraný výrobek? Ručně poslaný (celý běh) nebo z hromadného běhu */
+  const kresli = ted ? (bezi[ted.kod] ?? (ted.kresliSe ? { od: ted.kresliSe, co: '' } : null)) : null;
 
   const [nahravamFotku, setNahravamFotku] = useState(false);
   const pridejFotku = () => {
@@ -1527,12 +1550,18 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
    */
   const teloDetailu = !ted ? null : (
     <div className="zk-schvaleni-telo">
-      <figure className="zk-schvaleni-model">
+      <figure className={`zk-schvaleni-model${kresli ? ' kresli' : ''}`}>
         {typeof nahled === 'string'
           ? <span className="zk-potiz">{nahled}</span>
           : nahled ? <img src={velke[ted.kod] || nahled.obraz} alt={`${ted.nazev} na modelu`} /> : <span className="spin" />}
-        {ted.kresliSe && (
-          <div className="zk-karta-kresli"><span className="spin" /><b>AI kreslí</b><span><Odpocet od={ted.kresliSe} /></span></div>
+        {kresli && (
+          <div className="zk-kresli-prekryv" role="status" aria-live="polite">
+            <span className="spin" />
+            <b>Kreslí se — obrázek je ještě starý</b>
+            {kresli.co && <span className="zk-kresli-krok">{kresli.co}</span>}
+            <span className="zk-kresli-cas"><Odpocet od={kresli.od} /></span>
+            <small>Schválit půjde, až bude hotovo i kontrola.</small>
+          </div>
         )}
       </figure>
 
@@ -1541,24 +1570,24 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
           <div className="zk-schvaleni-nazev">
             <h3>{ted.nazev}</h3>
             <span className="desc">{ted.kod}{ted.sada ? ' · sada' : ''}{!ted.skladem ? ' · není skladem' : ''}</span>
-            <em className={`zk-odznak ${KRESBA[ted.kresba].trida}`}>{ted.kresliSe ? 'kreslí se…' : KRESBA[ted.kresba].nazev}</em>
+            <em className={`zk-odznak ${KRESBA[ted.kresba].trida}`}>{kresli ? 'kreslí se…' : KRESBA[ted.kresba].nazev}</em>
             {ted.zdroj && ZDROJ[ted.zdroj] && ted.kresba !== 'zadne' && <em className="zk-odznak" data-tip={ZDROJ[ted.zdroj].tip}>{ZDROJ[ted.zdroj].nazev}</em>}
             <OdznakKontroly k={ted.kontrolaAi} />
           </div>
           <div className="zk-schvaleni-tlacitka">
             {ted.kresba !== 'zadne' && (
-              <button className="btn primary" onClick={() => void schval('schvalit')} disabled={!!ted.kresliSe}>
+              <button className="btn primary" onClick={() => void schval('schvalit')} disabled={!!kresli}>
                 <Icon name="check" size={13} /> {ted.kresba === 'nesedi' ? 'Přesto použít' : ted.kresba === 'schvaleno' ? 'Schváleno — další' : 'Schválit a další'} <kbd>Enter</kbd>
               </button>
             )}
-            <button className={`btn ${ted.kresba === 'zadne' ? 'primary' : 'ghost'}`} disabled={!!ted.kresliSe} onClick={() => void vykresli('vse', [ted.kod])}
+            <button className={`btn ${ted.kresba === 'zadne' ? 'primary' : 'ghost'}`} disabled={!!kresli} onClick={() => void vykresli('vse', [ted.kod])}
               data-tip={zdarmaZFotky
                 ? 'Nakreslí se z fotky výrobku, bez AI a zdarma; když fotka nejde použít, kreslí AI'
                 : `AI nakreslí kus podle fotek výrobku (jeden obrázek${cena(1)}); ostatní postavy dostanou kresbu zadarmo`}>
-              {ted.kresliSe ? <span className="spin" /> : <Icon name="image" size={13} />} {ted.kresba === 'zadne' ? (zdarmaZFotky ? 'Vykreslit z fotky' : 'Vykreslit AI') : 'Vykreslit znovu'} <kbd>R</kbd>
+              {kresli ? <span className="spin" /> : <Icon name="image" size={13} />} {ted.kresba === 'zadne' ? (zdarmaZFotky ? 'Vykreslit z fotky' : 'Vykreslit AI') : 'Vykreslit znovu'} <kbd>R</kbd>
             </button>
             {ted.kresba !== 'zadne' && ted.kresba !== 'zamitnuto' && (
-              <button className="btn ghost" onClick={() => void schval('zamitnout')}>Zamítnout</button>
+              <button className="btn ghost" onClick={() => void schval('zamitnout')} disabled={!!kresli}>Zamítnout</button>
             )}
             {ted.kresba === 'schvaleno' && <button className="btn ghost" onClick={() => void schval('zrusit')}>Zrušit schválení</button>}
           </div>

@@ -3491,6 +3491,71 @@ const synchronizaceZkouska = async () => {
   }
 };
 
+/* ---------- sada motýlek + kapesníček ze stejné látky (18. 12.) ---------- */
+const sadaZkouska = () => {
+  console.log('\nsada motýlek + kapesníček ze stejné látky');
+  const vyk = require(path.join(DIST, 'zkusebna/vykresleni.js'));
+  const { novyObraz } = require(path.join(DIST, 'zkusebna/png.js'));
+  /*
+   * Fotka jako PMKVB: bílé pozadí, dole složený kapesníček (široký obdélník),
+   * na něm motýlek ze STEJNÉ látky — horní hrana motýlku s uzlíkem je proti
+   * pozadí, spodní splývá s kapesníčkem. Látka: tmavá s jemným vzorem.
+   */
+  const W = 600; const H = 420;
+  const f = novyObraz(W, H);
+  const latka = (x, y) => ((x >> 3) + (y >> 3)) % 2 ? [70, 30, 50] : [55, 22, 40];
+  const motylek = (x, y) => {
+    /* Motýlek 400 × 200 na středu (300, 190): křídla s uzlíkem, zářez nahoře i dole */
+    const dx = Math.abs(x - 300); const dy = Math.abs(y - 190);
+    if (dx > 200) return false;
+    const vyskaPul = dx < 30 ? 55 : 55 + (dx - 30) * 0.3;
+    return dy <= Math.min(100, vyskaPul);
+  };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    const kap = x >= 60 && x < 540 && y >= 230 && y < 400;
+    const mot = motylek(x, y);
+    const c = mot || kap ? latka(x, y) : [255, 255, 255];
+    f.body[i] = c[0]; f.body[i + 1] = c[1]; f.body[i + 2] = c[2]; f.body[i + 3] = 255;
+  }
+  const r = vyk.rozdelSadu(f, 0.5);
+  ok('motýlek ležící na kapesníčku stejné látky se od něj oddělí', !!r && r.strana === 'nahore', r ? r.strana : 'nic');
+  if (r) {
+    /* V očištěné fotce: motýlek celý, kapesníček pryč (na pozadí) */
+    const bod = (o, x, y) => o.body[(y * W + x) * 4];
+    ok('  křídlo motýlku zůstane (i spodní část, která leží na kapesníčku)', bod(r.motylek, 150, 250) < 120 && bod(r.motylek, 450, 250) < 120,
+      `${bod(r.motylek, 150, 250)} ${bod(r.motylek, 450, 250)}`);
+    ok('  kapesníček pod motýlkem zmizí', bod(r.motylek, 80, 380) > 240 && bod(r.motylek, 300, 390) > 240);
+    ok('  maska kapesníčku pokrývá jeho spodní pruh', r.kapesnicek[385 * W + 100] > 0 && r.kapesnicek[100 * W + 300] === 0);
+  }
+  /* Čistý motýlek bez kapesníčku: rozdělení není potřeba (obyčejný výřez) */
+  const sam = novyObraz(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4; const c = motylek(x, y) ? latka(x, y) : [255, 255, 255];
+    sam.body[i] = c[0]; sam.body[i + 1] = c[1]; sam.body[i + 2] = c[2]; sam.body[i + 3] = 255;
+  }
+  ok('samotný motýlek se nerozděluje (žádný kapesníček)', vyk.rozdelSadu(sam, 0.5) === null);
+
+  /* Světlo na látce se vzorem: osvětlená plocha nezšedne */
+  const syt = c => Math.max(...c) - Math.min(...c);
+  const tmavaFialova = [70, 30, 50];
+  const hard = tmavaFialova.map(c => zk.hardLight(c, 160));
+  const latkove = tmavaFialova.map(c => vyk.svetloLatky(c, 160));
+  ok('osvětlená plocha kapesníčku si drží barvu (hardLight ji vybělil do šedi)', syt(latkove) > syt(hard) + 8 && latkove[0] < hard[0],
+    `${latkove} × ${hard}`);
+  ok('  šedá 128 dá přesně barvu látky', vyk.svetloLatky(70, 128) === 70 && vyk.svetloLatky(200, 128) === 200);
+
+  /* Stín pod motýlkem: pod spodní hranou přibude poloprůhledný tmavý lem */
+  const kus = novyObraz(100, 80);
+  for (let y = 20; y < 50; y++) for (let x = 20; x < 80; x++) { const i = (y * 100 + x) * 4; kus.body[i] = 200; kus.body[i + 1] = 40; kus.body[i + 2] = 40; kus.body[i + 3] = 255; }
+  const se = vyk.stinPodKusem(kus);
+  const pod = se.body[(52 * 100 + 50) * 4 + 3]; const nad = se.body[(16 * 100 + 50) * 4 + 3];
+  ok('pod motýlkem je měkký stín, nad ním skoro žádný', pod > 20 && pod < 140 && nad < pod, `pod ${pod}, nad ${nad}`);
+  ok('  motýlek sám se nezmění', se.body[(30 * 100 + 50) * 4] === 200 && se.body[(30 * 100 + 50) * 4 + 3] === 255);
+};
+
+try { sadaZkouska(); } catch (e) { failed += 1; console.log('  ✗ sada spadla:', e && e.stack || e); }
+
 aiZkouska().catch(e => { failed += 1; console.log('  ✗ rozpoznání spadlo:', e && e.stack || e); })
   .then(() => revizeZkouska()).catch(e => { failed += 1; console.log('  ✗ revize spadla:', e && e.stack || e); })
   .then(() => vykresleniZkouska()).catch(e => { failed += 1; console.log('  ✗ vykreslení spadlo:', e && e.stack || e); })

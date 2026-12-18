@@ -11969,3 +11969,12 @@ button.ad-seg.on { border-color: currentColor; }
 .wt-carrier img, .wt-carrier-nologo { width: 44px; height: 18px; object-fit: contain; flex-shrink: 0; }
 .wt-carrier span { display: flex; flex-direction: column; min-width: 0; }
 .wt-carrier small { color: var(--text-3); font-size: 11.5px; }
+
+/* Okno kontroly kabiny: výrobek se právě kreslí — obrázek je ještě starý (Patrik, 18. 12.) */
+.zk-schvaleni-model.kresli img { filter: grayscale(0.6) blur(1.5px); opacity: 0.45; transition: opacity .2s, filter .2s; }
+.zk-kresli-prekryv { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 20px; text-align: center; background: color-mix(in srgb, var(--panel) 55%, transparent); backdrop-filter: blur(2px); }
+.zk-kresli-prekryv b { font-size: 15px; }
+.zk-kresli-krok { font-size: 13px; color: var(--text-2); max-width: 32ch; }
+.zk-kresli-cas { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--accent-dark); }
+.zk-kresli-prekryv small { color: var(--text-3); font-size: 11.5px; }
