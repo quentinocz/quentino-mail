@@ -6,6 +6,7 @@ import { CATEGORY_LABELS } from '@shared/types';
 import { api } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
+import ModelyAi from './ModelyAi';
 import HelpButton from './HelpPanel';
 import UpdateCard from './UpdateCard';
 import { buildBrandSignature, DEFAULT_SIG_CONFIG } from '../signature';
@@ -202,9 +203,6 @@ export default function SettingsModal(p: Props) {
     await api.settings.save({
       ...(apiKeyInput ? { anthropicApiKey: apiKeyInput } : {}),
       brandPrompt: settings.brandPrompt,
-      draftModel: settings.draftModel,
-      insightModel: settings.insightModel,
-      fastModel: settings.fastModel,
       autoSummarize: settings.autoSummarize,
       autoCategorize: settings.autoCategorize,
       autoTranslate: settings.autoTranslate,
@@ -681,26 +679,13 @@ export default function SettingsModal(p: Props) {
                 Aplikace drží se serverem otevřené spojení, takže nová pošta dorazí hned,
                 bez čekání na synchronizaci. Upozornění se neukáže, když je okno v popředí.
               </div>
-              <div className="field-grid">
-                <div className="field">
-                  <label>Model pro psaní</label>
-                  <input value={settings.draftModel} onChange={e => setSettings(s => s ? { ...s, draftModel: e.target.value } : s)} />
-                </div>
-                <div className="field">
-                  <label>Rychlý model (shrnutí, třídění)</label>
-                  <input value={settings.fastModel} onChange={e => setSettings(s => s ? { ...s, fastModel: e.target.value } : s)} />
-                </div>
-                {/*
-                  * Postřehy v AI Přehledu jsou jediná úloha, kde nejde
-                  * o formulaci, ale o uvažování — a ptá se jednou denně,
-                  * takže silnější model tu skoro nic nestojí.
-                  */}
-                <div className="field">
-                  <label>Model pro AI Přehled (rozbor čísel)</label>
-                  <input value={settings.insightModel}
-                    onChange={e => setSettings(s => s ? { ...s, insightModel: e.target.value } : s)} />
-                  <div className="desc">Hledá souvislosti v číslech, ptá se jednou denně — vyplatí se silnější.</div>
-                </div>
+              {/*
+                * Modely pro všechny úlohy na jednom místě, se seznamem od
+                * poskytovatelů a nabídkou novějších verzí (Patrik, 18. 12.).
+                */}
+              <div className="field" style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+                <label>Modely AI</label>
+                <ModelyAi />
               </div>
               <div className="field" style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
                 <label>Vzhled aplikace</label>

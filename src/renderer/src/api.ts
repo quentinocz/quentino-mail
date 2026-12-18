@@ -28,7 +28,7 @@ import type {
   RollLabel, ZplPlan, LiveStatus, LiveOffer, ShorthandRow, ShorthandView,
   InvoiceSetup, InvoiceJob, InvoiceRun, PplSetup, PplRow, PplExport,
   PacketaSetup, PacketaPacket, PacketaResult, BalikovnaSetup, BalikovnaExport, PortalLogin, OrderNote, OrderNotes, ApprovedNote,
-  WebPlan, WebClash, WebSeason, WebTextsConfig, WebTextsState, WebBadge, WebCarrier,
+  WebPlan, WebClash, WebSeason, WebTextsConfig, WebTextsState, WebBadge, WebCarrier, StavModelu,
   BannerSet, BannerClash, BannersState, BannerTemplate,
   MediaSetup, MediaFile, MediaResult, MediaTool, MediaWatch, MediaLogRow,
   MediaProductQuery, MediaProductPage, MediaProductSetup, MediaUpload,
@@ -941,6 +941,14 @@ export const api = {
    * „ulož" a „publikuj", byla by v aplikaci změna, o které si člověk myslí,
    * že platí, a na webu by nebyla.
    */
+  /** Modely AI pro jednotlivé úlohy a hlídání novějších verzí */
+  modely: {
+    stav: () => call<StavModelu>('modely:stav'),
+    nastav: (uloha: string, model: string) => call<StavModelu>('modely:nastav', uloha, model),
+    zkontroluj: () => call<StavModelu>('modely:zkontroluj'),
+    odloz: (uloha: string, model: string) => call<StavModelu>('modely:odloz', uloha, model),
+    videno: () => call<StavModelu>('modely:videno')
+  },
   webtexts: {
     state: () => call<WebTextsState>('webtexts:state'),
     /** Při otevření modulu: natáhnout, co je opravdu na webu */

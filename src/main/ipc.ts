@@ -840,6 +840,12 @@ export function registerIpc() {
   handle('ads:audienceCreate', (system: string, kind: string) =>
     ads.audienceCreate((['ga4', 'meta', 'sklik'].includes(system) ? system : 'ga4') as any, String(kind ?? 'cart') as any));
 
+  /* Modely AI: která úloha jaký model, a novější verze (modely.ts) */
+  handle('modely:stav', async () => (await import('./modely')).stav());
+  handle('modely:nastav', async (uloha: string, model: string) => (await import('./modely')).nastav(String(uloha ?? ''), String(model ?? '')));
+  handle('modely:zkontroluj', async () => (await import('./modely')).zkontroluj(false));
+  handle('modely:odloz', async (uloha: string, model: string) => (await import('./modely')).odloz(String(uloha ?? ''), String(model ?? '')));
+  handle('modely:videno', async () => (await import('./modely')).videno());
   handle('webtexts:state', () => webtexts.webTextsState());
   // Otevření modulu se ptá webu — pravda je ve vystaveném souboru
   handle('webtexts:load', () => webtexts.loadWebTexts());

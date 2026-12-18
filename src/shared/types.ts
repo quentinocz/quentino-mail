@@ -4590,3 +4590,41 @@ export interface PoukazOdeslany {
 export interface TextPoukazu { predmet: string; text: string }
 export type TextyPoukazu = Record<MailLang, TextPoukazu>;
 
+
+/* ==================== Modely AI (modely.ts) ==================== */
+
+export type Poskytovatel = 'anthropic' | 'openai';
+
+export interface ModelInfo {
+  id: string;
+  nazev: string;
+  poskytovatel: Poskytovatel;
+  /** ISO datum vydání (od poskytovatele), prázdné = nevíme */
+  vydano: string;
+}
+
+export interface UlohaModelu {
+  id: string;
+  nazev: string;
+  popis: string;
+  poskytovatel: Poskytovatel;
+  /** Nastavený model; prázdný = dědí `zdedi` */
+  model: string;
+  /** Úloha, ze které se model dědí, když je prázdný */
+  zdedi?: string;
+  /** Model, který se opravdu použije */
+  pouzity: string;
+  /** Novější model ze stejné řady, když nějaký vyšel */
+  novejsi?: ModelInfo;
+}
+
+export interface StavModelu {
+  ulohy: UlohaModelu[];
+  dostupne: ModelInfo[];
+  /** Kdy se naposledy ptalo poskytovatelů */
+  zkontrolovano: string;
+  chyba: string;
+  /** Nově objevené modely, které člověk ještě nezavřel */
+  nove: ModelInfo[];
+}
+

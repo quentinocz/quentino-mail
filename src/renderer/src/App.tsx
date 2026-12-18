@@ -135,6 +135,11 @@ function AppInner() {
    * s nepřečtenými se tím vynuloval a nic dál nepřipomínalo, že
    * zákazník pořád čeká.
    */
+  /* Vyšel novější model AI (modely.ts hlídá jednou denně) — nabídka je v Nastavení → AI → Modely */
+  useEffect(() => api.on('modely:nove', (p: any) => {
+    toast(`Vyšel novější model AI — ${String(p?.text ?? '')}. Přepnout jde v Nastavení → Modely AI.`, 'info');
+  }), [toast]);
+
   const [chatCeka, setChatCeka] = useState<ChatWaiting | null>(null);
   useEffect(() => {
     api.chat.overview().then(o => setChatUnread(o.unread)).catch(() => {});

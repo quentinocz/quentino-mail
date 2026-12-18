@@ -125,6 +125,7 @@ const ALLOWED_INVOKE = [
   'ads:service', 'ads:sklik', 'ads:sklikOff', 'ads:ask', 'ads:chats', 'ads:chat', 'ads:chatDelete', 'ads:chatRename', 'ads:seasons', 'ads:seasonPlan', 'ads:seasonDrop', 'ads:autopilotResume', 'ads:newCampaign', 'ads:report', 'ads:reportSummary', 'ads:reportPdf', 'ads:metaConnect', 'ads:metaUse', 'ads:metaOff', 'ads:proposals', 'ads:engine', 'ads:apply', 'ads:decide', 'ads:revert', 'ads:plans', 'ads:plan', 'ads:planApprove', 'ads:planUpdate', 'ads:planCancel', 'ads:audiences', 'ads:audienceCreate', 'ads:mergado', 'ads:mergadoConnect', 'ads:mergadoProjects',
   'webtexts:state', 'webtexts:load', 'webtexts:save', 'webtexts:delete', 'webtexts:toggle',
   'webtexts:clashes', 'webtexts:shorten', 'webtexts:publish', 'webtexts:config', 'webtexts:season', 'webtexts:translate', 'webtexts:href',
+  'modely:stav', 'modely:nastav', 'modely:zkontroluj', 'modely:odloz', 'modely:videno',
   'webtexts:saveBadge', 'webtexts:deleteBadge', 'webtexts:toggleBadge', 'webtexts:carriers', 'webtexts:carriersFromPage', 'webtexts:carriersFromAdmin',
   'zk:prehled', 'zk:vrstvy', 'zk:kroky', 'zk:generuj-postavu', 'zk:generuj-vrstvu',
   'zk:generuj-vse', 'zk:ukazka', 'zk:ukazka-vse', 'zk:schval', 'zk:zadani', 'zk:zadani-zpet',
@@ -171,7 +172,7 @@ const ALLOWED_INVOKE = [
 const ALLOWED_EVENTS = [
   'sync:state', 'messages:changed', 'folders:changed', 'outbox:changed', 'products:changed',
   'packing:progress', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
-  'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok', 'zk:sync-krok', 'zk:synchronizovano',
+  'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok', 'modely:nove', 'zk:sync-krok', 'zk:synchronizovano',
   'articles:progress', 'articles:changed', 'articles:check',
   'media:progress', 'media:incoming', 'media:watched',
   // Snímek náhledu chodí jako bajty; data URL by za vteřinu nasypala megabajty řetězců

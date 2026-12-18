@@ -11978,3 +11978,19 @@ button.ad-seg.on { border-color: currentColor; }
 .zk-kresli-krok { font-size: 13px; color: var(--text-2); max-width: 32ch; }
 .zk-kresli-cas { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--accent-dark); }
 .zk-kresli-prekryv small { color: var(--text-3); font-size: 11.5px; }
+
+/* Nastavení → Modely AI (modely.ts) */
+.modely { display: flex; flex-direction: column; gap: 10px; }
+.modely-hlava { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
+.modely-chyba { color: var(--warn); }
+.modely-novinky { font-size: 12.5px; background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.modely-uloha { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.4fr); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+.modely-uloha.ma-novy { background: linear-gradient(90deg, var(--accent-soft), transparent 70%); border-radius: 8px; padding: 10px 8px; }
+.modely-uloha-hlava { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.modely-uloha-hlava .desc { font-size: 12px; }
+.modely-uloha-volba { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.modely-uloha-volba select, .modely-rucne input { width: 100%; }
+.modely-rucne { display: flex; gap: 6px; align-items: center; }
+.modely-novy { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; }
+.modely-novy .btn { padding: 3px 10px; font-size: 12px; }
+@media (max-width: 640px) { .modely-uloha { grid-template-columns: 1fr; } }

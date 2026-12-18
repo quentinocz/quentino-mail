@@ -332,6 +332,8 @@ app.whenReady().then(() => {
     return;
   }
   startScheduler();
+  /* Hlídání nových modelů AI — jednou denně, chvíli po startu (modely.ts) */
+  void import('./modely').then(m => m.spustHlidani()).catch(() => undefined);
   /* Kabina z ostatních počítačů (jen když je synchronizace zapnutá) */
   spustSyncKabiny((kanal, data) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(kanal, data); });
   /*
