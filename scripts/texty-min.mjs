@@ -65,7 +65,7 @@ for (const [znacka, jmeno] of ZNACKY) {
   if (vysledek.split(jmeno).length !== 2) { console.log(`✗ značka ${znacka} se při zmenšování ztratila nebo zdvojila`); process.exit(1); }
   vysledek = vysledek.split(jmeno).join(znacka);
 }
-for (const znacka of ['__QUENTINO_PLAN_TTL__', '__QUENTINO_PROMO_CSS__']) {
+for (const znacka of ['__QUENTINO_PLAN_TTL__', '__QUENTINO_PROMO_CSS__', '__QUENTINO_BADGE_CSS__']) {
   if (vysledek.split(znacka).length !== 2) { console.log(`✗ značka ${znacka} se při zmenšování ztratila nebo zdvojila`); process.exit(1); }
 }
 if (/<\/script/i.test(vysledek)) { console.log('✗ ve zmenšeném kódu je uzavírací značka bloku'); process.exit(1); }

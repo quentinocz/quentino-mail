@@ -678,6 +678,44 @@ for (const okno of OKNA) {
   await page.close();
 }
 
+/* ---------- Texty na webu: odznaky u dopravců ---------- */
+
+/*
+ * Patrik (18. 12.): odznak k dopravcům v košíku („garance doručení do
+ * Vánoc"), víc odznaků, výběr dopravců — a mobile-first. Náhled v okně
+ * musí ukázat řádky dopravy v šířce telefonu s odznakem pod názvem.
+ */
+{
+  const page = await open('texty');
+  await page.locator('.wt-head-right .tab', { hasText: 'Dopravci' }).click();
+  await page.waitForTimeout(300);
+  say('Texty na webu › Dopravci: odznak v seznamu s dopravci',
+    await page.locator('.wt-row', { hasText: 'Vánoce 2026' }).count() === 1
+      && await page.locator('.wt-row .wt-chips em', { hasText: 'Zásilkovna Z-Box' }).count() === 1);
+  await page.locator('.wt-row', { hasText: 'Vánoce 2026' }).click();
+  await page.waitForTimeout(400);
+  const nahled = await page.evaluate(() => {
+    const f = document.querySelector('.wt-promo-nahled iframe');
+    const d = f && f.contentDocument;
+    return d ? { odznaku: d.querySelectorAll('.q-sbadge').length, radku: d.querySelectorAll('tr').length,
+      sirka: f.getBoundingClientRect().width, posun: d.documentElement.scrollWidth <= d.documentElement.clientWidth } : null;
+  });
+  say('  náhled v šířce telefonu: 3 dopravci s odznakem + 1 bez, bez posunu do boku',
+    nahled && nahled.odznaku === 3 && nahled.radku === 4 && nahled.sirka === 360 && nahled.posun, JSON.stringify(nahled));
+  const zaskrtnuto = await page.locator('.wt-carrier.on').count();
+  say('  zaškrtnutí dopravci odpovídají odznaku', zaskrtnuto === 3, zaskrtnuto);
+  await page.locator('.wt-carrier', { hasText: 'Balíkovna' }).locator('input').check();
+  await page.locator('.wt-modal .wt-foot .btn.primary', { hasText: 'Uložit a vystavit' }).click();
+  await page.waitForTimeout(300);
+  const ulozeno = await page.evaluate(() => (window.__calls || []).filter(one => one[0] === 'webtexts:saveBadge').pop()?.[1] ?? null);
+  say('  uložení pošle odznak s přidanou Balíkovnou', ulozeno && ulozeno.carriers.includes('11') && ulozeno.carriers.length === 4,
+    JSON.stringify(ulozeno && ulozeno.carriers));
+  await page.locator('.wt-row', { hasText: 'Vánoce 2026' }).click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(SHOTS, 'texty-dopravci.png') });
+  await page.close();
+}
+
 /* ---------- Texty na webu: odkazy v jiných trzích a hlídka ---------- */
 
 /*

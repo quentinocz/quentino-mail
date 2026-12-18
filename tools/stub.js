@@ -1255,6 +1255,20 @@
         ],
         season: { on: true, fromDay: 1, fromMonth: 12, toDay: 18, toMonth: 12,
           text: { cz: '', sk: '', en: '' } },
+        /* Odznaky u dopravců v košíku — jeden běžící vánoční */
+        badges: [{ id: 'odz1', name: 'Vánoce 2026', off: false,
+          text: { cz: '🎄 Doručíme do Vánoc', sk: '🎄 Doručíme do Vianoc', en: '' },
+          note: { cz: 'při objednání do 19. 12.', sk: '', en: '' },
+          look: 'vanoce', bg: '#b91c1c', fg: '#ffffff', carriers: ['2', '16', '17'],
+          when: 'vzdy', from: '', to: '', fromMs: 0, toMs: 0, fromDay: 1, fromMonth: 12, toDay: 18, toMonth: 12 }],
+        carriers: [
+          { id: '2', name: 'PPL', logo: '', countries: ['cz'], typ: 'Vlastní', cena: '99 CZK' },
+          { id: '21', name: 'PPL Parcelshop', logo: '', countries: ['cz'], typ: 'PPL', cena: '69 CZK' },
+          { id: '16', name: 'Zásilkovna Výdejní místo', logo: '', countries: ['cz'], typ: 'Zásilkovna', cena: '99 CZK' },
+          { id: '17', name: 'Zásilkovna Z-Box', logo: '', countries: ['cz'], typ: 'Zásilkovna', cena: '99 CZK' },
+          { id: '11', name: 'Balíkovna', logo: '', countries: ['cz'], typ: 'Balíkovna', cena: '79 CZK' },
+          { id: '44', name: 'PPL / DHL International', logo: '', countries: [], typ: 'Vlastní', cena: '220 CZK' }
+        ],
         publishedAt: new Date(ted - 3600000).toISOString(),
         dirty: false,
         error: '',
@@ -3255,6 +3269,13 @@
         return Promise.resolve({ ok: true, data: html });
       }
       // Načtení i uložení vrací tentýž stav — náhled nic doopravdy nemění
+      if (channel === 'webtexts:saveBadge' || channel === 'webtexts:deleteBadge' || channel === 'webtexts:toggleBadge'
+        || channel === 'webtexts:carriers') {
+        return Promise.resolve({ ok: true, data: answers['webtexts:state'] });
+      }
+      if (channel === 'webtexts:carriersFromAdmin' || channel === 'webtexts:carriersFromPage') {
+        return Promise.resolve({ ok: true, data: { state: answers['webtexts:state'], added: 0, found: 6 } });
+      }
       if (channel === 'webtexts:load' || channel === 'webtexts:publish') {
         return Promise.resolve({ ok: true, data: answers['webtexts:state'] });
       }

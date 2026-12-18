@@ -3190,6 +3190,53 @@ export interface WebSeason {
   text: WebText;
 }
 
+/** Dopravce z košíku e-shopu — podle `data-shipment_id` ho pozná skript na webu */
+export interface WebCarrier {
+  /** `data-shipment_id` ze stránky dopravy (v Upgates společné pro všechny jazyky) */
+  id: string;
+  name: string;
+  /** Logo ze stránky dopravy — jen pro náhled v aplikaci */
+  logo: string;
+  /** Země, na jejichž stránce košíku se dopravce našel (cz, sk…) */
+  countries: string[];
+  /** Typ z administrace (PPL, Zásilkovna…) — pro rozlišení stejně pojmenovaných */
+  typ: string;
+  /** Cena z administrace („99 CZK") — totéž */
+  cena: string;
+}
+
+/**
+ * Odznak u dopravce v košíku („🎄 Doručíme do Vánoc").
+ *
+ * Platí buď pořád, v termínu (od–do na minutu), nebo každý rok ve stejném
+ * období (jako vánoční garance — nemusí se na ni každý listopad myslet).
+ */
+export interface WebBadge {
+  id: string;
+  /** Interní název — na web se neposílá */
+  name: string;
+  off: boolean;
+  text: WebText;
+  /** Drobný dovětek v odznaku („při objednání do 19. 12.") */
+  note: WebText;
+  look: 'vanoce' | 'zelena' | 'zlata' | 'modra' | 'cervena' | 'cerna' | 'vlastni';
+  bg: string;
+  fg: string;
+  /** U kterých dopravců (`WebCarrier.id`) */
+  carriers: string[];
+  when: 'vzdy' | 'termin' | 'rocne';
+  /** Termín: pražský čas yyyy-mm-ddThh:mm */
+  from: string;
+  to: string;
+  fromMs: number;
+  toMs: number;
+  /** Každý rok: den a měsíc od–do (včetně) */
+  fromDay: number;
+  fromMonth: number;
+  toDay: number;
+  toMonth: number;
+}
+
 export interface WebTextsConfig {
   /** Adresa projektu Supabase, do jehož úložiště se plán ukládá */
   url: string;
@@ -3218,6 +3265,10 @@ export interface WebTextsState {
   plans: WebPlan[];
   /** Garance doručení do Vánoc — celoroční nastavení vedle plánu */
   season: WebSeason;
+  /** Odznaky u dopravců v košíku */
+  badges: WebBadge[];
+  /** Dopravci, ze kterých se u odznaku vybírá */
+  carriers: WebCarrier[];
   /** Kdy se plán naposledy povedlo vystavit na web */
   publishedAt: string;
   /** Je v aplikaci něco, co na webu ještě není */

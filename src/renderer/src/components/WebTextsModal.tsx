@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  WebClash, WebLink, WebPlan, WebPromoArea, WebSeason, WebText, WebTextsConfig, WebTextsState
+  WebBadge, WebCarrier, WebClash, WebLink, WebPlan, WebPromoArea, WebSeason, WebText, WebTextsConfig, WebTextsState
 } from '@shared/types';
+import { BADGE_CSS, BADGE_LOOKS, badgeHtml } from '@shared/webbadges';
 import { PROMO_CSS, PROMO_LOOKS, promoHtml, type PromoLook } from '@shared/webpromo';
 import { api } from '../api';
 import { useToast } from '../toast';
@@ -471,6 +472,339 @@ function PromoArea({ promo, lang, konecMs, onChange }: {
   );
 }
 
+/* ---------- odznaky u dopravců ---------- */
+
+function blankBadge(): WebBadge {
+  const y = new Date().getFullYear();
+  return {
+    id: '', name: '', off: false,
+    text: { cz: '🎄 Doručíme do Vánoc', sk: '', en: '' }, note: emptyText(),
+    look: 'vanoce', bg: BADGE_LOOKS.vanoce.bg, fg: BADGE_LOOKS.vanoce.fg,
+    carriers: [], when: 'rocne',
+    from: `${y}-12-01T00:00`, to: `${y}-12-18T23:59`, fromMs: 0, toMs: 0,
+    fromDay: 1, fromMonth: 12, toDay: 18, toMonth: 12
+  };
+}
+
+function badgeWhen(b: WebBadge): string {
+  if (b.when === 'rocne') return `každý rok ${b.fromDay}. ${b.fromMonth}. – ${b.toDay}. ${b.toMonth}.`;
+  if (b.when === 'termin') return `${dayLabel(b.from)} – ${dayLabel(b.to)}`;
+  return 'pořád';
+}
+
+/** Běží odznak právě teď? (stejné pravidlo jako skript na e-shopu) */
+function badgeLive(b: WebBadge): boolean {
+  if (b.off) return false;
+  const now = new Date();
+  if (b.when === 'termin') return Date.parse(b.from) <= now.getTime() && now.getTime() <= Date.parse(b.to) + 59_999;
+  if (b.when === 'rocne') {
+    const v = (now.getMonth() + 1) * 100 + now.getDate();
+    const od = b.fromMonth * 100 + b.fromDay;
+    const dk = b.toMonth * 100 + b.toDay;
+    return od <= dk ? v >= od && v <= dk : v >= od || v <= dk;
+  }
+  return true;
+}
+
+/**
+ * Odznaky u dopravců v košíku (krok 2 — výběr dopravy).
+ *
+ * Patrik (18. 12.): „přidat badge k jednotlivým dopravcům, např. garance
+ * doručení do Vánoc… více různých badge a nastavit, u kterých dopravců".
+ * Vlevo seznam odznaků, vpravo úprava a živý náhled řádků dopravy v šířce
+ * telefonu se stejným CSS, jaké dostane e-shop (mobile-first).
+ */
+function BadgesTab({ state, busy, setBusy, onState }: {
+  state: WebTextsState | null;
+  busy: string;
+  setBusy: (b: string) => void;
+  onState: (next: WebTextsState, message?: string) => void;
+}) {
+  const toast = useToast();
+  const [draft, setDraft] = useState<WebBadge | null>(null);
+  const [lang, setLang] = useState<Lang>('cz');
+  const [hledat, setHledat] = useState('');
+  const [vlozit, setVlozit] = useState<string | null>(null);
+  const [sirka, setSirka] = useState<360 | 560>(360);
+  const badges = state?.badges ?? [];
+  const carriers = state?.carriers ?? [];
+  const byId = useMemo(() => new Map(carriers.map(c => [c.id, c])), [carriers]);
+  const set = (patch: Partial<WebBadge>) => setDraft(d => (d ? { ...d, ...patch } : d));
+
+  const run = async (label: string, fn: () => Promise<void>) => {
+    setBusy(label);
+    try { await fn(); } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(''); }
+  };
+
+  const save = () => run('ukládám', async () => {
+    if (!draft) return;
+    const next = await api.webtexts.saveBadge(draft);
+    onState(next, next.error ? undefined : 'Odznak je uložený a vystavený na web.');
+    setDraft(null);
+  });
+  const remove = (b: WebBadge) => run('mažu', async () => {
+    if (!window.confirm(`Smazat odznak „${b.name || b.text.cz}"?`)) return;
+    onState(await api.webtexts.deleteBadge(b.id), 'Odznak smazán.');
+    if (draft?.id === b.id) setDraft(null);
+  });
+  const toggle = (b: WebBadge) => run('ukládám', async () => {
+    onState(await api.webtexts.toggleBadge(b.id, !b.off), b.off ? 'Odznak zapnutý.' : 'Odznak vypnutý.');
+    if (draft?.id === b.id) setDraft({ ...draft, off: !b.off });
+  });
+  const translate = () => run('překládám', async () => {
+    if (!draft) return;
+    const [t, n] = await api.webtexts.translate([draft.text.cz, draft.note.cz]);
+    set({
+      text: { ...draft.text, sk: draft.text.sk || t.sk, en: draft.text.en || t.en },
+      note: { ...draft.note, sk: draft.note.sk || n.sk, en: draft.note.en || n.en }
+    });
+  });
+  const zAdministrace = () => run('načítám dopravy z administrace', async () => {
+    const res = await api.webtexts.carriersFromAdmin();
+    onState(res.state, `Načteno ${res.found} doprav${res.added ? `, ${res.added} nových` : ''}.`);
+  });
+  const zeStranky = () => run('čtu stránku', async () => {
+    const res = await api.webtexts.carriersFromPage(vlozit ?? '');
+    onState(res.state, `Nalezeno ${res.found} doprav${res.added ? `, ${res.added} nových` : ''}.`);
+    setVlozit(null);
+  });
+
+  const q = hledat.trim().toLowerCase();
+  const vyber = carriers.filter(c => !q || `${c.name} ${c.typ} ${c.id}`.toLowerCase().includes(q));
+  const pick = (t: WebText) => (t[lang] || t.cz || '').trim();
+
+  /* Náhled: vybraní dopravci (nejvýš 4) a pod nimi jeden bez odznaku, ať je vidět rozdíl */
+  const ukazka = draft ? [
+    ...draft.carriers.map(id => byId.get(id)).filter(Boolean).slice(0, 4) as WebCarrier[],
+    ...carriers.filter(c => !draft.carriers.includes(c.id)).slice(0, 1)
+  ] : [];
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const odznak = draft ? badgeHtml({ text: pick(draft.text), note: pick(draft.note), bg: draft.bg, fg: draft.fg }) : '';
+  const doc = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>`
+    + `body{margin:0;padding:14px 12px;background:#fff;font:14px/1.4 system-ui,sans-serif;color:#222}`
+    + `h2{font-size:17px;margin:0 0 8px}table{width:100%;border-collapse:collapse}`
+    + `td{padding:11px 6px;border-top:1px solid #e6e6e6;vertical-align:top}`
+    + `.r{width:18px;padding-right:0}.r i{display:block;width:16px;height:16px;border:2px solid #999;border-radius:50%;margin-top:1px}`
+    + `tr.a .r i{border-color:#111;background:radial-gradient(#111 45%,transparent 50%)}tr.a td{font-weight:700}`
+    + `.c{text-align:right;white-space:nowrap;font-weight:700}.l{max-height:18px;vertical-align:text-bottom;margin-left:4px}`
+    + `@media(max-width:575px){.l{display:none}}${BADGE_CSS}</style><h2>1. Vyberte dopravu</h2><table>`
+    + ukazka.map((c, i) => `<tr class="${i === 0 ? 'a' : ''}"><td class="r"><i></i></td><td class="order-td-label">${esc(c.name)}`
+      + `${c.logo ? `<img class="l" src="${esc(c.logo)}" alt="">` : ''}`
+      + `${draft!.carriers.includes(c.id) && odznak ? `<div class="q-sbadges">${odznak}</div>` : ''}</td>`
+      + `<td class="c">Zdarma</td></tr>`).join('')
+    + `</table>`;
+
+  return (
+    <div className="wt-body">
+      {/* Stejné CSS jako na e-shopu — kvůli odznakům v seznamu vlevo */}
+      <style>{BADGE_CSS}</style>
+      <aside className="wt-list">
+        <button className="btn" onClick={() => { setDraft(blankBadge()); setLang('cz'); }} disabled={!!busy}>
+          <Icon name="plus" size={14} /> Nový odznak
+        </button>
+        {badges.length === 0 && (
+          <p className="desc" style={{ padding: '10px 2px' }}>
+            Odznak se ukáže v košíku pod názvem vybraných dopravců — třeba „🎄 Doručíme do Vánoc" u PPL a Zásilkovny.
+          </p>
+        )}
+        {badges.map(b => {
+          const phase = b.off ? 'off' : badgeLive(b) ? 'live' : 'soon';
+          return (
+            <button key={b.id} className={`wt-row ${phase} ${draft?.id === b.id ? 'sel' : ''}`}
+              onClick={() => { setDraft(b); setLang('cz'); }}>
+              <span className="wt-row-top">
+                <b>{b.name || b.text.cz || 'Beze jména'}</b>
+                <em className={`wt-badge ${phase}`}>{b.off ? 'vypnuto' : phase === 'live' ? 'teď na webu' : 'čeká'}</em>
+              </span>
+              <span className="wt-sbadge-mini" dangerouslySetInnerHTML={{ __html: badgeHtml({ text: b.text.cz, note: '', bg: b.bg, fg: b.fg }) }} />
+              <span className="desc">{badgeWhen(b)}</span>
+              <span className="wt-chips">
+                {b.carriers.slice(0, 4).map(id => <em key={id}>{byId.get(id)?.name ?? `#${id}`}</em>)}
+                {b.carriers.length > 4 && <em>+{b.carriers.length - 4}</em>}
+              </span>
+            </button>
+          );
+        })}
+      </aside>
+
+      <div className="wt-edit">
+        {!draft ? (
+          <div className="empty-state" style={{ padding: '40px 10px' }}>
+            <div className="big">🚚</div>
+            <p>Vyber odznak vlevo, nebo založ nový.</p>
+            <p className="desc">
+              Dopravců je v seznamu {carriers.length}. Když v e-shopu nějaký přibude, načti je znovu
+              (dole u výběru dopravců).
+            </p>
+          </div>
+        ) : (
+          <div className="wt-promo">
+            <div className="wt-promo-pole">
+              <div className="field">
+                <label>Interní název</label>
+                <input value={draft.name} placeholder="Vánoce 2026 — PPL a Zásilkovna"
+                  onChange={e => set({ name: e.target.value })} />
+              </div>
+
+              <div className="tabs wt-langs">
+                {LANGS.map(l => (
+                  <button key={l.id} className={`tab ${lang === l.id ? 'active' : ''}`} onClick={() => setLang(l.id)}>
+                    {l.label} <small>{l.hint}</small>
+                  </button>
+                ))}
+                <span className="wt-spacer" />
+                <button className="btn ghost" onClick={translate} disabled={!!busy || !draft.text.cz}>
+                  <Icon name="globe" size={14} /> Přeložit do SK a EN
+                </button>
+              </div>
+              <TextField label="Text odznaku" lang={lang} value={draft.text} hint="🎄 Doručíme do Vánoc"
+                onChange={text => set({ text })} />
+              <TextField label="Dovětek (nepovinné, menším písmem)" lang={lang} value={draft.note}
+                hint="při objednání do 19. 12." onChange={note => set({ note })} />
+              <span className="desc">Krátce — na telefonu je řádek úzký. Emoji a <code>**tučně**</code> fungují.</span>
+
+              <div className="field">
+                <label>Barva</label>
+                <div className="pk-seg wt-promo-vzhled" role="group" aria-label="Barva">
+                  {(Object.keys(BADGE_LOOKS) as (keyof typeof BADGE_LOOKS)[]).map(k => (
+                    <button key={k} type="button" className={`pk-seg-btn ${draft.look === k ? 'on' : ''}`}
+                      onClick={() => set({ look: k, bg: BADGE_LOOKS[k].bg, fg: BADGE_LOOKS[k].fg })}>
+                      <i className="wt-promo-vzor" style={{ background: BADGE_LOOKS[k].bg, color: BADGE_LOOKS[k].fg }}>A</i>
+                      {BADGE_LOOKS[k].nazev}
+                    </button>
+                  ))}
+                </div>
+                <div className="wt-promo-barvy">
+                  <label className="wt-promo-barva">
+                    <input type="color" value={draft.bg} onChange={e => set({ bg: e.target.value, look: 'vlastni' })} /> Pozadí
+                  </label>
+                  <label className="wt-promo-barva">
+                    <input type="color" value={draft.fg} onChange={e => set({ fg: e.target.value, look: 'vlastni' })} /> Písmo
+                  </label>
+                </div>
+              </div>
+
+              <div className="field">
+                <label>Kdy se ukazuje</label>
+                <div className="pk-seg" role="group" aria-label="Kdy">
+                  <button type="button" className={`pk-seg-btn ${draft.when === 'rocne' ? 'on' : ''}`} onClick={() => set({ when: 'rocne' })}>Každý rok</button>
+                  <button type="button" className={`pk-seg-btn ${draft.when === 'termin' ? 'on' : ''}`} onClick={() => set({ when: 'termin' })}>Jednou od–do</button>
+                  <button type="button" className={`pk-seg-btn ${draft.when === 'vzdy' ? 'on' : ''}`} onClick={() => set({ when: 'vzdy' })}>Pořád</button>
+                </div>
+              </div>
+              {draft.when === 'rocne' && (
+                <div className="wt-season">
+                  {([['from', 'Od (den a měsíc)'], ['to', 'Do (den a měsíc, včetně)']] as const).map(([k, nazev]) => (
+                    <div className="field" key={k}>
+                      <label>{nazev}</label>
+                      <div className="wt-daymonth">
+                        <input type="number" min={1} max={31} value={draft[`${k}Day`]}
+                          onChange={e => set({ [`${k}Day`]: Number(e.target.value) } as Partial<WebBadge>)} />
+                        <span>.</span>
+                        <input type="number" min={1} max={12} value={draft[`${k}Month`]}
+                          onChange={e => set({ [`${k}Month`]: Number(e.target.value) } as Partial<WebBadge>)} />
+                        <span>.</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {draft.when === 'termin' && (
+                <div className="wt-season">
+                  <div className="field">
+                    <label>Od</label>
+                    <input type="datetime-local" value={draft.from} onChange={e => set({ from: e.target.value })} />
+                  </div>
+                  <div className="field">
+                    <label>Do</label>
+                    <input type="datetime-local" value={draft.to} onChange={e => set({ to: e.target.value })} />
+                  </div>
+                </div>
+              )}
+              <span className="desc">
+                {draft.when === 'rocne' ? 'Platí každý rok ve stejném období — na Vánoce se nemusí pokaždé zakládat znovu. Datum v textu se ale samo nemění.'
+                  : draft.when === 'termin' ? 'Pražský čas, na minutu přesně; konec je včetně své minuty.'
+                    : 'Odznak je vidět, dokud ho nevypneš.'}
+              </span>
+
+              <div className="field">
+                <label>U kterých dopravců ({draft.carriers.length} vybráno)</label>
+                <input value={hledat} placeholder="Hledat — PPL, Zásilkovna, Packeta…" onChange={e => setHledat(e.target.value)} />
+                <div className="wt-carriers">
+                  {vyber.map(c => (
+                    <label key={c.id} className={`wt-carrier ${draft.carriers.includes(c.id) ? 'on' : ''}`}>
+                      <input type="checkbox" checked={draft.carriers.includes(c.id)}
+                        onChange={e => set({
+                          carriers: e.target.checked ? [...draft.carriers, c.id] : draft.carriers.filter(x => x !== c.id)
+                        })} />
+                      {c.logo ? <img src={c.logo} alt="" /> : <span className="wt-carrier-nologo" />}
+                      <span>
+                        <b>{c.name}</b>
+                        <small>{[c.typ, c.cena, c.countries.length ? c.countries.join(', ').toUpperCase() : '', `#${c.id}`].filter(Boolean).join(' · ')}</small>
+                      </span>
+                    </label>
+                  ))}
+                  {vyber.length === 0 && <p className="desc">Nic neodpovídá hledání.</p>}
+                </div>
+                <div className="wt-foot">
+                  <button className="btn ghost" onClick={zAdministrace} disabled={!!busy}
+                    data-tip="Otevře na pozadí Nastavení → Doprava v administraci Upgates a přečte seznam">
+                    <Icon name="refresh" size={13} /> Načíst z administrace
+                  </button>
+                  <button className="btn ghost" onClick={() => setVlozit('')} disabled={!!busy}>
+                    <Icon name="copy" size={13} /> Vložit stránku…
+                  </button>
+                </div>
+                {vlozit !== null && (
+                  <div className="field">
+                    <textarea rows={4} value={vlozit} autoFocus
+                      placeholder="Vlož HTML stránky Nastavení → Doprava z administrace, nebo kroku 2 košíku (pravé tlačítko → Prozkoumat → Copy outerHTML)"
+                      onChange={e => setVlozit(e.target.value)} />
+                    <div className="wt-foot">
+                      <button className="btn" onClick={zeStranky} disabled={!!busy || !vlozit.trim()}>Přečíst dopravce</button>
+                      <button className="btn ghost" onClick={() => setVlozit(null)}>Zrušit</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="wt-foot">
+                {draft.id && (
+                  <>
+                    <button className="btn ghost" onClick={() => toggle(draft)} disabled={!!busy}>
+                      {draft.off ? 'Zapnout' : 'Vypnout'}
+                    </button>
+                    <button className="btn ghost danger" onClick={() => remove(draft)} disabled={!!busy}>
+                      <Icon name="trash" size={13} /> Smazat
+                    </button>
+                  </>
+                )}
+                <span className="wt-spacer" />
+                <button className="btn ghost" onClick={() => setDraft(null)} disabled={!!busy}>Zavřít</button>
+                <button className="btn primary" onClick={save} disabled={!!busy || !state?.config.ready}>
+                  <Icon name="save" size={14} /> Uložit a vystavit
+                </button>
+              </div>
+            </div>
+
+            <div className="wt-promo-nahled">
+              <div className="pk-seg" role="group" aria-label="Šířka náhledu">
+                <button type="button" className={`pk-seg-btn ${sirka === 360 ? 'on' : ''}`} onClick={() => setSirka(360)}>Mobil</button>
+                <button type="button" className={`pk-seg-btn ${sirka === 560 ? 'on' : ''}`} onClick={() => setSirka(560)}>Počítač</button>
+              </div>
+              <iframe title="Náhled odznaku v košíku" srcDoc={doc} style={{ width: sirka, maxWidth: '100%' }} sandbox="allow-same-origin" />
+              <small className="desc">
+                {ukazka.length ? 'Tak to uvidí zákazník v kroku 2 košíku (výběr dopravy). Odznak je pod názvem, aby se na telefonu nic nemačkalo.'
+                  : 'Vyber dopravce — v náhledu se ukážou s odznakem.'}
+              </small>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function WebTextsModal({ onClose }: { onClose: () => void }) {
   // Ve vlastním okně nekreslíme ovládání okna — to má okno svoje
   const okno = inToolWindow();
@@ -484,7 +818,7 @@ export default function WebTextsModal({ onClose }: { onClose: () => void }) {
   const [hlidka, setHlidka] = useState(false);
   const [clashes, setClashes] = useState<WebClash[]>([]);
   const [busy, setBusy] = useState('');
-  const [tab, setTab] = useState<'plan' | 'xmas' | 'setup'>('plan');
+  const [tab, setTab] = useState<'plan' | 'xmas' | 'badges' | 'setup'>('plan');
   const [key, setKey] = useState('');
   const [config, setConfig] = useState<WebTextsConfig | null>(null);
   const [xmas, setXmas] = useState<WebSeason | null>(null);
@@ -802,6 +1136,7 @@ export default function WebTextsModal({ onClose }: { onClose: () => void }) {
           <div className="wt-head-right">
             <button className={`tab ${tab === 'plan' ? 'active' : ''}`} onClick={() => setTab('plan')}>Plán</button>
             <button className={`tab ${tab === 'xmas' ? 'active' : ''}`} onClick={() => setTab('xmas')}>Vánoce</button>
+            <button className={`tab ${tab === 'badges' ? 'active' : ''}`} onClick={() => setTab('badges')}>Dopravci</button>
             <button className={`tab ${tab === 'setup' ? 'active' : ''}`} onClick={() => setTab('setup')}>Napojení</button>
             {/* Ve vlastním okně zavírá rám okna */}
             {!okno && (
@@ -1171,6 +1506,8 @@ export default function WebTextsModal({ onClose }: { onClose: () => void }) {
               )}
             </div>
           </div>
+        ) : tab === 'badges' ? (
+          <BadgesTab state={state} busy={busy} setBusy={setBusy} onState={apply} />
         ) : tab === 'xmas' ? (
           <div className="modal-body wt-setup">
             {/*

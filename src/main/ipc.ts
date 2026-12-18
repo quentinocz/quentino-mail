@@ -859,6 +859,13 @@ export function registerIpc() {
   handle('webtexts:href', (cz: string) => banners.resolveHref(String(cz ?? '')));
   // Vánoční garance je celoroční nastavení, ne naplánovaná změna
   handle('webtexts:season', (next: any) => webtexts.saveWebSeason(next ?? {}));
+  /* Odznaky u dopravců v košíku */
+  handle('webtexts:saveBadge', (badge: any) => webtexts.saveWebBadge(badge ?? {}));
+  handle('webtexts:deleteBadge', (id: string) => webtexts.deleteWebBadge(id));
+  handle('webtexts:toggleBadge', (id: string, off: boolean) => webtexts.toggleWebBadge(id, !!off));
+  handle('webtexts:carriers', (list: any[]) => webtexts.saveWebCarriers(list ?? []));
+  handle('webtexts:carriersFromPage', (html: string) => webtexts.carriersFromPage(String(html ?? '')));
+  handle('webtexts:carriersFromAdmin', () => webtexts.carriersFromAdmin());
   handle('webtexts:publish', () => webtexts.publishWebTexts());
   handle('webtexts:config', (next: any) => webtexts.saveWebTextsConfig(next ?? {}));
 

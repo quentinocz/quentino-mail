@@ -253,12 +253,12 @@ function zakladAdmin(): string {
   return base;
 }
 
-function noveOkno(): BrowserWindow {
+function noveOkno(titulek = 'Slevový kupón v Upgates'): BrowserWindow {
   const win = new BrowserWindow({
     show: false,
     width: 1200,
     height: 900,
-    title: 'Slevový kupón v Upgates',
+    title: titulek,
     webPreferences: { partition: 'persist:upgates', sandbox: true }
   });
   // Rozepsaný formulář umí odchod zablokovat dotazem — tady se odchází vždycky
@@ -271,7 +271,7 @@ function noveOkno(): BrowserWindow {
  * Dostane okno na seznam kupónů. Když je potřeba přihlásit se ručně, okno
  * se ukáže a čeká se (nejvýš pět minut).
  */
-async function naSeznam(win: BrowserWindow, base: string): Promise<void> {
+async function naSeznam(win: BrowserWindow, base: string, SEZNAM = '/setup/shop/discount-voucher/'): Promise<void> {
   await openUrl(win, base + SEZNAM);
   await signIn(win, 'upgates');
   const konec = Date.now() + 5 * 60_000;
@@ -450,4 +450,27 @@ function zapisKupon(kod: string, id: string): void {
 export function idKuponu(kod: string): string {
   tabulka();
   return ((getDb().prepare('SELECT upgates_id FROM upgates_kupony WHERE code = ?').get(kod) as any)?.upgates_id) ?? '';
+}
+
+/**
+ * HTML stránky z administrace — skryté okno se stejným přihlášením jako
+ * u kupónů (uložené heslo, jinak se okno ukáže a počká). Používá se tam,
+ * kde Upgates data veřejně nevydává (seznam doprav pro odznaky v košíku).
+ */
+export function stranka(cesta: string, titulek: string): Promise<string> {
+  return poRade(async () => {
+    const base = zakladAdmin();
+    const win = noveOkno(titulek);
+    keepSignedIn(win, 'upgates');
+    try {
+      await naSeznam(win, base, cesta);
+      // Tabulky v administraci se dokreslují chvilku po načtení
+      await pauza(800);
+      const html = await runIn(win, 'document.documentElement.outerHTML', 10_000);
+      if (typeof html !== 'string' || !html) throw new Error('Stránka administrace se nenačetla.');
+      return html;
+    } finally {
+      if (!win.isDestroyed()) win.destroy();
+    }
+  });
 }

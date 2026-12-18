@@ -188,7 +188,7 @@ export const WEBTEXTS: HelpTopic = {
   intro: 'Naplánované změny textů na e-shopu — hlavně o doručení a expedici (dovolená, svátky, Vánoce). '
     + 'Změna se na webu sama zapne a zase vypne.',
   areas: [
-    { id: 'tabs', label: 'Plán · Vánoce · Napojení', x: 0, y: 0, w: 12, h: 1 },
+    { id: 'tabs', label: 'Plán · Vánoce · Dopravci · Napojení', x: 0, y: 0, w: 12, h: 1 },
     { id: 'list', label: 'Naplánované změny', x: 0, y: 1, w: 4, h: 7, target: '.wt-list' },
     { id: 'edit', label: 'Texty změny a platnost', x: 4, y: 1, w: 8, h: 7, target: '.wt-edit' }
   ],
@@ -203,6 +203,16 @@ export const WEBTEXTS: HelpTopic = {
             + '(přepínač jazyků) — pod polem vidíš „SK ✓ EN ✓", nebo co chybí.', area: 'edit' },
         { text: '[Uložit a vystavit]. Chybí-li překlad nebo adresa pro jiný trh, aplikace se zastaví a nabídne '
             + 'doplnění. Když se změna překrývá s jinou, nabídne zkrátit tu předchozí.', area: 'edit' }
+      ]
+    },
+    {
+      title: 'Odznak u dopravců v košíku („Doručíme do Vánoc")',
+      steps: [
+        { text: 'Záložka [Dopravci] → [Nový odznak]. Napiš krátký text, případně dovětek („při objednání do 19. 12.").', area: 'tabs' },
+        { text: 'Vyber barvu a kdy se ukazuje: [Každý rok] (třeba 1. 12. – 18. 12.), [Jednou od–do], nebo [Pořád].', area: 'edit' },
+        { text: 'Zaškrtni dopravce. Vpravo je náhled kroku 2 košíku v šířce telefonu.', area: 'edit' },
+        { text: '[Uložit a vystavit]. Odznaků může být víc — u jednoho dopravce se ukážou vedle sebe.', area: 'edit' },
+        { text: 'Přibyla v e-shopu nová doprava? [Načíst z administrace] přečte Nastavení → Doprava v Upgates.', area: 'edit' }
       ]
     },
     {

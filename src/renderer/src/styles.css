@@ -11957,3 +11957,15 @@ button.ad-seg.on { border-color: currentColor; }
 .zk-prepinac { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .zk-prepinac input:disabled + * { opacity: .5; }
 .desc.zk-chyba { color: var(--danger); overflow-wrap: anywhere; user-select: text; }
+
+/* Texty na webu → Dopravci: odznaky u dopravců v košíku */
+.wt-sbadge-mini { display: block; margin: 2px 0; }
+.wt-sbadge-mini .q-sbadge { font-size: 11px; padding: 2px 8px; }
+.wt-carriers { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 6px; }
+.wt-carrier { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+.wt-carrier:last-child { border-bottom: 0; }
+.wt-carrier.on { background: var(--accent-soft); }
+.wt-carrier input { accent-color: var(--accent); flex-shrink: 0; }
+.wt-carrier img, .wt-carrier-nologo { width: 44px; height: 18px; object-fit: contain; flex-shrink: 0; }
+.wt-carrier span { display: flex; flex-direction: column; min-width: 0; }
+.wt-carrier small { color: var(--text-3); font-size: 11.5px; }

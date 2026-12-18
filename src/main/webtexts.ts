@@ -6,6 +6,10 @@ import { encrypt, decrypt } from './secure';
 import { headScript } from './webscript';
 import { PROMO_LOOKS, type PromoLook } from '../shared/webpromo';
 import { eventFromPlan, dropEventOfPlan } from './events';
+import {
+  listBadges, writeBadges, normalizeBadge, validateBadge, pruneBadges, badgesForWeb, mergeBadgesFromWeb,
+  listCarriers, saveCarriers, mergeCarriersFromHtml
+} from './webbadges';
 import type {
   WebText, WebPlan, WebProductArea, WebBarArea, WebLinksArea, WebButtonArea, WebPromoArea,
   WebSeason, WebTextsConfig, WebTextsState, WebClash
@@ -471,7 +475,18 @@ export function payload(plans: WebPlan[] = listPlans(), xmas: WebSeason = season
       }
       return row;
     });
-  return JSON.stringify({ v: 1, updatedAt: new Date().toISOString(), xmas, plans: out });
+  /*
+   * Odznaky u dopravců jdou vedle plánu — mají vlastní platnost (pořád,
+   * termín, každý rok). Seznam dopravců (číslo → jméno) je tam kvůli
+   * druhému počítači, aby u odznaku viděl jména, ne holá čísla.
+   */
+  const badges = badgesForWeb();
+  const extra: any = {};
+  if (badges.length) {
+    extra.badges = badges;
+    extra.carriers = listCarriers().map(c => ({ id: c.id, name: c.name, logo: c.logo, countries: c.countries }));
+  }
+  return JSON.stringify({ v: 1, updatedAt: new Date().toISOString(), xmas, plans: out, ...extra });
 }
 
 function objectUrl(s: Secrets): string {
@@ -567,6 +582,12 @@ export async function pull(): Promise<string> {
    * si název ponechá.
    */
   if (data.xmas) setSetting('webTextsSeason', JSON.stringify(season(data.xmas)));
+  mergeBadgesFromWeb(Array.isArray(data.badges) ? data.badges : []);
+  if (Array.isArray(data.carriers) && data.carriers.length) {
+    const mine = listCarriers();
+    const ids = new Set(mine.map(c => c.id));
+    saveCarriers([...mine, ...data.carriers.filter((c: any) => !ids.has(String(c?.id)))]);
+  }
 
   const known = new Map(readPlans().map(one => [one.id, one]));
   /*
@@ -611,6 +632,8 @@ function state(error = ''): WebTextsState {
     config,
     plans: listPlans(),
     season: season(),
+    badges: listBadges(),
+    carriers: listCarriers(),
     publishedAt: getSetting('webTextsPublishedAt', '')!,
     dirty: getSetting('webTextsDirty', '0') === '1',
     error: error || getSetting('webTextsError', '')!,
@@ -697,6 +720,52 @@ export async function shortenWebPlans(id: string, ids: string[]): Promise<WebTex
   }));
   setSetting('webTextsDirty', '1');
   return publishSafely();
+}
+
+/* ---------- odznaky u dopravců ---------- */
+
+export async function saveWebBadge(value: any): Promise<WebTextsState> {
+  const badge = normalizeBadge(value);
+  const bad = validateBadge(badge);
+  if (bad) throw new Error(bad);
+  writeBadges(pruneBadges([...listBadges().filter(b => b.id !== badge.id), badge]));
+  setSetting('webTextsDirty', '1');
+  return publishSafely();
+}
+
+export async function deleteWebBadge(id: string): Promise<WebTextsState> {
+  writeBadges(listBadges().filter(b => b.id !== String(id)));
+  setSetting('webTextsDirty', '1');
+  return publishSafely();
+}
+
+export async function toggleWebBadge(id: string, off: boolean): Promise<WebTextsState> {
+  writeBadges(listBadges().map(b => (b.id === String(id) ? { ...b, off: !!off } : b)));
+  setSetting('webTextsDirty', '1');
+  return publishSafely();
+}
+
+/** Seznam dopravců se ukládá jen v aplikaci; na web jde s odznaky při dalším vystavení. */
+export function saveWebCarriers(list: any[]): WebTextsState {
+  saveCarriers(list);
+  return state();
+}
+
+export function carriersFromPage(html: string): { state: WebTextsState; added: number; found: number } {
+  const res = mergeCarriersFromHtml(html);
+  return { state: state(), added: res.added, found: res.found };
+}
+
+/**
+ * Seznam doprav přímo z administrace (Nastavení → Doprava) — skryté okno
+ * se stejným přihlášením jako u kupónů. Upgates seznam veřejně nevydává.
+ */
+export async function carriersFromAdmin(): Promise<{ state: WebTextsState; added: number; found: number }> {
+  // Načítá se až tady: okno administrace táhne Electron a půl aplikace
+  const { stranka } = await import('./kuponUpgates');
+  const html = await stranka('/setup/shop/shipment/', 'Dopravy v Upgates');
+  const res = mergeCarriersFromHtml(html);
+  return { state: state(), added: res.added, found: res.found };
 }
 
 export function webClashes(value: any): WebClash[] {

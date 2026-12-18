@@ -30,12 +30,14 @@
 
 import crypto from 'crypto';
 import { PROMO_CSS } from '../shared/webpromo';
+import { BADGE_CSS } from '../shared/webbadges';
 import { MIN, MIN_OF } from './webscript.min';
 
 /** Kde se ve skriptu nahrazuje adresa plánu a jak dlouho stačí uložená kopie. */
 const SOURCE_MARK = '__QUENTINO_PLAN_URL__';
 const TTL_MARK = '__QUENTINO_PLAN_TTL__';
 const PROMO_CSS_MARK = '__QUENTINO_PROMO_CSS__';
+const BADGE_CSS_MARK = '__QUENTINO_BADGE_CSS__';
 
 /*
  * Pozor při úpravách: text níž je `String.raw`, takže se v něm nesmí objevit
@@ -1305,6 +1307,103 @@ const TEMPLATE = String.raw`
     status.textContent = on ? "Online" : "Po–Ne 7:00–19:00";
   }
 
+  /* ================= 6. odznaky u dopravců v košíku ================= */
+
+  /*
+   * Na stránce dopravy (krok 2 košíku) má každý dopravce zaškrtávátko
+   * s číslem dopravy z administrace (data-shipment_id). Odznak se vloží do
+   * buňky s názvem, pod název — na telefonu je řádek úzký a odznak vedle
+   * názvu by ho rozlámal. Seznam doprav se po změně země překresluje
+   * (Nette snippet), proto se vkládá znovu po každém překreslení.
+   */
+  function badgeLive(b, now, t) {
+    if (!b || !b.carriers || !b.carriers.length) return false;
+    if (b.when === "termin") return typeof b.fromMs === "number" && now >= b.fromMs && now <= b.toMs;
+    if (b.when === "rocne") {
+      var v = t.m * 100 + t.d;
+      var od = b.fromMonth * 100 + b.fromDay;
+      var dk = b.toMonth * 100 + b.toDay;
+      /* Období přes Nový rok (20. 12. – 5. 1.) */
+      return od <= dk ? (v >= od && v <= dk) : (v >= od || v <= dk);
+    }
+    return true;
+  }
+
+  function badgeColor(v, fallback) {
+    return /^#[0-9a-f]{6}$/i.test(String(v || "")) ? v : fallback;
+  }
+
+  function badgeCss() {
+    if (document.getElementById("q-sbadge-css")) return;
+    var st = document.createElement("style");
+    st.id = "q-sbadge-css";
+    st.textContent = __QUENTINO_BADGE_CSS__;
+    (document.head || document.body).appendChild(st);
+  }
+
+  function applyBadges() {
+    if (!document.querySelectorAll) return;
+    var ticks = document.querySelectorAll("input[data-shipment_id]");
+    if (!ticks.length) return;
+    var all = (plan && plan.badges) || [];
+    var now = Date.now();
+    var t = nowCz();
+    var live = [];
+    for (var i = 0; i < all.length; i++) if (badgeLive(all[i], now, t)) live.push(all[i]);
+
+    for (var k = 0; k < ticks.length; k++) {
+      var tick = ticks[k];
+      var id = String(tick.getAttribute("data-shipment_id"));
+      var row = tick.closest ? tick.closest("tr") : null;
+      if (!row) continue;
+      var cell = row.querySelector(".order-td-label") || (row.cells && row.cells[1]);
+      if (!cell) continue;
+      var html = "";
+      for (var j = 0; j < live.length; j++) {
+        var b = live[j];
+        if (b.carriers.indexOf(id) < 0) continue;
+        var txt = pick(b.text);
+        if (!txt) continue;
+        var note = pick(b.note);
+        html += '<span class="q-sbadge-g"><span class="q-sbadge" style="--qb-bg:' + badgeColor(b.bg, "#b91c1c")
+          + ";--qb-fg:" + badgeColor(b.fg, "#ffffff") + '">' + boldHtml(txt) + "</span>"
+          + (note ? "<small>" + boldHtml(note) + "</small>" : "") + "</span>";
+      }
+      var box = cell.querySelector(".q-sbadges");
+      if (!html) {
+        if (box && box.parentNode) box.parentNode.removeChild(box);
+        continue;
+      }
+      /* Beze změny se nesahá do stránky — jinak by se pozorovatel točil dokola */
+      if (box && box.getAttribute("data-q") === html) continue;
+      if (!box) {
+        badgeCss();
+        box = document.createElement("div");
+        box.className = "q-sbadges";
+        var before = cell.querySelector(".AffiliateName") || cell.querySelector(".order-note");
+        if (before && before.parentNode === cell) cell.insertBefore(box, before);
+        else cell.appendChild(box);
+      }
+      box.innerHTML = html;
+      box.setAttribute("data-q", html);
+    }
+  }
+
+  var shipmentsWatched = false;
+  function watchShipments() {
+    if (shipmentsWatched || !document.querySelector) return;
+    var host = document.getElementById("snippet--shipments")
+      || (document.querySelector("input[data-shipment_id]") ? document.body : null);
+    if (!host) return;
+    shipmentsWatched = true;
+    var queued = false;
+    new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; try { applyBadges(); } catch (e) { /* nepovinné */ } });
+    }).observe(host, { childList: true, subtree: true });
+  }
+
   /* ================= běh ================= */
 
   function applyAll() {
@@ -1320,6 +1419,7 @@ const TEMPLATE = String.raw`
     try { applyButton(ov); } catch (e) { /* bublina není povinná */ }
     try { applyPromo(ov); } catch (e) { /* akční box není povinný */ }
     try { applyPhone(); } catch (e) { /* stav telefonu není povinný */ }
+    try { applyBadges(); } catch (e) { /* odznaky u dopravců nejsou povinné */ }
   }
 
   /*
@@ -1359,6 +1459,7 @@ const TEMPLATE = String.raw`
     var box = readCache();
     if (box && box.data) plan = box.data;
     applyAll();
+    watchShipments();
 
     // Plán se dotahuje mimo vykreslování — na stránce už mezitím text je
     if (window.requestIdleCallback) window.requestIdleCallback(function () { refresh(false); }, { timeout: 3000 });
@@ -1390,7 +1491,7 @@ const TEMPLATE = String.raw`
       requestAnimationFrame(function () { queued = false; applyAll(); });
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    setTimeout(function () { observer.disconnect(); applyAll(); }, 5000);
+    setTimeout(function () { observer.disconnect(); applyAll(); watchShipments(); }, 5000);
   }
 
   if (document.readyState === "loading") {
@@ -1441,6 +1542,7 @@ export function headScript(cfg: ScriptConfig, jak: { citelny?: boolean } = {}): 
     .split(SOURCE_MARK).join(cfg.url.replace(/"/g, ''))
     .split(TTL_MARK).join(String(ttl))
     .split(PROMO_CSS_MARK).join(JSON.stringify(PROMO_CSS))
+    .split(BADGE_CSS_MARK).join(JSON.stringify(BADGE_CSS))
     .trim();
 }
 

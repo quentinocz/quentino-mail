@@ -28,7 +28,7 @@ import type {
   RollLabel, ZplPlan, LiveStatus, LiveOffer, ShorthandRow, ShorthandView,
   InvoiceSetup, InvoiceJob, InvoiceRun, PplSetup, PplRow, PplExport,
   PacketaSetup, PacketaPacket, PacketaResult, BalikovnaSetup, BalikovnaExport, PortalLogin, OrderNote, OrderNotes, ApprovedNote,
-  WebPlan, WebClash, WebSeason, WebTextsConfig, WebTextsState,
+  WebPlan, WebClash, WebSeason, WebTextsConfig, WebTextsState, WebBadge, WebCarrier,
   BannerSet, BannerClash, BannersState, BannerTemplate,
   MediaSetup, MediaFile, MediaResult, MediaTool, MediaWatch, MediaLogRow,
   MediaProductQuery, MediaProductPage, MediaProductSetup, MediaUpload,
@@ -962,6 +962,15 @@ export const api = {
     href: (cz: string) => call<{ sk: string; en: string; skVia: string; enVia: string }>('webtexts:href', cz),
     /** Garance doručení do Vánoc — platí každý rok, proto stojí mimo plán */
     season: (next: Partial<WebSeason>) => call<WebTextsState>('webtexts:season', next),
+    /** Odznaky u dopravců v košíku */
+    saveBadge: (badge: Partial<WebBadge>) => call<WebTextsState>('webtexts:saveBadge', badge),
+    deleteBadge: (id: string) => call<WebTextsState>('webtexts:deleteBadge', id),
+    toggleBadge: (id: string, off: boolean) => call<WebTextsState>('webtexts:toggleBadge', id, off),
+    saveCarriers: (list: WebCarrier[]) => call<WebTextsState>('webtexts:carriers', list),
+    carriersFromPage: (html: string) =>
+      call<{ state: WebTextsState; added: number; found: number }>('webtexts:carriersFromPage', html),
+    carriersFromAdmin: () =>
+      call<{ state: WebTextsState; added: number; found: number }>('webtexts:carriersFromAdmin'),
     publish: () => call<WebTextsState>('webtexts:publish'),
     config: (next: Partial<WebTextsConfig> & { key?: string }) =>
       call<WebTextsConfig>('webtexts:config', next)

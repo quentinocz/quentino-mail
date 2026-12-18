@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2, user-scalable=yes, shrink-to-fit=no">
+<title>Doprava a platba</title>
+<style>
+/* Hrubá náhrada stylů šablony Upgates — jen to, co ovlivňuje šířku řádků */
+body{margin:0;font:15px/1.4 system-ui,sans-serif}
+.max{max-width:640px;margin:0 auto;padding:0 12px}
+.table{width:100%;border-collapse:collapse}
+.table td,.table th{padding:10px 6px;border-top:1px solid #ddd;vertical-align:top}
+.ta-r{text-align:right}.ws-n{white-space:nowrap}.w-0{width:0}
+.d-none{display:none!important}.hidden{display:none}
+.fs-2{font-size:13px}.c-mu{color:#666}
+@media (min-width:576px){.d-sm-inline{display:inline!important}}
+@media (min-width:768px){.d-md-table-cell{display:table-cell!important}.d-md-none{display:none!important}}
+.w-40{width:40%}
+</style>
+</head><body>
+<div class="max max-w-xl gapy-5 flex-col d-flex ai-c">
+<div class="form-group w-100 mb-4 max-w-sm ShipmentCountry country">
+<h2 id="dlvrCntry">Vyberte zemi doručení</h2>
+<div class="select-wrap"><select class="form-control NoHref" id="ShipmentCountrySelect" data-href="/shipment?do=getShipments" aria-labelledby="dlvrCntry"><option value="cz" selected="">Česká republika</option><option value="sk">Slovensko</option></select><span></span></div>
+</div>
+<div id="snippet--shipments" class="gapy-inh s-p gapy-5"><table class="table table-cond table-md-clear-down ta-l s-p-shipment pr-0 pl-0" id="ShipmentsList">
+<tbody><tr>
+<th class="bo-0 p-0 s-p-label" colspan="2"><h2 id="ShipmentsHeader">1. Vyberte dopravu</h2></th>
+<th class="bo-0 p-0 d-none d-md-table-cell s-p-note"></th><th class="c-mu fs-1 fw-r italic ta-r ws-n bo-t-0 w-0 fw-b s-p-price1"></th>
+</tr>
+<tr class="shp-ship-1 ChooseShipment active fw-b">
+<td class="ta-c w-0 pr-0 order-td-radio"><div class="custom-control custom-control-no-label custom-radio d-flex"><input type="checkbox" name="shipments" id="shp-ship-2" data-shipment_id="2" data-affiliates_yn="0" class="custom-control-input ShipmentTick" title="Zvolte způsob dopravy" checked="" data-options="{}" data-selected_country_id="cz"><label class="custom-control-label" for="shp-ship-2"></label></div></td>
+<td class="order-td-label">
+<label class="mr-1 d-inline" for="shp-ship-2">PPL</label> <img src="https://quentino.s19.cdn-upgates.com/1/1680fbfb945966-ppl.svg" class="align-tb d-none d-sm-inline order-img h-100" style="max-height: 20px;" alt="PPL" title="PPL">
+<div id="AffiliateName-2" class="fs-2 fw-r c-mu s-p-affiliate AffiliateName lh-sm text"><a href="#" class="NoScroll"></a></div> <div class="text fs-2 fw-r c-mu d-md-none order-note lh-sm">Možnost dobírky</div>
+</td>
+<td class="text c-mu fs-2 w-40 w-lg-50 d-none d-md-table-cell order-td-note fw-r lh-sm"><div>Možnost dobírky</div></td> <td class="ws-n ta-r fw-b order-td-price1">Zdarma</td>
+</tr>
+<tr class="shp-ship-2 ChooseShipment">
+<td class="ta-c w-0 pr-0 order-td-radio"><div class="custom-control custom-control-no-label custom-radio d-flex"><input type="checkbox" name="shipments" id="shp-ship-21" data-shipment_id="21" data-affiliates_yn="1" class="custom-control-input ShipmentTick" title="Zvolte způsob dopravy" data-options="{}" data-selected_country_id="cz"><label class="custom-control-label" for="shp-ship-21"></label></div></td>
+<td class="order-td-label">
+<label class="mr-1 d-inline" for="shp-ship-21">PPL Parcelshop</label> <img src="https://quentino.s19.cdn-upgates.com/1/1680fbfb945966-ppl.svg" class="align-tb d-none d-sm-inline order-img h-100" style="max-height: 20px;" alt="PPL Parcelshop" title="PPL Parcelshop">
+<div id="AffiliateName-21" class="fs-2 fw-r c-mu s-p-affiliate AffiliateName hidden lh-sm text"><a href="#" class="NoScroll"></a></div> <div class="text fs-2 fw-r c-mu d-md-none order-note lh-sm">Možnost dobírky</div>
+</td>
+<td class="text c-mu fs-2 w-40 w-lg-50 d-none d-md-table-cell order-td-note fw-r lh-sm"><div>Možnost dobírky</div></td> <td class="ws-n ta-r fw-b order-td-price1">Zdarma</td>
+</tr>
+<tr class="shp-ship-4 ChooseShipment">
+<td class="ta-c w-0 pr-0 order-td-radio"><div class="custom-control custom-control-no-label custom-radio d-flex"><input type="checkbox" name="shipments" id="shp-ship-16" data-shipment_id="16" data-affiliates_yn="1" class="custom-control-input ShipmentTick" title="Zvolte způsob dopravy" data-options="{}" data-selected_country_id="cz"><label class="custom-control-label" for="shp-ship-16"></label></div></td>
+<td class="order-td-label">
+<label class="mr-1 d-inline" for="shp-ship-16">Zásilkovna Výdejní místo</label> <img src="https://quentino.s19.cdn-upgates.com/f/f680fbef6d8b19-red-zasilkovna.svg" class="align-tb d-none d-sm-inline order-img h-100" style="max-height: 20px;" alt="Zásilkovna Výdejní místo" title="Zásilkovna Výdejní místo">
+<div id="AffiliateName-16" class="fs-2 fw-r c-mu s-p-affiliate AffiliateName hidden lh-sm text"><a href="#" class="NoScroll"></a></div> <div class="text fs-2 fw-r c-mu d-md-none order-note lh-sm">Možnost dobírky</div>
+</td>
+<td class="text c-mu fs-2 w-40 w-lg-50 d-none d-md-table-cell order-td-note fw-r lh-sm"><div>Možnost dobírky</div></td> <td class="ws-n ta-r fw-b order-td-price1">Zdarma</td>
+</tr>
+<tr class="shp-ship-6 ChooseShipment">
+<td class="ta-c w-0 pr-0 order-td-radio"><div class="custom-control custom-control-no-label custom-radio d-flex"><input type="checkbox" name="shipments" id="shp-ship-11" data-shipment_id="11" data-affiliates_yn="1" class="custom-control-input ShipmentTick" title="Zvolte způsob dopravy" data-options="{}" data-selected_country_id="cz"><label class="custom-control-label" for="shp-ship-11"></label></div></td>
+<td class="order-td-label">
+<label class="mr-1 d-inline" for="shp-ship-11">Balíkovna</label> <img src="https://quentino.s19.cdn-upgates.com/_cache/6/f/6f2b972fb12653cea6b30d8c7b40c19c-balikovna-rgb.png" class="align-tb d-none d-sm-inline order-img h-100" style="max-height: 20px;" alt="Balíkovna" title="Balíkovna">
+<div id="AffiliateName-11" class="fs-2 fw-r c-mu s-p-affiliate AffiliateName hidden lh-sm text"><a href="#" class="NoScroll"></a></div>
+</td>
+<td class="text c-mu fs-2 w-40 w-lg-50 d-none d-md-table-cell order-td-note fw-r lh-sm"><div></div></td> <td class="ws-n ta-r fw-b order-td-price1">Zdarma</td>
+</tr>
+<tr class="shp-ship-7 ChooseShipment">
+<td class="ta-c w-0 pr-0 order-td-radio"><div class="custom-control custom-control-no-label custom-radio d-flex"><input type="checkbox" name="shipments" id="shp-ship-43" data-shipment_id="43" data-affiliates_yn="0" class="custom-control-input ShipmentTick" title="Zvolte způsob dopravy" data-options="{}" data-selected_country_id="cz"><label class="custom-control-label" for="shp-ship-43"></label></div></td>
+<td class="order-td-label">
+<label class="mr-1 d-inline" for="shp-ship-43">Osobní odběr - Lipová 656, Markvartovice 747 14</label> <div id="AffiliateName-43" class="fs-2 fw-r c-mu s-p-affiliate AffiliateName hidden lh-sm text"><a href="#" class="NoScroll"></a></div> <div class="text fs-2 fw-r c-mu d-md-none order-note lh-sm">Po-Pá 9-19h nebo dle předchozí domluvy</div>
+</td>
+<td class="text c-mu fs-2 w-40 w-lg-50 d-none d-md-table-cell order-td-note fw-r lh-sm"><div>Po-Pá 9-19h nebo dle předchozí domluvy</div></td> <td class="ws-n ta-r fw-b order-td-price1">Zdarma</td>
+</tr>
+</tbody></table></div>
+</div>
+<!--SKRIPT-->
+</body></html>
