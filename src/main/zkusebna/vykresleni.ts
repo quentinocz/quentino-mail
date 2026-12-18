@@ -2658,17 +2658,92 @@ export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnice
       return 0.3 * R + 0.59 * G + 0.11 * B > 150 && Math.max(R, G, B) - Math.min(R, G, B) < 30;
     };
     /* Spodní hrana = zrcadlo horní kolem středu motýlku */
-    const yc = yT + H / 2;
+    let yc = yT + H / 2;
+    /*
+     * …ale kde je pod motýlkem vidět pozadí, končí motýlek tam. PMKVB
+     * (18. 12.): motýlek leží na kapesníčku a pod uzlíkem je mezi nimi
+     * bílá mezera — zrcadlo sahalo přes ni až na horní hranu kapesníčku
+     * a na postavě byl pod uzlíkem bílý proužek s tmavou čárou.
+     */
+    const bgF = px.barvyKraje(foto).barvy[0] ?? [255, 255, 255];
+    const odBg = (i: number) => Math.abs(foto.body[i * 4] - bgF[0]) + Math.abs(foto.body[i * 4 + 1] - bgF[1]) + Math.abs(foto.body[i * 4 + 2] - bgF[2]);
+    /*
+     * Jen když se motýlek od pozadí jasně liší — bílý nebo světlý motýlek
+     * na bílém by se rozsekal. Měří se na celé látce horní půlky (medián),
+     * ne na hraně: ta je i u bílého motýlku tmavší (stín, lem).
+     */
+    const kontrasty: number[] = [];
+    for (let y = Math.max(0, yT); y < Math.min(h, Math.round(yT + H / 2)); y += 3) {
+      for (let x = xL; x <= xR; x += 3) if (cely[y * w + x]) kontrasty.push(odBg(y * w + x));
+    }
+    kontrasty.sort((p1, p2) => p1 - p2);
+    const hledatMezeru = kontrasty.length > 50 && kontrasty[kontrasty.length >> 1] > 150;
+    const dolni = new Int32Array(w);
+    const mezera = new Uint8Array(w);
+    const spodek = (ycX: number) => {
+      dolni.fill(-1); mezera.fill(0);
+      for (let x = xL; x <= xR; x++) {
+        const a = horni[x];
+        if (a < 0 || a >= ycX) continue;
+        let b = Math.min(h - 1, Math.round(2 * ycX - a));
+        if (hledatMezeru) {
+          const od = a + Math.max(3, Math.round((b - a) * 0.3));
+          for (let y = od; y < b; y++) {
+            if (y + 2 < h && odBg(y * w + x) < 45 && odBg((y + 1) * w + x) < 45 && odBg((y + 2) * w + x) < 45) { b = y - 1; mezera[x] = 1; break; }
+          }
+        }
+        dolni[x] = b;
+      }
+    };
+    spodek(yc);
+    /*
+     * Pod uzlíkem je vidět jeho skutečný spodek — a tím i skutečná výška
+     * motýlku (uzlík je souměrný jako celý motýlek). Poměr ze šablony
+     * postavy na fotce sedět nemusí: u PMKVB je motýlek nižší a křídla
+     * pak sahala přes okraj kapesníčku.
+     */
+    if (hledatMezeru) {
+      const uzlik: number[] = [];
+      let sloupcu = 0;
+      for (let x = Math.round(xc - W * 0.03); x <= Math.round(xc + W * 0.03); x++) {
+        if (dolni[x] < 0) continue;
+        sloupcu += 1;
+        if (mezera[x]) uzlik.push(dolni[x]);
+      }
+      if (sloupcu > 0 && uzlik.length > sloupcu * 0.6) {
+        uzlik.sort((p1, p2) => p1 - p2);
+        const ycU = (stred + uzlik[uzlik.length >> 1]) / 2;
+        const pomerU = 2 * (ycU - yT) / W;
+        if (pomerU > 0.3 && pomerU < pomer * 1.15) { yc = ycU; spodek(yc); }
+      }
+    }
+    /* Hrana bez zubů: medián přes pár sloupců (mezera se hledá sloupec po sloupci) */
+    if (hledatMezeru) {
+      const r = Math.max(1, Math.round(W * 0.006));
+      const puvodni = Int32Array.from(dolni);
+      for (let x = xL; x <= xR; x++) {
+        if (puvodni[x] < 0) continue;
+        const v: number[] = [];
+        for (let d = -r; d <= r; d++) if (x + d >= xL && x + d <= xR && puvodni[x + d] >= 0) v.push(puvodni[x + d]);
+        v.sort((p1, p2) => p1 - p2);
+        dolni[x] = Math.min(puvodni[x] + 1, v[v.length >> 1]);
+      }
+    }
     const tvar = new Uint8Array(w * h);
     let uvnitr = 0; let naVyrobku = 0;
     for (let x = xL; x <= xR; x++) {
       const a = horni[x];
       if (a < 0 || a >= yc) continue;
-      const b = Math.min(h - 1, Math.round(2 * yc - a));
+      const b = dolni[x];
       for (let y = a; y <= b; y++) {
         uvnitr += 1;
-        /* Uprostřed (u uzlíku) jen bez bílé — prosvítá tam držák vějíře; jinde i s odlesky */
-        const uzel = Math.abs(x - xc) < W * 0.16;
+        /*
+         * Uprostřed (u uzlíku) jen bez bílé — prosvítá tam držák vějíře; jinde
+         * i s odlesky. Jen u vějíře (motýlek dole před ním): motýlek ležící na
+         * kapesníčku žádný držák nemá a světlý uzlík (PMKV25, PMKV91) se
+         * jako „držák" vykrajoval — na postavě pak měl bílé díry.
+         */
+        const uzel = strana === 'dole' && Math.abs(x - xc) < W * 0.16;
         const i = y * w + x;
         const drzak = uzel && jeDrzak(i);
         if (!drzak && (m[i] || (!uzel && cely[i]))) { naVyrobku += 1; tvar[i] = 255; } else if (drzak) naVyrobku += 1;
@@ -2682,8 +2757,8 @@ export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnice
       for (let x = xL; x <= xR; x++) {
         const a = horni[x];
         if (a < 0 || a >= yc) continue;
-        const b = Math.min(h - 1, Math.round(2 * yc - a));
-        const uzel = Math.abs(x - xc) < W * 0.16;
+        const b = dolni[x];
+        const uzel = strana === 'dole' && Math.abs(x - xc) < W * 0.16;
         for (let y = a; y <= b; y++) {
           const i = y * w + x;
           if (zacelene[i] && (m[i] || cely[i]) && !(uzel && jeDrzak(i))) tvar[i] = 255;

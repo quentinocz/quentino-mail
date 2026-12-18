@@ -3528,6 +3528,36 @@ const sadaZkouska = () => {
     ok('  kapesníček pod motýlkem zmizí', bod(r.motylek, 80, 380) > 240 && bod(r.motylek, 300, 390) > 240);
     ok('  maska kapesníčku pokrývá jeho spodní pruh', r.kapesnicek[385 * W + 100] > 0 && r.kapesnicek[100 * W + 300] === 0);
   }
+  /*
+   * PMKVB (18. 12.): motýlek je nižší, než říká šablona, a pod uzlíkem je
+   * mezi ním a kapesníčkem bílá mezera. Spodek se dřív zrcadlil podle
+   * šablony — sahal přes mezeru na kapesníček a pod uzlíkem zůstal bílý
+   * proužek s tmavou čárou. Teď se výška vezme ze spodku uzlíku.
+   */
+  {
+    const nizky = (x, y) => {
+      const dx = Math.abs(x - 300); const dy = Math.abs(y - 190);
+      if (dx > 200) return false;
+      return dy <= (dx < 30 ? 40 : 40 + (dx - 30) * 0.25);
+    };
+    const g = novyObraz(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const kap = x >= 60 && x < 540 && y >= 236 && y < 400;
+      const c = nizky(x, y) || kap ? latka(x, y) : [255, 255, 255];
+      g.body[i] = c[0]; g.body[i + 1] = c[1]; g.body[i + 2] = c[2]; g.body[i + 3] = 255;
+    }
+    const r2 = vyk.rozdelSadu(g, 0.5);
+    const bod = (o, x, y) => o.body[(y * W + x) * 4];
+    ok('nižší motýlek s mezerou pod uzlíkem: rozdělí se', !!r2 && r2.strana === 'nahore', r2 ? r2.strana : 'nic');
+    if (r2) {
+      ok('  pod křídlem nezůstane kus kapesníčku (výška podle uzlíku, ne podle šablony)', bod(r2.motylek, 150, 285) > 240 && bod(r2.motylek, 450, 285) > 240,
+        `${bod(r2.motylek, 150, 285)} ${bod(r2.motylek, 450, 285)}`);
+      ok('  pod uzlíkem ani horní hrana kapesníčku', bod(r2.motylek, 300, 238) > 240 && bod(r2.motylek, 300, 245) > 240);
+      ok('  spodek křídel zůstane', bod(r2.motylek, 150, 250) < 120 && bod(r2.motylek, 450, 250) < 120, `${bod(r2.motylek, 150, 250)}`);
+    }
+  }
+
   /* Čistý motýlek bez kapesníčku: rozdělení není potřeba (obyčejný výřez) */
   const sam = novyObraz(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
