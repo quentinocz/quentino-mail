@@ -146,6 +146,10 @@ export default function ArticlesModal({ onClose }: { onClose: () => void }) {
   };
 
   const remove = async (id: number) => {
+    // Jediný klik na koš mazal článek bez ptaní — i se zadáním a všemi jazyky
+    const row = rows.find(r => r.id === id);
+    const label = row?.title || row?.topic || `#${id}`;
+    if (!window.confirm(`Smazat článek „${label}" z aplikace? Zmizí zadání i všechny jazykové verze. Na e-shopu zůstane.`)) return;
     try {
       await api.articles.delete(id);
       if (activeId === id) setActiveId(null);

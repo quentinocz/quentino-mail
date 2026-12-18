@@ -3,6 +3,7 @@ import type { ArticleFolder, ArticleOverview, ArticleSettings } from '@shared/ty
 import { api } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
+import ModelyAi from './ModelyAi';
 
 /**
  * Nastavení článků.
@@ -31,7 +32,10 @@ export default function ArticleSettingsPanel({ overview, onSaved }: {
   const save = async () => {
     setSaving(true);
     try {
-      await api.articles.saveSettings(draft);
+      // Model se nastavuje v „Modely AI" a ukládá hned — starý údaj z
+      // rozepsaného nastavení by ho tady přepsal zpátky
+      const { model: _model, ...rest } = draft;
+      await api.articles.saveSettings(rest);
       toast('Nastavení uloženo');
       onSaved();
     } catch (e: any) {
@@ -181,7 +185,7 @@ export default function ArticleSettingsPanel({ overview, onSaved }: {
             </small>
           </div>
 
-          <label>
+          <label className="pt-block">
             <span>Stránka importu textů</span>
             <input value={draft.importUrl} placeholder="prázdné = složí se z adresy administrace"
               onChange={e => patch({ importUrl: e.target.value })} />
@@ -196,7 +200,7 @@ export default function ArticleSettingsPanel({ overview, onSaved }: {
             * jinak všechno spadne do „Vše" mezi tři tisíce souborů a hledá se to
             * pak ručně.
             */}
-          <label>
+          <label className="pt-block">
             <span>Složka pro přílohy článků</span>
             <select value={files?.folder ?? ''}
               onChange={e => {
@@ -215,7 +219,7 @@ export default function ArticleSettingsPanel({ overview, onSaved }: {
             </small>
           </label>
 
-          <label>
+          <label className="pt-block">
             <span>Adresa správce souborů</span>
             <div className="ar-row">
               <input value={files?.url ?? ''} readOnly />
@@ -257,11 +261,59 @@ export default function ArticleSettingsPanel({ overview, onSaved }: {
               </small>
             </span>
           </label>
-          <label className="pt-block">
-            <span>Model</span>
-            <input value={draft.model} onChange={e => patch({ model: e.target.value.trim() })}
-              placeholder="prázdné = model pro koncepty z Nastavení → AI" />
+          <div className="pt-block">
+            <span>Model pro psaní a překlad článků</span>
+            <ModelyAi jen={['clanky']} kompaktni />
+            <small className="ig-muted">Všechny modely aplikace jsou v Nastavení → AI → Modely AI. Novější verzi aplikace nabídne sama.</small>
+          </div>
+        </section>
+
+        <section>
+          <h3>Vyhledávače a AI</h3>
+          <p className="ig-muted">
+            Co se při exportu přidá do článku, aby mu rozuměl Google i AI vyhledávače (ChatGPT,
+            Perplexity, AI přehledy). Kotvy u nadpisů a popisy obrázků se doplní vždy.
+          </p>
+          <label className="pt-check">
+            <input type="checkbox" checked={draft.structuredData !== false}
+              onChange={e => patch({ structuredData: e.target.checked })} />
+            <span>
+              <b>Strukturovaná data (JSON-LD) skládá aplikace</b>
+              <small>
+                Článek (BlogPosting) s adresou, daty vydání a úpravy, obrázky a zmíněnými produkty,
+                FAQ z otázek v textu a drobečková navigace. Dřív je psal model — s vymyšleným
+                datem a bez adresy.
+              </small>
+            </span>
           </label>
+          <label className="pt-check">
+            <input type="checkbox" checked={draft.summaryBox !== false}
+              onChange={e => patch({ summaryBox: e.target.checked })} />
+            <span>
+              <b>Box „V kostce" pod úvodem</b>
+              <small>3–4 nejdůležitější rady hned nahoře — čtenář je vidí bez rolování a AI je ráda cituje.</small>
+            </span>
+          </label>
+          <label className="pt-check">
+            <input type="checkbox" checked={!!draft.toc}
+              onChange={e => patch({ toc: e.target.checked })} />
+            <span>
+              <b>Obsah s odkazy na kapitoly</b>
+              <small>U článků se čtyřmi a více nadpisy. Google pak umí ve výsledcích ukázat „Přejít na…".</small>
+            </span>
+          </label>
+          <div className="field-grid">
+            <label>
+              <span>Vydavatel</span>
+              <input value={draft.publisherName ?? ''} placeholder="Quentino"
+                onChange={e => patch({ publisherName: e.target.value })} />
+            </label>
+            <label>
+              <span>Logo vydavatele (adresa obrázku)</span>
+              <input value={draft.publisherLogo ?? ''} placeholder="https://…cdn-upgates.com/…/logo.png"
+                onChange={e => patch({ publisherLogo: e.target.value.trim() })} />
+            </label>
+          </div>
         </section>
 
         <section>

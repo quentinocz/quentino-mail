@@ -449,6 +449,9 @@ await page.waitForTimeout(300);
 
 await click('.ar-detail-head .ig-seg button', { hasText: 'Text' });
 await overflow('články — text'); await snap('12-clanky-text');
+await click('.ar-text-bar .ig-seg button', { hasText: 'SEO a AI' });
+await page.waitForTimeout(700);
+await overflow('články — SEO a AI'); await snap('12b-clanky-seo');
 
 await click('.ar-detail-head .ig-seg button', { hasText: 'Odkazy' });
 await overflow('články — odkazy'); await snap('13-clanky-odkazy');

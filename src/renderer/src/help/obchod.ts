@@ -344,7 +344,10 @@ export const ARTICLES: HelpTopic = {
         { text: 'V zadání přidej produkty z feedu, obrázky (nahrát z počítače — převedou se a nahrají), '
             + 'videa a interní odkazy. Vyber jazyky a délku.', area: 'detail' },
         { text: 'Do **Vyhledávaných výrazů** napiš, co lidé hledají; do **Pokynů pro AI** cokoli dalšího.', area: 'detail' },
-        { text: '[Uložit zadání] a nech článek napsat. V záložce [Text] ho uvidíš v náhledu i v HTML.', area: 'detail' },
+        { text: 'Zadání se ukládá samo. Nech článek napsat — v záložce [Text] ho uvidíš v náhledu i v HTML.', area: 'detail' },
+        { text: 'Pohled [SEO a AI] ukáže, jak bude článek vypadat ve vyhledávání, co opravit (titulek, popis, '
+            + 'hlavní výraz, FAQ, obrázky) a strukturovaná data, která půjdou s exportem.', area: 'detail' },
+        { text: '[Do e-shopu] uloží článek jako XML a otevře import v administraci.', area: 'detail' },
         { text: 'Jazyky vybrané v zadání se píšou rovnou. Jazyk, který text ještě nemá, přeložíš tlačítkem '
             + '[Přeložit do SK] (EN…) — hotový jazyk jde přeložit znovu tlačítkem [Přeložit znovu].', area: 'detail' }
       ]
@@ -360,6 +363,8 @@ export const ARTICLES: HelpTopic = {
     }
   ],
   tips: [
+    'Strukturovaná data (článek, FAQ, drobečky) skládá aplikace při exportu se správnou adresou a datem — model je nepíše.',
+    'Model pro psaní článků se mění v Nastavení článků nebo v Nastavení → AI → Modely AI.',
     'Statistika ukazuje návštěvnost článku z Google Analytics.',
     'Odkaz, pro který se nenajde překlad, zůstane český — rozbitý odkaz by byl horší.'
   ]

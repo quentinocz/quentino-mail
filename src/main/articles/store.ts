@@ -50,6 +50,19 @@ export interface ArticleSettings {
    * vyváží — u hlavní je `PRIMARY_YN` jedna, u ostatních prázdná.
    */
   categories: { code: string; name: string; primary: boolean }[];
+  /**
+   * Strukturovaná data (JSON-LD) skládá aplikace při exportu — článek, FAQ,
+   * drobečková navigace — místo modelu. Model neznal datum ani adresu.
+   */
+  structuredData: boolean;
+  /** Box „V kostce" se shrnutím hned pod úvodem — AI přehledy ho rády citují */
+  summaryBox: boolean;
+  /** Obsah s odkazy na kapitoly u delších článků (4+ nadpisů H2) */
+  toc: boolean;
+  /** Vydavatel ve strukturovaných datech */
+  publisherName: string;
+  /** Adresa loga vydavatele (obrázek na CDN e-shopu) */
+  publisherLogo: string;
 }
 
 /** Styl článků Quentino — z něj se vychází, dokud si ho neupraví. */
@@ -152,10 +165,9 @@ PRAVIDLA POUŽITÍ:
 SEO:
 - Klíčové slovo v názvu, v prvním odstavci a alespoň v jednom H2
 - Nadpisy tvoř jako odpovědi na otázky, které lidé hledají
-- Na konci sekce FAQ: 3–5 otázek a odpovědí ve strukturních komponentách
-- Na KONCI článku přidej <script type="application/ld+json"> s Article schématem
-  (headline, description, datePublished = dnes, author i publisher Quentino)
-  a druhý blok s FAQPage schématem pro otázky z FAQ
+- Úvodní odstavec odpoví na hlavní otázku přímo, ve 2–3 větách — vyhledávače i AI citují začátek
+- Na konci sekce FAQ s H2 „Časté otázky": 3–5 otázek, každá jako <h3> končící otazníkem, odpověď v <p> pod ní
+- Strukturovaná data (JSON-LD) nepiš — doplní je aplikace při exportu se správnou adresou a datem
 
 DÉLKA ČLÁNKU — ZÁVAZNÁ PRAVIDLA:
 - Cílový rozsah je PŘESNĚ od zadaného počtu slov do zadaného počtu slov + 250.
@@ -181,7 +193,12 @@ const DEFAULTS: ArticleSettings = {
   categories: [
     { code: 'K00035', name: 'Články / Blog', primary: false },
     { code: '', name: 'Homepage', primary: true }
-  ]
+  ],
+  structuredData: true,
+  summaryBox: true,
+  toc: false,
+  publisherName: 'Quentino',
+  publisherLogo: ''
 };
 
 const KEY = 'articles.settings';

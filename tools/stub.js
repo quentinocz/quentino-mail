@@ -2447,6 +2447,34 @@
           seo_url: 'what-to-wear-first-day-school', state: 'imported', updatedAt: null, words: 1873 }
       ]
     },
+    'modely:stav': {
+      zkontrolovano: new Date().toISOString(), chyba: '', nove: [],
+      dostupne: [
+        { id: 'claude-sonnet-5', nazev: 'Claude Sonnet 5', poskytovatel: 'anthropic', vydano: '2026-06-01' },
+        { id: 'claude-sonnet-5-1', nazev: 'Claude Sonnet 5.1', poskytovatel: 'anthropic', vydano: '2026-11-20' },
+        { id: 'claude-haiku-4-5-20251001', nazev: 'Claude Haiku 4.5', poskytovatel: 'anthropic', vydano: '2025-10-01' }
+      ],
+      ulohy: [
+        { id: 'psani', nazev: 'Psaní', popis: 'Odpovědi, texty, koncepty', poskytovatel: 'anthropic', model: 'claude-sonnet-5', pouzity: 'claude-sonnet-5',
+          novejsi: { id: 'claude-sonnet-5-1', nazev: 'Claude Sonnet 5.1', poskytovatel: 'anthropic', vydano: '2026-11-20' } },
+        { id: 'clanky', nazev: 'Články', popis: 'Psaní a překlad článků', poskytovatel: 'anthropic', model: '', zdedi: 'psani', pouzity: 'claude-sonnet-5' }
+      ]
+    },
+    'articles:seo': {
+      skore: 76, hlavni: 'co obléct dětem na vysvědčení',
+      body: [
+        { uroven: 'ok', text: 'SEO titulek 41 znaků.' },
+        { uroven: 'tip', text: 'SEO popis má jen 52 znaků — dá se využít víc (120–155).' },
+        { uroven: 'pozor', text: 'Hlavní výraz „co obléct dětem na vysvědčení" chybí v prvním odstavci, žádném H2, SEO popisu.' },
+        { uroven: 'tip', text: 'Bez čitelného FAQ — otázky a odpovědi rády citují AI vyhledávače. Otázka jako H3 s otazníkem, odpověď pod ní.' },
+        { uroven: 'ok', text: '1 odkazů na e-shop.' },
+        { uroven: 'ok', text: 'Strukturovaná data (článek, FAQ, drobečková navigace) doplní export.' }
+      ],
+      faq: [{ otazka: 'Musí mít kluk na vysvědčení kravatu?', odpoved: 'Nemusí — stačí košile a motýlek nebo jen pěkný svetr.' }],
+      snippet: { titulek: 'Co obléct dětem na vysvědčení | Quentino', url: 'https://www.quentino.cz/a/co-oblect-detem-na-vysvedceni',
+        popis: 'Praktický průvodce slavnostním oblečením pro chlapce.' },
+      data: JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'BlogPosting', headline: 'Co obléct dětem na vysvědčení a první školní den', inLanguage: 'cs-CZ' }] }, null, 2)
+    },
     'articles:products': [
       { code: 'PKT23', title: 'Bordó pánská kravata BULDOČCI',
         url: 'https://www.quentino.cz/p/bordo-panska-kravata-buldocci', image: null,

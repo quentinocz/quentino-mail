@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ArticleDetail, ArticleBrief, PtransProduct, ArticleProduct } from '@shared/types';
+import type { ArticleDetail, ArticleBrief, PtransProduct, ArticleProduct, ArticleSeo } from '@shared/types';
 
 /** Článek vykreslený pro ruční kontrolu odkazů. */
 interface ArticleReview {
@@ -27,6 +27,13 @@ import Icon from './Icon';
  */
 
 type Lang = { code: string; label: string };
+
+/** JSON se seřazenými klíči — na porovnání, jestli je co ukládat */
+function stable(value: unknown): string {
+  return JSON.stringify(value, (_key, v) => (v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]]))
+    : v));
+}
 
 /* ==================== Zadání ==================== */
 
@@ -193,9 +200,30 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
   }, [article.id, topic, wordCount, pick, prompt, brief, title, titleFixed, terms, onChanged]);
 
   const saveOnly = async () => {
-    try { await save(); toast('Zadání uloženo'); }
+    try { await save(); setSavedAt(Date.now()); toast('Zadání uloženo'); }
     catch (e: any) { toast(e.message, 'error'); }
   };
+
+  /*
+   * Zadání se ukládá samo. Přepnutím na Text nebo na jiný článek se
+   * rozepsané zadání dřív tiše ztratilo — tlačítko „Uložit zadání" bylo
+   * jediná cesta a dalo se na něj snadno zapomenout.
+   */
+  const [savedAt, setSavedAt] = useState(0);
+  const snapshot = stable({ topic, wordCount, pick, prompt, brief: { ...brief, title, titleFixed }, terms });
+  const stored = stable({
+    topic: article.topic, wordCount: article.wordCount, pick: article.langs, prompt: article.prompt,
+    brief: article.brief, terms: article.terms
+  });
+  const briefDirty = snapshot !== stored;
+  useEffect(() => {
+    if (!briefDirty || busy || working) return;
+    const timer = setTimeout(() => {
+      save().then(() => setSavedAt(Date.now())).catch(() => { /* zůstane tlačítko */ });
+    }, 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot]);
 
   const analyse = async () => {
     if (!topic.trim()) { toast('Nejdřív napiš, o čem má článek být.', 'error'); return; }
@@ -214,6 +242,11 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
   const generate = async (force: boolean) => {
     if (!topic.trim() && !title.trim()) { toast('Doplň název nebo téma.', 'error'); return; }
     if (pick.length === 0) { toast('Vyber aspoň jeden jazyk.', 'error'); return; }
+    if (force) {
+      const manual = article.versions.filter(v => pick.includes(v.lang) && v.state === 'manual').map(v => v.lang.toUpperCase());
+      if (!window.confirm(`Napsat článek znovu? Přepíše se text v ${pick.map(l => l.toUpperCase()).join(', ')}`
+        + (manual.length ? ` — včetně ručních úprav v ${manual.join(', ')}.` : '.'))) return;
+    }
     setWorking('generate');
     try {
       await save();
@@ -658,9 +691,12 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
       </div>
 
       <div className="modal-foot">
-        <button className="btn ghost" onClick={saveOnly}>
+        <button className="btn ghost" onClick={saveOnly} disabled={!briefDirty}>
           <Icon name="save" size={13} /> Uložit zadání
         </button>
+        <span className="ig-muted ar-autosave">
+          {briefDirty ? 'ukládám…' : savedAt ? 'zadání uloženo' : ''}
+        </span>
         <span style={{ flex: 1 }} />
         {hasText && (
           <>
@@ -819,9 +855,12 @@ export function ArticleTextPanel({ article, langs, busy, onChanged }: {
   const toast = useToast();
   const available = article.versions.filter(v => v.long);
   const [lang, setLang] = useState(available[0]?.lang ?? article.sourceLang);
-  const [mode, setMode] = useState<'preview' | 'html'>('preview');
+  const [mode, setMode] = useState<'preview' | 'html' | 'seo'>('preview');
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  /** SEO kontrola — počítá se i z neuložených úprav, ať je vidět dopad hned */
+  const [seo, setSeo] = useState<ArticleSeo | null>(null);
 
   useEffect(() => {
     const first = article.versions.find(v => v.long)?.lang ?? article.sourceLang;
@@ -833,6 +872,23 @@ export function ArticleTextPanel({ article, langs, busy, onChanged }: {
 
   const value = (field: string, fallback: string) => draft[field] ?? fallback;
   const dirty = Object.keys(draft).length > 0;
+
+  const draftKey = JSON.stringify(draft);
+  useEffect(() => {
+    if (!version?.long) { setSeo(null); return; }
+    const timer = setTimeout(() => {
+      api.articles.seo(article.id, lang, draft).then(setSeo).catch(() => setSeo(null));
+    }, 450);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [article.id, lang, draftKey, version?.updatedAt]);
+
+  /** Přepnutí jazyka nesmí potichu zahodit rozepsané úpravy */
+  const switchLang = (code: string) => {
+    if (code === lang) return;
+    if (dirty && !window.confirm('Máš neuložené úpravy. Zahodit je a přepnout jazyk?')) return;
+    setLang(code);
+  };
 
   const save = async () => {
     if (!version) return;
@@ -849,7 +905,25 @@ export function ArticleTextPanel({ article, langs, busy, onChanged }: {
     }
   };
 
+  /** Rovnou do e-shopu — export jen tohoto článku a otevření importu */
+  const exportHere = async () => {
+    if (dirty && !window.confirm('Neuložené úpravy se do exportu nedostanou. Pokračovat bez nich?')) return;
+    setExporting(true);
+    try {
+      const result = await api.articles.export({ ids: [article.id], onlyReady: false });
+      if (!result) return;
+      toast(`Uloženo do XML (${result.versions} jazykových verzí)`);
+      if (result.opened) toast(result.opened.note, result.opened.filled ? 'info' : 'error');
+    } catch (e: any) {
+      toast(e.message, 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const translateHere = async () => {
+    if (version?.state === 'manual'
+      && !window.confirm(`${lang.toUpperCase()} má ruční úpravy. Přeložit znovu a přepsat je?`)) return;
     try {
       const result = await api.articles.translate(article.id, [lang], true);
       if (result.errors.length) toast(result.errors.join(' · '), 'error');
@@ -880,8 +954,15 @@ export function ArticleTextPanel({ article, langs, busy, onChanged }: {
   }
 
   const html = value('long', version.long);
-  const words = html.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+  // Jako v hlavním procesu — JSON-LD a styly nejsou slova
+  const words = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').split(/\s+/).filter(Boolean).length;
   const lengthOff = Math.abs(words - article.wordCount) > article.wordCount * 0.35;
+  const seoTitle = value('seo_title', version.seo_title);
+  const seoDesc = value('seo_desc', version.seo_desc);
+  /** Barva počítadla: v doporučeném rozsahu zelená, mimo oranžová, přes strop červená */
+  const meter = (n: number, min: number, max: number) => n === 0 || n > max ? 'bad' : n < min ? 'warn' : 'good';
+  const tone = seo ? (seo.skore >= 85 ? 'good' : seo.skore >= 65 ? 'warn' : 'bad') : '';
 
   return (
     <>
@@ -891,7 +972,7 @@ export function ArticleTextPanel({ article, langs, busy, onChanged }: {
             const has = article.versions.find(v => v.lang === item.code && v.long);
             return (
               <button key={item.code} className={lang === item.code ? 'active' : ''}
-                onClick={() => setLang(item.code)}
+                onClick={() => switchLang(item.code)}
                 data-tip={has ? undefined : 'Zatím bez textu'}>
                 {item.code.toUpperCase()}{has ? '' : ' ·'}
               </button>
@@ -901,7 +982,15 @@ export function ArticleTextPanel({ article, langs, busy, onChanged }: {
         <div className="ig-seg">
           <button className={mode === 'preview' ? 'active' : ''} onClick={() => setMode('preview')}>Náhled</button>
           <button className={mode === 'html' ? 'active' : ''} onClick={() => setMode('html')}>HTML</button>
+          <button className={mode === 'seo' ? 'active' : ''} onClick={() => setMode('seo')}
+            data-tip="Jak článek uvidí Google a AI — kontrola a strukturovaná data">SEO a AI</button>
         </div>
+        {seo && (
+          <button className={`ar-seo-score ${tone}`} onClick={() => setMode('seo')}
+            data-tip={`${seo.body.filter(b => b.uroven === 'chyba' || b.uroven === 'pozor').length} věcí k opravě · ${seo.body.filter(b => b.uroven === 'tip').length} tipů`}>
+            SEO {seo.skore}
+          </button>
+        )}
         <span className={`ar-words ${lengthOff ? 'off' : ''}`}
           data-tip={`Zadaná délka byla ${article.wordCount} slov`}>
           {words} slov
@@ -929,24 +1018,26 @@ export function ArticleTextPanel({ article, langs, busy, onChanged }: {
               <span>SEO titulek</span>
               <input value={value('seo_title', version.seo_title)}
                 onChange={e => setDraft(d => ({ ...d, seo_title: e.target.value }))} />
-              <small>{value('seo_title', version.seo_title).length} / 60 znaků</small>
+              <small className={`ar-meter ${meter(seoTitle.length, 30, 60)}`}>{seoTitle.length} / 60 znaků</small>
             </label>
             <label>
               <span>SEO adresa</span>
               <input value={value('seo_url', version.seo_url)}
                 onChange={e => setDraft(d => ({ ...d, seo_url: e.target.value }))} />
-              <small>článek bude na /a/{value('seo_url', version.seo_url)}</small>
+              <small>{seo?.snippet.url || `článek bude na /a/${value('seo_url', version.seo_url)}`}</small>
             </label>
           </div>
           <label className="pt-block">
             <span>SEO popis</span>
             <textarea rows={2} value={value('seo_desc', version.seo_desc)}
               onChange={e => setDraft(d => ({ ...d, seo_desc: e.target.value }))} />
-            <small>{value('seo_desc', version.seo_desc).length} / 155 znaků</small>
+            <small className={`ar-meter ${meter(seoDesc.length, 120, 160)}`}>{seoDesc.length} / 155 znaků (ideálně 120–155)</small>
           </label>
         </div>
 
-        {mode === 'html' ? (
+        {mode === 'seo' ? (
+          <SeoView seo={seo} />
+        ) : mode === 'html' ? (
           <textarea className="ar-html" value={html} spellCheck={false}
             onChange={e => setDraft(d => ({ ...d, long: e.target.value }))} />
         ) : (
@@ -963,11 +1054,74 @@ export function ArticleTextPanel({ article, langs, busy, onChanged }: {
               : version.state === 'manual' ? 'Ručně upraveno' : 'Napsáno AI'}
         </span>
         <span style={{ flex: 1 }} />
+        {dirty && <span className="ar-dirty">neuloženo</span>}
+        <button className="btn ghost" onClick={exportHere} disabled={exporting || busy}
+          data-tip="Uloží článek jako XML se strukturovanými daty a otevře import v administraci">
+          {exporting ? <span className="spinner-inline" /> : <Icon name="upload" size={13} />} Do e-shopu
+        </button>
         <button className="btn primary" onClick={save} disabled={!dirty || saving}>
           {saving ? <span className="spinner-inline" /> : <Icon name="save" size={13} />} Uložit změny
         </button>
       </div>
     </>
+  );
+}
+
+/**
+ * SEO a AI — jak článek uvidí vyhledávač.
+ *
+ * Nahoře náhled výsledku ve vyhledávání (titulek, adresa, popis), pod ním
+ * co opravit a dole strukturovaná data, která půjdou s exportem. Data se
+ * neskládají z textu modelu, ale z toho, co aplikace ví jistě.
+ */
+function SeoView({ seo }: { seo: ArticleSeo | null }) {
+  if (!seo) return <div className="ar-seo"><span className="spinner-inline" /> Kontroluji…</div>;
+  const order = { chyba: 0, pozor: 1, tip: 2, ok: 3 } as const;
+  const body = [...seo.body].sort((a, b) => order[a.uroven] - order[b.uroven]);
+  const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+  return (
+    <div className="ar-seo">
+      <section>
+        <h4>Ve vyhledávání</h4>
+        <div className="ar-serp">
+          <div className="ar-serp-url">{seo.snippet.url.replace(/^https?:\/\//, '').replace(/\//g, ' › ')}</div>
+          <div className="ar-serp-title">{cut(seo.snippet.titulek || '(bez titulku)', 62)}</div>
+          <div className="ar-serp-desc">{cut(seo.snippet.popis || 'Bez popisu — Google vybere kus textu sám.', 158)}</div>
+        </div>
+        {seo.hlavni && <p className="ig-muted">Hlavní vyhledávaný výraz: <b>{seo.hlavni}</b></p>}
+      </section>
+      <section>
+        <h4>Kontrola</h4>
+        <ul className="ar-seo-list">
+          {body.map((b, i) => (
+            <li key={i} className={b.uroven}>
+              <Icon name={b.uroven === 'ok' ? 'check' : b.uroven === 'tip' ? 'sparkles' : 'alert'} size={13} />
+              <span>{b.text}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {seo.faq.length > 0 && (
+        <section>
+          <h4>FAQ ve strukturovaných datech ({seo.faq.length})</h4>
+          <ol className="ar-seo-faq">
+            {seo.faq.map((f, i) => <li key={i}><b>{f.otazka}</b><span>{f.odpoved}</span></li>)}
+          </ol>
+        </section>
+      )}
+      {seo.data && (
+        <section>
+          <details>
+            <summary>Strukturovaná data pro e-shop (JSON-LD)</summary>
+            <p className="ig-muted">
+              Přidají se při exportu na konec článku. Ověřit je po importu jde v nástroji Google
+              „Test výsledků s rozšířenými funkcemi" — stačí do něj dát adresu článku.
+            </p>
+            <pre className="ar-seo-data">{seo.data}</pre>
+          </details>
+        </section>
+      )}
+    </div>
   );
 }
 

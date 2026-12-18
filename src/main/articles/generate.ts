@@ -3,7 +3,8 @@ import { ask, askLong } from '../ai';
 import { getSettings } from '../settings';
 import { getDb } from '../db';
 import { getArticleSettings, getArticle, saveArticle, saveVersion, domainFor,
-  ArticleBrief, visibleWords } from './store';
+  ArticleBrief, ArticleSettings, visibleWords } from './store';
+import { bezJsonLd } from './seo';
 import { slugify } from './xml';
 import { rewriteLinks, translateUrl } from './urlmap';
 
@@ -82,6 +83,44 @@ function isAborted(error: any): boolean {
 function model(): string {
   const s = getArticleSettings();
   return s.model || getSettings().draftModel;
+}
+
+/**
+ * Pravidla, která přidává aplikace — přednost mají před stylem článků.
+ *
+ * Styl článků je v nastavení a uživatel si ho mohl uložit dřív, než se
+ * strukturovaná data začala skládat při exportu; starý pokyn „na konec
+ * přidej JSON-LD" by pak model dál plnil s vymyšleným datem. Proto se
+ * to, na čem závisí export, říká tady, pokaždé.
+ */
+export function seoPokyny(s: ArticleSettings, rezim: 'psani' | 'preklad' = 'psani'): string {
+  if (rezim === 'preklad') {
+    return s.structuredData !== false
+      ? '- JSON-LD (<script type="application/ld+json">) do článku nepiš — strukturovaná data doplní aplikace.'
+      : '';
+  }
+  return [
+    '',
+    'DOPLŇUJÍCÍ PRAVIDLA APLIKACE (mají přednost před pokyny výše):',
+    '- Nepoužívej <h1> — název článku vypisuje e-shop jako H1. V textu jen H2 a H3, po řadě.',
+    '- Úvodní odstavec odpoví na hlavní otázku tématu přímo, ve 2–3 větách. Vyhledávače i AI přehledy citují právě začátek.',
+    s.summaryBox !== false
+      ? '- Hned za úvodní odstavec dej box „V kostce" (komponenta Tip box, popisek přelož do jazyka článku) se 3–4 odrážkami <ul><li> — nejdůležitější rady z článku, každá jednou větou.'
+      : '',
+    '- FAQ na konci: H2 „Časté otázky" (v jazyce článku), každá otázka jako samostatné <h3> končící otazníkem, odpověď v <p> hned pod ní, 2–4 věty věcně.',
+    '- Výčty piš jako <ul>/<ol> s <li>. Srovnání jako <table> se záhlavím <th>, obalenou v <div style="overflow-x:auto">.',
+    '- Obrázek s popiskem zapiš jako <figure> s <figcaption> (styly podle komponent). Alt popisuje, co je na fotce — ne název článku.',
+    '- Text odkazu popisuje cíl („hedvábné motýlky na svatbu"), nikdy „zde" nebo „klikněte".',
+    '- Fakta, čísla a rozměry jen ta, která znáš jistě — nic si nevymýšlej.',
+    s.structuredData !== false
+      ? '- JSON-LD (<script type="application/ld+json">) NEPIŠ — strukturovaná data doplní aplikace při exportu se správnou adresou a datem.'
+      : ''
+  ].filter(line => line !== '').join('\n');
+}
+
+/** Uložený text bez JSON-LD od modelu — skládá ho export. */
+function proUlozeni(html: string, s = getArticleSettings()): string {
+  return s.structuredData !== false ? bezJsonLd(html).html : html;
 }
 
 /* ---------- rozbor odpovědi ---------- */
@@ -441,7 +480,7 @@ export async function generateArticle(input: GenerateInput): Promise<{ id: numbe
 
   const article = getArticle(id)!;
   const brief = article.brief;
-  const system = input.prompt || article.prompt || s.prompt;
+  const system = `${input.prompt || article.prompt || s.prompt}\n${seoPokyny(s)}`;
   const brand = (getSettings() as any).brandContext ?? '';
 
   cancelled = false;
@@ -550,6 +589,7 @@ export async function generateArticle(input: GenerateInput): Promise<{ id: numbe
 
         saveVersion(id, lang, {
           ...draft,
+          long: proUlozeni(draft.long, s),
           seo_url: draft.seo_url || slugify(draft.title),
           slug: draft.slug || slugify(draft.title),
           state: 'generated'
@@ -696,7 +736,9 @@ export async function translateArticle(
         '- Nesahej na HTML značky, inline styly, atributy, adresy v href ani v src.',
         '- Adresy jsou už převedené na správný trh — ponech je přesně tak, jak jsou.',
         '- Zachovej strukturu, počet sekcí i délku. Nic nepřidávej ani neubírej.',
-        '- V JSON-LD na konci přelož jen texty (headline, description, otázky a odpovědi).'
+        s.structuredData !== false
+          ? seoPokyny(s, 'preklad')
+          : '- V JSON-LD na konci přelož jen texty (headline, description, otázky a odpovědi).'
       ].join('\n');
 
       const user = [
@@ -728,7 +770,7 @@ export async function translateArticle(
           title: draft.title || source.title,
           slug: draft.slug || slugify(draft.title || source.title),
           short: draft.short || source.short,
-          long: draft.long,
+          long: proUlozeni(draft.long, s),
           seo_title: draft.seo_title || draft.title,
           seo_desc: draft.seo_desc || source.seo_desc,
           seo_url: draft.seo_url || slugify(draft.title || source.title),
@@ -753,7 +795,7 @@ export async function translateArticle(
   return { langs: done, unresolved, errors: state.errors };
 }
 
-export const __test = { tokenCeiling, lengthOff, lengthPlan, videoEmbed, youtubeId, videoBlock };
+export const __test = { tokenCeiling, lengthOff, lengthPlan, videoEmbed, youtubeId, videoBlock, seoPokyny };
 
 /** Kolik slov má která verze — kontrola, že délka odpovídá zadání. */
 export function wordCheck(id: number): { lang: string; words: number; target: number }[] {

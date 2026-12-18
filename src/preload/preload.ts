@@ -85,7 +85,7 @@ const ALLOWED_INVOKE = [
   'articles:stats', 'articles:stat',
   'articles:get', 'articles:save', 'articles:delete', 'articles:editVersion',
   'articles:generate', 'articles:translate', 'articles:progress', 'articles:stop',
-  'articles:terms', 'articles:products', 'articles:preview', 'articles:links',
+  'articles:terms', 'articles:products', 'articles:preview', 'articles:seo', 'articles:links',
   'articles:import', 'articles:export', 'articles:check', 'articles:lastCheck',
   'articles:review', 'articles:dismissLink', 'articles:testUrl',
   'articles:checkProgress', 'articles:stopCheck', 'articles:fix', 'articles:fixAll',

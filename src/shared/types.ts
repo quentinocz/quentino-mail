@@ -2278,6 +2278,14 @@ export interface ArticleSettings {
    * ručně u každého kusu.
    */
   categories: { code: string; name: string; primary: boolean }[];
+  /** JSON-LD (článek, FAQ, drobečky) skládá aplikace při exportu */
+  structuredData: boolean;
+  /** Box „V kostce" se shrnutím pod úvodem */
+  summaryBox: boolean;
+  /** Obsah s odkazy na kapitoly u delších článků */
+  toc: boolean;
+  publisherName: string;
+  publisherLogo: string;
 }
 
 /** Složka ve správci souborů e-shopu — kam se nahrávají přílohy článků. */
@@ -2392,6 +2400,18 @@ export interface ArticleCheckProgress {
   total: number;
   broken: number;
   label: string;
+}
+
+/** SEO kontrola jedné jazykové verze článku a strukturovaná data pro export */
+export interface ArticleSeo {
+  skore: number;
+  body: { uroven: 'ok' | 'tip' | 'pozor' | 'chyba'; text: string }[];
+  faq: { otazka: string; odpoved: string }[];
+  /** Hlavní vyhledávaný výraz z rozboru (jen zdrojový jazyk) */
+  hlavni: string;
+  snippet: { titulek: string; url: string; popis: string };
+  /** JSON-LD, jak půjde do e-shopu (naformátovaný); prázdné = vypnuté */
+  data: string;
 }
 
 export interface ArticleLinkCheck {

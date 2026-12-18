@@ -1326,6 +1326,9 @@ export function registerIpc() {
   handle('articles:products', (codes: string[], lang: string) =>
     articles.productsForArticle(codes ?? [], lang));
   handle('articles:preview', (id: number, lang: string) => articles.preview(id, lang));
+  /* SEO kontrola a strukturovaná data jedné verze — i s neuloženými úpravami */
+  handle('articles:seo', (id: number, lang: string, patch?: any) =>
+    articles.seoNahled(Number(id), String(lang), patch ?? {}));
   handle('articles:links', (id: number, lang: string) => articles.articleLinks(id, lang));
   handle('articles:review', (id: number, lang: string) => articles.articleReview(id, lang));
   handle('articles:testUrl', (url: string) => articles.testUrl(url));

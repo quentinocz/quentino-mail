@@ -15,7 +15,7 @@ import type {
   PtransGoogleView, PtransColorRule, PtransBaseColor, PtransBundleRule, PtransAttributeRules,
   PtransAudit, PtransAuditSummary,
   ArticleOverview, ArticleSettings, ArticleListRow, ArticleDetail, ArticleBrief, ArticleProgress,
-  ArticleCheckProgress, ArticleLinkCheck, ArticleUrlPair, ArticleProduct, ArticleStatsView, ArticleStatDetail,
+  ArticleCheckProgress, ArticleLinkCheck, ArticleSeo, ArticleUrlPair, ArticleProduct, ArticleStatsView, ArticleStatDetail,
   ArticleUpload, ArticleFolder,
   Review, ReviewsState, ReviewsConfig,
   NewProductState, NewProductDraft, NewProductSpecific, NewProductChange, NewProductGap,
@@ -354,6 +354,9 @@ export const api = {
     products: (codes: string[], lang: string) => call<ArticleProduct[]>('articles:products', codes, lang),
     preview: (id: number, lang: string) =>
       call<{ title: string; html: string; words: number } | null>('articles:preview', id, lang),
+    /** SEO kontrola verze (i s neuloženými úpravami) a strukturovaná data pro export */
+    seo: (id: number, lang: string, patch: Record<string, string> = {}) =>
+      call<ArticleSeo | null>('articles:seo', id, lang, patch),
     links: (id: number, lang: string) => call<string[]>('articles:links', id, lang),
     /** Článek vykreslený s očíslovanými odkazy — pro ruční kontrolu pohledem */
     review: (id: number, lang: string) => call<{

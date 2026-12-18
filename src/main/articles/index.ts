@@ -6,8 +6,10 @@ import { fillFileInput, openUrl, protectWindow } from '../formfile';
 import { signIn, signInNote, keepSignedIn } from '../portallogin';
 import { getArticleSettings, saveArticleSettings, defaultArticlePrompt, articleLangs,
   listArticles, getArticle, saveArticle, saveVersion, deleteArticle, rawXml, articleSummary,
-  ArticleSettings } from './store';
+  domainFor, ArticleSettings } from './store';
 import { buildArticle, wrapTexts, ArticleVersionXml } from './xml';
+import { obohat, kontrola, jsonLd, vyrazy, text as viditelnyText, SeoKontext, FaqPolozka, SeoBod } from './seo';
+import type { ArticleDetail, ArticleLangRow } from './store';
 import { importArticlesXml } from './importxml';
 import { generateArticle, translateArticle, articleProgress, stopArticles, researchTerms,
   productsForArticle, GenerateInput } from './generate';
@@ -87,7 +89,18 @@ export async function exportToFile(input: { ids?: number[]; langs?: string[]; on
       ? [{ url: cover, description: listing?.description || first.title, isListing: true }]
       : [];
 
-    blocks.push(buildArticle(usable as ArticleVersionXml[], {
+    /*
+     * Text pro e-shop: kotvy u nadpisů, `alt` a líné načítání obrázků,
+     * případně obsah, a na konec strukturovaná data s adresou a datem,
+     * které zná aplikace jistě (dřív si je vymýšlel model).
+     */
+    const s = getArticleSettings();
+    const ready = usable.map(v => ({
+      ...v,
+      long: obohat(v.long, seoKontext(article, v, cover), s.structuredData !== false).html
+    }));
+
+    blocks.push(buildArticle(ready as ArticleVersionXml[], {
       articleId: article.articleId,
       images,
       categories: getArticleSettings().categories,
@@ -180,6 +193,106 @@ export async function openArticleImport(file: string): Promise<{ filled: boolean
     ? 'Soubor je vložený. Zkontroluj nastavení importu a spusť ho.'
     : out.note;
   return { filled: out.filled, note: [login, note].filter(Boolean).join(' ') };
+}
+
+/* ---------- SEO a strukturovaná data ---------- */
+
+/** Titulní obrázek článku — listingový ze zadání, jinak první v textu. */
+function obalka(article: ArticleDetail): string {
+  const listing = article.brief.images.find(img => img.isListing && img.url)
+    ?? article.brief.images.find(img => img.url);
+  const first = article.versions.find(v => v.long);
+  return (listing?.url || (first ? extractImages(first.long)[0] : '') || '').trim();
+}
+
+/**
+ * Odkazy na produkty v textu — pro `mentions` ve strukturovaných datech.
+ * Název je text odkazu; když je produkt v zadání, vezme se jeho název z feedu.
+ */
+function produktyVTextu(article: ArticleDetail, v: ArticleLangRow) {
+  const s = getArticleSettings();
+  const zFeedu = (() => {
+    try { return productsForArticle(article.brief.products, v.lang); } catch { return []; }
+  })();
+  const out: { nazev: string; url: string; obrazek?: string }[] = [];
+  for (const m of v.long.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const url = decodeUrl(m[1]);
+    let path = '';
+    try { path = new URL(url).pathname; } catch { path = url.startsWith('/') ? url : ''; }
+    if (!path.startsWith(s.productPrefix) || out.some(p => p.url === url)) continue;
+    const feed = zFeedu.find(p => p.url && decodeUrl(p.url) === url);
+    const nazev = feed?.title || viditelnyText(m[2])
+      || /\balt\s*=\s*["']([^"']+)["']/i.exec(m[2])?.[1] || '';
+    if (nazev) out.push({ nazev, url, obrazek: feed?.image ?? undefined });
+  }
+  return out;
+}
+
+function seoKontext(article: ArticleDetail, v: ArticleLangRow, cover = obalka(article)): SeoKontext {
+  const s = getArticleSettings();
+  const domena = domainFor(v.lang, s);
+  // Výrazy z rozboru jsou ve zdrojovém jazyce — jinde by klíčová slova lhala
+  const terms = v.lang === article.sourceLang ? vyrazy(article.terms) : { hlavni: '', vedlejsi: [] };
+  return {
+    lang: v.lang,
+    url: `${domena}${s.articlePrefix}${v.seo_url || v.slug}`,
+    domena,
+    nazev: v.title,
+    popis: v.seo_desc || v.short,
+    obalka: cover || undefined,
+    vytvoreno: article.createdAt,
+    zmeneno: v.updatedAt || article.updatedAt,
+    klicovaSlova: [terms.hlavni, ...terms.vedlejsi].filter(Boolean).slice(0, 10),
+    vydavatel: { nazev: s.publisherName || 'Quentino', logo: s.publisherLogo || undefined },
+    produkty: produktyVTextu(article, v),
+    obsah: !!s.toc
+  };
+}
+
+export interface SeoNahled {
+  skore: number;
+  body: SeoBod[];
+  faq: FaqPolozka[];
+  hlavni: string;
+  snippet: { titulek: string; url: string; popis: string };
+  /** Strukturovaná data, jak půjdou do e-shopu (naformátovaná ke čtení) */
+  data: string;
+}
+
+/**
+ * Kontrola SEO jedné jazykové verze — i s neuloženými úpravami z editoru.
+ *
+ * Ukazuje, jak bude článek vypadat ve výsledcích vyhledávání a co z něj
+ * při exportu půjde do strukturovaných dat.
+ */
+export function seoNahled(id: number, lang: string, patch: Record<string, string> = {}): SeoNahled | null {
+  const article = getArticle(id);
+  const base = article?.versions.find(v => v.lang === lang);
+  if (!article || !base) return null;
+  const v = { ...base, ...patch } as ArticleLangRow;
+  const s = getArticleSettings();
+  const k = seoKontext(article, v);
+  const hlavni = lang === article.sourceLang ? vyrazy(article.terms).hlavni : '';
+  const vysledek = kontrola(v, {
+    cilSlov: article.wordCount,
+    hlavni,
+    domeny: s.languages.map(l => l.domain),
+    data: s.structuredData !== false
+  });
+  let data = '';
+  if (s.structuredData !== false) {
+    const html = obohat(v.long, k, false).html;
+    const script = jsonLd(html, k, vysledek.faq);
+    try {
+      data = JSON.stringify(JSON.parse(script.replace(/^<script[^>]*>|<\/script>$/g, '').replace(/<\\\//g, '</')), null, 2);
+    } catch { data = script; }
+  }
+  return {
+    ...vysledek,
+    hlavni,
+    snippet: { titulek: v.seo_title || v.title, url: k.url, popis: v.seo_desc || v.short },
+    data
+  };
 }
 
 /** Náhled článku bez ukládání — HTML se zobrazí v okně. */

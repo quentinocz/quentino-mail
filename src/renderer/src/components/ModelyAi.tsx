@@ -72,7 +72,11 @@ function Uloha({ u, dostupne, ulohy, onZmena, onOdloz }: {
   );
 }
 
-export default function ModelyAi() {
+/**
+ * `jen` = ukázat jen vybrané úlohy (např. v nastavení článků jen „Články"),
+ * `kompaktni` = bez hlavičky se stavem seznamu.
+ */
+export default function ModelyAi({ jen, kompaktni }: { jen?: string[]; kompaktni?: boolean } = {}) {
   const toast = useToast();
   const [stav, setStav] = useState<StavModelu | null>(null);
   const [kontroluji, setKontroluji] = useState(false);
@@ -89,6 +93,7 @@ export default function ModelyAi() {
 
   useEffect(() => {
     api.modely.stav().then(s => {
+      if (!s) return;
       setStav(s);
       /* Seznam starší než den (nebo žádný) se obnoví sám při otevření */
       const kdy = Date.parse(s.zkontrolovano || '') || 0;
@@ -105,6 +110,17 @@ export default function ModelyAi() {
   };
 
   if (!stav) return <div className="desc"><span className="spin" /> Načítám modely…</div>;
+  if (kompaktni) {
+    return (
+      <div className="modely kompaktni">
+        {stav.ulohy.filter(u => !jen || jen.includes(u.id)).map(u => (
+          <Uloha key={u.id} u={u} dostupne={stav.dostupne} ulohy={stav.ulohy}
+            onZmena={m => void zmen(u.id, m)}
+            onOdloz={async m => setStav(await api.modely.odloz(u.id, m))} />
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="modely">
       <div className="modely-hlava">
@@ -123,7 +139,7 @@ export default function ModelyAi() {
           <button className="linkish" onClick={async () => setStav(await api.modely.videno())}>beru na vědomí</button>
         </div>
       )}
-      {stav.ulohy.map(u => (
+      {stav.ulohy.filter(u => !jen || jen.includes(u.id)).map(u => (
         <Uloha key={u.id} u={u} dostupne={stav.dostupne} ulohy={stav.ulohy}
           onZmena={m => void zmen(u.id, m)}
           onOdloz={async m => setStav(await api.modely.odloz(u.id, m))} />
