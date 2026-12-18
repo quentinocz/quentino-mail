@@ -138,11 +138,15 @@ export const SHOOT: HelpTopic = {
         { text: '**Průsvitka** přes náhled ukáže předchozí fotku: produkty pak leží na stejném místě.', area: 'panel' },
         { text: '**Záběry v sérii** — co se u každého kusu fotí. Po snímku se seznam sám posune na další '
             + 'nenafocený záběr.', area: 'panel' },
-        { text: 'Hotovo? [Hotovo] nahoře řekne, kam se fotky uložily, a nabídne převod do WebP.', area: 'top' }
+        { text: '**Produkt** vedle spouště (klávesa P): naťukej kód nebo ho načti čtečkou. Snímky se '
+            + 'jmenují podle kódu (PMKVB-01.jpg) a seznam záběrů se u každého produktu počítá znovu.', area: 'top' },
+        { text: 'Hotovo? [Hotovo] nahoře řekne, kam se fotky uložily, vybere u každého záběru nejostřejší '
+            + 'snímek a fotky produktu nahraje jako WebP rovnou k produktu na e-shop.', area: 'top' }
       ]
     }
   ],
   tips: [
+    'Když jsou všechny záběry produktu nafocené, objeví se u nich [Další produkt].',
     '[Velká obrazovka] otevře náhled ve vlastním okně — na monitor u stolu.',
     'Vodítka (mřížku, rámeček) přidáš v panelu vpravo.'
   ]

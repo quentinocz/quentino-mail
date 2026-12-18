@@ -203,6 +203,11 @@ console.log('\nfocení:\n');
   check('focení bez názvu má aspoň něco',
     require(path.join(DIST, 'shoot/index.js')).__test.targetName({ name: '   ' }, 1, 'jpg'),
     'foceni-001.jpg');
+  check('fotí se produkt: jméno podle kódu a pořadí u produktu',
+    require(path.join(DIST, 'shoot/index.js')).__test.targetName({ name: 'Kravaty', product: 'PMKVB' }, 14, 'jpg', 3),
+    'PMKVB-03.jpg');
+  check('kód s mezerou nebo diakritikou se do jména upraví',
+    require(path.join(DIST, 'shoot/index.js')).productSlug('KŠ 12/a'), 'KS-12-a');
   const np = require(path.join(DIST, 'shoot/index.js')).__test;
   check('CR3 je RAW, JPG ne', [np.isRaw('a.CR3'), np.isRaw('a.NEF'), np.isRaw('a.JPG')], [true, true, false]);
 }

@@ -186,13 +186,18 @@ export default function ShootGallery({ photos, working, onDrop, onPick, onGhost,
       <div className="sh-strip" ref={strip}>
         {!photos.length && !working && <div className="sh-empty">Zatím nic nafoceného</div>}
         {photos.map((photo, index) => (
-          <div key={photo.id} className={`sh-tile ${photo.pick ? 'pick' : ''}`}>
+          <div key={photo.id}
+            className={`sh-tile ${photo.pick ? 'pick' : ''} ${index > 0 && (photo.product ?? '') !== (photos[index - 1].product ?? '') ? 'novy-produkt' : ''}`}>
             <button className="sh-tile-open" onClick={() => setBig(photo)} title="Zvětšit">
               {thumbs[photo.id]
                 ? <img src={thumbs[photo.id]} alt="" />
                 : <span className="sh-tile-raw">{fileName(photo)}</span>}
             </button>
             <span className="sh-tile-no">{index + 1}</span>
+            {/* Kde začíná další produkt — v pásu osmdesáti fotek se to jinak nepozná */}
+            {!!photo.product && (index === 0 || photos[index - 1].product !== photo.product) && (
+              <span className="sh-tile-product" title={`Produkt ${photo.product}`}>{photo.product}</span>
+            )}
             {photo.raw && <span className="sh-tile-raw-tag">RAW</span>}
             {(() => {
               const share = sharpShare(photo, photos);

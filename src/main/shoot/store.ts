@@ -38,6 +38,7 @@ export const SCHEMA = `
     crop TEXT NOT NULL DEFAULT '{}',
     plan TEXT NOT NULL DEFAULT '[]',
     reference TEXT NOT NULL DEFAULT '',
+    product TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT ''
@@ -57,6 +58,7 @@ export const SCHEMA = `
     slot TEXT NOT NULL DEFAULT '',
     sharp REAL NOT NULL DEFAULT 0,
     clipped REAL NOT NULL DEFAULT 0,
+    product TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT ''
   );
 
@@ -76,7 +78,10 @@ export const ALTERS = [
   "ALTER TABLE shoot_sessions ADD COLUMN reference TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE shoot_photos ADD COLUMN slot TEXT NOT NULL DEFAULT ''",
   'ALTER TABLE shoot_photos ADD COLUMN sharp REAL NOT NULL DEFAULT 0',
-  'ALTER TABLE shoot_photos ADD COLUMN clipped REAL NOT NULL DEFAULT 0'
+  'ALTER TABLE shoot_photos ADD COLUMN clipped REAL NOT NULL DEFAULT 0',
+  /* Produkt, který se fotí — kód z katalogu (18. 12.) */
+  "ALTER TABLE shoot_sessions ADD COLUMN product TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE shoot_photos ADD COLUMN product TEXT NOT NULL DEFAULT ''"
 ];
 
 function now(): string {
@@ -100,7 +105,7 @@ type Row = {
   id: string; name: string; folder: string; camera: string; port: string;
   format: string; webp: number; webp_quality: number;
   overlay: string; ghost: string; settings: string; fix: string;
-  crop: string; plan: string; reference: string;
+  crop: string; plan: string; reference: string; product?: string;
   note: string; created_at: string; updated_at: string;
 };
 
@@ -121,6 +126,7 @@ function toShoot(row: Row): Shoot {
     crop: { ...blankCrop(), ...readJson<Partial<ShootCrop>>(row.crop, {}) },
     plan: readJson<ShootSlot[]>(row.plan, []),
     reference: row.reference ?? '',
+    product: row.product ?? '',
     note: row.note,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -198,22 +204,22 @@ export function newShoot(name: string, folder: string): Shoot {
     format: 'jpg', webp: 0, webp_quality: 82,
     overlay: '[]', ghost: JSON.stringify({ file: '', opacity: 40, mirror: false }),
     settings: '{}', fix: JSON.stringify(blankFix()),
-    crop: JSON.stringify(blankCrop()), plan: '[]', reference: '', note: '',
+    crop: JSON.stringify(blankCrop()), plan: '[]', reference: '', product: '', note: '',
     created_at: stamp, updated_at: stamp
   };
   getDb().prepare(`
     INSERT INTO shoot_sessions
       (id, name, folder, camera, port, format, webp, webp_quality, overlay, ghost,
-       settings, fix, crop, plan, reference, note, created_at, updated_at)
+       settings, fix, crop, plan, reference, product, note, created_at, updated_at)
     VALUES (@id, @name, @folder, @camera, @port, @format, @webp, @webp_quality, @overlay, @ghost,
-       @settings, @fix, @crop, @plan, @reference, @note, @created_at, @updated_at)
+       @settings, @fix, @crop, @plan, @reference, @product, @note, @created_at, @updated_at)
   `).run(fresh);
   return { ...toShoot(fresh), photos: 0 };
 }
 
 const FIELDS: Record<string, string> = {
   name: 'name', folder: 'folder', camera: 'camera', port: 'port',
-  format: 'format', note: 'note', reference: 'reference'
+  format: 'format', note: 'note', reference: 'reference', product: 'product'
 };
 const JSON_FIELDS: Record<string, string> = {
   overlay: 'overlay', ghost: 'ghost', settings: 'settings', fix: 'fix',
@@ -260,7 +266,7 @@ export function deleteShoot(shootId: string): boolean {
 type PhotoRow = {
   id: string; shoot_id: string; file: string; raw: string; webp: string;
   width: number; height: number; bytes: number; sort: number; pick: number;
-  slot: string; sharp: number; clipped: number; created_at: string;
+  slot: string; sharp: number; clipped: number; product?: string; created_at: string;
 };
 
 function toPhoto(row: PhotoRow): ShootPhoto {
@@ -269,6 +275,7 @@ function toPhoto(row: PhotoRow): ShootPhoto {
     width: row.width, height: row.height, bytes: row.bytes,
     sort: row.sort, pick: !!row.pick,
     slot: row.slot ?? '', sharp: row.sharp ?? 0, clipped: row.clipped ?? 0,
+    product: row.product ?? '',
     createdAt: row.created_at
   };
 }
@@ -290,13 +297,14 @@ export function addPhoto(shootId: string, photo: Partial<ShootPhoto>): ShootPhot
     width: photo.width ?? 0, height: photo.height ?? 0, bytes: photo.bytes ?? 0,
     sort: next?.n ?? 1, pick: photo.pick ? 1 : 0,
     slot: photo.slot ?? '', sharp: photo.sharp ?? 0, clipped: photo.clipped ?? 0,
+    product: photo.product ?? '',
     created_at: now()
   };
   getDb().prepare(`
     INSERT INTO shoot_photos
-      (id, shoot_id, file, raw, webp, width, height, bytes, sort, pick, slot, sharp, clipped, created_at)
+      (id, shoot_id, file, raw, webp, width, height, bytes, sort, pick, slot, sharp, clipped, product, created_at)
     VALUES (@id, @shoot_id, @file, @raw, @webp, @width, @height, @bytes, @sort, @pick,
-       @slot, @sharp, @clipped, @created_at)
+       @slot, @sharp, @clipped, @product, @created_at)
   `).run(row);
   touch(shootId);
   return toPhoto(row);
@@ -320,6 +328,7 @@ export function savePhoto(photoId: string, patch: Partial<ShootPhoto>): ShootPho
   if (patch.slot !== undefined) { sets.push('slot = ?'); values.push(patch.slot); }
   if (patch.sharp !== undefined) { sets.push('sharp = ?'); values.push(patch.sharp); }
   if (patch.clipped !== undefined) { sets.push('clipped = ?'); values.push(patch.clipped); }
+  if (patch.product !== undefined) { sets.push('product = ?'); values.push(String(patch.product ?? '')); }
   if (!sets.length) return had;
   values.push(photoId);
   getDb().prepare(`UPDATE shoot_photos SET ${sets.join(', ')} WHERE id = ?`).run(...values);

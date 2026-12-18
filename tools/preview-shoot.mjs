@@ -520,6 +520,35 @@ await page.waitForTimeout(600);
 }
 await snap('11-zabery');
 
+/* ---------- produkt, který se fotí (18. 12.) ---------- */
+
+/*
+ * Kód se naťuká (nebo načte čtečkou — ta píše jako klávesnice a končí
+ * Enterem), snímky se jmenují podle něj a v pásu je vidět, kde produkt
+ * začíná. Seznam záběrů se u nového produktu počítá znovu.
+ */
+await page.locator('.sh-view').first().click();
+await page.keyboard.press('p');
+await page.waitForTimeout(300);
+say('klávesa P otevře výběr produktu', await page.locator('.sh-product-pop').count() === 1);
+await page.keyboard.type('PMKVB');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(600);
+{
+  const chip = await page.locator('.sh-product-chip').innerText();
+  say('vybraný produkt je v liště i s názvem', /PMKVB/.test(chip) && /Bordó/.test(chip), chip.replace(/\s+/g, ' '));
+  const done = await page.locator('.sh-slot.done').count();
+  say('u nového produktu se záběry počítají znovu', done === 0, String(done));
+  await page.screenshot({ path: path.join(SHOTS, 'foceni-20-produkt.png') });
+  await page.locator('.sh-view').first().click();
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(900); }
+  const files = await page.evaluate(() => (window.__shootPhotosRaw || []).filter(one => one.product === 'PMKVB').map(one => one.file.split('/').pop()));
+  say('snímky se jmenují podle kódu', files.length === 3 && files[0] === 'PMKVB-01.jpg', files.join(', '));
+  say('v pásu je vidět, kde produkt začíná', await page.locator('.sh-tile-product', { hasText: 'PMKVB' }).count() === 1);
+  say('po všech záběrech se nabídne další produkt', await page.locator('.sh-next-product').count() === 1);
+}
+await snap('15-produkt');
+
 /* ---------- srovnání vedle sebe ---------- */
 
 /*
@@ -779,6 +808,27 @@ await page.waitForTimeout(500);
   say('a řekne, jak to dopadlo',
     /Hotovo —|Nebylo co převádět/.test(await page.locator('.sh-finish').innerText()));
   await page.screenshot({ path: path.join(SHOTS, 'foceni-19-hotovo-webp.png') });
+  /*
+   * Na e-shop k produktu. Tohle focení je nové a fotka v něm je bez
+   * produktu — nejdřív se přiřadí kód (jako po focení „naslepo"), pak se
+   * převede do WebP a vloží k produktu v administraci.
+   */
+  {
+    const bez = page.locator('.sh-finish-product', { hasText: 'Bez produktu' });
+    say('fotky bez produktu jde přiřadit', await bez.count() === 1);
+    await bez.locator('input').fill('PMKVB');
+    await bez.locator('button', { hasText: 'Přiřadit' }).click();
+    await page.waitForTimeout(900);
+    const radek = page.locator('.sh-finish-product', { hasText: 'PMKVB' });
+    say('karta Hotovo ukáže produkt k nahrání i s názvem', await radek.count() === 1 && /Bordó/.test(await radek.innerText()));
+    await radek.locator('button', { hasText: 'Nahrát' }).click();
+    await page.waitForTimeout(2500);
+    const nahrano = await page.evaluate(() => window.__nahrano || null);
+    say('nahraje se k produktu jako WebP', !!nahrano && nahrano.code === 'PMKVB' && nahrano.files.length === 1
+      && nahrano.files.every(f => /\.webp$/.test(f)), JSON.stringify(nahrano));
+    say('a řekne, jak to dopadlo', /Nahráno 1 fotek/.test(await radek.innerText()));
+    await page.screenshot({ path: path.join(SHOTS, 'foceni-21-hotovo-produkty.png') });
+  }
   await page.locator('.sh-finish-foot button', { hasText: 'Zavřít' }).click();
   await page.waitForTimeout(300);
 }

@@ -19,6 +19,7 @@ import ShootGallery, { forgetThumb } from './ShootGallery';
 import ShootSettings from './ShootSettings';
 import ShootGrid from './ShootGrid';
 import ShootFinish from './ShootFinish';
+import ShootProduct from './ShootProduct';
 
 /**
  * Focení produktů.
@@ -87,6 +88,8 @@ export default function ShootModal({ onClose, standalone = false }: {
   const [webcamId, setWebcamId] = useState('');
   /** Ke kterému záběru ze série patří příští snímek. */
   const [slot, setSlot] = useState('');
+  /** Okénko s výběrem produktu (klávesa P) */
+  const [productOpen, setProductOpen] = useState(false);
   /** Srovnání vedle sebe místo průsvitky přes sebe. */
   const [side, setSide] = useState(false);
   /** Poměr stran obrazu z fotoaparátu — podle něj se přepočítává zámek ořezu. */
@@ -623,13 +626,109 @@ export default function ShootModal({ onClose, standalone = false }: {
     return made;
   }, [shoot, photos, toCanvas, note]);
 
+  /**
+   * Jedna fotka do WebP (vedle originálu, s ořezem a korekcí) — vrátí cestu.
+   * Má-li fotka kopii ve WebP už teď, použije se ta.
+   */
+  const toWebp = useCallback(async (photo: ShootPhoto, quality: number): Promise<string> => {
+    if (!shoot) return '';
+    if (/\.webp$/i.test(photo.webp || '')) return photo.webp;
+    if (!photo.file || /\.(cr2|cr3|nef|arw|dng|raf|orf|rw2|pef)$/i.test(photo.file)) return '';
+    const bytes = await api.shoot.view(photo.file);
+    if (!bytes) return '';
+    try {
+      const bitmap = await createImageBitmap(bytesToBlob(bytes));
+      const made = toCanvas(bitmap, bitmap.width, bitmap.height, shoot.crop, shoot.fix);
+      bitmap.close();
+      if (!made) return '';
+      const blob = await new Promise<Blob | null>(done =>
+        made.canvas.toBlob(done, 'image/webp', Math.max(1, Math.min(100, quality)) / 100));
+      made.canvas.width = 0;
+      made.canvas.height = 0;
+      if (!blob) return '';
+      const out = await api.shoot.bytes(shoot.id, 'webp', new Uint8Array(await blob.arrayBuffer()), photo.file);
+      if (out.photo) {
+        const saved = out.photo;
+        forgetThumb(saved.id);
+        setPhotos(had => had.map(one => (one.id === saved.id ? saved : one)));
+      }
+      return out.file || '';
+    } catch {
+      return '';
+    }
+  }, [shoot, toCanvas]);
+
+  /**
+   * Fotky produktu rovnou na e-shop: převod do WebP a vložení do produktu
+   * v administraci (stejnou cestou jako v konvertoru médií). Staré fotky
+   * se nemažou a produkt se neukládá — to zůstává na člověku.
+   */
+  const uploadProduct = useCallback(async (
+    code: string, list: ShootPhoto[], quality: number, step: (done: number, total: number) => void
+  ): Promise<{ filled: boolean; note: string }> => {
+    const files: string[] = [];
+    for (const [index, photo] of list.entries()) {
+      step(index, list.length);
+      const file = await toWebp(photo, quality);
+      if (file) files.push(file);
+    }
+    step(list.length, list.length);
+    if (!files.length) return { filled: false, note: 'Není co nahrát — fotky jsou jen v RAW.' };
+    const out = await api.media.productUpload(code, files);
+    return { filled: out.filled, note: out.note };
+  }, [toWebp]);
+
+  /** Přiřadit fotky k produktu dodatečně (nafocené bez něj) */
+  const assignProduct = useCallback(async (list: ShootPhoto[], code: string) => {
+    for (const photo of list) {
+      const saved = await api.shoot.savePhoto(photo.id, { product: code });
+      if (saved) setPhotos(had => had.map(one => (one.id === saved.id ? saved : one)));
+    }
+  }, []);
+
+  /**
+   * U každého záběru každého produktu vybrat nejostřejší snímek.
+   *
+   * Záběr se kvůli jistotě fotí dvakrát třikrát a pak se v pásu porovnává
+   * od oka. Ostrost aplikace měří u každé fotky, takže to jde udělat
+   * za člověka — výběr se dá potom hvězdičkou opravit.
+   */
+  const autoPick = useCallback(async (): Promise<number> => {
+    const groups = new Map<string, ShootPhoto[]>();
+    for (const one of photos) {
+      if (!one.slot) continue;
+      const key = `${one.product ?? ''}|${one.slot}`;
+      groups.set(key, [...(groups.get(key) ?? []), one]);
+    }
+    let changed = 0;
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const best = [...list].sort((a, b) => (b.sharp - a.sharp) || (a.clipped - b.clipped))[0];
+      for (const one of list) {
+        const want = one.id === best.id;
+        if (one.pick === want) continue;
+        const saved = await api.shoot.savePhoto(one.id, { pick: want });
+        if (saved) { changed++; setPhotos(had => had.map(p => (p.id === saved.id ? saved : p))); }
+      }
+    }
+    return changed;
+  }, [photos]);
+
   /** Po snímku se přeskočí na další nenafocený záběr v seznamu. */
-  const nextSlot = useCallback((taken: ShootPhoto[]) => {
+  const nextSlot = useCallback((taken: ShootPhoto[], product = shoot?.product ?? '') => {
     if (!shoot?.plan.length) return;
-    const done = new Set(taken.map(one => one.slot).filter(Boolean));
+    /* Seznam záběrů platí pro každý produkt znovu — hotové se počítají u toho, který se fotí */
+    const done = new Set(taken.filter(one => (one.product ?? '') === product).map(one => one.slot).filter(Boolean));
     const next = shoot.plan.find(one => !done.has(one.id));
     setSlot(next?.id ?? '');
   }, [shoot]);
+
+  /** Fotí se jiný produkt: uložit k focení a začít seznam záběrů od prvního nenafoceného */
+  const setProduct = useCallback(async (code: string) => {
+    await patch({ product: code });
+    nextSlot(photos, code);
+    if (code) note(`Fotí se ${code}`);
+  }, [patch, nextSlot, photos, note]);
 
   const capture = useCallback(async () => {
     if (!shoot || busy) return;
@@ -672,6 +771,11 @@ export default function ShootModal({ onClose, standalone = false }: {
        */
       if (denniDotaz) return;
       if (e.code === 'Space') { e.preventDefault(); capture(); }
+      /* P = jiný produkt (čtečka kódů pak rovnou píše do okénka) */
+      if ((e.key === 'p' || e.key === 'P') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setProductOpen(true);
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selected) { e.preventDefault(); dropShape(selected); }
       }
@@ -866,6 +970,9 @@ export default function ShootModal({ onClose, standalone = false }: {
           onClose={() => setFinish(false)}
           onConvert={convertToWebp}
           onPatch={patch}
+          onUpload={uploadProduct}
+          onAssign={assignProduct}
+          onAutoPick={autoPick}
         />
       )}
 
@@ -1034,10 +1141,17 @@ export default function ShootModal({ onClose, standalone = false }: {
             >
               {running ? 'Zastavit náhled' : 'Spustit náhled'}
             </button>
+            <ShootProduct
+              code={shoot.product ?? ''}
+              count={photos.filter(one => one.product && one.product === shoot.product).length}
+              open={productOpen}
+              onOpen={setProductOpen}
+              onChange={code => void setProduct(code)}
+            />
             {!!shoot.plan.length && (
               <div className="sh-slots">
                 {shoot.plan.map(one => {
-                  const done = photos.some(photo => photo.slot === one.id);
+                  const done = photos.some(photo => photo.slot === one.id && (photo.product ?? '') === (shoot.product ?? ''));
                   return (
                     <button
                       key={one.id}
@@ -1050,6 +1164,16 @@ export default function ShootModal({ onClose, standalone = false }: {
                     </button>
                   );
                 })}
+                {/*
+                  * Všechny záběry produktu jsou nafocené — další krok je jiný
+                  * produkt. Nabídne se to tady, kde se kouká, a ne až v Hotovo.
+                  */}
+                {!!shoot.product && shoot.plan.every(one => photos.some(photo =>
+                  photo.slot === one.id && photo.product === shoot.product)) && (
+                  <button className="sh-slot sh-next-product" onClick={() => setProductOpen(true)}>
+                    <Icon name="chevRight" size={11} /> Další produkt (P)
+                  </button>
+                )}
               </div>
             )}
             <span className="sh-top-space" />

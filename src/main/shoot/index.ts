@@ -370,9 +370,28 @@ function slug(text: string): string {
  * která. Když jméno přesto existuje, přidá se písmeno — přepsat nafocený
  * snímek je ta nejhorší možná reakce na shodu jmen.
  */
-export function targetName(shoot: Shoot, order: number, ext: string): string {
-  const base = `${slug(shoot.name)}-${String(order).padStart(3, '0')}`;
+export function targetName(shoot: Shoot, order: number, ext: string, productOrder = 0): string {
+  /*
+   * Fotí se produkt: jméno podle kódu (`PMKVB-01.jpg`). Bez přejmenovávání
+   * se pak pozná, co je na fotce, a na e-shop jde soubor s rozumným jménem.
+   */
+  const code = productSlug(shoot.product);
+  const base = code
+    ? `${code}-${String(Math.max(1, productOrder)).padStart(2, '0')}`
+    : `${slug(shoot.name)}-${String(order).padStart(3, '0')}`;
   return `${base}${ext.startsWith('.') ? ext : `.${ext}`}`;
+}
+
+/** Kód produktu do jména souboru — velká písmena zůstanou, jako v katalogu. */
+export function productSlug(code: string): string {
+  return String(code ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+}
+
+/** Kolikátý snímek produktu to bude (v rámci focení) */
+function productOrderOf(shootId: string, product: string): number {
+  if (!product) return 0;
+  return store.listPhotos(shootId).filter(one => one.product === product).length + 1;
 }
 
 function freeFile(dir: string, name: string): string {
@@ -711,12 +730,13 @@ async function captureOne(shootId: string): Promise<{ ok: boolean; error: string
 
   const dir = shootFolder(shoot);
   const order = store.listPhotos(shootId).length + 1;
+  const productOrder = productOrderOf(shootId, shoot.product);
   let image = '';
   let raw = '';
 
   for (const source of saved) {
     const ext = path.extname(source);
-    const target = freeFile(dir, targetName(shoot, order, ext));
+    const target = freeFile(dir, targetName(shoot, order, ext, productOrder));
     try {
       fs.renameSync(source, target);
     } catch {
@@ -730,7 +750,8 @@ async function captureOne(shootId: string): Promise<{ ok: boolean; error: string
   const photo = store.addPhoto(shootId, {
     file: image || raw,
     raw,
-    bytes: safeSize(image || raw)
+    bytes: safeSize(image || raw),
+    product: shoot.product
   });
   emit('shoot:photo', photo);
   return { ok: true, error: '', photo };
@@ -798,9 +819,9 @@ export function savePhotoBytes(shootId: string, ext: string, bytes: Uint8Array, 
   }
 
   const order = store.listPhotos(shootId).length + 1;
-  const target = freeFile(dir, targetName(shoot, order, ext));
+  const target = freeFile(dir, targetName(shoot, order, ext, productOrderOf(shootId, shoot.product)));
   fs.writeFileSync(target, bytes);
-  const photo = store.addPhoto(shootId, { file: target, bytes: safeSize(target) });
+  const photo = store.addPhoto(shootId, { file: target, bytes: safeSize(target), product: shoot.product });
   emit('shoot:photo', photo);
   return { ok: true, error: '', photo, file: target };
 }

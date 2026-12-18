@@ -9604,6 +9604,62 @@ html[data-form-factor="phone"] .kat-preview { --kat-zoom: 0.38; }
 .sh-slot.done { color: var(--ok); border-color: rgba(47,158,110,.5); }
 .sh-slot.now { background: var(--accent); border-color: var(--accent); color: #fff; }
 .sh-mini.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* Produkt, který se fotí (18. 12.) — kód, fotka z katalogu, výběr čtečkou */
+.sh-product { position: relative; }
+.sh-product-chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 260px;
+  background: #24242e; border: 1px dashed #44444f; color: #b9b5c6;
+  border-radius: 9px; padding: 3px 10px 3px 4px; cursor: pointer; text-align: left;
+}
+.sh-product-chip.on { border-style: solid; border-color: var(--accent); color: #e8e6ef; }
+.sh-product-chip:hover { background: #2e2e3a; }
+.sh-product-chip img { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; background: #fff; }
+.sh-product-chip > svg { margin: 0 4px; }
+.sh-product-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.sh-product-text b { font-size: 12px; color: #fff; }
+.sh-product-text small { font-size: 10.5px; color: #8b8799; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-product-pop {
+  position: absolute; z-index: 40; bottom: calc(100% + 8px); left: 0; width: 380px;
+  background: #1c1c24; border: 1px solid #3a3a46; border-radius: 12px; padding: 10px;
+  box-shadow: 0 18px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 8px;
+}
+.sh-product-pop input, .sh-assign {
+  background: #24242e; border: 1px solid #3a3a46; color: #fff; border-radius: 8px; padding: 8px 10px; font-size: 13px;
+}
+.sh-product-pop input:focus { outline: none; border-color: var(--accent); }
+.sh-product-hits { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
+.sh-product-hits button {
+  display: flex; align-items: center; gap: 9px; text-align: left; background: transparent; border: 0;
+  border-radius: 8px; padding: 5px 6px; color: #e8e6ef; cursor: pointer;
+}
+.sh-product-hits button.on { background: #2e2e3a; }
+.sh-product-hits img, .sh-product-noimg { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; background: #33333f; flex: none; }
+.sh-product-hits span { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.sh-product-hits b { font-size: 12px; }
+.sh-product-hits small { font-size: 11px; color: #8b8799; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-product-hits em { font-style: normal; font-size: 10.5px; color: var(--ok); white-space: nowrap; }
+.sh-product-hits em.out { color: var(--danger); }
+.sh-product-none { font-size: 12px; color: #8b8799; padding: 4px 6px; }
+.sh-product-foot { display: flex; align-items: center; gap: 8px; }
+.sh-product-foot small { font-size: 10.5px; color: #77738a; line-height: 1.35; }
+.sh-next-product { border-style: dashed; color: #e8e6ef; }
+.sh-tile.novy-produkt { margin-left: 10px; box-shadow: -6px 0 0 -4px var(--accent); }
+.sh-tile-product {
+  position: absolute; top: 3px; left: 26px; max-width: calc(100% - 66px);
+  background: var(--accent); color: #fff; border-radius: 5px; padding: 1px 5px; font-size: 10px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sh-finish-products { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 6px; }
+.sh-finish-product { display: flex; align-items: center; gap: 10px; background: #24242e; border-radius: 10px; padding: 7px 9px; }
+.sh-finish-product img { width: 38px; height: 38px; border-radius: 7px; object-fit: cover; background: #fff; flex: none; }
+.sh-finish-product .sh-product-noimg { width: 38px; height: 38px; }
+.sh-finish-product-text { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 1px; }
+.sh-finish-product-text b { color: #fff; font-size: 12.5px; }
+.sh-finish-product-text small { color: #8b8799; font-size: 11px; line-height: 1.35; }
+.sh-finish-product-text small.ok { color: var(--ok); }
+.sh-finish-product-text small.bad { color: var(--danger); }
+.sh-finish-pick { color: #8b8799; font-size: 11.5px; }
+.sh-assign { width: 110px; padding: 6px 8px; font-size: 12px; }
 .sh-slot-name {
   flex: 1; min-width: 0;
   background: #24242e; border: 1px solid #33333f; color: #e8e6ef;

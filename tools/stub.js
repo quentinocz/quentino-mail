@@ -3006,11 +3006,14 @@
       }
       if (channel === 'shoot:capture') {
         var no = shootPhotos.length + 1;
+        var kod = shootOne.product || '';
+        var poKodu = shootPhotos.filter(function (one) { return kod && one.product === kod; }).length + 1;
         var photo = {
           id: 'p' + no, shootId: 's1',
-          file: '/Users/p/Obrázky/Kravaty/kravaty-hedvabi-' + String(no).padStart(3, '0') + '.jpg',
+          file: '/Users/p/Obrázky/Kravaty/' + (kod ? kod + '-' + String(poKodu).padStart(2, '0')
+            : 'kravaty-hedvabi-' + String(no).padStart(3, '0')) + '.jpg',
           raw: '', webp: '', width: 6000, height: 4000, bytes: 5200000,
-          sort: no, pick: false, slot: '', sharp: 0, clipped: 0,
+          sort: no, pick: false, slot: '', sharp: 0, clipped: 0, product: kod,
           createdAt: new Date().toISOString()
         };
         shootPhotos.push(photo);
@@ -3070,6 +3073,24 @@
       }
       if (channel === 'update:state') {
         return Promise.resolve({ ok: true, data: Object.assign({}, updateState) });
+      }
+      /* Hledání v katalogu (výběr produktu při focení) */
+      if (channel === 'products:search') {
+        var q = String(arguments[1] || '').toUpperCase();
+        var katalog = [
+          { code: 'PMKVB', image: null, title: { cz: 'Bordó pánský motýlek s černým vzorem včetně kapesníčku', sk: '', en: '' },
+            url: { cz: '', sk: '', en: '' }, price: { cz: '449 Kč', sk: '', en: '' }, stock: 12 },
+          { code: 'PMKV16', image: null, title: { cz: 'Tmavě modrý motýlek s kapesníčkem', sk: '', en: '' },
+            url: { cz: '', sk: '', en: '' }, price: { cz: '449 Kč', sk: '', en: '' }, stock: 0 }
+        ];
+        return Promise.resolve({ ok: true, data: katalog.filter(function (one) {
+          return one.code.indexOf(q) >= 0 || one.title.cz.toUpperCase().indexOf(q) >= 0;
+        }) });
+      }
+      if (channel === 'media:productUpload') {
+        window.__nahrano = { code: arguments[1], files: arguments[2] };
+        return Promise.resolve({ ok: true, data: { opened: true, filled: true,
+          note: 'Nahráno ' + (arguments[2] || []).length + ' fotek. Zkontroluj pořadí, smaž staré verze a produkt ulož.' } });
       }
       if (channel === 'shoot:bytes') {
         var beside = arguments[4] || '';

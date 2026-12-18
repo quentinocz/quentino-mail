@@ -412,7 +412,7 @@ export async function uploadProductImages(code: string, files: string[]): Promis
     markConverted(code);
     return {
       opened: true, filled: true,
-      note: [login, `Nahráno ${files.length} fotek. Zkontroluj pořadí, smaž staré verze a produkt ulož `
+      note: [login, `Nahráno ${files.length} ${files.length === 1 ? 'fotka' : files.length < 5 ? 'fotky' : 'fotek'}. Zkontroluj pořadí, smaž staré verze a produkt ulož `
         + '— mazání ani uložení aplikace nedělá.'].filter(Boolean).join(' ')
     };
   } catch (e: any) {

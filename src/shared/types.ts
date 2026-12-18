@@ -4340,6 +4340,11 @@ export interface Shoot {
   plan: ShootSlot[];
   /** Focení, podle kterého se série opakuje — z něj se bere průsvitka. */
   reference: string;
+  /**
+   * Produkt, který se právě fotí (kód z katalogu). Nové snímky ho dostanou
+   * a jmenují se podle něj (`PMKVB-01.jpg`). Prázdné = volné focení.
+   */
+  product: string;
   note: string;
   createdAt: string;
   updatedAt: string;
@@ -4369,6 +4374,8 @@ export interface ShootPhoto {
   sharp: number;
   /** Podíl přepálených míst v procentech. */
   clipped: number;
+  /** Kód produktu z katalogu, ke kterému snímek patří. Prázdné = bez produktu. */
+  product: string;
   createdAt: string;
 }
 
