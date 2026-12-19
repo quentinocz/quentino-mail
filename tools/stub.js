@@ -833,6 +833,9 @@
       { id: 'a1', kdy: '2026-12-19T13:05:00Z', popis: 'Zásilkovna 3×', kody: ['2612001'], soubor: '/s/a1.pdf', stitku: 3, rezim: 'system', chyba: '' },
       { id: 'a2', kdy: '2026-12-19T12:40:00Z', popis: 'Zkušební štítek', kody: [], soubor: '/s/a2.pdf', stitku: 0, rezim: 'bluetooth', chyba: 'Tiskárna není v dosahu.' }
     ],
+    'postup:stav': { portal: 'ppl', nauceno: true, kroku: 5, kdy: '2026-12-19T13:00:00Z', uspechu: 3, naposled: '2026-12-19T14:00:00Z',
+      chyba: '', stitky: true, vypnuto: false, kroky: ['Vložení souboru', 'Klik: Vlož', 'Klik: Vybrat vše', 'Klik: Tisk etiket', 'Stažení štítků (PDF)'] },
+    'postup:podat': { hotovo: true, poznamka: 'PPL: podáno 2 zásilky, štítky se tisknou (2).', stitku: 2 },
     'tisk:zkusebni': { vytisknuto: 1, soubor: '/s/t.pdf', rezim: 'system', poznamka: '' },
     'packeta:setup': { hasPassword: true, eshop: 'quentino.cz', carrier: 'Zásilkovna|Zasilkovna|Packeta',
       labelFormat: 'A6 on A4', labelOffset: 0, defaultWeight: 0.5, noteLimit: 128 },

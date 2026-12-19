@@ -4817,3 +4817,36 @@ export interface TiskUloha {
   rezim: string;
   chyba: string;
 }
+
+/* ---------- naučený postup v administraci dopravce (19. 12.) ---------- */
+
+export interface PostupCil {
+  tag: string; id: string; name: string; text: string; aria: string; typ: string; href: string; cesta: string;
+}
+
+export interface PostupKrok {
+  typ: 'klik' | 'vyber' | 'text' | 'soubor' | 'stitky';
+  cil?: PostupCil;
+  hodnota?: string;
+  popis: string;
+}
+
+export interface PostupStav {
+  portal: string;
+  nauceno: boolean;
+  kroku: number;
+  kdy: string;
+  uspechu: number;
+  naposled: string;
+  chyba: string;
+  /** Postup končí stažením štítků */
+  stitky: boolean;
+  vypnuto: boolean;
+  kroky: string[];
+}
+
+export interface PostupVysledek {
+  hotovo: boolean;
+  poznamka: string;
+  stitku: number;
+}

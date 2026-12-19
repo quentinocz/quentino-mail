@@ -12422,3 +12422,9 @@ button.ad-seg.on { border-color: currentColor; }
 .tk-popis em { display: block; font-style: normal; font-size: 11.5px; color: var(--warn); }
 .tk-uloha.chyba .tk-popis { color: var(--warn); }
 .filter-chip.pk-tisk-ok svg { color: var(--ok); }
+.tk-postupy h4 { margin: 0 0 6px; }
+.tk-postupy .desc { margin: 6px 0 0; }
+.tk-postup { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; }
+.tk-postup > b { min-width: 74px; }
+.tk-postup .tk-check { align-items: center; }
+.tk-postup .tk-check input { margin-top: 0; }

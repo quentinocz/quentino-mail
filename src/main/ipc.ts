@@ -91,6 +91,7 @@ import {
   packetaSetup, savePacketaSetup, testPacketa, packetsFor, createPackets, labelsPdf, sendAndPrint, LABEL_FORMATS
 } from './packeta';
 import * as tisk from './tisk';
+import * as postup from './postup';
 import {
   balikovnaSetup, saveBalikovnaSetup, balikovnaRows, exportBalikovna, openBalikovna,
   openBalikovnaImport, FIELDS as BAL_FIELDS
@@ -574,7 +575,7 @@ export function registerIpc() {
   // Náhled: co se do souboru dostane a co se z výběru vynechá a proč
   handle('ppl:rows', (codes: string[]) => pplRows(codes ?? []));
   // `notes` jsou schválené poznámky: číslo objednávky a text, který má jít dopravci
-  handle('ppl:export', (codes: string[], notes?: any[]) => exportPpl(codes ?? [], true, notes ?? []));
+  handle('ppl:export', (codes: string[], notes?: any[], ask?: boolean) => exportPpl(codes ?? [], ask !== false, notes ?? []));
   handle('ppl:import', (file: string) => openPplImport(file));
   // Štítky PPL vystavuje jejich administrace — aplikace otevře ten správný seznam
   handle('ppl:labels', () => openPplLabels());
@@ -632,8 +633,16 @@ export function registerIpc() {
   handle('balikovna:saveSetup', (next: any) => saveBalikovnaSetup(next ?? {}));
   handle('balikovna:fields', () => BAL_FIELDS);
   handle('balikovna:rows', (codes: string[]) => balikovnaRows(codes ?? []));
-  handle('balikovna:export', (codes: string[], notes?: any[]) =>
-    exportBalikovna(codes ?? [], notes ?? []));
+  handle('balikovna:export', (codes: string[], notes?: any[], ask?: boolean) =>
+    exportBalikovna(codes ?? [], notes ?? [], ask !== false));
+
+  /* Naučený postup v administraci dopravce — podání a štítky bez API */
+  handle('postup:stav', (portal: string) => postup.stav(portal === 'cposta' ? 'cposta' : 'ppl'));
+  handle('postup:naucit', (portal: string, file: string) => postup.naucit(portal === 'cposta' ? 'cposta' : 'ppl', String(file ?? '')));
+  handle('postup:podat', (portal: string, file: string, codes: string[]) =>
+    postup.podat(portal === 'cposta' ? 'cposta' : 'ppl', String(file ?? ''), Array.isArray(codes) ? codes : []));
+  handle('postup:zapomen', (portal: string) => postup.zapomen(portal === 'cposta' ? 'cposta' : 'ppl'));
+  handle('postup:zapnout', (portal: string, on: boolean) => postup.zapnout(portal === 'cposta' ? 'cposta' : 'ppl', !!on));
   handle('balikovna:open', () => openBalikovna());
   // Import se souborem: okno počká, až se objeví políčko na soubor, a vloží ho
   handle('balikovna:import', (file: string) => openBalikovnaImport(file));

@@ -274,8 +274,9 @@ export const PACKING: HelpTopic = {
       title: 'Faktury a štítky dopravců',
       steps: [
         { text: '[Faktury] stáhne faktury k zobrazeným objednávkám do jednoho PDF k tisku.', area: 'find', target: '.pk-ship' },
-        { text: '[PPL] sestaví soubor a otevře import v administraci PPL; [Štítky PPL] tě pak dovede '
-            + 'k seznamu zásilek, odkud se štítky tisknou.', area: 'find', target: '.pk-ship' },
+        { text: '[PPL] a [Balíkovna] podají zásilky v administraci dopravce. Poprvé se okno otevře a aplikace se '
+            + 'učí: podej a stáhni štítky jako obvykle a klikni nahoře na Hotovo. Příště to proběhne na pozadí '
+            + 'a štítky vyjedou z tiskárny.', area: 'find', target: '.pk-ship' },
         { text: '[Balíkovna] vloží soubor do Podání Online, [Zásilkovna] zásilky rovnou založí a štítky vytiskne '
             + '(bez tiskárny štítků je uloží do Stažených).', area: 'find', target: '.pk-ship' },
         { text: 'Mají-li objednávky poznámku pro dopravce, aplikace se předem zeptá, **kterou** poslat — '
@@ -300,7 +301,8 @@ export const PACKING: HelpTopic = {
   tips: [
     'Rozdělané balení na počítači uvidíš i na telefonu a naopak.',
     'Arch A4 se čtyřmi štítky aplikace sama rozdělí na jednotlivé štítky 4×6; prázdná místa vynechá.',
-    'Odeslání na dopravce (Odeslat, Podat) vždycky potvrzuješ ty — aplikace jen připraví soubor.',
+    'PPL a Balíkovnu se aplikace při prvním podání naučí (okno s proužkem „Učím se“, nakonec Hotovo) — '
+      + 'příště podá a stáhne štítky na pozadí. Vypnout nebo naučit znovu jde v okně Tiskárna.',
     'Ikona se šipkou vedle faktur zahodí stažené faktury, když se po opravě adresy změnily.'
   ]
 };

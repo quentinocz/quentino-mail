@@ -222,7 +222,7 @@ export function balikovnaRows(codes: string[]):
 }
 
 export async function exportBalikovna(
-  codes: string[], notes: { code: string; text: string }[] = []
+  codes: string[], notes: { code: string; text: string }[] = [], ask = true
 ): Promise<BalikovnaExport> {
   // Schvaluje se každá poznámka zvlášť; sloupec je v souboru, jen když aspoň jedna prošla
   const base = balikovnaSetup();
@@ -233,10 +233,14 @@ export async function exportBalikovna(
   if (rows.length === 0) return { file: null, rows: 0, skipped, columns: columns(setup).length, notes: 0 };
 
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-  const res = await dialog.showSaveDialog(callerWindow()!, {
-    defaultPath: path.join(app.getPath('downloads'), `balikovna-${stamp}.csv`),
-    filters: [{ name: 'CSV pro Podání Online', extensions: ['csv'] }]
-  });
+  const vychozi = path.join(app.getPath('downloads'), `balikovna-${stamp}.csv`);
+  /* Bez dialogu (podání na pozadí): soubor rovnou do Stažených */
+  const res = ask
+    ? await dialog.showSaveDialog(callerWindow()!, {
+      defaultPath: vychozi,
+      filters: [{ name: 'CSV pro Podání Online', extensions: ['csv'] }]
+    })
+    : { canceled: false, filePath: vychozi };
   if (res.canceled || !res.filePath) {
     return { file: null, rows: 0, skipped, columns: columns(setup).length, notes: 0 };
   }

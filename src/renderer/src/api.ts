@@ -6,7 +6,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, IgProduktFotka, IgSkupina, IgObrazekVysledek,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, PostupStav, PostupVysledek, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -821,7 +821,7 @@ export const api = {
     rows: (codes: string[]) =>
       call<{ rows: PplRow[]; skipped: { code: string; reason: string }[] }>('ppl:rows', codes),
     /** `notes` = schválené poznámky i s textem, který má jít dopravci */
-    export: (codes: string[], notes: ApprovedNote[] = []) => call<PplExport>('ppl:export', codes, notes),
+    export: (codes: string[], notes: ApprovedNote[] = [], ask = true) => call<PplExport>('ppl:export', codes, notes, ask),
     /** Otevře import v administraci PPL i se souborem; odeslání zůstává na člověku */
     openImport: (file: string) => call<{ filled: boolean; note: string }>('ppl:import', file),
     /** Otevře seznam zásilek v administraci PPL, odkud se tisknou štítky */
@@ -849,6 +849,14 @@ export const api = {
     /** Založit zásilky a vytisknout štítky v jednom (na pozadí) */
     sendPrint: (codes: string[], notes: ApprovedNote[] = []) =>
       call<PacketaResult & { printed: number; file: string | null; note: string }>('packeta:sendPrint', codes, notes)
+  },
+  /** Naučený postup v administraci PPL / Podání Online — podání a štítky na pozadí */
+  postup: {
+    stav: (portal: 'ppl' | 'cposta') => call<PostupStav>('postup:stav', portal),
+    naucit: (portal: 'ppl' | 'cposta', file: string) => call<PostupVysledek>('postup:naucit', portal, file),
+    podat: (portal: 'ppl' | 'cposta', file: string, codes: string[]) => call<PostupVysledek>('postup:podat', portal, file, codes),
+    zapomen: (portal: 'ppl' | 'cposta') => call<PostupStav>('postup:zapomen', portal),
+    zapnout: (portal: 'ppl' | 'cposta', on: boolean) => call<PostupStav>('postup:zapnout', portal, on)
   },
   /** Tiskárna štítků — systémová, Bluetooth, sériový port */
   tisk: {
@@ -878,8 +886,8 @@ export const api = {
     fields: () => call<{ key: string; label: string; hint: string }[]>('balikovna:fields'),
     rows: (codes: string[]) =>
       call<{ rows: any[]; skipped: { code: string; reason: string }[] }>('balikovna:rows', codes),
-    export: (codes: string[], notes: ApprovedNote[] = []) =>
-      call<BalikovnaExport>('balikovna:export', codes, notes),
+    export: (codes: string[], notes: ApprovedNote[] = [], ask = true) =>
+      call<BalikovnaExport>('balikovna:export', codes, notes, ask),
     /** Otevře Podání Online; nahrání a odeslání zůstává na člověku */
     open: () => call<boolean>('balikovna:open'),
     /** Otevře import a vloží do něj soubor, jakmile se políčko objeví */

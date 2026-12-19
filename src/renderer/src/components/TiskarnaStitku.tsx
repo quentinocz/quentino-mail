@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { TiskTiskarna, TiskUloha } from '@shared/types';
+import type { PostupStav, TiskTiskarna, TiskUloha } from '@shared/types';
 import type { TiskNastaveni, TiskRezim } from '@shared/tisk';
 import { api } from '../api';
 import Icon from './Icon';
@@ -30,6 +30,11 @@ export default function TiskarnaStitku({ onClose, toast }: {
   const [historie, setHistorie] = useState<TiskUloha[]>([]);
   const [busy, setBusy] = useState('');
   const [ble, setBle] = useState<{ id: string; nazev: string }[] | null>(null);
+  const [postupy, setPostupy] = useState<PostupStav[]>([]);
+  const nactiPostupy = useCallback(() => {
+    Promise.all([api.postup.stav('ppl'), api.postup.stav('cposta')]).then(setPostupy).catch(() => {});
+  }, []);
+  useEffect(() => { nactiPostupy(); }, [nactiPostupy]);
 
   const nacti = useCallback(async () => {
     try {
@@ -189,6 +194,41 @@ export default function TiskarnaStitku({ onClose, toast }: {
               {busy === 'test' ? <span className="spinner-inline" /> : <Icon name="printer" size={14} />} Zkušební štítek
             </button>
             <span className="desc">Na štítku je rámeček a stupnice — pozná se rozměr, otočení i sytost.</span>
+          </div>
+
+          {/*
+            * Podání bez API: aplikace se jednou naučí, kde v administraci
+            * PPL a Podání Online klikat, a příště to dělá sama na pozadí.
+            */}
+          <div className="tk-postupy">
+            <h4>Podání PPL a Balíkovny na pozadí</h4>
+            {postupy.map(p => (
+              <div key={p.portal} className="tk-postup">
+                <b>{p.portal === 'ppl' ? 'PPL' : 'Balíkovna'}</b>
+                <span className="tk-popis">
+                  {p.kroku === 0
+                    ? 'Zatím nenaučeno — při příštím podání se okno otevře a aplikace se učí.'
+                    : p.vypnuto
+                      ? 'Naučeno, ale vypnuté — podání jde v okně jako dřív.'
+                      : `Naučeno ${new Date(p.kdy).toLocaleDateString('cs-CZ')} · ${p.kroku} kroků${p.stitky ? ' se štítky' : ''} · na pozadí ${p.uspechu}×`}
+                  {p.chyba && <em>Naposled: {p.chyba}</em>}
+                </span>
+                {p.kroku > 0 && (
+                  <>
+                    <label className="tk-check" data-tip="Vypnuté = podání v okně jako dřív">
+                      <input type="checkbox" checked={!p.vypnuto}
+                        onChange={async e => { await api.postup.zapnout(p.portal as 'ppl' | 'cposta', e.target.checked); nactiPostupy(); }} /> na pozadí
+                    </label>
+                    <button className="btn ghost" data-tip="Zapomene postup — příští podání se naučí znovu"
+                      onClick={async () => { await api.postup.zapomen(p.portal as 'ppl' | 'cposta'); nactiPostupy(); toast('Příští podání se naučí znovu.'); }}>
+                      <Icon name="refresh" size={12} /> Naučit znovu
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+            <p className="desc">Přihlášení do administrací je v Nastavení → Doprava a doklady. Když portál chce kód
+              nebo captchu, nebo se stránka změní, okno se ukáže a dokončíš to sám.</p>
           </div>
 
           {historie.length > 0 && (

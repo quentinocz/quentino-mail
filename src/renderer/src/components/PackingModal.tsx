@@ -551,10 +551,33 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     });
   }, [pplCandidates]);
 
+  /**
+   * Podání v administraci dopravce bez API.
+   *
+   * Naučený postup jede na pozadí: přihlášení, soubor, podání a štítky
+   * rovnou na tiskárnu. Poprvé se aplikace učí — okno se otevře jako dřív,
+   * nahoře je proužek a člověk podání jednou udělá sám (Patrik, 19. 12.).
+   */
+  const podatPortalem = useCallback(async (portal: 'ppl' | 'cposta', file: string, codes: string[]) => {
+    const nazev = portal === 'ppl' ? 'PPL' : 'Balíkovna';
+    const stav = await api.postup.stav(portal);
+    if (stav.nauceno) {
+      toast(`${nazev}: podávám na pozadí…`, 'info');
+      const r = await api.postup.podat(portal, file, codes);
+      toast(r.poznamka, r.hotovo ? undefined : 'error');
+      return;
+    }
+    toast(`${nazev}: okno se otevře — udělej podání jednou jako obvykle (soubor vložím sám) a stáhni štítky. `
+      + 'Pak klikni nahoře na „Hotovo" — příště to poběží na pozadí.', 'info');
+    const r = await api.postup.naucit(portal, file);
+    toast(r.poznamka, r.hotovo ? undefined : 'info');
+  }, [toast]);
+
   const exportPpl = useCallback(() => askNotes('ppl', 'PPL', async (approved: ApprovedNote[]) => {
     setPplBusy(true);
     try {
-      const out = await api.ppl.export(pplCandidates, approved);
+      /* Soubor rovnou do Stažených — žádné okno s ukládáním */
+      const out = await api.ppl.export(pplCandidates, approved, false);
       if (!out.file) {
         toast(out.skipped.length > 0
           ? `Ve výběru není žádná zásilka PPL (${out.skipped.length} objednávek jede jinak).`
@@ -566,14 +589,13 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       if (approved.length > 0) {
         toast('Sloupec s poznámkou je na konci souboru — v mapování PPL na něj musí být pole.', 'info');
       }
-      const opened = await api.ppl.openImport(out.file);
-      toast(opened.note, opened.filled ? 'info' : 'error');
+      await podatPortalem('ppl', out.file, pplCandidates.filter(c => !out.skipped.some(s => s.code === c)));
     } catch (e: any) {
       toast(e.message, 'error');
     } finally {
       setPplBusy(false);
     }
-  }), [pplCandidates, toast, askNotes]);
+  }), [pplCandidates, toast, askNotes, podatPortalem]);
 
   /**
    * Zásilkovna: založit zásilky a stáhnout štítky.
@@ -630,7 +652,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   const exportBalikovna = useCallback(() => askNotes('balikovna', 'Balíkovnu', async (approved: ApprovedNote[]) => {
     setBalBusy(true);
     try {
-      const out = await api.balikovna.export(pplCandidates, approved);
+      const out = await api.balikovna.export(pplCandidates, approved, false);
       if (!out.file) {
         toast(out.skipped.length > 0
           ? `Ve výběru není žádná zásilka Balíkovny (${out.skipped.length} objednávek jede jinak).`
@@ -642,14 +664,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       if (approved.length > 0) {
         toast('Sloupec „Poznámka" je v souboru navíc — musí být i v konfiguraci importu.', 'info');
       }
-      /*
-       * Okno zůstane otevřené a čeká: než se člověk přihlásí a proklikne
-       * k importu, může to trvat minuty. Jakmile se políčko na soubor
-       * objeví, aplikace do něj soubor vloží sama.
-       */
-      toast('Otevírám Podání Online — přihlas se a jdi na import, soubor tam vložím.', 'info');
-      const opened = await api.balikovna.openImport(out.file);
-      toast(opened.note, opened.filled ? 'info' : 'error');
+      await podatPortalem('cposta', out.file, pplCandidates.filter(c => !out.skipped.some(s => s.code === c)));
     } catch (e: any) {
       toast(e.message, 'error');
     } finally {

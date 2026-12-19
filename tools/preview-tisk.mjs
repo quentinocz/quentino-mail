@@ -165,6 +165,7 @@ await page.waitForTimeout(400);
 say('okno tiskárny se čtyřmi způsoby', await page.locator('.tk-rezim').count() === 4);
 say('vybraná štítková tiskárna', (await page.locator('.tk-modal select').first().inputValue()) === 'VEVOR_Y428BT');
 say('po zabalení rovnou štítek', await page.locator('.tk-auto input').isChecked());
+say('podání PPL a Balíkovny na pozadí', await page.locator('.tk-postup').count() === 2);
 say('poslední tisky s chybou', await page.locator('.tk-uloha.chyba').count() === 1);
 await snap('80-tiskarna');
 await page.evaluate(() => { window.__calls = []; });

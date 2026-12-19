@@ -389,7 +389,7 @@ export async function openPplLabels(): Promise<boolean> {
 }
 
 /** Volba uložené úlohy v rozbalovacím seznamu; stránka se pak sama znovu načte. */
-async function pick(win: BrowserWindow, mapping: string): Promise<void> {
+export async function pick(win: BrowserWindow, mapping: string): Promise<void> {
   if (!mapping) return;
   try {
     await win.webContents.executeJavaScript(`
