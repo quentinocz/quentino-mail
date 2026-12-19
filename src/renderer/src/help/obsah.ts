@@ -94,6 +94,19 @@ export const INSTAGRAM: HelpTopic = {
       ]
     },
     {
+      title: 'Hodně příspěvků najednou',
+      when: 'Doplnit texty, schválit, posunout nebo uklidit starý plán.',
+      steps: [
+        { text: 'Proužek **Doplnit texty** nahoře napíše texty všem příspěvkům, kterým některý trh chybí. '
+            + 'Co je napsané nebo upravené ručně, zůstane.', area: 'main' },
+        { text: 'Zaškrtni příspěvky u data. Nahoře se objeví lišta: [Doplnit texty], [Schválit], [O týden dál], '
+            + '[Přeplánovat] (na nejbližší volné dny podle plánu) a [Smazat].', area: 'main' },
+        { text: 'Co mělo vyjít a nevyšlo: [Přeplánovat], [Vyšlo jinak] (vydal jsi ho ručně), nebo smazat. '
+            + 'Po třech dnech se přesune mezi **Propadlé** a přestane se připomínat.', area: 'main' },
+        { text: '[Kalendář] ukáže měsíc v mřížce — příspěvek přetáhni na jiný den, čas zůstane.', area: 'main' }
+      ]
+    },
+    {
       title: 'Přenést příspěvek na další trhy',
       steps: [
         { text: 'V [Feed] jsou příspěvky z hlavního účtu. Filtr **Chybí trhy** ukáže, co ještě jinde nevyšlo.', area: 'side' },
@@ -113,7 +126,8 @@ export const INSTAGRAM: HelpTopic = {
   tips: [
     'Hlas značky, trhy a hashtagy se nastavují v [Značka a trhy] — AI se jimi řídí u všech popisků.',
     'Účty se připojují v [Účty a připojení]; když tam svítí upozornění, chybí oprávnění.',
-    'Na vykreslení videa je potřeba ffmpeg.'
+    'Na vykreslení videa je potřeba ffmpeg.',
+    'Zavřená připomínka v hlavním okně se nevrátí, dokud se u příspěvku nezmění termín.'
   ]
 };
 

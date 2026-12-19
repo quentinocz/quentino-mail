@@ -6,7 +6,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -1379,6 +1379,11 @@ export const api = {
     planSwap: (a: number, b: number) => call<void>('ig:planSwap', a, b),
     approve: (id: number, on: boolean) => call<IgPost | null>('ig:approve', id, on),
     alerts: () => call<IgAlert[]>('ig:alerts'),
+    skrytAlerty: (items: { postId: number; kind: string; at: string }[]) => call<void>('ig:skrytAlerty', items),
+    hromadne: (ids: number[], akce: 'preplanovat' | 'posunout' | 'schvalit' | 'vyslo' | 'smazat', arg?: { at?: string; dny?: number }) =>
+      call<IgHromadne>('ig:hromadne', ids, akce, arg ?? {}),
+    doplnTexty: (ids: number[]) => call<IgHromadne>('ig:doplnTexty', ids),
+    volneTerminy: (kolik: number) => call<string[]>('ig:volneTerminy', kolik),
 
     jobs: () => call<IgJob[]>('ig:jobs'),
     cancelJob: (id: number) => call<void>('ig:cancelJob', id),

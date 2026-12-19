@@ -244,6 +244,52 @@ console.log('\nschválení a připomínky:\n');
     [store.getPost(bezFotek).planAt, store.getPost(sFotkami).planAt], [bPred, aPred]);
 }
 
+/* ---------- propadlé, zavřené připomínky, hromadné akce (19. 12.) ---------- */
+
+console.log('\npropadlé a hromadné akce:\n');
+{
+  const ted = new Date();
+  const den = 86400000;
+  const pad = n => String(n).padStart(2, '0');
+  const zaDny = n => { const d = new Date(ted.getTime() + n * den); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} 18:00`; };
+
+  /*
+   * Starý nevyšlý příspěvek vyskakoval pořád dokola (Patrik, 19. 12.).
+   * Po třech dnech je propadlý: nepřipomíná se, rozhoduje se o něm
+   * v seznamu.
+   */
+  const stary = store.createPost({ kind: 'new', brief: 'Starý', planAt: zaDny(-6), planTitle: 'Starý' });
+  const vcera = store.createPost({ kind: 'new', brief: 'Včerejší', planAt: zaDny(-1), planTitle: 'Včerejší' });
+  let al = ig.planAlerts(ted);
+  check('propadlý se nepřipomíná', al.some(a => a.postId === stary), false);
+  check('včerejší ano', al.find(a => a.postId === vcera)?.kind, 'late');
+
+  ig.skrytAlerty([{ postId: vcera, kind: 'late', at: zaDny(-1) }]);
+  check('zavřená připomínka se nevrátí', ig.planAlerts(ted).some(a => a.postId === vcera), false);
+  check('ani po další změně v plánu', (ig.movePlan(stary, zaDny(-5)), ig.planAlerts(ted).some(a => a.postId === vcera)), false);
+
+  const r = ig.hromadne([vcera], 'preplanovat');
+  const novy = store.getPost(vcera).planAt;
+  ok('přeplánovat dá budoucí termín', r.hotovo === 1 && novy > zaDny(0).slice(0, 10), novy);
+  ok('v hodinu z nastavení plánu', /\d{2}:00$/.test(novy), novy);
+  /* Po přeplánování se připomínka vrátí, až zase bude co připomínat */
+  check('skrytí platí jen pro starý termín', store.getPost(vcera).alertSkryto, `late@${zaDny(-1)}`);
+
+  const pred = store.getPost(stary).planAt;
+  ig.hromadne([stary], 'posunout', { dny: 7 });
+  const po = store.getPost(stary).planAt;
+  check('o týden dál', Math.round((new Date(po.replace(' ', 'T')) - new Date(pred.replace(' ', 'T'))) / den), 7);
+
+  const s = ig.hromadne([stary], 'schvalit');
+  ok('schválit bez fotky nejde a řekne proč', s.hotovo === 0 && /fotka/.test(s.chyby[0] || ''), JSON.stringify(s));
+
+  const t = ig.volneTerminy(3, ted);
+  ok('volné termíny se neopakují', new Set(t.map(x => x.slice(0, 10))).size === 3, t.join(', '));
+
+  ig.hromadne([stary, vcera], 'smazat');
+  check('hromadné smazání', [store.getPost(stary).archived ?? null, ig.listDrafts().some(p => p.id === stary || p.id === vcera)], [null, false]);
+}
+
 /* ---------- sdílení mezi zařízeními ---------- */
 
 /*

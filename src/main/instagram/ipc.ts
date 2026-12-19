@@ -109,6 +109,10 @@ export function registerIgIpc() {
   /* Odsouhlasení k publikaci a připomínky toho, co se nestíhá */
   handle('ig:approve', (id: number, on: boolean) => ig.approvePost(Number(id), !!on));
   handle('ig:alerts', () => ig.planAlerts());
+  handle('ig:skrytAlerty', (items: any[]) => ig.skrytAlerty(Array.isArray(items) ? items : []));
+  handle('ig:hromadne', (ids: number[], akce: string, arg: any) => ig.hromadne(Array.isArray(ids) ? ids : [], String(akce ?? ''), arg ?? {}));
+  handle('ig:doplnTexty', (ids: number[]) => ig.doplnTexty(Array.isArray(ids) ? ids : []));
+  handle('ig:volneTerminy', (kolik: number) => ig.volneTerminy(Math.max(1, Math.min(60, Number(kolik) || 1))));
 
   /* Fronta */
   handle('ig:jobs', () => ig.jobs());

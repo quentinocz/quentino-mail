@@ -386,6 +386,15 @@ export function touchPost(id: number): void {
     .run(new Date().toISOString(), id);
 }
 
+/**
+ * Zavřená připomínka u příspěvku. Pamatuje se **druh a termín**: když se
+ * příspěvek přeplánuje nebo mu začne chybět něco jiného, připomínka se
+ * vrátí. Dřív se zavřený proužek vracel při každé změně kdekoli v plánu.
+ */
+export function skrytAlert(id: number, klic: string): void {
+  getDb().prepare('UPDATE ig_posts SET alert_skryto = ? WHERE id = ?').run(klic, id);
+}
+
 /** Přesun příspěvku na jiný den — plán se v praxi mění pořád. */
 export function setPlanAt(id: number, at: string): void {
   getDb().prepare('UPDATE ig_posts SET plan_at = ? WHERE id = ?').run(at, id);
@@ -542,6 +551,7 @@ export function getPost(id: number): IgPost | null {
     // podle toho pozná, že příspěvek má média i tam, kde společná nejsou.
     videoLangs: mediaLangs(id),
     reelFeed: p.reel_feed == null ? true : !!p.reel_feed,
+    alertSkryto: String(p.alert_skryto ?? ''),
     sourceCaption: src?.caption ?? '', sourcePermalink: src?.permalink ?? ''
   };
 }

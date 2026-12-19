@@ -12,7 +12,8 @@ import * as media from './media';
 import * as captions from './captions';
 import * as publisher from './publish';
 import * as oauth from './oauth';
-import type { IgOverview, IgMediaItem, IgPost, IgChannels, IgAlert } from '../../shared/types';
+import type { IgOverview, IgMediaItem, IgPost, IgChannels, IgAlert, IgHromadne } from '../../shared/types';
+import { planSetup, planDays } from './planner';
 
 export { store, media, publisher, oauth };
 export const connect = oauth.startConnect;
@@ -260,18 +261,157 @@ export function planAlerts(now = new Date()): IgAlert[] {
     const zbyva = kdy - now.getTime();
     const vyslo = one.captions.some(c => c.status === 'published');
     if (vyslo) continue;
-    const nazev = (one.brief || one.planIdea || 'Příspěvek').split('\n')[0].slice(0, 70);
+    const nazev = (one.planTitle || one.brief || one.planIdea || 'Příspěvek').split('\n')[0].slice(0, 70);
+    let kind: IgAlert['kind'] | null = null;
     if (zbyva < 0) {
-      out.push({ postId: one.id, kind: 'late', at: one.planAt, title: nazev });
+      /*
+       * Propadlý (termín minul před víc než třemi dny) se už nepřipomíná —
+       * je v Příspěvcích ve skupině „Propadlé", kde se dá přeplánovat,
+       * označit jako vyšlý jinak nebo zahodit. Proužek se starým
+       * příspěvkem dřív vyskakoval pořád dokola.
+       */
+      if (-zbyva > PROPADLE_DNY * den) continue;
+      kind = 'late';
     } else if (one.media.length === 0 && zbyva <= 3 * den) {
-      out.push({ postId: one.id, kind: 'media', at: one.planAt, title: nazev });
+      kind = 'media';
     } else if (!one.approved && zbyva <= den) {
-      out.push({ postId: one.id, kind: 'approve', at: one.planAt, title: nazev });
+      kind = 'approve';
     }
+    if (!kind) continue;
+    if (one.alertSkryto === klicAlertu(kind, one.planAt)) continue;
+    out.push({ postId: one.id, kind, at: one.planAt, title: nazev });
   }
   /* Nejnaléhavější napřed — to, co už mělo vyjít, a pak podle termínu */
   const vaha = { late: 0, media: 1, approve: 2 } as Record<string, number>;
   return out.sort((a, b) => (vaha[a.kind] - vaha[b.kind]) || a.at.localeCompare(b.at));
+}
+
+/** Po kolika dnech po termínu se nevyšlý příspěvek přestane připomínat */
+export const PROPADLE_DNY = 3;
+
+function klicAlertu(kind: string, at: string): string {
+  return `${kind}@${at}`;
+}
+
+/** Zavře připomínky — každou jen pro její druh a termín. */
+export function skrytAlerty(items: { postId: number; kind: string; at: string }[]): void {
+  for (const one of items ?? []) {
+    if (!one?.postId) continue;
+    store.skrytAlert(Number(one.postId), klicAlertu(String(one.kind), String(one.at ?? '')));
+  }
+  emit();
+}
+
+/* ---------- hromadné akce ---------- */
+
+/**
+ * Nejbližší volné termíny podle nastavení plánu (dny v týdnu a hodina),
+ * na které ještě nic naplánováno není.
+ */
+export function volneTerminy(kolik: number, now = new Date()): string[] {
+  const setup = planSetup();
+  const obsazeno = new Set(listDrafts().map(p => p.planAt.slice(0, 10)).filter(Boolean));
+  const dny = [...new Set(planDays({ ...setup, count: 60 }, now))].sort();
+  const hodina = String(setup.hour ?? 18).padStart(2, '0');
+  const out: string[] = [];
+  for (const d of dny) {
+    if (out.length >= kolik) break;
+    if (obsazeno.has(d)) continue;
+    out.push(`${d} ${hodina}:00`);
+  }
+  /* Plán je plný — zbytek se přidá za poslední termín po dnech */
+  while (out.length < kolik) {
+    const posledni = out[out.length - 1] ?? `${dny[dny.length - 1] ?? now.toISOString().slice(0, 10)} ${hodina}:00`;
+    const dalsi = new Date(posledni.slice(0, 10) + 'T12:00:00');
+    dalsi.setDate(dalsi.getDate() + 1);
+    out.push(`${dalsi.toISOString().slice(0, 10)} ${hodina}:00`);
+  }
+  return out;
+}
+
+/**
+ * Hromadná akce nad vybranými příspěvky.
+ *
+ *  - `preplanovat` — na nejbližší volné termíny podle plánu (nebo na `at`),
+ *  - `posunout` — o `dny` dní (týden dopředu je nejčastější),
+ *  - `schvalit` — co jde schválit (má fotky a text), ostatní se vyjmenuje,
+ *  - `vyslo` — vyšlo jinak (ručně v aplikaci sítě); z práce zmizí,
+ *  - `smazat`.
+ */
+export function hromadne(ids: number[], akce: string, arg: { at?: string; dny?: number } = {}): IgHromadne {
+  const list = [...new Set((ids ?? []).map(Number).filter(Boolean))];
+  const chyby: string[] = [];
+  let hotovo = 0;
+  const posts = list.map(id => store.getPost(id)).filter((p): p is IgPost => !!p);
+  const nazev = (p: IgPost) => (p.planTitle || p.brief || p.planIdea || `#${p.id}`).split('\n')[0].slice(0, 40);
+  if (akce === 'preplanovat') {
+    const terminy = arg.at ? posts.map(() => String(arg.at)) : volneTerminy(posts.length);
+    posts.forEach((p, i) => { store.setPlanAt(p.id, terminy[i]); hotovo++; });
+  } else if (akce === 'posunout') {
+    const dny = Number(arg.dny) || 7;
+    for (const p of posts) {
+      if (!p.planAt) { chyby.push(`${nazev(p)}: nemá termín`); continue; }
+      const d = new Date(p.planAt.replace(' ', 'T'));
+      d.setDate(d.getDate() + dny);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      store.setPlanAt(p.id, `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${p.planAt.slice(11, 16) || '18:00'}`);
+      hotovo++;
+    }
+  } else if (akce === 'schvalit') {
+    for (const p of posts) {
+      if (p.approved) continue;
+      if (!p.media.length) { chyby.push(`${nazev(p)}: chybí fotka`); continue; }
+      if (p.captions.every(c => !c.text.trim())) { chyby.push(`${nazev(p)}: chybí text`); continue; }
+      store.setApproved(p.id, true);
+      hotovo++;
+    }
+  } else if (akce === 'vyslo' || akce === 'smazat') {
+    for (const p of posts) { store.deletePost(p.id); hotovo++; }
+  } else {
+    throw new Error(`Neznámá akce: ${akce}`);
+  }
+  emit();
+  return { hotovo, chyby };
+}
+
+/**
+ * Doplní texty jedním kliknutím.
+ *
+ * Pro každý vybraný příspěvek vygeneruje texty **jen pro trhy, kde text
+ * chybí** — co už je napsané nebo ručně upravené, zůstane. Postup se hlásí
+ * po příspěvcích (`ig:doplnKrok`), ať je vidět, že to jede.
+ */
+export async function doplnTexty(ids: number[]): Promise<IgHromadne> {
+  const trhy = store.listMarkets().filter(m => m.enabled).map(m => m.lang);
+  if (!trhy.length) throw new Error('Žádný trh není zapnutý — zapni ho v Účtech.');
+  const list = [...new Set((ids ?? []).map(Number).filter(Boolean))];
+  const chyby: string[] = [];
+  let hotovo = 0;
+  for (let i = 0; i < list.length; i++) {
+    const p = store.getPost(list[i]);
+    if (!p) continue;
+    const chybi = trhy.filter(l => !p.captions.some(c => c.lang === l && c.text.trim()));
+    krok({ hotovo: i, celkem: list.length, nazev: p.planTitle || p.planIdea || '' });
+    if (!chybi.length) continue;
+    if (!p.brief.trim() && !p.planIdea.trim() && p.kind !== 'source') {
+      chyby.push(`${p.planTitle || `#${p.id}`}: nemá zadání`);
+      continue;
+    }
+    try {
+      if (!p.brief.trim() && p.planIdea.trim()) store.updatePost(p.id, { brief: [p.planTitle, p.planIdea].filter(Boolean).join('\n\n') });
+      await generate(p.id, chybi);
+      hotovo++;
+    } catch (e: any) {
+      chyby.push(`${p.planTitle || `#${p.id}`}: ${e?.message ?? e}`);
+    }
+  }
+  krok({ hotovo: list.length, celkem: list.length, nazev: '' });
+  emit();
+  return { hotovo, chyby };
+}
+
+function krok(payload: unknown) {
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('ig:doplnKrok', payload);
 }
 
 /**
@@ -479,6 +619,7 @@ export {
 /** Přesun příspěvku v plánu na jiný den — plán se v praxi mění pořád. */
 export function movePlan(id: number, at: string): void {
   store.setPlanAt(id, at);
+  emit();
 }
 
 export function disconnect(id: number): void {

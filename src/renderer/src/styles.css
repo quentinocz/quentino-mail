@@ -12264,3 +12264,60 @@ button.ad-seg.on { border-color: currentColor; }
   .np-stepper-item span:last-child { display: none; }
   .np-stepper-item.on span:last-child { display: inline; }
 }
+
+/* ---------- Příspěvky: výběr, propadlé, doplnit texty, kalendář (19. 12.) ---------- */
+.igd-pick { display: inline-flex; margin-bottom: 4px; cursor: pointer; }
+.igd-pick input { width: 16px; height: 16px; cursor: pointer; }
+.igd-late-akce { display: flex; flex-direction: column; gap: 5px; align-items: stretch; width: 100%; }
+.igd-late-akce .btn { justify-content: flex-start; }
+.igd-dopln, .igd-hromadne {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 9px 12px; border-radius: 11px; border: 1px solid var(--border); background: var(--panel);
+}
+.igd-dopln { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
+.igd-dopln > svg { color: var(--accent); }
+.igd-hromadne {
+  position: sticky; top: 0; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.08);
+  border-color: var(--accent);
+}
+.igd-propadle .ig-plan-week-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--warn); }
+.igd-propadle .igd-card { opacity: .92; border-left-color: var(--warn); }
+.igd-pohled button { display: inline-flex; align-items: center; gap: 5px; }
+
+.igk { border: 1px solid var(--border); border-radius: 12px; background: var(--panel); padding: 10px; }
+.igk-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.igk-head b { font-size: 15px; text-transform: capitalize; min-width: 130px; text-align: center; }
+.igk-legenda { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-2); }
+.igk-tecka { display: inline-flex; align-items: center; gap: 4px; }
+.igk-tecka::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--igk-c); }
+.igk-mrizka { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.igk-dow { font-size: 11px; color: var(--text-3); text-align: center; padding: 2px 0; }
+.igk-den {
+  min-height: 92px; border: 1px solid var(--border); border-radius: 8px; padding: 4px;
+  display: flex; flex-direction: column; gap: 3px; min-width: 0; background: var(--bg);
+}
+.igk-den.mimo { opacity: .45; }
+.igk-den.dnes { border-color: var(--accent); }
+.igk-den.nad { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.igk-cislo { font-size: 11px; color: var(--text-2); }
+.igk-den.dnes .igk-cislo { color: var(--accent); font-weight: 700; }
+.igk-prispevek {
+  --igk-c: var(--text-3);
+  display: block; width: 100%; text-align: left; font: inherit; font-size: 11.5px; line-height: 1.3;
+  padding: 3px 5px; border-radius: 5px; border: none; cursor: grab;
+  background: var(--panel); border-left: 3px solid var(--igk-c);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text);
+}
+.igk-prispevek:hover { background: var(--accent-soft); }
+.igk-cas { color: var(--text-3); margin-right: 4px; }
+.igk-prispevek.propadly { text-decoration: line-through; opacity: .7; }
+.igk-prispevek.fotky, .igk-tecka.fotky { --igk-c: var(--warn); }
+.igk-prispevek.texty, .igk-tecka.texty { --igk-c: #3b82f6; }
+.igk-prispevek.schvalit, .igk-tecka.schvalit { --igk-c: var(--accent); }
+.igk-prispevek.hotove, .igk-tecka.hotove { --igk-c: var(--ok); }
+@media (max-width: 700px) {
+  .igk-den { min-height: 64px; }
+  .igk-prispevek { font-size: 10.5px; padding: 2px 3px; }
+  .igk-cas { display: none; }
+  .igd-hromadne .btn { padding: 5px 8px; }
+}

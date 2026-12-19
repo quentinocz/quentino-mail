@@ -13,8 +13,10 @@ import Icon from './Icon';
  *
  * Vypadá a chová se stejně jako nabídka rozdělané práce z telefonu: je to
  * totéž sdělení („něco na tebe čeká") a učit se dvě podoby téhož by bylo
- * zbytečné. Vnucovat se nesmí — zavřít jde bez otevření a vrátí se, až se
- * plán změní nebo se aplikace spustí znovu.
+ * zbytečné. Vnucovat se nesmí — zavřít jde bez otevření a zavřená
+ * připomínka se nevrátí, dokud se u příspěvku nezmění termín nebo to, co
+ * mu chybí. Co je po termínu víc než tři dny, se nepřipomíná vůbec — je
+ * v Příspěvcích mezi propadlými.
  */
 export default function IgAlertBar({ hidden, onOpen }: {
   /** Když jsou sociální sítě otevřené, není co připomínat */
@@ -31,7 +33,7 @@ export default function IgAlertBar({ hidden, onOpen }: {
        * Nová připomínka zavřený proužek zase otevře. Kdo si ho zavřel,
        * odbyl si tím to, co v něm tehdy bylo — ne všechno, co kdy přijde.
        */
-      setClosed(prev => (prev && (list ?? []).length > 0 ? prev : false));
+      setClosed(false);
     }).catch(() => {});
   }, []);
 
@@ -53,6 +55,18 @@ export default function IgAlertBar({ hidden, onOpen }: {
   if (!one || hidden || closed) return null;
 
   const kolik = alerts.length;
+  /*
+   * Zavření si aplikace pamatuje u každého příspěvku zvlášť (druh a termín).
+   * Dřív se proužek vracel při každé změně v plánu i po spuštění — a
+   * starý nevyšlý příspěvek vyskakoval pořád dokola.
+   */
+  const zavri = () => {
+    setClosed(true);
+    void api.ig.skrytAlerty(alerts.map(a => ({ postId: a.postId, kind: a.kind, at: a.at }))).catch(() => {});
+  };
+  const preplanuj = async () => {
+    try { await api.ig.hromadne([one.postId], 'preplanovat'); } catch { /* proužek zůstane */ }
+  };
   const text = one.kind === 'late'
     ? `„${one.title}" měl vyjít ${kdy(one.at)} a nevyšel`
     : one.kind === 'media'
@@ -68,9 +82,14 @@ export default function IgAlertBar({ hidden, onOpen }: {
         {text}
         {kolik > 1 && <span className="ig-alert-more"> · a další {kolik - 1}</span>}
       </span>
+      {one.kind === 'late' && (
+        <button className="btn ghost" onClick={() => void preplanuj()} data-tip="Na nejbližší volný den podle plánu">
+          Přeplánovat
+        </button>
+      )}
       <button className="btn ghost" onClick={onOpen}>Otevřít</button>
-      <button className="icon-btn" onClick={() => setClosed(true)}
-        data-tip="Skrýt do příští změny" aria-label="Skrýt">
+      <button className="icon-btn" onClick={zavri}
+        data-tip="Nepřipomínat — vrátí se, jen když se změní termín" aria-label="Skrýt">
         <Icon name="x" size={13} />
       </button>
     </div>

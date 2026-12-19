@@ -1709,9 +1709,22 @@
           planIdea: 'Ruce zapínající klipy', planCode: '',
           approved: false, approvedAt: '',
           media: [{ id: 4, path: '/fotky/sle.jpg', mime: 'image/jpeg', isVideo: false }],
-          captions: [popisek(7031, 'CS', 'Šle k obleku: šířka rozhoduje víc než barva.')] }
+          captions: [popisek(7031, 'CS', 'Šle k obleku: šířka rozhoduje víc než barva.')] },
+        /* Propadlý: termín minul před týdnem — patří mezi propadlé, ne do proužku */
+        { id: 704, kind: 'new', sourcePostId: null,
+          brief: 'Vánoční dárek do 500 Kč.',
+          mediaNote: '', createdAt: new Date(ted - 20 * den).toISOString(),
+          planAt: kdy(-7, 18), planKind: 'sezona', origin: 'ai',
+          planTitle: 'Vánoční dárek do 500 Kč',
+          planIdea: 'Krabička s kapesníčkem pod stromkem', planCode: '',
+          approved: false, approvedAt: '',
+          media: [],
+          captions: [] }
       ];
     })(),
+    'ig:hromadne': { hotovo: 1, chyby: [] },
+    'ig:doplnTexty': { hotovo: 2, chyby: [] },
+    'ig:skrytAlerty': null,
     'ig:alerts': (function () {
       var den = 86400000;
       var ted = Date.now();

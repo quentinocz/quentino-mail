@@ -1693,6 +1693,14 @@ export interface IgPost {
   reelFeed?: boolean;
   sourceCaption?: string;
   sourcePermalink?: string;
+  /** Zavřená připomínka `druh@termín` */
+  alertSkryto?: string;
+}
+
+/** Výsledek hromadné akce nad příspěvky */
+export interface IgHromadne {
+  hotovo: number;
+  chyby: string[];
 }
 
 /**

@@ -676,6 +676,7 @@ const DESKTOP_ONLY = [
    * v plánu je.
    */
   'ig:proposeOne', 'ig:acceptOne', 'ig:planSwap', 'ig:approve', 'ig:alerts',
+  'ig:skrytAlerty', 'ig:hromadne', 'ig:doplnTexty', 'ig:volneTerminy',
   /*
    * Kde jsou uložená hesla. Na telefonu se na nic takového přepínat
    * nedá — iOS má klíčenku vázanou na aplikaci, ne na podpis sestavení,

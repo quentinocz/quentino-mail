@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { IgAlert, IgOverview, IgPlanProposal, IgPlanSetup, IgPost } from '@shared/types';
+import type { IgAlert, IgHromadne, IgOverview, IgPlanProposal, IgPlanSetup, IgPost } from '@shared/types';
 import { api } from '../../api';
 import { useToast } from '../../toast';
 import Icon from '../Icon';
@@ -89,6 +89,18 @@ function Nahled({ file, video }: { file: string; video: boolean }) {
 
 type Filtr = 'vse' | 'fotky' | 'texty' | 'schvalit' | 'hotove';
 
+/** Po kolika dnech po termínu je nevyšlý příspěvek „propadlý" (stejně jako v hlavním procesu) */
+const PROPADLE_DNY = 3;
+const propadly = (p: IgPost) => {
+  if (!p.planAt) return false;
+  const t = new Date(p.planAt.replace(' ', 'T')).getTime();
+  return Number.isFinite(t) && Date.now() - t > PROPADLE_DNY * 86_400_000;
+};
+
+/** Výsledek hromadné akce do jedné věty */
+const vysledek = (co: string, r: IgHromadne) => `${co}: ${r.hotovo}`
+  + (r.chyby.length ? ` · nešlo ${r.chyby.length} (${r.chyby.slice(0, 2).join('; ')}${r.chyby.length > 2 ? '…' : ''})` : '');
+
 const FILTRY: { id: Filtr; label: string; hint: string }[] = [
   { id: 'vse', label: 'Vše', hint: 'Všechno, co ještě nevyšlo' },
   { id: 'fotky', label: 'Chybí fotky', hint: 'Bez fotek se publikovat nedá' },
@@ -125,6 +137,10 @@ export default function IgPosts({ overview, onOpenPost }: {
    * německé znění až ve frontě.
    */
   const [lang, setLang] = useState('');
+  /* Vybrané příspěvky pro hromadné akce */
+  const [vyber, setVyber] = useState<Set<number>>(new Set());
+  const [pohled, setPohled] = useState<'seznam' | 'kalendar'>('seznam');
+  const [doplnKrok, setDoplnKrok] = useState<{ hotovo: number; celkem: number; nazev: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -146,6 +162,62 @@ export default function IgPosts({ overview, onOpenPost }: {
     setKrok({ hotovo: Number(data?.hotovo) || 0, celkem: Number(data?.celkem) || 0 });
     if (Array.isArray(data?.items) && data.items.length > 0) setNavrh(data.items);
   }), []);
+
+  useEffect(() => api.on('ig:doplnKrok', (d: any) => {
+    setDoplnKrok({ hotovo: Number(d?.hotovo) || 0, celkem: Number(d?.celkem) || 0, nazev: String(d?.nazev ?? '') });
+  }), []);
+
+  /* Vybrané, které mezitím zmizely (smazané, vyšlé), z výběru vypadnou */
+  useEffect(() => {
+    setVyber(v => {
+      const ids = new Set(posts.map(p => p.id));
+      const next = new Set([...v].filter(id => ids.has(id)));
+      return next.size === v.size ? v : next;
+    });
+  }, [posts]);
+
+  const prepni = (id: number) => setVyber(v => {
+    const next = new Set(v);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  /** Hromadná akce — nad výběrem, nebo nad jedním příspěvkem z jeho karty */
+  const hromadne = async (ids: number[], akce: 'preplanovat' | 'posunout' | 'schvalit' | 'vyslo' | 'smazat',
+    popis: string, arg?: { at?: string; dny?: number }) => {
+    if (!ids.length) return;
+    if (akce === 'smazat' && !window.confirm(ids.length === 1
+      ? 'Smazat příspěvek? Texty i připravené fotky k němu zmizí.'
+      : `Smazat ${ids.length} ${kusy(ids.length)}? Texty i připravené fotky k nim zmizí.`)) return;
+    setBusy(`h-${akce}`);
+    try {
+      const r = await api.ig.hromadne(ids, akce, arg);
+      if (akce === 'smazat' || akce === 'vyslo') setVyber(new Set());
+      await load();
+      toast(vysledek(popis, r), r.chyby.length ? 'error' : undefined);
+    } catch (e: any) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  /** Doplnit texty jedním kliknutím — jen trhy, kde text chybí */
+  const doplnTexty = async (ids: number[]) => {
+    if (!ids.length) return;
+    setBusy('doplnit');
+    setDoplnKrok({ hotovo: 0, celkem: ids.length, nazev: '' });
+    try {
+      const r = await api.ig.doplnTexty(ids);
+      await load();
+      toast(vysledek('Texty doplněné', r), r.chyby.length ? 'error' : undefined);
+    } catch (e: any) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy('');
+      setDoplnKrok(null);
+    }
+  };
 
   const uprav = (patch: Partial<IgPlanSetup>) => setSetup(one => (one ? { ...one, ...patch } : one));
 
@@ -264,11 +336,17 @@ export default function IgPosts({ overview, onOpenPost }: {
   };
 
   const videt = posts.filter(one => filtr === 'vse' || stav(one) === filtr);
+  const propadle = videt.filter(propadly);
+  /* Komu chybí text aspoň pro jeden trh (a má z čeho psát) — texty jdou i bez fotek */
+  const bezTextu = posts.filter(one => !propadly(one)
+    && (one.brief.trim() || one.planIdea.trim() || one.kind === 'source')
+    && trhy(one).hotovo < Math.max(1, overview.markets.filter(m => m.enabled).length));
 
   /* Seskupení po týdnech: měsíc v jednom sloupci se nedá přehlédnout */
   const tydny: { klic: string; list: IgPost[] }[] = [];
   const bezTerminu: IgPost[] = [];
   for (const one of videt) {
+    if (propadly(one)) continue;
     if (!one.planAt) { bezTerminu.push(one); continue; }
     const d = new Date(one.planAt.replace(' ', 'T'));
     const pondeli = new Date(d);
@@ -278,6 +356,8 @@ export default function IgPosts({ overview, onOpenPost }: {
     if (uz) uz.list.push(one);
     else tydny.push({ klic, list: [one] });
   }
+
+  tydny.sort((a, b) => a.klic.localeCompare(b.klic));
 
   const potiz = (post: IgPost) => alerts.find(a => a.postId === post.id) ?? null;
   const pocty = (id: Filtr) => (id === 'vse' ? posts.length : posts.filter(one => stav(one) === id).length);
@@ -305,6 +385,9 @@ export default function IgPosts({ overview, onOpenPost }: {
       >
         {/* Datum je to první, podle čeho se práce řadí — proto je velké */}
         <div className={`igd-when ${t.pozde ? 'late' : ''}`}>
+          <label className="igd-pick" data-tip="Vybrat pro hromadnou akci" onClick={e => e.stopPropagation()}>
+            <input type="checkbox" checked={vyber.has(one.id)} onChange={() => prepni(one.id)} />
+          </label>
           <b>{t.den}</b>
           <span>{t.cas}</span>
           <small>{t.za}</small>
@@ -353,12 +436,30 @@ export default function IgPosts({ overview, onOpenPost }: {
         </div>
 
         <div className="igd-side">
-          {problem && (
+          {/*
+            * Termín minul: tři cesty, ne jen výčitka. Dřív se starý příspěvek
+            * připomínal pořád dokola a nedalo se s ním nic udělat.
+            */}
+          {t.pozde && (
+            <div className="igd-late-akce">
+              <span className="igd-warn late"><Icon name="alert" size={13} /> Termín minul</span>
+              <button className="btn ghost" disabled={!!busy}
+                data-tip="Na nejbližší volný den podle plánu"
+                onClick={() => void hromadne([one.id], 'preplanovat', 'Přeplánováno')}>
+                <Icon name="clock" size={13} /> Přeplánovat
+              </button>
+              <button className="btn ghost" disabled={!!busy}
+                data-tip="Vyšlo ručně v aplikaci sítě — z práce zmizí"
+                onClick={() => void hromadne([one.id], 'vyslo', 'Označeno jako vyšlé')}>
+                <Icon name="check" size={13} /> Vyšlo jinak
+              </button>
+            </div>
+          )}
+          {problem && problem.kind !== 'late' && (
             <div className={`igd-warn ${problem.kind}`}>
               <Icon name="alert" size={13} />
               {problem.kind === 'media' && 'Chybí fotka a termín se blíží'}
               {problem.kind === 'approve' && 'Zítra má vyjít — chybí schválení'}
-              {problem.kind === 'late' && 'Termín minul, příspěvek nevyšel'}
             </div>
           )}
           <label className="igd-approve" data-tip={bezMedii
@@ -545,6 +646,58 @@ export default function IgPosts({ overview, onOpenPost }: {
       )}
 
       {/*
+        * Doplnit texty jedním kliknutím — u všech, kterým nějaký trh chybí.
+        * Ručně napsané a upravené texty zůstanou, generují se jen chybějící.
+        */}
+      {(bezTextu.length > 0 || doplnKrok) && vyber.size === 0 && (
+        <div className="igd-dopln">
+          <Icon name="sparkles" size={15} />
+          {doplnKrok ? (
+            <span>
+              Píšu texty {Math.min(doplnKrok.hotovo + 1, doplnKrok.celkem)} z {doplnKrok.celkem}
+              {doplnKrok.nazev ? ` — ${doplnKrok.nazev}` : ''}…
+            </span>
+          ) : (
+            <span><b>{bezTextu.length} {kusy(bezTextu.length)}</b> {bezTextu.length >= 2 && bezTextu.length <= 4 ? 'nemají' : 'nemá'} texty pro všechny trhy.</span>
+          )}
+          <span className="wt-spacer" />
+          <button className="btn primary" disabled={!!busy}
+            onClick={() => void doplnTexty(bezTextu.map(p => p.id))}>
+            {busy === 'doplnit' ? <span className="spinner-inline" /> : <Icon name="sparkles" size={14} />}
+            {' '}Doplnit texty
+          </button>
+        </div>
+      )}
+
+      {/* Hromadné akce nad výběrem */}
+      {vyber.size > 0 && (
+        <div className="igd-hromadne" role="toolbar">
+          <b>{vyber.size} {vyber.size === 1 ? 'vybraný' : vyber.size < 5 ? 'vybrané' : 'vybraných'}</b>
+          <button className="btn primary" disabled={!!busy} onClick={() => void doplnTexty([...vyber])}>
+            {busy === 'doplnit' ? <span className="spinner-inline" /> : <Icon name="sparkles" size={13} />} Doplnit texty
+          </button>
+          <button className="btn ghost" disabled={!!busy} onClick={() => void hromadne([...vyber], 'schvalit', 'Schváleno')}>
+            <Icon name="check" size={13} /> Schválit
+          </button>
+          <button className="btn ghost" disabled={!!busy} onClick={() => void hromadne([...vyber], 'posunout', 'Posunuto o týden', { dny: 7 })}>
+            <Icon name="chevRight" size={13} /> O týden dál
+          </button>
+          <button className="btn ghost" disabled={!!busy} onClick={() => void hromadne([...vyber], 'preplanovat', 'Přeplánováno')}
+            data-tip="Na nejbližší volné dny podle plánu">
+            <Icon name="clock" size={13} /> Přeplánovat
+          </button>
+          <button className="btn ghost danger" disabled={!!busy} onClick={() => void hromadne([...vyber], 'smazat', 'Smazáno')}>
+            <Icon name="trash" size={13} /> Smazat
+          </button>
+          <span className="wt-spacer" />
+          <button className="btn ghost" onClick={() => setVyber(new Set(videt.map(p => p.id)))}>Vybrat vše ({videt.length})</button>
+          <button className="icon-btn" onClick={() => setVyber(new Set())} aria-label="Zrušit výběr" data-tip="Zrušit výběr">
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      )}
+
+      {/*
         * Filtr podle toho, co zbývá. „Chybí fotky" je nejčastější dotaz
         * ze všech: fotí se dávkou a je potřeba vědět, ke kterým.
         */}
@@ -558,7 +711,15 @@ export default function IgPosts({ overview, onOpenPost }: {
             </button>
           ))}
           <span className="wt-spacer" />
-          {jazyky.length > 1 && (
+          <span className="ig-seg igd-pohled">
+            <button className={pohled === 'seznam' ? 'active' : ''} onClick={() => setPohled('seznam')}>
+              <Icon name="list" size={13} /> Seznam
+            </button>
+            <button className={pohled === 'kalendar' ? 'active' : ''} onClick={() => setPohled('kalendar')}>
+              <Icon name="calendar" size={13} /> Kalendář
+            </button>
+          </span>
+          {jazyky.length > 1 && pohled === 'seznam' && (
             <>
               {/* Vlastní třída, ať se přepínač jazyka neplete s filtrem */}
               <span className="desc">Text:</span>
@@ -586,7 +747,35 @@ export default function IgPosts({ overview, onOpenPost }: {
         </p>
       )}
 
-      {tydny.map(({ klic, list }) => (
+      {pohled === 'kalendar' && posts.length > 0 && (
+        <Kalendar posts={videt} stav={stav} onOpen={onOpenPost} toast={toast} />
+      )}
+
+      {/*
+        * Propadlé: termín minul před víc než třemi dny. Nepřipomínají se
+        * proužkem — tady se rozhodne, co s nimi: přeplánovat, vyšlo jinak,
+        * nebo zahodit. Všechny najednou jedním tlačítkem.
+        */}
+      {pohled === 'seznam' && propadle.length > 0 && (
+        <div className="ig-plan-week igd-propadle">
+          <div className="ig-plan-week-head">
+            Propadlé — termín minul
+            <em>{propadle.length} {kusy(propadle.length)}</em>
+            <span className="wt-spacer" />
+            <button className="btn ghost" disabled={!!busy}
+              onClick={() => void hromadne(propadle.map(p => p.id), 'preplanovat', 'Přeplánováno')}>
+              <Icon name="clock" size={13} /> Přeplánovat všechny
+            </button>
+            <button className="btn ghost danger" disabled={!!busy}
+              onClick={() => void hromadne(propadle.map(p => p.id), 'smazat', 'Zahozeno')}>
+              <Icon name="trash" size={13} /> Zahodit všechny
+            </button>
+          </div>
+          <div className="igd-list">{propadle.map(karta)}</div>
+        </div>
+      )}
+
+      {pohled === 'seznam' && tydny.map(({ klic, list }) => (
         <div key={klic} className="ig-plan-week">
           <div className="ig-plan-week-head">
             Týden od {new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' })
@@ -597,7 +786,7 @@ export default function IgPosts({ overview, onOpenPost }: {
         </div>
       ))}
 
-      {bezTerminu.length > 0 && (
+      {pohled === 'seznam' && bezTerminu.length > 0 && (
         <div className="ig-plan-week">
           <div className="ig-plan-week-head">
             Bez termínu
@@ -607,12 +796,106 @@ export default function IgPosts({ overview, onOpenPost }: {
         </div>
       )}
 
-      {tydny.length > 0 && (
+      {pohled === 'seznam' && tydny.length > 0 && (
         <p className="desc">
           Příspěvky s termínem se dají <b>přetáhnout</b> jeden na druhý — prohodí si termíny.
           Zbytek plánu zůstane, jak byl.
         </p>
       )}
+    </div>
+  );
+}
+
+/* ---------- kalendář ---------- */
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const denKlic = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+/**
+ * Měsíc v mřížce. Příspěvek se dá přetáhnout na jiný den — čas zůstane.
+ * Barva říká, co zbývá: fotky, texty, schválení, hotovo.
+ */
+function Kalendar({ posts, stav, onOpen, toast }: {
+  posts: IgPost[];
+  stav: (p: IgPost) => string;
+  onOpen: (id: number) => void;
+  toast: (text: string, kind?: any) => void;
+}) {
+  const [mesic, setMesic] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
+  const [tah, setTah] = useState<number | null>(null);
+  const [nad, setNad] = useState('');
+  const dnes = denKlic(new Date());
+
+  const start = new Date(mesic);
+  start.setDate(1 - ((mesic.getDay() + 6) % 7));
+  const dny: Date[] = [];
+  for (let i = 0; i < 42; i++) { const d = new Date(start); d.setDate(start.getDate() + i); dny.push(d); }
+  const poDnech = new Map<string, IgPost[]>();
+  for (const p of posts) {
+    if (!p.planAt) continue;
+    const k = p.planAt.slice(0, 10);
+    poDnech.set(k, [...(poDnech.get(k) ?? []), p]);
+  }
+  const bez = posts.filter(p => !p.planAt);
+
+  const pust = async (den: string) => {
+    const id = tah;
+    setTah(null); setNad('');
+    const p = posts.find(x => x.id === id);
+    if (!p) return;
+    const cas = p.planAt.slice(11, 16) || '18:00';
+    if (p.planAt.slice(0, 10) === den) return;
+    try { await api.ig.planMove(p.id, `${den} ${cas}`); }
+    catch (e: any) { toast(e.message, 'error'); }
+  };
+
+  const STAV: Record<string, string> = { fotky: 'chybí fotky', texty: 'chybí texty', schvalit: 'ke schválení', hotove: 'hotové' };
+
+  return (
+    <div className="igk">
+      <div className="igk-head">
+        <button className="icon-btn" onClick={() => setMesic(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))} aria-label="Předchozí měsíc">
+          <Icon name="chevLeft" size={16} />
+        </button>
+        <b>{mesic.toLocaleDateString('cs-CZ', { month: 'long', year: 'numeric' })}</b>
+        <button className="icon-btn" onClick={() => setMesic(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))} aria-label="Další měsíc">
+          <Icon name="chevRight" size={16} />
+        </button>
+        <button className="btn ghost" onClick={() => { const d = new Date(); setMesic(new Date(d.getFullYear(), d.getMonth(), 1)); }}>Dnes</button>
+        <span className="wt-spacer" />
+        <span className="igk-legenda">
+          {Object.entries(STAV).map(([k, v]) => <span key={k} className={`igk-tecka ${k}`}>{v}</span>)}
+        </span>
+      </div>
+      <div className="igk-mrizka">
+        {['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'].map(d => <span key={d} className="igk-dow">{d}</span>)}
+        {dny.map(d => {
+          const k = denKlic(d);
+          const list = poDnech.get(k) ?? [];
+          return (
+            <div key={k}
+              className={`igk-den ${d.getMonth() !== mesic.getMonth() ? 'mimo' : ''} ${k === dnes ? 'dnes' : ''} ${nad === k ? 'nad' : ''}`}
+              onDragOver={e => { if (tah != null) { e.preventDefault(); setNad(k); } }}
+              onDragLeave={() => setNad(n => (n === k ? '' : n))}
+              onDrop={e => { e.preventDefault(); void pust(k); }}>
+              <span className="igk-cislo">{d.getDate()}</span>
+              {list.map(p => (
+                <button key={p.id} className={`igk-prispevek ${stav(p)} ${propadly(p) ? 'propadly' : ''}`}
+                  draggable onDragStart={() => setTah(p.id)} onDragEnd={() => { setTah(null); setNad(''); }}
+                  onClick={() => onOpen(p.id)}
+                  data-tip={`${p.planAt.slice(11, 16)} · ${STAV[stav(p)] ?? ''}`}>
+                  <span className="igk-cas">{p.planAt.slice(11, 16)}</span>
+                  {(p.planTitle || p.planIdea || p.brief || 'Příspěvek').split('\n')[0]}
+                </button>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      {bez.length > 0 && (
+        <p className="desc">Bez termínu: {bez.length} {kusy(bez.length)} — v seznamu dole. Do kalendáře je dostaneš přeplánováním.</p>
+      )}
+      <p className="desc">Příspěvek přetáhni na jiný den — čas zůstane. Kliknutím se otevře.</p>
     </div>
   );
 }
