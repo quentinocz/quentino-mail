@@ -1697,6 +1697,32 @@ export interface IgPost {
   alertSkryto?: string;
 }
 
+/** Fotka k produktu pro příspěvek — z knihovny, e-shopu nebo kabiny */
+export interface IgProduktFotka {
+  kod: string;
+  zdroj: 'knihovna' | 'eshop' | 'kabina';
+  /** Soubor na disku (knihovna, kabina) */
+  soubor: string;
+  /** Adresa na e-shopu (stáhne se, až když se vybere) */
+  url: string;
+  nazev: string;
+  hlavni: boolean;
+}
+
+/** Skupina produktů pro příspěvek */
+export type IgSkupina = 'vyber' | 'novinky' | 'bestsellery' | 'lezaky' | 'kategorie';
+
+/** Výsledek kreslení obrázků k příspěvku */
+export interface IgObrazekVysledek {
+  soubory: string[];
+  chyby: string[];
+  /** Kolik stálo tohle kreslení ($) */
+  utraceno: number;
+  /** Útrata za tento měsíc a strop ($) */
+  mesic: number;
+  strop: number;
+}
+
 /** Výsledek hromadné akce nad příspěvky */
 export interface IgHromadne {
   hotovo: number;

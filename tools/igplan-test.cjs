@@ -290,6 +290,25 @@ console.log('\npropadlé a hromadné akce:\n');
   check('hromadné smazání', [store.getPost(stary).archived ?? null, ig.listDrafts().some(p => p.id === stary || p.id === vcera)], [null, false]);
 }
 
+/* ---------- obrázky pro sociální sítě (19. 12.) ---------- */
+
+console.log('\nobrázky pro sociální sítě:\n');
+{
+  const obrazky = require(path.join(DIST, 'zkusebna/obrazky.js'));
+  const pred = obrazky.utrata('kabina').usd;
+  obrazky.zapisUtratu(2, 'high', 'social');
+  check('útrata sociálních sítí se nepočítá do kabiny', obrazky.utrata('kabina').usd, pred);
+  ok('a počítá se zvlášť', obrazky.utrata('social').kusu === 2);
+  obrazky.nastavStrop(0, 'social');
+  check('vlastní strop (nula = nekreslit)', obrazky.zbyvaDoStropu('social'), 0);
+  ok('kabina tím zastavená není', obrazky.zbyvaDoStropu('kabina') > 0);
+
+  const produkty = require(path.join(DIST, 'instagram/produkty.js'));
+  const o = { sirka: 2, vyska: 6, body: new Uint8Array(2 * 6 * 4).map((_, i) => Math.floor(i / 8)) };
+  const r = produkty.__test.orezNaVysku(o, 4);
+  check('ořez na 4:5 bere střed', [r.vyska, r.body[0], r.body[r.body.length - 1]], [4, 1, 4]);
+}
+
 /* ---------- sdílení mezi zařízeními ---------- */
 
 /*

@@ -1723,6 +1723,16 @@
       ];
     })(),
     'ig:hromadne': { hotovo: 1, chyby: [] },
+    'ig:produktFotky': [
+      { kod: 'KR-120', zdroj: 'knihovna', soubor: '/k/KR-120/web/kravata-kr-120-01.webp', url: '', nazev: 'kravata-kr-120-01.webp', hlavni: true },
+      { kod: 'KR-120', zdroj: 'knihovna', soubor: '/k/KR-120/web/kravata-kr-120-02.webp', url: '', nazev: 'kravata-kr-120-02.webp', hlavni: false },
+      { kod: 'KR-120', zdroj: 'eshop', soubor: '', url: THUMBS[0], nazev: 'Kravata', hlavni: false },
+      { kod: 'KR-120', zdroj: 'kabina', soubor: '/zk/KR-120~0.png', url: '', nazev: 'KR-120 · kabina', hlavni: false }
+    ],
+    'ig:pripravFotky': ['/k/KR-120/kravata-kr-120-01.jpg'],
+    'ig:zProduktu': 701,
+    'ig:obrazkyStav': { usd: 1.4, strop: 15, kusu: 7, cena: 0.05, klic: true },
+    'ig:vytvorObrazky': { soubory: ['/ig/obrazek-1.jpg', '/ig/obrazek-2.jpg', '/ig/obrazek-3.jpg'], chyby: [], utraceno: 0.15, mesic: 1.55, strop: 15 },
     'ig:doplnTexty': { hotovo: 2, chyby: [] },
     'ig:skrytAlerty': null,
     'ig:alerts': (function () {

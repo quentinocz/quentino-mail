@@ -6,7 +6,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -71,6 +71,7 @@ declare global {
     api: {
       invoke: (channel: string, ...args: any[]) => Promise<{ ok: boolean; data?: any; error?: string }>;
       on: (channel: string, cb: (payload: any) => void) => () => void;
+      pathFor?: (file: File) => string;
     };
   }
 }
@@ -1384,6 +1385,16 @@ export const api = {
       call<IgHromadne>('ig:hromadne', ids, akce, arg ?? {}),
     doplnTexty: (ids: number[]) => call<IgHromadne>('ig:doplnTexty', ids),
     volneTerminy: (kolik: number) => call<string[]>('ig:volneTerminy', kolik),
+    /** Fotky k produktům: knihovna, e-shop, kabina */
+    produktFotky: (kody: string[]) => call<IgProduktFotka[]>('ig:produktFotky', kody),
+    /** Vybrané fotky jako soubory pro příspěvek (JPEG/PNG) */
+    pripravFotky: (polozky: IgProduktFotka[]) => call<string[]>('ig:pripravFotky', polozky),
+    /** Navrhne a založí příspěvek o produktu nebo skupině; vrací číslo příspěvku */
+    zProduktu: (q: { kody?: string[]; skupina?: IgSkupina; kategorie?: string; prani?: string }) => call<number>('ig:zProduktu', q),
+    vytvorObrazky: (q: { postId?: number | null; fotky: IgProduktFotka[]; zadani?: string; pocet?: number; format?: string }) =>
+      call<IgObrazekVysledek>('ig:vytvorObrazky', q),
+    obrazkyStav: () => call<{ usd: number; strop: number; kusu: number; cena: number; klic: boolean }>('ig:obrazkyStav'),
+    obrazkyStrop: (usd: number) => call<{ usd: number; strop: number; kusu: number; cena: number; klic: boolean }>('ig:obrazkyStrop', usd),
 
     jobs: () => call<IgJob[]>('ig:jobs'),
     cancelJob: (id: number) => call<void>('ig:cancelJob', id),
@@ -1648,5 +1659,10 @@ export const api = {
       call<boolean>('tool:goto', kind, String(id))
   },
 
-  on: (channel: string, cb: (payload: any) => void) => window.api.on(channel, cb)
+  on: (channel: string, cb: (payload: any) => void) => window.api.on(channel, cb),
+
+  /** Cesty k souborům přetaženým do okna (jen na počítači) */
+  cestySouboru: (files: FileList | File[]): string[] => [...files]
+    .map(f => window.api.pathFor?.(f) || (f as any).path || '')
+    .filter(Boolean)
 };

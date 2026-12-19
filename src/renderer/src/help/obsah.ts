@@ -94,6 +94,19 @@ export const INSTAGRAM: HelpTopic = {
       ]
     },
     {
+      title: 'Příspěvek z produktu a obrázek přes GPT',
+      when: 'Nová kolekce, novinky, nejprodávanější nebo co leží skladem.',
+      steps: [
+        { text: 'V [Příspěvky] klikni [Z produktu]. Vyber produkty, nebo skupinu: novinky, nejprodávanější, '
+            + 'ležáky, kategorie. Text navrhne model; fotky z knihovny se přidají samy.', area: 'main' },
+        { text: 'V otevřeném příspěvku u médií je **Z produktu**: fotky z knihovny, z e-shopu a z kabiny. '
+            + 'Vyber a [Přidat vybrané].', area: 'main' },
+        { text: '**Obrázek přes GPT** nakreslí 3 varianty scény s výrobkem z vybraných fotek. Cena je vidět '
+            + 'předem; sociální sítě mají vlastní měsíční strop, oddělený od kabiny.', area: 'main' },
+        { text: 'U varianty, která se líbí, [Přidat k příspěvku].', area: 'main' }
+      ]
+    },
+    {
       title: 'Hodně příspěvků najednou',
       when: 'Doplnit texty, schválit, posunout nebo uklidit starý plán.',
       steps: [

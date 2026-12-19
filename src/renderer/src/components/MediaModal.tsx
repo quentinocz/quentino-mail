@@ -142,7 +142,7 @@ export default function MediaModal({ onClose }: { onClose: () => void }) {
   /** Přetažení do okna — prohlížeč dá jen cestu, zbytek zjistí hlavní proces. */
   const onDrop = async (e: React.DragEvent) => {
     e.preventDefault();
-    const paths = [...e.dataTransfer.files].map(f => (f as any).path).filter(Boolean);
+    const paths = api.cestySouboru(e.dataTransfer.files);
     if (paths.length === 0) return;
     try {
       await load(await api.media.add(paths));

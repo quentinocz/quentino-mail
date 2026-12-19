@@ -4,6 +4,7 @@ import { api } from '../../api';
 import { useToast } from '../../toast';
 import Icon from '../Icon';
 import { captionStats, fmtDate, marketColor, toIso, useFilePreview, useThumb } from './IgShared';
+import { ProduktMedia } from './IgProdukty';
 
 interface Props {
   overview: IgOverview;
@@ -92,6 +93,18 @@ export default function IgCompose({ overview, postId, onPostId, onGoQueue, onGoV
     const picked = await api.ig.pickMedia();
     if (picked.length === 0) return;
     const next = [...files, ...picked].slice(0, 10);
+    setFiles(next);
+    if (post) {
+      const updated = await api.ig.updateDraft(post.id, { files: next });
+      setPost(updated);
+      setWarnings(await api.ig.warnings(post.id));
+    }
+  };
+
+  /** Soubory odjinud — přetažené do okna, fotky k produktu, obrázek z GPT */
+  const addFiles = async (soubory: string[]) => {
+    if (soubory.length === 0) return;
+    const next = [...files, ...soubory.filter(f => !files.includes(f))].slice(0, 10);
     setFiles(next);
     if (post) {
       const updated = await api.ig.updateDraft(post.id, { files: next });
@@ -209,7 +222,13 @@ export default function IgCompose({ overview, postId, onPostId, onGoQueue, onGoV
             </div>
           ) : (
             <>
-              <div className="ig-media-strip">
+              <div className="ig-media-strip"
+                onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+                onDrop={e => {
+                  e.preventDefault();
+                  void addFiles(api.cestySouboru(e.dataTransfer.files)
+                    .filter(f => /\.(jpe?g|png|mp4|mov|m4v)$/i.test(f)));
+                }}>
                 {files.map(f => <FileChip key={f} file={f} onRemove={() => removeFile(f)} />)}
                 <button className="ig-media-add" onClick={pickFiles}>
                   <Icon name="plus" size={18} />
@@ -217,6 +236,13 @@ export default function IgCompose({ overview, postId, onPostId, onGoQueue, onGoV
                 </button>
               </div>
               {files.length > 1 && <p className="ig-muted">Víc souborů = karusel, pořadí odpovídá výběru.</p>}
+              <p className="ig-muted">Fotky sem jde i přetáhnout. Fotku z telefonu dostaneš přes iCloud (Fotky) a [Přidat].</p>
+              {/*
+                * Fotky k produktu a obrázek přes GPT (19. 12.): z knihovny,
+                * z e-shopu a z kabiny — bez hledání po disku.
+                */}
+              <ProduktMedia postId={post?.id ?? null} planCode={post?.planCode ?? ''} zadani={brief}
+                onPridat={addFiles} />
               {/*
                 * Střih videa je tady, u médií — ne v nabídce vlevo. Je to
                 * jeden z možných způsobů, jak k příspěvku přidat obraz,

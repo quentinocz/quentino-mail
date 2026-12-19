@@ -320,7 +320,7 @@ function Produkt({ d, onZmena, onReload }: { d: FotkyDetail; onZmena: (d: FotkyD
         onDragLeave={() => setNad(null)}
         onDrop={e => {
           e.preventDefault(); setNad(null);
-          const cesty = [...e.dataTransfer.files].map(f => (f as any).path).filter(Boolean);
+          const cesty = api.cestySouboru(e.dataTransfer.files);
           if (cesty.length && role !== 'web') void pridat(role, cesty);
         }}>
         <div className="fo-pas-head">

@@ -4,6 +4,7 @@
  */
 import { ipcMain, dialog, shell, BrowserWindow } from 'electron';
 import * as ig from './index';
+import * as produkty from './produkty';
 import { callerWindow } from '../caller';
 import { mediaUrl } from '../mediafile';
 
@@ -98,17 +99,32 @@ export function registerIgIpc() {
   handle('ig:planSetup', () => ig.planSetup());
   handle('ig:savePlanSetup', (value: any) => ig.savePlanSetup(value ?? {}));
   handle('ig:planPropose', () => ig.proposeMonth());
-  handle('ig:planAccept', (items: any[]) => ig.acceptPlan(items ?? []));
+  handle('ig:planAccept', async (items: any[]) => {
+    const kolik = ig.acceptPlan(items ?? []);
+    /* Návrh zná kód produktu — nafocené fotky z knihovny se přidají rovnou */
+    await produkty.doplnFotkyZKnihovny().catch(() => 0);
+    return kolik;
+  });
   handle('ig:planned', (from: string, to: string) => ig.plannedPosts(String(from ?? ''), String(to ?? '')));
   handle('ig:planMove', (id: number, at: string) => ig.movePlan(Number(id), String(at ?? '')));
   /* Jeden příspěvek na teď — bez termínu, na vyžádání nebo podle přání */
   handle('ig:proposeOne', (wish: string) => ig.proposeOne(String(wish ?? '')));
-  handle('ig:acceptOne', (item: any) => ig.acceptOne(item ?? {}));
+  handle('ig:acceptOne', async (item: any) => {
+    const id = ig.acceptOne(item ?? {});
+    await produkty.doplnFotkyZKnihovny().catch(() => 0);
+    return id;
+  });
   /* Přehození dvou termínů tažením v seznamu rozdělaných */
   handle('ig:planSwap', (a: number, b: number) => ig.swapPlan(Number(a), Number(b)));
   /* Odsouhlasení k publikaci a připomínky toho, co se nestíhá */
   handle('ig:approve', (id: number, on: boolean) => ig.approvePost(Number(id), !!on));
   handle('ig:alerts', () => ig.planAlerts());
+  handle('ig:produktFotky', (kody: string[]) => produkty.fotkyProduktu(Array.isArray(kody) ? kody : []));
+  handle('ig:pripravFotky', (polozky: any[]) => produkty.pripravFotky(Array.isArray(polozky) ? polozky : []));
+  handle('ig:zProduktu', (q: any) => produkty.prispevekZProduktu(q ?? {}));
+  handle('ig:vytvorObrazky', (q: any) => produkty.vytvorObrazky(q ?? { fotky: [] }));
+  handle('ig:obrazkyStav', () => produkty.stavObrazku());
+  handle('ig:obrazkyStrop', (usd: number) => produkty.nastavStrop(Number(usd)));
   handle('ig:skrytAlerty', (items: any[]) => ig.skrytAlerty(Array.isArray(items) ? items : []));
   handle('ig:hromadne', (ids: number[], akce: string, arg: any) => ig.hromadne(Array.isArray(ids) ? ids : [], String(akce ?? ''), arg ?? {}));
   handle('ig:doplnTexty', (ids: number[]) => ig.doplnTexty(Array.isArray(ids) ? ids : []));

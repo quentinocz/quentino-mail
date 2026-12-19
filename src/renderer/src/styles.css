@@ -12321,3 +12321,69 @@ button.ad-seg.on { border-color: currentColor; }
   .igk-cas { display: none; }
   .igd-hromadne .btn { padding: 5px 8px; }
 }
+
+/* ---------- Příspěvky z produktů a obrázky přes GPT (19. 12.) ---------- */
+.igp-dialog { width: min(640px, calc(100vw - 32px)); }
+.igp-dialog .modal-body { display: flex; flex-direction: column; gap: 12px; }
+.igp-skupiny { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.igp-skupina {
+  display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 9px 11px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font: inherit;
+}
+.igp-skupina span { font-size: 11.5px; color: var(--text-2); }
+.igp-skupina.on { border-color: var(--accent); background: var(--accent-soft); }
+.igp-kategorie { width: 100%; }
+.igp-hledani { position: relative; flex: 1; min-width: 0; }
+.igp-cipy {
+  display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 4px 6px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--panel);
+}
+.igp-cipy input { flex: 1; min-width: 140px; border: none; outline: none; background: none; padding: 4px; }
+.igp-cip {
+  display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600;
+  background: var(--accent-soft); color: var(--accent-dark); border-radius: 999px; padding: 2px 4px 2px 9px;
+}
+.igp-cip button { border: none; background: none; cursor: pointer; color: inherit; display: inline-flex; padding: 2px; }
+.igp-hits {
+  position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); list-style: none; margin: 0; padding: 4px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+  max-height: 300px; overflow: auto;
+}
+.igp-hits button {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: none; background: none;
+  padding: 5px 6px; border-radius: 7px; cursor: pointer; font: inherit;
+}
+.igp-hits button:hover { background: var(--bg); }
+.igp-hits img, .igp-hits .igp-noimg { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--bg); flex-shrink: 0; }
+.igp-hits span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.igp-hits code { font-size: 11px; color: var(--text-2); }
+
+.igp-media { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 10px; }
+.igp-media-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.igp-media-head > b { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.igp-fotky { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.igp-fotka {
+  position: relative; aspect-ratio: 1; padding: 0; border: 2px solid transparent; border-radius: 9px;
+  overflow: hidden; background: var(--bg); cursor: pointer;
+}
+.igp-fotka img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.igp-fotka.kabina img { object-fit: contain; background: repeating-conic-gradient(#0000000d 0 25%, transparent 0 50%) 0 0 / 14px 14px; }
+.igp-fotka.on { border-color: var(--accent); }
+.igp-fotka em {
+  position: absolute; left: 4px; bottom: 4px; font-style: normal; font-size: 10px;
+  background: rgba(0,0,0,.6); color: #fff; border-radius: 4px; padding: 1px 5px;
+}
+.igp-fotka i {
+  position: absolute; right: 4px; top: 4px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center;
+}
+.igp-akce { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.igp-gpt { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg); }
+.igp-gpt-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.igp-gpt-head b { display: inline-flex; align-items: center; gap: 6px; }
+.igp-gpt-head .ig-muted { margin-left: auto; font-size: 12px; }
+.igp-strop { width: 70px; margin: 0 6px; }
+.igp-varianty { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.igp-varianta { display: flex; flex-direction: column; gap: 6px; }
+.igp-varianta img, .igp-varianta .igp-noimg { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 9px; background: var(--panel); }
+.igp-varianta .btn { justify-content: center; }

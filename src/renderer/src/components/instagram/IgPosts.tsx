@@ -4,6 +4,7 @@ import { api } from '../../api';
 import { useToast } from '../../toast';
 import Icon from '../Icon';
 import { useFilePreview, marketColor } from './IgShared';
+import { ZProduktuDialog } from './IgProdukty';
 
 /**
  * Příspěvky — plán i rozdělaná práce na jednom místě.
@@ -140,6 +141,7 @@ export default function IgPosts({ overview, onOpenPost }: {
   /* Vybrané příspěvky pro hromadné akce */
   const [vyber, setVyber] = useState<Set<number>>(new Set());
   const [pohled, setPohled] = useState<'seznam' | 'kalendar'>('seznam');
+  const [zProduktu, setZProduktu] = useState(false);
   const [doplnKrok, setDoplnKrok] = useState<{ hotovo: number; celkem: number; nazev: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -499,6 +501,10 @@ export default function IgPosts({ overview, onOpenPost }: {
           <button className="btn ghost" onClick={() => setOpenSetup(one => !one)}>
             <Icon name="sliders" size={14} /> Kolik a kdy
           </button>
+          <button className="btn ghost" onClick={() => setZProduktu(true)}
+            data-tip="Příspěvek o produktu nebo skupině — novinky, nejprodávanější, ležáky">
+            <Icon name="bag" size={14} /> Z produktu
+          </button>
           <button className="btn ghost" disabled={busy === 'jeden'}
             onClick={() => setOpenWish(one => !one)}>
             <Icon name="sparkles" size={14} /> Jeden příspěvek
@@ -513,6 +519,8 @@ export default function IgPosts({ overview, onOpenPost }: {
           </button>
         </div>
       </div>
+
+      {zProduktu && <ZProduktuDialog onClose={() => setZProduktu(false)} onOpenPost={onOpenPost} />}
 
       {busy === 'navrh' && (
         <div className="ig-plan-progress" role="status">

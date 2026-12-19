@@ -172,7 +172,7 @@ await click('.side-item', { hasText: 'Příspěvky' });
 await page.waitForTimeout(600);
 
 const pretek = async label => {
-  const n = await page.evaluate(() => [...document.querySelectorAll('.igd-card, .igd-hromadne, .igd-dopln, .igk')]
+  const n = await page.evaluate(() => [...document.querySelectorAll('.igd-card, .igd-hromadne, .igd-dopln, .igk, .igp-media, .igp-dialog')]
     .filter(el => el.scrollWidth > el.clientWidth + 1).length);
   say(`${label}: nic nepřetéká`, n === 0, String(n));
 };
@@ -207,6 +207,37 @@ await page.waitForTimeout(300);
 say('kalendář s příspěvky', await page.locator('.igk-prispevek').count() >= 2, String(await page.locator('.igk-prispevek').count()));
 await pretek('kalendář');
 await snap('72-prispevky-kalendar');
+
+/* Příspěvek z produktu */
+await click('.igd-pohled button', { hasText: 'Seznam' });
+await click('.ig-plan-actions .btn', { hasText: 'Z produktu' });
+await page.waitForTimeout(300);
+say('dialog z produktu se skupinami', await page.locator('.igp-skupina').count() === 5);
+await snap('74-z-produktu');
+await click('.igp-skupina', { hasText: 'Novinky' });
+await page.evaluate(() => { window.__calls = []; });
+await click('.igp-dialog .btn', { hasText: 'Navrhnout příspěvek' });
+await page.waitForTimeout(800);
+const zp = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'ig:zProduktu').map(c => c[1]));
+say('navrhne příspěvek o novinkách', zp.length === 1 && zp[0].skupina === 'novinky', JSON.stringify(zp));
+
+/* Otevřený příspěvek: fotky k produktu a obrázek přes GPT */
+await page.waitForTimeout(600);
+say('v příspěvku fotky k produktu', await page.locator('.igp-fotka').count() === 4, String(await page.locator('.igp-fotka').count()));
+say('titulní předvybraná', await page.locator('.igp-fotka.on').count() === 1);
+say('cena a strop u obrázku', /~0,15 \$/.test(await page.locator('.igp-gpt').innerText()) && /1,40 z 15/.test(await page.locator('.igp-gpt').innerText()),
+  (await page.locator('.igp-gpt').innerText()).replace(/\s+/g, ' '));
+await click('.igp-gpt .btn', { hasText: 'varianty' });
+await page.waitForTimeout(500);
+say('tři varianty k výběru', await page.locator('.igp-varianta').count() === 3);
+await page.evaluate(() => { window.__calls = []; });
+await page.locator('.igp-varianta .btn').first().click();
+await page.waitForTimeout(300);
+const prid = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'ig:updateDraft').map(c => c[2]?.files?.length));
+say('varianta se přidá k příspěvku', prid.length === 1, JSON.stringify(prid));
+await pretek('příspěvek z produktu');
+await page.locator('.igp-media').scrollIntoViewIfNeeded();
+await snap('75-prispevek-produkt');
 
 await page.setViewportSize({ width: 820, height: 900 });
 await page.waitForTimeout(300);

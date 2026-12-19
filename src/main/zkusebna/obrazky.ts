@@ -179,12 +179,12 @@ export function maKlic(): boolean {
  * rozhraní neříká — a kdo generuje vrstvy pro dvanáct postav, má vědět,
  * kolik to zatím stálo, ještě než mu to přijde na účet.
  */
-export function zapisUtratu(pocet = 1, kvalita?: string): void {
+export function zapisUtratu(pocet = 1, kvalita?: string, ucet: Ucet = 'kabina'): void {
   const mesic = new Date().toISOString().slice(0, 7);
-  const klicZapisu = `obrazkyUtrata:${mesic}`;
+  const klicZapisu = `${predpona(ucet)}Utrata:${mesic}`;
   const ted = cislo(klicZapisu, 0);
   setSetting(klicZapisu, String(ted + pocet * cenaObrazku(kvalita)));
-  const kusy = `obrazkyKusy:${mesic}`;
+  const kusy = `${predpona(ucet)}Kusy:${mesic}`;
   setSetting(kusy, String(cislo(kusy, 0) + pocet));
 }
 
@@ -200,14 +200,25 @@ function cislo(klic: string, vychozi: number): number {
   return Number.isFinite(ulozene) ? ulozene : vychozi;
 }
 
-export function utrata(): { mesic: string; usd: number; kusu: number; strop: number } {
+/**
+ * Čí je útrata. Obrázky pro sociální sítě mají **vlastní strop**
+ * (Patrik, 19. 12.): vyčerpaná kabina nesmí zastavit příspěvek a naopak.
+ */
+export type Ucet = 'kabina' | 'social';
+const predpona = (ucet: Ucet) => (ucet === 'social' ? 'socialObrazky' : 'obrazky');
+
+export function utrata(ucet: Ucet = 'kabina'): { mesic: string; usd: number; kusu: number; strop: number } {
   const mesic = new Date().toISOString().slice(0, 7);
   return {
     mesic,
-    usd: cislo(`obrazkyUtrata:${mesic}`, 0),
-    kusu: cislo(`obrazkyKusy:${mesic}`, 0),
-    strop: cislo('obrazkyStrop', 40)
+    usd: cislo(`${predpona(ucet)}Utrata:${mesic}`, 0),
+    kusu: cislo(`${predpona(ucet)}Kusy:${mesic}`, 0),
+    strop: cislo(`${predpona(ucet)}Strop`, ucet === 'social' ? 15 : 40)
   };
+}
+
+export function nastavStrop(usd: number, ucet: Ucet = 'kabina'): void {
+  setSetting(`${predpona(ucet)}Strop`, String(Math.max(0, Math.round(Number(usd) || 0))));
 }
 
 /**
@@ -218,8 +229,8 @@ export function utrata(): { mesic: string; usd: number; kusu: number; strop: num
  * **tvrdý**: překročit se nedá zrychlením ani opakováním, jen tím, že
  * si ho člověk v okně zvedne.
  */
-export function zbyvaDoStropu(): number {
-  const u = utrata();
+export function zbyvaDoStropu(ucet: Ucet = 'kabina'): number {
+  const u = utrata(ucet);
   return Math.max(0, u.strop - u.usd);
 }
 
@@ -267,8 +278,11 @@ const CEKAT_MS = 6 * 60_000;
 interface Pozadavek {
   pole: Record<string, string | number>;
   /** Soubory jdou jen s úpravou obrázku — pak se posílá formulář. Víc obrázků pod jedním klíčem = pole. */
-  soubory?: Record<string, { data: Buffer; jmeno: string } | { data: Buffer; jmeno: string }[]>;
+  soubory?: Record<string, Soubor | Soubor[]>;
+  /** Z čího stropu se platí — výchozí je kabina */
+  ucet?: Ucet;
 }
+interface Soubor { data: Buffer; jmeno: string; typ?: string }
 
 /** Text chyby od OpenAI rozebraný na zprávu, parametr a kód. */
 export function rozeberChybu(text: string): { zprava: string; parametr: string; kod: string } {
@@ -370,8 +384,8 @@ async function posli(cesta: string, poz: Pozadavek, pokusu = 3): Promise<Obraz> 
   let naposled = '';
   let oprav = 0;
   for (let pokus = 0; pokus < pokusu; pokus++) {
-    if (zbyvaDoStropu() <= 0) {
-      throw new Error(`Měsíční strop ${utrata().strop} $ za obrázky je vyčerpaný. Zvedni ho v okně, nebo počkej do dalšího měsíce.`);
+    if (zbyvaDoStropu(poz.ucet) <= 0) {
+      throw new Error(`Měsíční strop ${utrata(poz.ucet).strop} $ za obrázky${poz.ucet === 'social' ? ' pro sociální sítě' : ''} je vyčerpaný. Zvedni ho v okně, nebo počkej do dalšího měsíce.`);
     }
     let odpoved: Response;
     try {
@@ -381,7 +395,7 @@ async function posli(cesta: string, poz: Pozadavek, pokusu = 3): Promise<Obraz> 
         for (const [k, v] of Object.entries(poz.pole)) formular.append(k, String(v));
         for (const [k, f] of Object.entries(poz.soubory)) {
           for (const jeden of Array.isArray(f) ? f : [f]) {
-            formular.append(k, new Blob([new Uint8Array(jeden.data)], { type: 'image/png' }), jeden.jmeno);
+            formular.append(k, new Blob([new Uint8Array(jeden.data)], { type: jeden.typ ?? 'image/png' }), jeden.jmeno);
           }
         }
         body = formular;
@@ -440,7 +454,7 @@ async function posli(cesta: string, poz: Pozadavek, pokusu = 3): Promise<Obraz> 
       naposled = 'Odpověď neobsahuje obrázek.';
       break;
     }
-    zapisUtratu(1, typeof poz.pole.quality === 'string' ? poz.pole.quality : undefined);
+    zapisUtratu(1, typeof poz.pole.quality === 'string' ? poz.pole.quality : undefined, poz.ucet);
     return nactiOdpoved(Buffer.from(b64, 'base64'));
   }
   throw new Error(`Obrázek se nepodařilo nakreslit: ${naposled}${radaKChybe(naposled)}`);
@@ -633,6 +647,38 @@ export async function upravPodlePredlohy(
     soubory: { 'image[]': obrazky, mask: { data: uloz(maska), jmeno: 'maska.png' } }
   });
   return px.prevzorkuj(vysledek, vstup.sirka, vstup.vyska);
+}
+
+/**
+ * Obrázek pro sociální sítě podle fotek výrobku.
+ *
+ * Fotky jdou modelu tak, jak jsou (JPEG, PNG i WebP) — bez masky, model
+ * kreslí celou scénu a výrobek z fotek do ní věrně přenese. Bez fotek
+ * se kreslí od nuly. Platí se ze stropu pro sociální sítě.
+ */
+export async function kresliZFotek(
+  zadani: string,
+  fotky: { data: Buffer; typ: string }[],
+  rozmer: Rozmer,
+  kvalita?: string
+): Promise<Obraz> {
+  const m = model();
+  const pole: Record<string, string | number> = bezOdmitnutych({
+    model: m.id,
+    prompt: zadani,
+    size: `${rozmer.sirka}x${rozmer.vyska}`,
+    quality: kvalita ?? getSetting('obrazkyKvalita', 'high')!,
+    output_format: 'png',
+    n: 1,
+    ...(fotky.length && m.verny === 'navolbu' ? { input_fidelity: 'high' } : {})
+  }, m.id);
+  if (!fotky.length) return posli('/images/generations', { pole, ucet: 'social' });
+  const pripona = (typ: string) => (typ.includes('webp') ? 'webp' : typ.includes('jpeg') || typ.includes('jpg') ? 'jpg' : 'png');
+  return posli('/images/edits', {
+    pole,
+    ucet: 'social',
+    soubory: { 'image[]': fotky.slice(0, 8).map((f, i) => ({ data: f.data, typ: f.typ, jmeno: `vyrobek-${i + 1}.${pripona(f.typ)}` })) }
+  });
 }
 
 /* ----------------------------------------------------------- zkouška */
