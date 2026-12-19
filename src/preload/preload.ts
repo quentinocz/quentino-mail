@@ -114,7 +114,9 @@ const ALLOWED_INVOKE = [
   // Zásilky pro PPL: soubor i import do jejich administrace dělá počítač
   'ppl:setup', 'ppl:saveSetup', 'ppl:rows', 'ppl:export', 'ppl:import', 'ppl:labels',
   'packeta:setup', 'packeta:saveSetup', 'packeta:test', 'packeta:packets',
-  'packeta:create', 'packeta:labels', 'packeta:formats',
+  'packeta:create', 'packeta:labels', 'packeta:formats', 'packeta:sendPrint',
+  'tisk:nastaveni', 'tisk:ulozNastaveni', 'tisk:tiskarny', 'tisk:porty', 'tisk:zkusebni', 'tisk:bleHledej', 'tisk:bleVyber',
+  'tisk:historie', 'tisk:znovu', 'tisk:ukaz',
   'balikovna:setup', 'balikovna:saveSetup', 'balikovna:fields', 'balikovna:rows',
   'balikovna:export', 'balikovna:open', 'balikovna:import',
   // Trezor sdíleného nastavení (heslo, stav)
@@ -178,7 +180,7 @@ const ALLOWED_INVOKE = [
 const ALLOWED_EVENTS = [
   'fotky:zmena', 'fotky:zaloha', 'fotky:pripraveno',
   'sync:state', 'messages:changed', 'folders:changed', 'outbox:changed', 'products:changed',
-  'packing:progress', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
+  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
   'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok', 'modely:nove', 'zk:sync-krok', 'zk:synchronizovano',
   'articles:progress', 'articles:changed', 'articles:check',
   'media:progress', 'media:incoming', 'media:watched',

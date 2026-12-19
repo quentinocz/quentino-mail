@@ -824,6 +824,16 @@
       importUrl: 'https://klient.ppl.cz/import.aspx?loadedControl=importZasilek',
       labelsUrl: 'https://klient.ppl.cz/zasilka.aspx?loadedControl=zasilkaList', mapping: 'Upgates',
       value: 'goods' },
+    'tisk:nastaveni': { rezim: 'system', tiskarna: 'VEVOR_Y428BT', sirka: 100, vyska: 150, dpi: 300, mezera: 2, sytost: 8,
+      obratit: false, bleId: '', bleNazev: '', portNazev: '', baud: 9600, poZabaleni: true, kopie: 1 },
+    'tisk:tiskarny': [{ nazev: 'VEVOR_Y428BT', popis: 'VEVOR Y428BT', vychozi: false, stitkova: true },
+      { nazev: 'HP_LaserJet', popis: 'HP LaserJet', vychozi: true, stitkova: false }],
+    'tisk:porty': ['/dev/cu.VEVOR-Y428BT'],
+    'tisk:historie': [
+      { id: 'a1', kdy: '2026-12-19T13:05:00Z', popis: 'Zásilkovna 3×', kody: ['2612001'], soubor: '/s/a1.pdf', stitku: 3, rezim: 'system', chyba: '' },
+      { id: 'a2', kdy: '2026-12-19T12:40:00Z', popis: 'Zkušební štítek', kody: [], soubor: '/s/a2.pdf', stitku: 0, rezim: 'bluetooth', chyba: 'Tiskárna není v dosahu.' }
+    ],
+    'tisk:zkusebni': { vytisknuto: 1, soubor: '/s/t.pdf', rezim: 'system', poznamka: '' },
     'packeta:setup': { hasPassword: true, eshop: 'quentino.cz', carrier: 'Zásilkovna|Zasilkovna|Packeta',
       labelFormat: 'A6 on A4', labelOffset: 0, defaultWeight: 0.5, noteLimit: 128 },
     'balikovna:setup': { carrier: 'Balíkovna|Balikovna',

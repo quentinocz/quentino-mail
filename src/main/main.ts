@@ -241,7 +241,11 @@ function createWindow(): BrowserWindow {
     if (saveTimer) clearTimeout(saveTimer);
     saveWindowState();
   });
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    /* Skryté okno tisku štítků nesmí držet aplikaci naživu */
+    void import('./tisk').then(t => t.zavriProces()).catch(() => {});
+  });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
@@ -303,6 +307,8 @@ app.whenReady().then(() => {
   serveKabina();
   serveMedia();
   installSystemCa(); // kořeny z Keychainu ještě před prvním síťovým voláním
+  /* Bluetooth a sériový port pro tisk štítků (skryté okno #tisk) */
+  void import('./tisk').then(t => t.nastavOpravneni()).catch(() => {});
 
   /*
    * Start naostro — a hlavně nahlas.

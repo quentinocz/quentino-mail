@@ -43,7 +43,7 @@ import {
 } from './ga4';
 import { clearTrackingCache } from './ordertrack';
 import {
-  scanOrders, setItemPacked, setItemCount, setOrderDone, resetPacking, scanItem, openOrder,
+  scanOrders, setItemPacked, setItemCount, setOrderDone, labelAfterPacking, resetPacking, scanItem, openOrder,
   workingOn,
   mailForOrder
 } from './packing';
@@ -88,8 +88,9 @@ import { articleStats, articleStat } from './artstats';
 import { pplSetup, savePplSetup, pplRows, exportPpl, openPplImport, openPplLabels } from './ppl';
 import { orderNotes } from './shipexport';
 import {
-  packetaSetup, savePacketaSetup, testPacketa, packetsFor, createPackets, labelsPdf, LABEL_FORMATS
+  packetaSetup, savePacketaSetup, testPacketa, packetsFor, createPackets, labelsPdf, sendAndPrint, LABEL_FORMATS
 } from './packeta';
+import * as tisk from './tisk';
 import {
   balikovnaSetup, saveBalikovnaSetup, balikovnaRows, exportBalikovna, openBalikovna,
   openBalikovnaImport, FIELDS as BAL_FIELDS
@@ -473,7 +474,11 @@ export function registerIpc() {
   handle('notify:topic', () => makeTopic());
   handle('notify:test', (server: string, topic: string) => notifyTest(server ?? '', topic ?? ''));
   handle('notify:chatSql', (server: string, topic: string) => chatWebhookSql(server ?? '', topic ?? ''));
-  handle('packing:setDone', (dbId: number, value: boolean) => setOrderDone(dbId, !!value));
+  handle('packing:setDone', (dbId: number, value: boolean) => {
+    setOrderDone(dbId, !!value);
+    /* Štítek na pozadí — balí se dál, výsledek přijde událostí */
+    if (value) void labelAfterPacking(dbId).catch(() => {});
+  });
   handle('packing:reset', (dbId: number) => resetPacking(dbId));
 
   // Export zprávy do PDF
@@ -608,6 +613,19 @@ export function registerIpc() {
   handle('packeta:labels', (codes: string[], format?: string, offset?: number) =>
     labelsPdf(codes ?? [], format, offset));
   handle('packeta:formats', () => LABEL_FORMATS);
+  handle('packeta:sendPrint', (codes: string[], notes?: any[]) => sendAndPrint(codes ?? [], notes ?? []));
+
+  /* Tisk štítků — tiskárna, Bluetooth, historie */
+  handle('tisk:nastaveni', () => tisk.nastaveni());
+  handle('tisk:ulozNastaveni', (patch: any) => tisk.ulozNastaveni(patch ?? {}));
+  handle('tisk:tiskarny', () => tisk.tiskarny());
+  handle('tisk:porty', () => tisk.porty());
+  handle('tisk:zkusebni', () => tisk.zkusebni());
+  handle('tisk:bleHledej', () => tisk.bleHledej());
+  handle('tisk:bleVyber', (id: string) => tisk.bleVyber(String(id ?? '')));
+  handle('tisk:historie', () => tisk.posledni());
+  handle('tisk:znovu', (id: string) => tisk.znovu(String(id ?? '')));
+  handle('tisk:ukaz', (id: string) => tisk.ukazVArchivu(String(id ?? '')));
 
   /* ---------- Balíkovna (Podání Online) ---------- */
   handle('balikovna:setup', () => balikovnaSetup());

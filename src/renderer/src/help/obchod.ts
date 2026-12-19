@@ -276,14 +276,30 @@ export const PACKING: HelpTopic = {
         { text: '[Faktury] stáhne faktury k zobrazeným objednávkám do jednoho PDF k tisku.', area: 'find', target: '.pk-ship' },
         { text: '[PPL] sestaví soubor a otevře import v administraci PPL; [Štítky PPL] tě pak dovede '
             + 'k seznamu zásilek, odkud se štítky tisknou.', area: 'find', target: '.pk-ship' },
-        { text: '[Balíkovna] vloží soubor do Podání Online, [Zásilkovna] zásilky rovnou založí a stáhne arch štítků.', area: 'find', target: '.pk-ship' },
+        { text: '[Balíkovna] vloží soubor do Podání Online, [Zásilkovna] zásilky rovnou založí a štítky vytiskne '
+            + '(bez tiskárny štítků je uloží do Stažených).', area: 'find', target: '.pk-ship' },
         { text: 'Mají-li objednávky poznámku pro dopravce, aplikace se předem zeptá, **kterou** poslat — '
             + 'každou schvaluješ zvlášť.', area: 'find' }
+      ]
+    },
+    {
+      title: 'Tiskárna štítků (VEVOR přes USB nebo Bluetooth)',
+      when: 'Štítky mají vyjíždět samy, bez dialogu a ukládání souborů.',
+      steps: [
+        { text: 'V liště dopravců klikni [Tiskárna]. Přes kabel: nainstaluj ovladač VEVOR a vyber **USB (ovladač)** — '
+            + 'štítková tiskárna se předvybere sama.', area: 'find', target: '.pk-ship' },
+        { text: 'Bez kabelu (Y428BT): **Bluetooth** → [Najít tiskárnu] a vyber ji ze seznamu. Spárování se pamatuje.', area: 'find' },
+        { text: '[Zkušební štítek] ověří rozměr 100 × 150 mm, otočení a sytost. Kdyby přes Bluetooth vyšel '
+            + 'negativ, zaškrtni „Obrátit barvy".', area: 'find' },
+        { text: 'Zapni **Po zabalení rovnou štítek**: u objednávky Zásilkovnou se při [Zabaleno] založí zásilka '
+            + 'a štítek vyjede, zatímco balíš další.', area: 'find' },
+        { text: 'Poslední tisky jsou v tom samém okně — [Znovu] vytiskne štítky ještě jednou.', area: 'find' }
       ]
     }
   ],
   tips: [
     'Rozdělané balení na počítači uvidíš i na telefonu a naopak.',
+    'Arch A4 se čtyřmi štítky aplikace sama rozdělí na jednotlivé štítky 4×6; prázdná místa vynechá.',
     'Odeslání na dopravce (Odeslat, Podat) vždycky potvrzuješ ty — aplikace jen připraví soubor.',
     'Ikona se šipkou vedle faktur zahodí stažené faktury, když se po opravě adresy změnily.'
   ]

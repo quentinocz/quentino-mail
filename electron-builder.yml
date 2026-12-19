@@ -47,6 +47,9 @@ mac:
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+  # Tisk štítků přes Bluetooth (VEVOR Y428BT) — bez věty v Info.plist macOS Bluetooth nepustí
+  extendInfo:
+    NSBluetoothAlwaysUsageDescription: Aplikace tiskne štítky na tiskárnu štítků připojenou přes Bluetooth.
   # Notarizace se spustí automaticky, pokud jsou nastavené env proměnné
   # APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD a APPLE_TEAM_ID; jinak se přeskočí.
   notarize: true

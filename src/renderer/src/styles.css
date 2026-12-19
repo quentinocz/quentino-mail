@@ -12387,3 +12387,38 @@ button.ad-seg.on { border-color: currentColor; }
 .igp-varianta { display: flex; flex-direction: column; gap: 6px; }
 .igp-varianta img, .igp-varianta .igp-noimg { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 9px; background: var(--panel); }
 .igp-varianta .btn { justify-content: center; }
+
+/* ---------- Tiskárna štítků (19. 12.) ---------- */
+.tk-modal { width: min(620px, calc(100vw - 32px)); }
+.tk-modal .modal-body { display: flex; flex-direction: column; gap: 14px; }
+.tk-rezimy { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.tk-rezim {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; cursor: pointer;
+  padding: 10px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font: inherit;
+}
+.tk-rezim span { font-size: 11.5px; color: var(--text-2); line-height: 1.35; }
+.tk-rezim.on { border-color: var(--accent); background: var(--accent-soft); }
+.tk-rezim.on svg { color: var(--accent); }
+.tk-blok { display: flex; flex-direction: column; gap: 8px; }
+.tk-blok .desc { margin: 0; }
+.tk-radek { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tk-radek .desc { margin: 0; flex: 1; min-width: 180px; }
+.tk-ble { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 9px; background: var(--bg); }
+.tk-ble-dev {
+  display: flex; align-items: center; gap: 8px; text-align: left; border: 1px solid var(--border); background: var(--panel);
+  border-radius: 8px; padding: 7px 10px; cursor: pointer; font: inherit;
+}
+.tk-ble-dev:hover { border-color: var(--accent); }
+.tk-mrizka { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; align-items: end; }
+.tk-dvojice { display: flex; align-items: center; gap: 6px; }
+.tk-dvojice input { width: 70px; }
+.tk-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.45; cursor: pointer; }
+.tk-check input { margin-top: 3px; }
+.tk-auto { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); }
+.tk-historie h4 { margin: 0 0 6px; }
+.tk-uloha { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.tk-kdy { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.tk-popis { flex: 1; min-width: 0; }
+.tk-popis em { display: block; font-style: normal; font-size: 11.5px; color: var(--warn); }
+.tk-uloha.chyba .tk-popis { color: var(--warn); }
+.filter-chip.pk-tisk-ok svg { color: var(--ok); }

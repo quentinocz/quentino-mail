@@ -614,6 +614,45 @@ export function setOrderDone(messageId: number, value: boolean): void {
   save(messageId, state);
 }
 
+/** Číslo objednávky k balení (obchodní i z pošty) */
+export function orderCodeOf(messageId: number): string {
+  if (isShopId(messageId)) {
+    const row = getDb().prepare('SELECT code FROM packing_shop WHERE id = ?').get(-messageId) as any;
+    if (row?.code) return String(row.code);
+  }
+  return String(cardOf(messageId)?.orderNumber ?? '').trim();
+}
+
+/**
+ * Po zabalení rovnou štítek — na pozadí.
+ *
+ * S nastavením „Po zabalení vytisknout štítek" se u objednávky, která
+ * jede Zásilkovnou, založí zásilka a štítek vyjede z tiskárny, zatímco
+ * se balí další. Poznámka zákazníka se na štítek nedává (tu se schvaluje
+ * při hromadném odeslání) — jde tam jen obsah zásilky. Výsledek se ohlásí
+ * událostí `packing:stitek`.
+ */
+export async function labelAfterPacking(messageId: number): Promise<void> {
+  const tisk = await import('./tisk');
+  if (!tisk.nastaveni().poZabaleni || !tisk.tiskneRovnou()) return;
+  const code = orderCodeOf(messageId);
+  if (!code) return;
+  const packeta = await import('./packeta');
+  const setup = packeta.packetaSetup();
+  if (!setup.hasPassword) return;
+  const order = getDb().prepare('SELECT shipment FROM shop_orders WHERE code = ?').get(code) as any;
+  if (!order || !new RegExp(setup.carrier || 'Zásilkovna|Zasilkovna|Packeta', 'i').test(String(order.shipment ?? ''))) return;
+  try {
+    const res = await packeta.sendAndPrint([code]);
+    const zprava = res.created.length
+      ? (res.printed ? `Štítek ${code} se tiskne.` : `Zásilka ${code} založená — ${res.note || 'štítek uložen'}.`)
+      : `Zásilku ${code} se nepodařilo založit: ${res.failed[0]?.reason ?? 'neznámý důvod'}`;
+    emit('packing:stitek', { code, ok: !!res.printed, zprava });
+  } catch (e: any) {
+    emit('packing:stitek', { code, ok: false, zprava: `Štítek ${code}: ${e?.message ?? e}` });
+  }
+}
+
 /** Vynuluje odškrtání u objednávky. */
 export function resetPacking(messageId: number): void {
   if (isShopId(messageId)) {

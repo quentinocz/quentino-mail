@@ -6,7 +6,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, IgProduktFotka, IgSkupina, IgObrazekVysledek,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -35,6 +35,7 @@ import type {
   FotkaRole, FotkyPrehled, FotkyDetail, FotkyNastaveni, FotkyZaloha,
   UpdateState, ZdrojePrehled, ZdrojObjednavky, ZdrojeStav, ZdrojeNastaveni
 } from '@shared/types';
+import type { TiskNastaveni } from '@shared/tisk';
 import type {
   AdsStatus, AdsOverview, AdsCampaignRow, AdsProducts, AdsShipMethod, AdsConfig, AdsGoogleCustomer, AdsChatTurn, AdsChatReply, AdsChat, AdsChatSummary, AdsSeasons, AdsSeasonPlan, AdsMetaAccount, AdsReport,
   AdsCampaignPlan, AdsAudienceKind, AdsAudienceState,
@@ -843,8 +844,24 @@ export const api = {
     create: (codes: string[], notes: ApprovedNote[] = []) =>
       call<PacketaResult>('packeta:create', codes, notes),
     labels: (codes: string[], format?: string, offset?: number) =>
-      call<{ file: string | null; count: number; missing: string[] }>('packeta:labels', codes, format, offset),
-    formats: () => call<string[]>('packeta:formats')
+      call<{ file: string | null; count: number; missing: string[]; printed: number; note: string }>('packeta:labels', codes, format, offset),
+    formats: () => call<string[]>('packeta:formats'),
+    /** Založit zásilky a vytisknout štítky v jednom (na pozadí) */
+    sendPrint: (codes: string[], notes: ApprovedNote[] = []) =>
+      call<PacketaResult & { printed: number; file: string | null; note: string }>('packeta:sendPrint', codes, notes)
+  },
+  /** Tiskárna štítků — systémová, Bluetooth, sériový port */
+  tisk: {
+    nastaveni: () => call<TiskNastaveni>('tisk:nastaveni'),
+    ulozNastaveni: (patch: Partial<TiskNastaveni>) => call<TiskNastaveni>('tisk:ulozNastaveni', patch),
+    tiskarny: () => call<TiskTiskarna[]>('tisk:tiskarny'),
+    porty: () => call<string[]>('tisk:porty'),
+    zkusebni: () => call<TiskVysledek>('tisk:zkusebni'),
+    bleHledej: () => call<{ id: string; nazev: string; sluzba: string } | null>('tisk:bleHledej'),
+    bleVyber: (id: string) => call<void>('tisk:bleVyber', id),
+    historie: () => call<TiskUloha[]>('tisk:historie'),
+    znovu: (id: string) => call<TiskVysledek>('tisk:znovu', id),
+    ukaz: (id: string) => call<void>('tisk:ukaz', id)
   },
 
   /**

@@ -4787,3 +4787,33 @@ export interface FotkyZaloha {
   /** Kdy doběhla poslední celá záloha */
   posledni: string;
 }
+
+/* ---------- tisk štítků (19. 12.) ---------- */
+
+export interface TiskTiskarna {
+  nazev: string;
+  popis: string;
+  vychozi: boolean;
+  /** Podle jména to vypadá na štítkovou tiskárnu */
+  stitkova: boolean;
+}
+
+export interface TiskVysledek {
+  vytisknuto: number;
+  /** PDF (v archivu, nebo ve Stažených v režimu „jen PDF") */
+  soubor: string;
+  rezim: string;
+  poznamka: string;
+}
+
+/** Jedna tisková úloha v historii — dá se vytisknout znovu */
+export interface TiskUloha {
+  id: string;
+  kdy: string;
+  popis: string;
+  kody: string[];
+  soubor: string;
+  stitku: number;
+  rezim: string;
+  chyba: string;
+}

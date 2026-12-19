@@ -315,25 +315,28 @@ export async function createPackets(
 }
 
 /**
- * Štítky k založeným zásilkám jako jeden PDF.
+ * Štítky k založeným zásilkám — rovnou na tiskárnu štítků.
  *
- * Zásilkovna umí vrátit štítky ke všem zásilkám najednou, takže se nic
- * neslučuje — přijde jeden hotový arch. `offset` přeskočí štítky, které jsou
- * z archu už odlepené; bez něj by se na načatý arch tisklo do prázdna.
+ * Zásilkovna vrátí štítky ke všem zásilkám najednou. S nastavenou
+ * tiskárnou štítků (Balení → Tiskárna) se pošlou rovnou do ní ve formátu
+ * A6 na A6, bez dialogu; jinak se arch uloží do Stažených. `offset`
+ * přeskočí štítky na načatém archu A4.
  */
 export async function labelsPdf(codes: string[], format?: string, offset?: number):
-  Promise<{ file: string | null; count: number; missing: string[] }> {
+  Promise<{ file: string | null; count: number; missing: string[]; printed: number; note: string }> {
   const setup = packetaSetup();
   const pass = password();
   const packets = packetsFor(codes).filter(one => one.packetId);
   const missing = codes.filter(code => !packets.some(one => one.code === code));
-  if (packets.length === 0) return { file: null, count: 0, missing };
+  if (packets.length === 0) return { file: null, count: 0, missing, printed: 0, note: '' };
 
+  const tisk = await import('./tisk');
+  const rovnou = tisk.tiskneRovnou();
   const ids = packets.map(one => `<id>${esc(one.packetId)}</id>`).join('');
   const answer = await call('packetsLabelsPdf',
     `<apiPassword>${esc(pass)}</apiPassword><packetIds>${ids}</packetIds>`
-    + `<format>${esc(format || setup.labelFormat)}</format>`
-    + `<offset>${Math.max(0, Number(offset ?? setup.labelOffset) || 0)}</offset>`);
+    + `<format>${esc(rovnou ? 'A6 on A6' : (format || setup.labelFormat))}</format>`
+    + `<offset>${rovnou ? 0 : Math.max(0, Number(offset ?? setup.labelOffset) || 0)}</offset>`);
 
   const base64 = pick(answer, 'result');
   if (!base64) throw new Error('Zásilkovna štítky nevrátila.');
@@ -341,15 +344,19 @@ export async function labelsPdf(codes: string[], format?: string, offset?: numbe
   if (pdf.subarray(0, 4).toString('latin1') !== '%PDF') {
     throw new Error('To, co přišlo místo štítků, není PDF.');
   }
+  const out = await tisk.vytiskni(pdf, `Zásilkovna ${packets.length}×`, packets.map(p => p.code));
+  return { file: out.soubor, count: packets.length, missing, printed: out.vytisknuto, note: out.poznamka };
+}
 
-  const stamp = new Date().toISOString().slice(0, 10);
-  const res = await dialog.showSaveDialog(callerWindow()!, {
-    defaultPath: path.join(app.getPath('downloads'), `stitky-zasilkovna-${stamp}.pdf`),
-    filters: [{ name: 'PDF', extensions: ['pdf'] }]
-  });
-  if (res.canceled || !res.filePath) return { file: null, count: packets.length, missing };
-  fs.writeFileSync(res.filePath, pdf);
-  return { file: res.filePath, count: packets.length, missing };
+/**
+ * Založit zásilky a vytisknout štítky v jednom — na pozadí.
+ */
+export async function sendAndPrint(codes: string[], notes: { code: string; text: string }[] = []):
+  Promise<PacketaResult & { printed: number; file: string | null; note: string }> {
+  const res = await createPackets(codes, notes);
+  if (!res.created.length) return { ...res, printed: 0, file: null, note: '' };
+  const labels = await labelsPdf(res.created.map(one => one.code));
+  return { ...res, printed: labels.printed, file: labels.file, note: labels.note };
 }
 
 /** Ověření hesla — nejlevnější dotaz, jaký API má. */

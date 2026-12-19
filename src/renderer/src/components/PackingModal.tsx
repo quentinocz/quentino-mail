@@ -5,6 +5,7 @@ import type {
 import { api } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
+import TiskarnaStitku from './TiskarnaStitku';
 import HelpButton from './HelpPanel';
 import CallContact from './CallContact';
 import ZdrojObjednavky from './ZdrojObjednavky';
@@ -583,6 +584,16 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
    * objednávky by byly dva balíky.
    */
   const [zasBusy, setZasBusy] = useState(false);
+  /* Tiskárna štítků: nastavení a jestli se tiskne rovnou */
+  const [tiskarna, setTiskarna] = useState(false);
+  const [tiskRovnou, setTiskRovnou] = useState(false);
+  const nactiTisk = useCallback(() => {
+    api.tisk.nastaveni().then(n => setTiskRovnou(n.rezim === 'system' ? !!n.tiskarna
+      : n.rezim === 'bluetooth' ? !!n.bleId : n.rezim === 'serial' ? !!n.portNazev : false)).catch(() => {});
+  }, []);
+  useEffect(() => { nactiTisk(); }, [nactiTisk]);
+  /* Štítek po zabalení přichází na pozadí — výsledek jen jako hláška */
+  useEffect(() => api.on('packing:stitek', (d: any) => toast(String(d?.zprava ?? ''), d?.ok ? undefined : 'error')), [toast]);
 
   const sendPacketa = useCallback(() => askNotes('packeta', 'Zásilkovnu', async (approved: ApprovedNote[]) => {
     setZasBusy(true);
@@ -594,10 +605,10 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
           : 'Ve výběru není žádná zásilka pro Zásilkovnu.', 'error');
         return;
       }
-      toast(`Založeno ${out.created.length} zásilek${out.failed.length ? `, ${out.failed.length} ne` : ''}. Stahuji štítky…`);
+      toast(`Založeno ${out.created.length} zásilek${out.failed.length ? `, ${out.failed.length} ne` : ''}. ${tiskRovnou ? 'Tisknu štítky…' : 'Stahuji štítky…'}`);
       const labels = await api.packeta.labels(out.created.map(one => one.code));
-      if (labels.file) toast(`Štítky uložené (${labels.count} ks) — ${labels.file}`);
-      else toast('Uložení štítků zrušeno.', 'info');
+      if (labels.printed) toast(`Štítky se tisknou (${labels.printed} ks).`);
+      else if (labels.file) toast(`${labels.note || 'Štítky uložené'} — ${labels.file}`);
       if (out.failed.length > 0) {
         toast(`Nepovedlo se: ${out.failed.map(one => `${one.code} — ${one.reason}`).join(' · ')}`, 'error');
       }
@@ -606,7 +617,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     } finally {
       setZasBusy(false);
     }
-  }), [pplCandidates, toast, askNotes]);
+  }), [pplCandidates, toast, askNotes, tiskRovnou]);
 
   /**
    * Balíkovna přes Podání Online.
@@ -1122,6 +1133,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   return (
     <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       {notesDialog}
+      {tiskarna && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
       {/* Na telefonu je vidět vždy jen jedna část — seznam, nebo rozepsaná objednávka */}
       <div className={`modal pk-modal pk-${size}`} data-pane={selected ? 'detail' : 'list'}
         data-scan={panelH ? 'on' : undefined}
@@ -1324,10 +1336,16 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
               {/* Zásilkovna má API: zásilka se založí rovnou a štítek přijde jako arch */}
               <button className="filter-chip" disabled={zasBusy || pplCandidates.length === 0}
                 onClick={() => void sendPacketa()}
-                data-tip="Založí zásilky u Zásilkovny a stáhne arch se štítky">
+                data-tip={tiskRovnou ? 'Založí zásilky u Zásilkovny a štítky rovnou vytiskne' : 'Založí zásilky u Zásilkovny a uloží štítky do Stažených'}>
                 {zasBusy
                   ? <><span className="spinner-inline" /> zakládám…</>
                   : <><Icon name="bag" size={12} /> Zásilkovna</>}
+              </button>
+
+              {/* Tiskárna štítků: kam štítky jdou (USB, Bluetooth, PDF) */}
+              <button className={`filter-chip ${tiskRovnou ? 'pk-tisk-ok' : ''}`} onClick={() => setTiskarna(true)}
+                data-tip={tiskRovnou ? 'Štítky jdou rovnou na tiskárnu — nastavení, zkušební štítek, tisk znovu' : 'Nastavit tiskárnu štítků (VEVOR přes USB nebo Bluetooth)'}>
+                <Icon name="printer" size={12} /> Tiskárna{tiskRovnou ? '' : '…'}
               </button>
             </div>
           )}
