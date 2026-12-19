@@ -4850,3 +4850,29 @@ export interface PostupVysledek {
   poznamka: string;
   stitku: number;
 }
+
+/* ---------- PPL API (CPL) ---------- */
+
+/** Kódy produktů PPL podle druhu zásilky */
+export interface PplApiProdukty {
+  adresa: string; adresaDobirka: string;
+  vydejna: string; vydejnaDobirka: string;
+  zahranici: string; zahraniciDobirka: string;
+  zahraniciVydejna: string; zahraniciVydejnaDobirka: string;
+}
+
+export interface PplApiZasilka {
+  code: string;
+  shipmentNumber: string;
+  batchId: string;
+  labelUrl: string;
+  at: string;
+}
+
+export interface PplApiVysledek {
+  created: PplApiZasilka[];
+  failed: { code: string; reason: string }[];
+  printed: number;
+  file: string | null;
+  note: string;
+}

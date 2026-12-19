@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AccountPublic, AccountConfig, Settings, CategoryRule, Category, KnowledgeDoc, Person, FeedStatus, MailLang,
   OrderFeed, OrderFeedStatus, OrderStats, LiveStatus, ShorthandRow, ShorthandView, Ga4Config,
-  PplSetup, PacketaSetup, InvoiceSetup, BalikovnaSetup, PortalLogin } from '@shared/types';
+  PplSetup, PacketaSetup, InvoiceSetup, BalikovnaSetup, PortalLogin, PplApiProdukty } from '@shared/types';
 import { CATEGORY_LABELS } from '@shared/types';
 import { api } from '../api';
+import type { PplApiNastaveni } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
 import ModelyAi from './ModelyAi';
@@ -1391,16 +1392,24 @@ function OrderFeedsField() {
  * s krabicemi: faktury k tisku, zásilky pro PPL a zásilky pro Zásilkovnu.
  * Každý dopravce má jinou cestu a je to vidět i tady:
  *
- *  - **PPL** volné API nemá, přístup schvalují. Jede se přes soubor CSV,
- *    který se nahraje do jejich klientské administrace.
+ *  - **PPL** má API (CPL), přístup ale vydávají na žádost. S ním se zásilky
+ *    založí a štítky vytisknou na pozadí; bez něj jede soubor CSV a naučený
+ *    postup v jejich klientské administraci.
  *  - **Zásilkovna** API má, takže se zásilka založí přímo a štítek přijde
  *    jako hotový PDF arch.
  *  - **Faktury** se stahují z administrace e-shopu; adresu se aplikace jednou
  *    naučí z toho, jak fakturu otevře člověk.
  */
+/** Bez Client ID je API „vypnuté" jen proto, že chybí údaje — zaškrtávátko ukáže záměr */
+const zapnutoProOkno = (n: PplApiNastaveni): PplApiNastaveni => ({ ...n, zapnuto: n.zapnuto || !n.clientId });
+
 function ShippingField() {
   const toast = useToast();
   const [ppl, setPpl] = useState<PplSetup | null>(null);
+  /* PPL API (CPL) — tajný klíč jen rozepsaný, uložený se do okna neposílá */
+  const [pplApi, setPplApi] = useState<PplApiNastaveni | null>(null);
+  const [pplTajne, setPplTajne] = useState('');
+  const [pplProdukty, setPplProdukty] = useState<{ code: string; name: string }[]>([]);
   const [zas, setZas] = useState<PacketaSetup | null>(null);
   const [bal, setBal] = useState<BalikovnaSetup | null>(null);
   const [balFields, setBalFields] = useState<{ key: string; label: string; hint: string }[]>([]);
@@ -1414,6 +1423,7 @@ function ShippingField() {
 
   useEffect(() => {
     api.ppl.setup().then(setPpl).catch(() => {});
+    api.ppl.apiNastaveni().then(n => setPplApi(zapnutoProOkno(n))).catch(() => {});
     api.packeta.setup().then(setZas).catch(() => {});
     api.packeta.formats().then(setFormats).catch(() => {});
     api.invoices.setup().then(setInv).catch(() => {});
@@ -1627,6 +1637,71 @@ function ShippingField() {
                 setPpl(await api.ppl.saveSetup(ppl));
                 toast('Uloženo.');
               })}>Uložit</button>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- PPL API ---------- */}
+      {pplApi && (
+        <div className="field" style={{ marginTop: 12 }}>
+          <label>PPL — API (zásilky a štítky na pozadí)</label>
+          <div className="desc">
+            S přístupem k API se zásilky PPL založí a štítky vytisknou bez administrace a bez okna.
+            Client ID a Client Secret vydává PPL (obchodník nebo ithelp@ppl.cz). Bez nich jede PPL přes
+            naučený postup v administraci.
+          </div>
+          <div className="field-grid">
+            <div className="field"><label>Client ID</label>
+              <input value={pplApi.clientId} autoComplete="off"
+                onChange={e => setPplApi(v => v ? { ...v, clientId: e.target.value } : v)} /></div>
+            <div className="field"><label>Client Secret</label>
+              <input type="password" value={pplTajne} autoComplete="new-password"
+                placeholder={pplApi.maTajne ? 'uloženo — nový jen přepíše' : ''}
+                onChange={e => setPplTajne(e.target.value)} /></div>
+          </div>
+          <label className="check-row">
+            <input type="checkbox" checked={pplApi.zapnuto}
+              onChange={e => setPplApi(v => v ? { ...v, zapnuto: e.target.checked } : v)} />
+            používat API (vypnuté = PPL přes administraci)
+          </label>
+          <label className="check-row">
+            <input type="checkbox" checked={pplApi.test}
+              onChange={e => setPplApi(v => v ? { ...v, test: e.target.checked } : v)} />
+            testovací prostředí PPL (zásilky nejsou skutečné)
+          </label>
+          {pplProdukty.length > 0 && (
+            <div className="field-grid">
+              {([
+                ['adresa', 'Na adresu'], ['adresaDobirka', 'Na adresu, dobírka'],
+                ['vydejna', 'Výdejní místo / box'], ['vydejnaDobirka', 'Výdejní místo, dobírka'],
+                ['zahranici', 'Zahraničí na adresu'], ['zahraniciDobirka', 'Zahraničí, dobírka'],
+                ['zahraniciVydejna', 'Zahraničí, výdejní místo'], ['zahraniciVydejnaDobirka', 'Zahraničí, výdejní místo, dobírka']
+              ] as [keyof PplApiProdukty, string][]).map(([k, nazev]) => (
+                <div key={k} className="field"><label>{nazev}</label>
+                  <select value={pplApi.produkty[k]}
+                    onChange={e => setPplApi(v => v ? { ...v, produkty: { ...v.produkty, [k]: e.target.value } } : v)}>
+                    {!pplProdukty.some(p => p.code === pplApi.produkty[k]) && <option value={pplApi.produkty[k]}>{pplApi.produkty[k]} (PPL ho nezná)</option>}
+                    {pplProdukty.map(p => <option key={p.code} value={p.code}>{p.code} — {p.name}</option>)}
+                  </select>
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn primary" disabled={busy === 'pplApi'}
+              onClick={() => run('pplApi', async () => {
+                setPplApi(zapnutoProOkno(await api.ppl.apiUloz({ ...pplApi, ...(pplTajne ? { tajne: pplTajne } : {}) })));
+                setPplTajne('');
+                toast('Uloženo.');
+              })}>Uložit</button>
+            <button className="btn ghost" disabled={busy === 'pplApiTest' || !pplApi.clientId}
+              onClick={() => run('pplApiTest', async () => {
+                setPplApi(zapnutoProOkno(await api.ppl.apiUloz({ ...pplApi, ...(pplTajne ? { tajne: pplTajne } : {}) })));
+                setPplTajne('');
+                const out = await api.ppl.apiVyzkouset();
+                setPplProdukty(out.produkty);
+                toast(out.poznamka, out.chybi.length ? 'error' : undefined);
+              })}>Vyzkoušet a načíst produkty</button>
           </div>
         </div>
       )}

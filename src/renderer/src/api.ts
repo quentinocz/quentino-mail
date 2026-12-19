@@ -6,7 +6,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, PostupStav, PostupVysledek, IgProduktFotka, IgSkupina, IgObrazekVysledek,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -36,6 +36,11 @@ import type {
   UpdateState, ZdrojePrehled, ZdrojObjednavky, ZdrojeStav, ZdrojeNastaveni
 } from '@shared/types';
 import type { TiskNastaveni } from '@shared/tisk';
+
+/** Nastavení PPL API (tajný klíč se do okna neposílá) */
+export interface PplApiNastaveni {
+  zapnuto: boolean; clientId: string; maTajne: boolean; test: boolean; produkty: PplApiProdukty;
+}
 import type {
   AdsStatus, AdsOverview, AdsCampaignRow, AdsProducts, AdsShipMethod, AdsConfig, AdsGoogleCustomer, AdsChatTurn, AdsChatReply, AdsChat, AdsChatSummary, AdsSeasons, AdsSeasonPlan, AdsMetaAccount, AdsReport,
   AdsCampaignPlan, AdsAudienceKind, AdsAudienceState,
@@ -822,6 +827,11 @@ export const api = {
       call<{ rows: PplRow[]; skipped: { code: string; reason: string }[] }>('ppl:rows', codes),
     /** `notes` = schválené poznámky i s textem, který má jít dopravci */
     export: (codes: string[], notes: ApprovedNote[] = [], ask = true) => call<PplExport>('ppl:export', codes, notes, ask),
+    /** PPL API (CPL): nastavení, ověření, založení zásilek a tisk štítků na pozadí */
+    apiNastaveni: () => call<PplApiNastaveni>('ppl:apiNastaveni'),
+    apiUloz: (patch: Partial<PplApiNastaveni> & { tajne?: string }) => call<PplApiNastaveni>('ppl:apiUloz', patch),
+    apiVyzkouset: () => call<{ produkty: { code: string; name: string }[]; chybi: string[]; poznamka: string }>('ppl:apiVyzkouset'),
+    apiOdeslat: (codes: string[], notes: ApprovedNote[] = []) => call<PplApiVysledek>('ppl:apiOdeslat', codes, notes),
     /** Otevře import v administraci PPL i se souborem; odeslání zůstává na člověku */
     openImport: (file: string) => call<{ filled: boolean; note: string }>('ppl:import', file),
     /** Otevře seznam zásilek v administraci PPL, odkud se tisknou štítky */

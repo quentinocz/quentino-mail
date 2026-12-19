@@ -627,7 +627,7 @@ export function orderCodeOf(messageId: number): string {
  * Po zabalení rovnou štítek — na pozadí.
  *
  * S nastavením „Po zabalení vytisknout štítek" se u objednávky, která
- * jede Zásilkovnou, založí zásilka a štítek vyjede z tiskárny, zatímco
+ * jede Zásilkovnou (nebo PPL s přístupem k API), založí zásilka a štítek vyjede z tiskárny, zatímco
  * se balí další. Poznámka zákazníka se na štítek nedává (tu se schvaluje
  * při hromadném odeslání) — jde tam jen obsah zásilky. Výsledek se ohlásí
  * událostí `packing:stitek`.
@@ -637,11 +637,27 @@ export async function labelAfterPacking(messageId: number): Promise<void> {
   if (!tisk.nastaveni().poZabaleni || !tisk.tiskneRovnou()) return;
   const code = orderCodeOf(messageId);
   if (!code) return;
+  const order = getDb().prepare('SELECT shipment FROM shop_orders WHERE code = ?').get(code) as any;
+  if (!order) return;
+  /* PPL přes API — stejně na pozadí */
+  const ppl = await import('./ppl');
+  const pplapi = await import('./pplapi');
+  if (pplapi.pripraveno() && new RegExp(ppl.pplSetup().carrier || 'PPL', 'i').test(String(order.shipment ?? ''))) {
+    try {
+      const r = await pplapi.odeslat([code]);
+      const zprava = r.created.length
+        ? (r.printed ? `Štítek PPL ${code} se tiskne.` : `Zásilka PPL ${code} založená — ${r.note || 'štítek uložen'}.`)
+        : `Zásilku PPL ${code} se nepodařilo založit: ${r.failed[0]?.reason ?? r.note ?? 'neznámý důvod'}`;
+      emit('packing:stitek', { code, ok: !!r.printed, zprava });
+    } catch (e: any) {
+      emit('packing:stitek', { code, ok: false, zprava: `PPL ${code}: ${e?.message ?? e}` });
+    }
+    return;
+  }
   const packeta = await import('./packeta');
   const setup = packeta.packetaSetup();
   if (!setup.hasPassword) return;
-  const order = getDb().prepare('SELECT shipment FROM shop_orders WHERE code = ?').get(code) as any;
-  if (!order || !new RegExp(setup.carrier || 'Zásilkovna|Zasilkovna|Packeta', 'i').test(String(order.shipment ?? ''))) return;
+  if (!new RegExp(setup.carrier || 'Zásilkovna|Zasilkovna|Packeta', 'i').test(String(order.shipment ?? ''))) return;
   try {
     const res = await packeta.sendAndPrint([code]);
     const zprava = res.created.length

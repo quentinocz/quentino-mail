@@ -274,6 +274,8 @@ export const PACKING: HelpTopic = {
       title: 'Faktury a štítky dopravců',
       steps: [
         { text: '[Faktury] stáhne faktury k zobrazeným objednávkám do jednoho PDF k tisku.', area: 'find', target: '.pk-ship' },
+        { text: 'S přístupem k **PPL API** (Nastavení → Doprava a doklady: Client ID a Secret od PPL) založí [PPL] '
+            + 'zásilky a vytiskne štítky rovnou na pozadí, bez administrace.', area: 'find', target: '.pk-ship' },
         { text: '[PPL] a [Balíkovna] podají zásilky v administraci dopravce. Poprvé se okno otevře a aplikace se '
             + 'učí: podej a stáhni štítky jako obvykle a klikni nahoře na Hotovo. Příště to proběhne na pozadí '
             + 'a štítky vyjedou z tiskárny.', area: 'find', target: '.pk-ship' },

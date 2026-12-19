@@ -92,6 +92,7 @@ import {
 } from './packeta';
 import * as tisk from './tisk';
 import * as postup from './postup';
+import * as pplapi from './pplapi';
 import {
   balikovnaSetup, saveBalikovnaSetup, balikovnaRows, exportBalikovna, openBalikovna,
   openBalikovnaImport, FIELDS as BAL_FIELDS
@@ -577,6 +578,11 @@ export function registerIpc() {
   // `notes` jsou schválené poznámky: číslo objednávky a text, který má jít dopravci
   handle('ppl:export', (codes: string[], notes?: any[], ask?: boolean) => exportPpl(codes ?? [], ask !== false, notes ?? []));
   handle('ppl:import', (file: string) => openPplImport(file));
+  /* PPL přes API (CPL): zásilky a štítky na pozadí */
+  handle('ppl:apiNastaveni', () => pplapi.nastaveni());
+  handle('ppl:apiUloz', (patch: any) => pplapi.ulozNastaveni(patch ?? {}));
+  handle('ppl:apiVyzkouset', () => pplapi.vyzkouset());
+  handle('ppl:apiOdeslat', (codes: string[], notes?: any[]) => pplapi.odeslat(codes ?? [], notes ?? []));
   // Štítky PPL vystavuje jejich administrace — aplikace otevře ten správný seznam
   handle('ppl:labels', () => openPplLabels());
 

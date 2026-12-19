@@ -568,6 +568,18 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(250);
 await overflow('nastavení — doprava a doklady'); await snap('22c2-nastaveni-doprava');
+/* PPL API: vlastní blok s Client ID a Secret, nic nepřetéká */
+await page.evaluate(() => {
+  const head = [...document.querySelectorAll('.field > label')].find(el => el.textContent.includes('PPL — API'));
+  head?.scrollIntoView({ block: 'start' });
+});
+await page.waitForTimeout(250);
+{
+  const je = await page.locator('.field > label', { hasText: 'PPL — API' }).count();
+  console.log(`${'nastavení — PPL API'.padEnd(28)} ${je === 1 ? '✓' : '✗'}`);
+  if (je !== 1) problems.push('nastavení PPL API chybí');
+}
+await overflow('nastavení — PPL API'); await snap('22c3-nastaveni-ppl-api');
 /*
  * Aktualizace aplikace. Je to jediná obrazovka, kterou člověk uvidí právě
  * jednou za vydání — o to důležitější je, aby z ní bylo na první pohled

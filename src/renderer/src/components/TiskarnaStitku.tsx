@@ -182,7 +182,7 @@ export default function TiskarnaStitku({ onClose, toast }: {
           <label className="tk-check tk-auto">
             <input type="checkbox" checked={n.poZabaleni} disabled={n.rezim === 'pdf'}
               onChange={e => void uloz({ poZabaleni: e.target.checked })} />
-            <span><b>Po zabalení rovnou štítek</b> — u objednávek Zásilkovnou se při „Zabaleno" na pozadí založí
+            <span><b>Po zabalení rovnou štítek</b> — u objednávek Zásilkovnou (a PPL s API) se při „Zabaleno" na pozadí založí
               zásilka a štítek vyjede z tiskárny, zatímco balíš další.</span>
           </label>
 

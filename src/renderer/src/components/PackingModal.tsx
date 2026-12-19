@@ -576,6 +576,22 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   const exportPpl = useCallback(() => askNotes('ppl', 'PPL', async (approved: ApprovedNote[]) => {
     setPplBusy(true);
     try {
+      /*
+       * S přístupem k API (Nastavení → Doprava a doklady) jde všechno na
+       * pozadí: zásilky se založí a štítky vyjedou z tiskárny.
+       */
+      const apiNast = await api.ppl.apiNastaveni().catch(() => null);
+      if (apiNast?.zapnuto && apiNast.maTajne) {
+        toast('PPL: zakládám zásilky přes API…', 'info');
+        const r = await api.ppl.apiOdeslat(pplCandidates, approved);
+        if (!r.created.length && !r.failed.length) { toast('Ve výběru není žádná zásilka PPL.', 'info'); return; }
+        toast(`PPL: ${r.created.length} ${r.created.length === 1 ? 'zásilka' : r.created.length < 5 ? 'zásilky' : 'zásilek'}`
+          + (r.printed ? `, štítky se tisknou (${r.printed}).` : r.file ? ` — štítky: ${r.file}` : '.')
+          + (r.note ? ` ${r.note}` : ''), r.created.length ? undefined : 'error');
+        const vadne = r.failed.filter(f => !/jiný dopravce|jiná doprava/i.test(f.reason));
+        if (vadne.length) toast(`Nepovedlo se: ${vadne.map(f => `${f.code} — ${f.reason}`).join(' · ')}`, 'error');
+        return;
+      }
       /* Soubor rovnou do Stažených — žádné okno s ukládáním */
       const out = await api.ppl.export(pplCandidates, approved, false);
       if (!out.file) {

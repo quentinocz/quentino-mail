@@ -117,6 +117,7 @@ const ALLOWED_INVOKE = [
   'packeta:create', 'packeta:labels', 'packeta:formats', 'packeta:sendPrint',
   'tisk:nastaveni', 'tisk:ulozNastaveni', 'tisk:tiskarny', 'tisk:porty', 'tisk:zkusebni', 'tisk:bleHledej', 'tisk:bleVyber',
   'tisk:historie', 'tisk:znovu', 'tisk:ukaz',
+  'ppl:apiNastaveni', 'ppl:apiUloz', 'ppl:apiVyzkouset', 'ppl:apiOdeslat',
   'postup:stav', 'postup:naucit', 'postup:podat', 'postup:zapomen', 'postup:zapnout',
   'balikovna:setup', 'balikovna:saveSetup', 'balikovna:fields', 'balikovna:rows',
   'balikovna:export', 'balikovna:open', 'balikovna:import',
