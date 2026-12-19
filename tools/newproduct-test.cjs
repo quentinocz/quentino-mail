@@ -412,6 +412,37 @@ console.log('\nco ještě chybí:');
     JSON.stringify(nenahrane));
 }
 
+/* ---------- zastaralé překlady, kontroly, řada kódů (19. 12.) ---------- */
+
+console.log('\nzastaralé překlady a kontroly:');
+{
+  /*
+   * Překlad vznikl z češtiny „bordó"; čeština se pak změnila na „zelený".
+   * Slovenský název musí svítit jako zastaralý — dřív se na to přišlo až
+   * na e-shopu. Pole bez otisku (napsané ručně) se nehlídá.
+   */
+  const cz = { ...draft.langs.cz, title: 'Zelený motýlek' };
+  const d = {
+    ...draft,
+    langs: { cz, sk: { ...draft.langs.cz, title: 'Bordový motýlik', short: 'ručně' } },
+    zdroj: { sk: { title: draftMod.otisk('Bordó motýlek') } }
+  };
+  check('zastaralé pole se pozná', draftMod.zastaraleOf(d, 'sk'), ['title']);
+  const g = draftMod.draftGaps(d, ['cz', 'sk']);
+  ok('a hlásí se s polem v klíči', g.some(one => one.key === 'stale:sk:title' && one.level === 'warn'), JSON.stringify(g.map(x => x.key)));
+  const cerstvy = { ...d, zdroj: { sk: { title: draftMod.otisk('Zelený motýlek') } } };
+  check('přeložený z aktuální češtiny je v pořádku', draftMod.zastaraleOf(cerstvy, 'sk'), []);
+  ok('euro se nehlídá — dopočítá ho e-shop', !g.some(one => one.key === 'price-eur'));
+
+  const np = require(path.join(DIST, 'ptrans/newproduct/index.js'));
+  const veta = 'Elegantní pánský motýlek z jemného hedvábí s ručně šitým uzlem a nastavitelným páskem pro každou příležitost';
+  ok('opsaný popis je skoro stejný', np.podobnost(veta, veta + ' navíc') > 0.8);
+  ok('přepsaný popis není', np.podobnost(veta, 'Zelený motýlek s puntíky je ideální volba pro svatbu, ples i večerní setkání s přáteli a rodinou') < 0.2);
+  ok('krátké texty se neporovnávají', np.podobnost('modrá kravata', 'modrá kravata') === 0);
+  const dalsi = np.nextCode('ZZT07');
+  check('další kód v řadě drží počet číslic', dalsi, 'ZZT08');
+}
+
 /* ---------- kurz pro přibližnou cenu ---------- */
 
 console.log('\nkurz z ČNB:');

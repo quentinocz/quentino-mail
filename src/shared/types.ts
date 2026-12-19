@@ -4127,11 +4127,15 @@ export interface NewProductDraft {
   /** Cena s DPH po jazycích; sklad se v XML schválně nevozí */
   prices: Record<string, string>;
   specifics: NewProductSpecific[];
+  /** Otisk češtiny, ze které vznikl překlad pole (jazyk → pole → otisk) */
+  zdroj?: Record<string, Record<string, string>>;
   state: 'draft' | 'exported';
   createdAt: string;
   updatedAt: string;
   exportedAt: string | null;
   gaps?: NewProductGap[];
+  /** Produkt už je ve feedu (import proběhl) */
+  naEshopu?: boolean;
 }
 
 /** Jedna kategorie e-shopu z exportu kategorií. */

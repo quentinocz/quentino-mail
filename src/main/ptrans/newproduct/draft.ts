@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { getDb } from '../../db';
 
 /**
@@ -74,6 +75,12 @@ export interface DraftProduct {
    * a pozice by po prvním napsaném písmenu ukazovaly jinam.
    */
   specifics: { lang: string; field: string; text: string; why: string }[];
+  /**
+   * Otisk české verze pole v chvíli, kdy vznikl překlad (jazyk → pole →
+   * otisk). Když se čeština potom změní, překlad je zastaralý a rozhraní
+   * to u pole řekne — dřív se na to přišlo až na e-shopu.
+   */
+  zdroj: Record<string, Record<string, string>>;
   state: 'draft' | 'exported';
   createdAt: string;
   updatedAt: string;
@@ -106,6 +113,7 @@ function normalize(row: any): DraftProduct {
     google: data.google ?? {},
     prices: data.prices ?? {},
     specifics: Array.isArray(data.specifics) ? data.specifics : [],
+    zdroj: data.zdroj && typeof data.zdroj === 'object' ? data.zdroj : {},
     state: row.state === 'exported' ? 'exported' : 'draft',
     createdAt: row.created_at ?? '',
     updatedAt: row.updated_at ?? '',
@@ -161,7 +169,7 @@ export function saveDraft(id: string, patch: Partial<DraftProduct>): DraftProduc
       ean: next.ean, manufacturer: next.manufacturer,
       categories: next.categories, mainCategory: next.mainCategory,
       images: next.images, params: next.params, langs: next.langs,
-      google: next.google, prices: next.prices, specifics: next.specifics
+      google: next.google, prices: next.prices, specifics: next.specifics, zdroj: next.zdroj
     }), next.state, now, next.exportedAt, id);
   return getDraft(id)!;
 }
@@ -202,10 +210,8 @@ export function draftGaps(draft: DraftProduct, langs: string[]): DraftGap[] {
   if (!cz.short.trim()) out.push({ key: 'short', label: 'Krátký popis', level: 'blocker' });
   if (!cz.long.trim()) out.push({ key: 'long', label: 'Dlouhý popis', level: 'blocker' });
   if (!draft.mainCategory) out.push({ key: 'category', label: 'Hlavní kategorie', level: 'blocker' });
+  /* Eura počítá e-shop sám z korun (Patrik, 19. 12.) — hlídá se jen cena v Kč */
   if (!(draft.prices.cz ?? '').trim()) out.push({ key: 'price', label: 'Cena v korunách', level: 'blocker' });
-  else if (langs.some(lang => lang !== 'cz' && !(draft.prices[lang] ?? '').trim())) {
-    out.push({ key: 'price-eur', label: 'Cena v eurech', level: 'warn' });
-  }
   if (draft.images.length === 0) out.push({ key: 'images', label: 'Obrázky', level: 'warn' });
   else if (!draft.images.some(one => one.main)) out.push({ key: 'main-image', label: 'Titulní obrázek', level: 'warn' });
   else if (draft.images.some(one => !one.url)) out.push({ key: 'upload', label: 'Nahrání obrázků na e-shop', level: 'blocker' });
@@ -217,9 +223,25 @@ export function draftGaps(draft: DraftProduct, langs: string[]): DraftGap[] {
     const t = draft.langs[lang];
     if (!t?.title?.trim() || !t?.long?.trim()) {
       out.push({ key: `lang:${lang}`, label: `Překlad do ${lang.toUpperCase()}`, level: 'warn' });
+    } else if (zastaraleOf(draft, lang).length) {
+      /* Klíč nese i pole (stale:sk:title,short) — okno je podle něj označí v porovnání jazyků */
+      out.push({ key: `stale:${lang}:${zastaraleOf(draft, lang).join(',')}`, label: `Překlad ${lang.toUpperCase()} je starší než čeština`, level: 'warn' });
     }
   }
   return out;
+}
+
+/** Otisk textu — na poznání, že se čeština po překladu změnila */
+export function otisk(text: string): string {
+  return crypto.createHash('sha1').update(String(text ?? '').trim()).digest('hex').slice(0, 12);
+}
+
+/** Pole, jejichž překlad vznikl z jiné (starší) češtiny než je teď */
+export function zastaraleOf(draft: DraftProduct, lang: string): string[] {
+  const cz = draft.langs.cz ?? emptyTexts();
+  const z = draft.zdroj?.[lang] ?? {};
+  return Object.keys(z).filter(field => (draft.langs[lang] as any)?.[field]?.trim()
+    && z[field] !== otisk((cz as any)[field] ?? ''));
 }
 
 export const __test = { normalize, mergeLangs };

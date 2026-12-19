@@ -2322,10 +2322,36 @@
               { key: 'category', label: 'Hlavní kategorie', level: 'blocker' },
               { key: 'price', label: 'Cena v korunách', level: 'blocker' }
             ]
+          },
+          /*
+           * Uložený v katalogu, přeložený — jenže čeština se po překladu
+           * změnila. Slovenský název a krátký popis jsou zastaralé.
+           */
+          {
+            id: 'np-3', code: 'PMKV93', ean: '', manufacturer: 'Quentino', templateCode: 'PMKV92',
+            categories: ['K00028'], mainCategory: 'K00028',
+            images: [{ url: THUMBS[2] || THUMBS[0], name: 'zeleny-motylek-pmkv93-01.webp', main: true }],
+            params: [{ name: 'Barva', value: 'zelená', fromTemplate: false }],
+            langs: {
+              cz: texty('Zelený pánský motýlek s puntíky', '<p>Zelený motýlek s béžovými puntíky.</p>', '<p>Lahvově zelená s puntíky.</p>'),
+              sk: texty('Bordový pánsky motýlik s bodkami', '<p>Bordový motýlik s béžovými bodkami.</p>', '<p>Fľašovo zelená s bodkami.</p>'),
+              en: texty('Green men\'s bow tie with dots', '<p>Green bow tie with beige dots.</p>', '<p>Bottle green with dots.</p>')
+            },
+            google: {}, prices: { cz: '590' }, specifics: [],
+            zdroj: { sk: { title: 'a', short: 'b' }, en: {} },
+            state: 'exported', createdAt: '2026-12-18T08:00:00Z',
+            updatedAt: '2026-12-19T09:30:00Z', exportedAt: '2026-12-19T09:00:00Z',
+            gaps: [
+              { key: 'stale:sk:title,short', label: 'Překlad SK je starší než čeština', level: 'warn' }
+            ]
           }
         ]
       };
     })(),
+    'np:nextCode': 'KR01000',
+    'np:series': [],
+    'articles:uploadFiles': [{ name: 'kravata.webp', url: 'https://quentino.cz/kravata.webp' }],
+    'fotky:oznacNahrane': null,
     'np:categories': {
       at: '2026-09-13T08:00:00Z',
       source: 'https://www.quentino.cz/export-categories-tajne.xml',

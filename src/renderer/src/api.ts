@@ -459,6 +459,10 @@ export const api = {
     save: (id: string, patch: Partial<NewProductDraft>) =>
       call<NewProductDraft>('np:save', id, patch),
     remove: (id: string) => call<boolean>('np:delete', id),
+    /** Další volný kód v řadě podle předlohy (PMKV97 → PMKV98) */
+    nextCode: (template: string) => call<string>('np:nextCode', template),
+    /** Série barevných variant: řádek = nový rozpracovaný produkt s jiným kódem a nahrazeným slovem */
+    series: (id: string, rows: { code: string; z: string; na: string }[]) => call<NewProductDraft[]>('np:series', id, rows),
     /** Kontrola, že kód není v e-shopu — import se stejným kódem přepíše starý produkt */
     checkCode: (code: string, draftId = '') =>
       call<{ taken: boolean; title: string }>('np:checkCode', code, draftId),

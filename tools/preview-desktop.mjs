@@ -1040,23 +1040,19 @@ await click('.pt-tabs button', { hasText: 'Nový produkt' });
 await page.waitForTimeout(500);
 {
   const drafts = await page.locator('.np-item').count();
-  const blockers = await page.locator('.np-gaps button.blocker').count();
+  const blockers = await page.locator('.np-side .np-gaps button.blocker').count();
+  console.log(`${'nový produkt — rozdělané'.padEnd(28)} ${drafts === 3 ? '✓' : '✗'} (${drafts})`);
+  console.log(`${'co ještě chybí'.padEnd(28)} ${blockers === 0 ? '✓' : '✗'} (blokuje ${blockers})`);
+  // Jen koruny — eura si e-shop dopočítá sám (Patrik, 19. 12.)
+  const ceny = await page.locator('.np-price').count();
+  console.log(`${'jen cena v korunách'.padEnd(28)} ${ceny === 1 ? '✓' : '✗'} (cenových polí ${ceny})`);
+  const kroky = await page.locator('.np-stepper-item').count();
+  console.log(`${'šest kroků'.padEnd(28)} ${kroky === 6 ? '✓' : '✗'} (${kroky})`);
+  await click('.np-stepper-item', { hasText: 'Texty' });
   const chips = await page.locator('.np-chip').count();
   const done = await page.locator('.np-chip.done').count();
-  console.log(`${'nový produkt — rozdělané'.padEnd(28)} ${drafts === 2 ? '✓' : '✗'} (${drafts})`);
   // Přepsané specifikum musí být odlišené od toho, které v textu pořád je
   console.log(`${'z předlohy — co zbývá'.padEnd(28)} ${chips === 3 && done === 1 ? '✓' : '✗'} (${chips}, přepsané ${done})`);
-  console.log(`${'co ještě chybí'.padEnd(28)} ${blockers === 0 ? '✓' : '✗'} (blokuje ${blockers})`);
-  // Ceny po měnách: SK i EN prodávají v eurech, políčko má být jedno
-  const eura = await page.locator('.np-field > span:text-is("Cena (€)")').count();
-  console.log(`${'ceny po měnách'.padEnd(28)} ${eura === 1 ? '✓' : '✗'} (eurových polí ${eura})`);
-  /*
-   * Prázdné euro si řekne o přepočet z korun. Přepočítávat v hlavě u každého
-   * produktu je zbytečná práce a přepsat se přitom dá čárka.
-   */
-  const nabidka = await page.locator('.np-rate').first().innerText().catch(() => '');
-  // 890 Kč při kurzu 24,26 je 36,7 €
-  console.log(`${'přepočet do eur'.padEnd(28)} ${nabidka.includes('36,7') ? '✓' : '✗'} (${nabidka || '—'})`);
   // SEO a Google vedle sebe, popis víceřádkový
   const popisy = await page.locator('.np-meta-col textarea').count();
   console.log(`${'SEO a Google vedle sebe'.padEnd(28)} ${popisy === 2 ? '✓' : '✗'} (popisů ${popisy})`);
@@ -1068,6 +1064,8 @@ await page.waitForTimeout(500);
     '.np-basics, .np-meta, .np-side, .np-box'
   )].filter(el => el.scrollWidth > el.clientWidth + 1).length);
   console.log(`${'nic nepřetéká'.padEnd(28)} ${preteka === 0 ? '✓' : '✗'} (přetékajících ${preteka})`);
+  await overflow('nový produkt — texty'); await snap('49b-novy-produkt-texty');
+  await click('.np-stepper-item', { hasText: 'Založení' });
 }
 await overflow('nový produkt — rozdělaný'); await snap('49-novy-produkt');
 
@@ -1096,13 +1094,13 @@ await overflow('nový produkt — rozdělaný'); await snap('49-novy-produkt');
  * celou dobu, kdežto do překladů se kouká až na konci.
  */
 {
-  const zalozky = await page.locator('.np-side .np-langs button').count();
-  const tecky = await page.locator('.np-dot').count();
-  console.log(`${'jazyky v záložkách'.padEnd(28)} ${zalozky === 3 && tecky === 2 ? '✓' : '✗'} (${zalozky}, nepřeložené ${tecky})`);
-  await click('.np-side .np-langs button', { hasText: 'SK' });
+  await click('.np-stepper-item', { hasText: 'Jazyky' });
+  const sloupce = await page.locator('.np-jazyky-h').count();
+  console.log(`${'jazyky vedle sebe'.padEnd(28)} ${sloupce === 4 ? '✓' : '✗'} (${sloupce})`);
+  await click('.np-jazyky-h', { hasText: 'SK' });
   await page.waitForTimeout(250);
   await overflow('nový produkt — slovensky'); await snap('49c-novy-produkt-sk');
-  await click('.np-side .np-langs button', { hasText: 'CZ' });
+  await click('.np-stepper-item', { hasText: 'Parametry' });
   await page.waitForTimeout(250);
 }
 
@@ -1122,10 +1120,10 @@ await overflow('nový produkt — rozdělaný'); await snap('49-novy-produkt');
   await page.waitForTimeout(200);
 }
 
-await page.locator('.np-item').nth(1).click();
+await page.locator('.np-item', { hasText: 'Bez názvu' }).click();
 await page.waitForTimeout(400);
 {
-  const blockers = await page.locator('.np-gaps button.blocker').count();
+  const blockers = await page.locator('.np-side .np-gaps button.blocker').count();
   console.log(`${'prázdný produkt hlásí chybějící'.padEnd(28)} ${blockers === 6 ? '✓' : '✗'} (${blockers})`);
 }
 await overflow('nový produkt — prázdný'); await snap('49b-novy-produkt-prazdny');

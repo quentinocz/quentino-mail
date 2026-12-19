@@ -14,7 +14,7 @@ import { buildExport } from '../exportxml';
 import { paramKey } from '../xml';
 import { categoryTree, refreshCategories, CategoryTree } from '../categories';
 import { DraftProduct, DraftGap, draftGaps, listDrafts, getDraft,
-  newDraft, saveDraft, deleteDraft, emptyTexts } from './draft';
+  newDraft, saveDraft, deleteDraft, emptyTexts, otisk } from './draft';
 import { loadTemplate, findSpecifics, codeTaken, Specific } from './template';
 import { rewriteSelection, proposeByTitle, TextChange } from './rewrite';
 import { buildProductXml } from './build';
@@ -92,7 +92,7 @@ export function newProductState(): NewProductState {
   // by znamenalo čekat na síť kvůli něčemu, co se mění párkrát do roka
   try { categories = require('../categories').storedTree(s.sourceLang); } catch { categories = null; }
   return {
-    drafts: listDrafts().map(one => ({ ...one, gaps: draftGaps(one, langs) })),
+    drafts: listDrafts().map(one => ({ ...one, gaps: [...draftGaps(one, langs), ...kontroly(one)], naEshopu: naEshopu(one.code) })),
     langs,
     sourceLang: s.sourceLang,
     categories,
@@ -163,8 +163,148 @@ export function createDraft(): DraftProduct {
 
 export function updateDraft(id: string, patch: Partial<DraftProduct>):
   DraftProduct & { gaps: DraftGap[] } {
+  /*
+   * Ručně opravený překlad je zkontrolovaný: otisk se posune na dnešní
+   * češtinu, jinak by pole svítilo jako zastaralé i po opravě.
+   */
+  if (patch.langs) {
+    const current = getDraft(id);
+    const src = getPtransSettings().sourceLang;
+    if (current) {
+      const zdroj = { ...(current.zdroj ?? {}) };
+      for (const [lang, texts] of Object.entries(patch.langs)) {
+        if (lang === src) continue;
+        const z = { ...(zdroj[lang] ?? {}) };
+        for (const field of Object.keys(texts ?? {})) z[field] = otisk((current.langs[src] as any)?.[field] ?? '');
+        zdroj[lang] = z;
+      }
+      patch = { ...patch, zdroj };
+    }
+  }
   const next = saveDraft(id, patch);
-  return { ...next, gaps: draftGaps(next, langsOf()) };
+  return { ...next, gaps: [...draftGaps(next, langsOf()), ...kontroly(next)] };
+}
+
+/** Produkt je ve feedu i s ID — import proběhl a e-shop ho vydává */
+export function naEshopu(code: string): boolean {
+  if (!code.trim()) return false;
+  try {
+    const row = getDb().prepare('SELECT product_id FROM products WHERE code = ?').get(code.trim()) as any;
+    return !!row?.product_id;
+  } catch { return false; }
+}
+
+/** Text bez HTML, na porovnání s předlohou */
+function holyText(html: string): string {
+  return String(html ?? '').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** Podíl společných slovních trojic — 1 = stejný text */
+export function podobnost(a: string, b: string): number {
+  const trojice = (t: string) => {
+    const w = holyText(t).split(' ').filter(Boolean);
+    const out = new Set<string>();
+    for (let i = 0; i + 2 < w.length; i++) out.add(`${w[i]} ${w[i + 1]} ${w[i + 2]}`);
+    return out;
+  };
+  const A = trojice(a); const B = trojice(b);
+  if (A.size < 8 || B.size < 8) return 0;
+  let spolu = 0;
+  for (const x of A) if (B.has(x)) spolu += 1;
+  return spolu / Math.min(A.size, B.size);
+}
+
+/**
+ * Kontroly navíc — chyby, které se dřív poznaly až na e-shopu.
+ *
+ *  - text zůstal skoro stejný jako u předlohy (zapomenutý přepis),
+ *  - v textu zůstalo to, co je specifické pro předlohu (barva, vzor),
+ *  - fotky jsou v knihovně fotek, ale v produktu ne.
+ */
+export function kontroly(draft: DraftProduct): DraftGap[] {
+  const out: DraftGap[] = [];
+  const cz = draft.langs.cz ?? emptyTexts();
+  if (draft.templateCode && cz.long.trim()) {
+    const vzor = fieldValue(draft.templateCode, 'cz', 'long');
+    if (vzor && podobnost(cz.long, vzor) > 0.8) {
+      out.push({ key: 'template-same', label: `Dlouhý popis je skoro stejný jako u ${draft.templateCode} — přepsat?`, level: 'warn' });
+    }
+  }
+  const zbyle = draft.specifics.filter(one => one.lang === 'cz' && one.text.trim().length > 2
+    && String((cz as any)[one.field] ?? '').toLowerCase().includes(one.text.trim().toLowerCase()));
+  if (zbyle.length) {
+    out.push({ key: 'template-left', label: `Z předlohy zůstalo: ${[...new Set(zbyle.map(z => `„${z.text.trim()}"`))].slice(0, 3).join(', ')}`, level: 'warn' });
+  }
+  if (draft.code.trim() && draft.images.length === 0) {
+    try {
+      const knihovna = require('../../fotky');
+      const web = knihovna.detail(draft.code.trim()).fotky.web.length;
+      if (web) out.push({ key: 'library', label: `V knihovně fotek je ${web} ${web === 1 ? 'fotka' : web < 5 ? 'fotky' : 'fotek'} pro web — použít`, level: 'warn' });
+    } catch { /* knihovna nedostupná */ }
+  }
+  return out;
+}
+
+/**
+ * Další volný kód v řadě podle předlohy: PMKV97 → PMKV98.
+ * Hledá se v katalogu i v rozpracovaných, aby dva rozdělané produkty
+ * nedostaly stejný kód.
+ */
+export function nextCode(template: string): string {
+  const m = /^(.*?)(\d+)$/.exec(String(template ?? '').trim());
+  if (!m) return '';
+  const [, prefix, digits] = m;
+  const re = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)$`, 'i');
+  let max = Number(digits);
+  const kody = [
+    ...(getDb().prepare('SELECT code FROM ptrans_products').all() as any[]).map(r => String(r.code)),
+    ...listDrafts().map(d => d.code)
+  ];
+  try { kody.push(...(getDb().prepare('SELECT code FROM products').all() as any[]).map(r => String(r.code))); } catch { /* bez katalogu */ }
+  for (const k of kody) {
+    const x = re.exec(k.trim());
+    if (x) max = Math.max(max, Number(x[1]));
+  }
+  return `${prefix}${String(max + 1).padStart(digits.length, '0')}`;
+}
+
+/**
+ * Série barevných variant z jednoho rozpracovaného produktu.
+ *
+ * Patrik (19. 12.): „to se bude hodit". Každý řádek dá nový rozpracovaný
+ * produkt: stejné kategorie, parametry, ceny a české texty, jen s vlastním
+ * kódem a s nahrazeným slovem (barvou) v textech i parametrech. Překlady
+ * se nekopírují — vzniknou z nové češtiny. Fotky si každý najde podle kódu
+ * v knihovně.
+ */
+export function createSeries(id: string, rows: { code: string; z: string; na: string }[]):
+  (DraftProduct & { gaps: DraftGap[] })[] {
+  const base = getDraft(id);
+  if (!base) throw new Error('Předloha série už neexistuje.');
+  const out: (DraftProduct & { gaps: DraftGap[] })[] = [];
+  const nahrad = (text: string, z: string, na: string) => {
+    if (!z.trim() || !text) return text;
+    const re = new RegExp(z.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    return text.replace(re, m => (m[0] === m[0].toUpperCase() && m[0] !== m[0].toLowerCase()
+      ? na.charAt(0).toUpperCase() + na.slice(1) : na));
+  };
+  for (const row of rows) {
+    const code = row.code.trim();
+    if (!code) continue;
+    if (codeTaken(code).taken || listDrafts().some(d => d.code === code)) throw new Error(`Kód ${code} už je obsazený.`);
+    const cz = { ...(base.langs.cz ?? emptyTexts()) } as any;
+    for (const field of Object.keys(emptyTexts())) cz[field] = field === 'seo_url' ? '' : nahrad(cz[field], row.z, row.na);
+    const fresh = newDraft();
+    const next = saveDraft(fresh.id, {
+      code, ean: '', manufacturer: base.manufacturer, templateCode: base.code || base.templateCode,
+      categories: [...base.categories], mainCategory: base.mainCategory,
+      images: [], params: base.params.map(p => ({ ...p, value: nahrad(p.value, row.z, row.na) })),
+      langs: { cz }, google: { ...base.google }, prices: { ...base.prices }, specifics: [], zdroj: {}
+    });
+    out.push({ ...next, gaps: draftGaps(next, langsOf()) });
+  }
+  emit({});
+  return out;
 }
 
 export function removeDraft(id: string): void {
@@ -294,7 +434,14 @@ export function saveToCatalog(id: string):
    * podle významu.
    */
   const resolved = resolveParams(draft.params, langs);
-  const xml = buildProductXml(draft, {
+  /*
+   * Ceny jen v měně zdrojového jazyka — eura počítá e-shop z korun sám
+   * (Patrik, 19. 12.). Ruční eurová cena z dřívějška by výpočet přebila.
+   */
+  const meny = feedCurrencies();
+  const prices = Object.fromEntries(Object.entries(draft.prices)
+    .filter(([lang]) => lang === s.sourceLang || (meny[lang] && meny[lang] === meny[s.sourceLang])));
+  const xml = buildProductXml({ ...draft, prices }, {
     langs, sourceLang: s.sourceLang,
     params: resolved
   });
@@ -407,7 +554,19 @@ export function readBack(code: string): (DraftProduct & { gaps: DraftGap[] }) | 
     const value = fieldValue(code, getPtransSettings().sourceLang, field);
     if (value) google[field] = value;
   }
-  const saved = saveDraft(draft.id, { langs: next, google });
+  /* U každého přeloženého pole se zapamatuje, z jaké češtiny vzniklo */
+  const zdroj: Record<string, Record<string, string>> = { ...(draft.zdroj ?? {}) };
+  const src = next[getPtransSettings().sourceLang] ?? {};
+  for (const lang of langs) {
+    if (lang === getPtransSettings().sourceLang) continue;
+    const z: Record<string, string> = { ...(zdroj[lang] ?? {}) };
+    for (const field of Object.keys(emptyTexts())) {
+      if (next[lang]?.[field] && next[lang][field] !== (draft.langs[lang] as any)?.[field]) z[field] = otisk(src[field] ?? '');
+      else if (next[lang]?.[field] && !z[field]) z[field] = otisk(src[field] ?? '');
+    }
+    zdroj[lang] = z;
+  }
+  const saved = saveDraft(draft.id, { langs: next, google, zdroj });
   return { ...saved, gaps: draftGaps(saved, langs) };
 }
 

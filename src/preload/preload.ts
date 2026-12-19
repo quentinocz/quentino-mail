@@ -96,7 +96,7 @@ const ALLOWED_INVOKE = [
   'reviews:state', 'reviews:save', 'reviews:delete', 'reviews:move', 'reviews:publish',
   'reviews:pull', 'reviews:translate', 'reviews:path', 'reviews:nextSort', 'reviews:import',
   // Nový produkt — předloha, kategorie, export a import v administraci (jen na počítači)
-  'np:state', 'np:categories', 'np:create', 'np:save', 'np:delete', 'np:checkCode',
+  'np:state', 'np:categories', 'np:create', 'np:save', 'np:delete', 'np:nextCode', 'np:series', 'np:checkCode',
   'np:params', 'np:relearnParams', 'np:checkParam', 'np:proposeParams', 'np:rate',
   'np:template', 'np:specifics', 'np:rewrite', 'np:titleProposal',
   'np:toCatalog', 'np:complete', 'np:exportXml', 'np:openImport',

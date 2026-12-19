@@ -111,26 +111,41 @@ export const NEWPRODUCT: HelpTopic = {
   title: 'Nový produkt',
   icon: 'plus',
   color: '#5f3fe8',
-  intro: 'Založí produkt od nuly: základ, texty, kategorie, obrázky a parametry, pak SEO, texty pro Google '
-    + 'a překlady — a nakonec ho pošle do e-shopu importem. Vpravo je pořád vidět, co ještě chybí.',
+  intro: 'Založí produkt od nuly v šesti krocích: založení, fotky, texty, parametry, jazyky a kontrola '
+    + 's importem. U každého kroku je vidět, jestli je hotový. Vpravo je náhled produktu a co ještě chybí.',
   areas: [
-    { id: 'main', label: 'Formulář: základ, texty, kategorie, obrázky, parametry', x: 0, y: 0, w: 8, h: 8, target: '.np-main' },
-    { id: 'gaps', label: 'Co ještě chybí', x: 8, y: 0, w: 4, h: 4, target: '.np-gaps' },
-    { id: 'steps', label: 'Tři kroky do e-shopu', x: 8, y: 4, w: 4, h: 4, target: '.np-steps' }
+    { id: 'rail', label: 'Produkty podle stavu', x: 0, y: 0, w: 2, h: 8, target: '.np-rail' },
+    { id: 'kroky', label: 'Kroky a jejich stav', x: 2, y: 0, w: 7, h: 1, target: '.np-stepper' },
+    { id: 'main', label: 'Obsah kroku', x: 2, y: 1, w: 7, h: 7, target: '.np-step-body' },
+    { id: 'gaps', label: 'Náhled a co ještě chybí', x: 9, y: 0, w: 3, h: 8, target: '.np-side' }
   ],
   guides: [
     {
       title: 'Založit produkt a dostat ho do e-shopu',
       steps: [
-        { text: 'Začni **předlohou** — podobným produktem z e-shopu. Převezme se z něj kategorie, parametry '
-            + 'a stavba textu, takže nový produkt sedí k ostatním.', area: 'main' },
-        { text: 'V části **Základ** vyplň kód (aplikace hned řekne, jestli je volný), cenu a případně EAN.', area: 'main' },
-        { text: 'Napiš český název a popisy, vyber kategorii, přidej obrázky a parametry.', area: 'main' },
-        { text: 'Vpravo v **Co ještě chybí** klikni na položku — formulář na ni skočí. Červené brání uložení.', area: 'gaps' },
-        { text: 'Krok 1: [Uložit do katalogu].', area: 'steps' },
-        { text: 'Krok 2: [Dopsat SEO, Google a překlady] — doplní SEO titulek a popis, texty pro Google '
-            + 'a přeloží do všech jazyků.', area: 'steps' },
-        { text: 'Krok 3: [Do administrace] — otevře import v Upgates se vloženým souborem. Import spustíš ty.', area: 'steps' }
+        { text: 'Vlevo [Nový produkt]. Produkty jsou rozdělené podle stavu: rozpracované, připravené, '
+            + 'v katalogu (čekají na feed) a na e-shopu.', area: 'rail' },
+        { text: '**Založení**: najdi **předlohu** — podobný produkt z e-shopu. Převezme se z něj kategorie, '
+            + 'parametry a stavba textu. Kód nabídne další volný v řadě. Cena jen v korunách — eura dopočítá e-shop.', area: 'main' },
+        { text: '**Fotky**: aplikace se podívá do Fotek produktů pod kódem. Co je převedené pro web, '
+            + 'nahraje tlačítkem [Použít fotky z knihovny] — titulní bude první.', area: 'main' },
+        { text: '**Texty**: přepiš, co je z předlohy (barva, vzor) — žluté štítky ukazují, co v textu zbylo. '
+            + 'Aplikace upozorní i na popis, který je skoro stejný jako u předlohy.', area: 'main' },
+        { text: '**Jazyky**: čeština, slovenština a angličtina vedle sebe. Když se čeština po překladu změní, '
+            + 'překlad svítí jako **zastaralý** — [Přeložit znovu].', area: 'main' },
+        { text: '**Kontrola a import**: [Uložit do katalogu], pak [Do administrace] — otevře import v Upgates. '
+            + 'Import spustíš ty. Jakmile je produkt ve feedu, přesune se vlevo mezi „na e-shopu".', area: 'main' },
+        { text: 'Mezi kroky se dá skákat nahoře. Kliknutí na položku v „Co ještě chybí" otevře správný krok.', area: 'kroky' }
+      ]
+    },
+    {
+      title: 'Série barevných variant',
+      when: 'Stejný motýlek v pěti barvách.',
+      steps: [
+        { text: 'Hotový první kus, nahoře [Série variant].', area: 'kroky' },
+        { text: 'Napiš slovo, které se mění (např. „bordó"), a pro každou variantu kód a nové slovo. '
+            + 'Každý řádek založí rozpracovaný produkt se stejnými kategoriemi, parametry, cenou a textem.', area: 'main' },
+        { text: 'Pak u každého jen zkontroluj text, přidej fotky z knihovny a přelož.', area: 'rail' }
       ]
     },
     {
@@ -143,6 +158,7 @@ export const NEWPRODUCT: HelpTopic = {
   ],
   tips: [
     'Rozdělaný produkt se ukládá průběžně — zavřít okno nevadí.',
+    'Produkt, který ještě není na e-shopu, se dá fotit pod svým kódem — fotky čekají v knihovně.',
     'Tlačítko [XML] uloží celý produkt do souboru, kdybys ho chtěl importovat ručně.',
     'Odkazy v popisu se při překladu samy přepíšou na slovenské a anglické adresy, pokud je aplikace zná.'
   ]

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import Icon from './Icon';
 import HtmlField, { HtmlFieldHandle } from './HtmlField';
@@ -6,7 +6,7 @@ import { uploadToShop, pickForArticle } from '../shopfiles';
 import type {
   NewProductState, NewProductDraft, NewProductChange, NewProductGap, NewProductTexts,
   NewProductParamProposal, ShopCategoryTree, ShopCategoryItem, PtransProduct,
-  ParamDictionary, ParamLookup, EurRate
+  ParamDictionary, ParamLookup, EurRate, FotkyDetail
 } from '@shared/types';
 
 /**
@@ -23,15 +23,6 @@ import type {
 
 /** Jak dlouho se čeká, než se rozepsané pole uloží. */
 const SAVE_DELAY = 700;
-
-/** Kam se z „co ještě chybí" skáče. */
-const GAP_SECTION: Record<string, string> = {
-  code: 'zaklad', price: 'zaklad', 'price-eur': 'zaklad',
-  category: 'kategorie',
-  title: 'texty', short: 'texty', long: 'texty', seo: 'texty', google: 'texty',
-  params: 'parametry',
-  images: 'obrazky', 'main-image': 'obrazky', upload: 'obrazky'
-};
 
 const EMPTY: NewProductTexts = {
   title: '', short: '', long: '', seo_title: '', seo_desc: '', seo_url: '',
@@ -73,19 +64,28 @@ export default function NewProduct({ toast }: { toast: (text: string) => void })
             Nejrychlejší je vybrat podobný kus jako předlohu — texty, parametry
             i kategorie se natáhnou a zvýrazní se, co je potřeba přepsat.
           </p>
-        ) : state.drafts.map(one => (
-          <button key={one.id} className={`np-item ${one.id === activeId ? 'active' : ''}`}
-            onClick={() => setActiveId(one.id)}>
-            {one.images.find(img => img.main)?.url
-              ? <img src={one.images.find(img => img.main)!.url} alt="" />
-              : <span className="np-item-noimg"><Icon name="image" size={14} /></span>}
-            <span className="np-item-text">
-              <b>{one.langs.cz?.title || 'Bez názvu'}</b>
-              <small>{one.code || 'bez kódu'}</small>
-            </span>
-            <Stav draft={one} />
-          </button>
-        ))}
+        ) : SKUPINY.map(sk => {
+          const rows = state.drafts.filter(one => skupina(one) === sk.id);
+          if (!rows.length) return null;
+          return (
+            <Fragment key={sk.id}>
+              <span className="np-rail-group">{sk.nazev} <i>{rows.length}</i></span>
+              {rows.map(one => (
+                <button key={one.id} className={`np-item ${one.id === activeId ? 'active' : ''}`}
+                  onClick={() => setActiveId(one.id)}>
+                  {one.images.find(img => img.main)?.url
+                    ? <img src={one.images.find(img => img.main)!.url} alt="" />
+                    : <span className="np-item-noimg"><Icon name="image" size={14} /></span>}
+                  <span className="np-item-text">
+                    <b>{one.langs.cz?.title || 'Bez názvu'}</b>
+                    <small>{one.code || 'bez kódu'}</small>
+                  </span>
+                  <Stav draft={one} />
+                </button>
+              ))}
+            </Fragment>
+          );
+        })}
       </div>
 
       {draft ? (
@@ -97,8 +97,23 @@ export default function NewProduct({ toast }: { toast: (text: string) => void })
   );
 }
 
+/** Skupiny vlevo — kde produkt v cestě na e-shop je */
+const SKUPINY = [
+  { id: 'prace', nazev: 'Rozpracované' },
+  { id: 'pripraveno', nazev: 'Připravené k uložení' },
+  { id: 'katalog', nazev: 'V katalogu · čeká na feed' },
+  { id: 'eshop', nazev: 'Na e-shopu' }
+] as const;
+
+function skupina(one: NewProductDraft): string {
+  if (one.naEshopu) return 'eshop';
+  if (one.state === 'exported') return 'katalog';
+  return (one.gaps ?? []).some(g => g.level === 'blocker') ? 'prace' : 'pripraveno';
+}
+
 function Stav({ draft }: { draft: NewProductDraft }) {
   const blockers = (draft.gaps ?? []).filter(one => one.level === 'blocker').length;
+  if (draft.naEshopu) return <span className="np-state done"><Icon name="check" size={12} /> na e-shopu</span>;
   if (draft.state === 'exported') {
     return <span className="np-state done"><Icon name="check" size={12} /> v katalogu</span>;
   }
@@ -124,6 +139,13 @@ function DraftEditor({ draft, state, toast, onReload }: {
    * a zase zpátky.
    */
   const [lang, setLang] = useState(source);
+  /* Krok, který je vidět — první s chybějící povinnou věcí, jinak kontrola */
+  const [krok, setKrok] = useState(() => {
+    const g = draft.gaps ?? [];
+    const first = g.find(one => one.level === 'blocker');
+    return first ? krokPro(first.key) : draft.state === 'exported' ? 'import' : 'zaklad';
+  });
+  const [serie, setSerie] = useState(false);
   const timer = useRef<number | null>(null);
   const pending = useRef<Partial<NewProductDraft> | null>(null);
 
@@ -139,7 +161,7 @@ function DraftEditor({ draft, state, toast, onReload }: {
     pending.current = null;
     try {
       const saved = await api.newProduct.save(draft.id, patch);
-      setLocal(current => ({ ...current, gaps: saved.gaps }));
+      setLocal(current => ({ ...current, gaps: saved?.gaps ?? current.gaps }));
     } catch (e: any) { toast(e?.message ?? String(e)); }
   }, [draft.id, toast]);
 
@@ -177,17 +199,30 @@ function DraftEditor({ draft, state, toast, onReload }: {
   const written = saved && !gaps.some(one =>
     one.key === 'seo' || one.key === 'google' || one.key.startsWith('lang:'));
 
-  const jump = (key: string) => {
-    const id = GAP_SECTION[key.split(':')[0]] ?? 'texty';
-    document.getElementById(`np-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const stepState = (id: string): 'chyba' | 'pozor' | 'ok' => {
+    const keys = KROKY.find(k => k.id === id)?.klice ?? [];
+    const mine = gaps.filter(g => keys.includes(g.key.split(':')[0]));
+    if (id === 'import') return written ? 'ok' : blockers.length ? 'chyba' : 'pozor';
+    if (mine.some(g => g.level === 'blocker')) return 'chyba';
+    if (mine.length) return 'pozor';
+    return 'ok';
   };
+  const krokIndex = KROKY.findIndex(k => k.id === krok);
+  const jdi = (id: string) => { setKrok(id); window.requestAnimationFrame(() => document.querySelector('.np-step-body')?.scrollTo({ top: 0 })); };
+  const mainImg = local.images.find(img => img.main)?.url ?? local.images[0]?.url;
+  const czk = local.prices[source] ?? '';
 
   return (
     <div className="np-main">
       <div className="np-head">
         <span className="np-head-title">{local.langs[source]?.title || 'Nový produkt'}</span>
         {local.code ? <code className="np-head-code">{local.code}</code> : null}
+        {local.naEshopu ? <span className="np-state done"><Icon name="check" size={12} /> na e-shopu</span> : null}
         <span style={{ flex: 1 }} />
+        <button className="btn ghost" disabled={!local.langs[source]?.title?.trim()} onClick={() => setSerie(true)}
+          data-tip="Stejný produkt v dalších barvách: kódy a slovo, které se v textech a parametrech nahradí">
+          <Icon name="copy" size={14} /> Série variant
+        </button>
         <button className="btn ghost" onClick={() => run('delete', async () => {
           if (!window.confirm('Zahodit rozdělaný produkt?')) return;
           await api.newProduct.remove(local.id);
@@ -197,35 +232,156 @@ function DraftEditor({ draft, state, toast, onReload }: {
         </button>
       </div>
 
+      {/* Kroky: každý se stavem — hotové, chybí něco povinného, doporučení */}
+      <nav className="np-stepper">
+        {KROKY.map((k, i) => {
+          const st = stepState(k.id);
+          return (
+            <button key={k.id} className={`np-stepper-item ${krok === k.id ? 'on' : ''} ${st}`} onClick={() => jdi(k.id)}>
+              <span className="np-stepper-no">{st === 'ok' ? <Icon name="check" size={11} /> : st === 'chyba' ? '!' : i + 1}</span>
+              <span>{k.nazev}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       <div className="np-cols">
-        <div className="np-form">
-          <Basics draft={local} state={state} onPatch={push} toast={toast} work={work}
-            run={run} onLoaded={setLocal} />
+        <div className="np-form np-step-body">
+          {krok === 'zaklad' && (
+            <>
+              <Basics draft={local} state={state} onPatch={push} toast={toast} work={work}
+                run={run} onLoaded={setLocal} />
+              <CategoryPicker draft={local} onPatch={push} toast={toast} />
+            </>
+          )}
+          {krok === 'fotky' && (
+            <>
+              <FotkyKrok draft={local} onPatch={push} toast={toast} />
+              <ImagesCard draft={local} onPatch={push} toast={toast} work={work} run={run} />
+            </>
+          )}
+          {krok === 'texty' && (
+            <TextsCard draft={local} state={state} lang={source} onPatch={push} toast={toast}
+              work={work} run={run} />
+          )}
+          {krok === 'parametry' && (
+            <ParamsCard draft={local} state={state} onPatch={push} toast={toast}
+              work={work} run={run} />
+          )}
+          {krok === 'jazyky' && (
+            <>
+              <JazykyKrok draft={local} state={state} lang={lang} setLang={setLang} work={work} step={step}
+                saved={saved} blockers={blockers.length}
+                onTranslate={() => run('complete', async () => {
+                  if (!saved) {
+                    const first = await api.newProduct.toCatalog(local.id);
+                    setLocal(first.draft);
+                  }
+                  const out = await api.newProduct.complete(local.code);
+                  if (out.draft) setLocal(out.draft);
+                  await onReload();
+                  toast(out.errors.length
+                    ? `Hotovo, ale ${out.errors.length}× to nevyšlo: ${out.errors[0]}`
+                    : 'SEO, texty pro Google i překlady jsou dopsané.');
+                })} />
+              {lang !== source && (
+                <TextsCard draft={local} state={state} lang={lang} onPatch={push} toast={toast}
+                  work={work} run={run} />
+              )}
+            </>
+          )}
+          {krok === 'import' && (
+            <section className="np-box">
+              <h4><Icon name="check" size={14} /> Kontrola</h4>
+              {gaps.length === 0 ? (
+                <p className="np-side-ok"><Icon name="check" size={13} /> Všechno vyplněné a zkontrolované.</p>
+              ) : (
+                <ul className="np-gaps big">
+                  {gaps.map(one => (
+                    <li key={one.key}>
+                      <button className={one.level} onClick={() => jdi(krokPro(one.key))}>
+                        <Icon name={one.level === 'blocker' ? 'alert' : 'minus'} size={12} />
+                        {one.label}
+                        <span className="np-gap-step">{KROKY.find(k => k.id === krokPro(one.key))?.nazev}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
 
-          <TextsCard draft={local} state={state} lang={lang} onPatch={push} toast={toast}
-            work={work} run={run} />
+              <h4 style={{ marginTop: 18 }}><Icon name="upload" size={14} /> Do e-shopu</h4>
+              <ol className="np-steps">
+                <li className={saved ? 'done' : 'now'}>
+                  <button className={`btn ${saved ? 'ghost' : 'primary'}`}
+                    disabled={!!work || blockers.length > 0 || saved}
+                    onClick={() => run('save', async () => {
+                      const out = await api.newProduct.toCatalog(local.id);
+                      setLocal(out.draft);
+                      await onReload();
+                      toast(`${out.code} je v katalogu.`);
+                    })}>
+                    {work === 'save' ? <span className="spinner-inline" /> : <Icon name="save" size={14} />}
+                    {' '}Uložit do katalogu
+                  </button>
+                  {blockers.length > 0 && <p className="desc">Nejdřív doplň povinné: {blockers.map(b => b.label).join(', ')}.</p>}
+                </li>
+                <li className={written ? 'done' : (saved ? 'now' : '')}>
+                  <button className="btn ghost" disabled={!!work || !saved}
+                    onClick={() => jdi('jazyky')}>
+                    <Icon name="globe" size={14} /> {written ? 'Jazyky jsou hotové' : 'Dopsat SEO, Google a překlady'}
+                  </button>
+                </li>
+                <li className={written ? 'now' : ''}>
+                  <div className="np-two">
+                    <button className="btn ghost" disabled={!!work || !saved}
+                      onClick={() => run('xml', async () => {
+                        const out = await api.ptrans.export({
+                          codes: [local.code], mode: 'full', state: 'current', includeSource: true
+                        });
+                        toast(out ? `Uloženo do ${out.path}` : 'Uložení se zrušilo.');
+                      })}>
+                      <Icon name="download" size={14} /> XML
+                    </button>
+                    <button className="btn primary" disabled={!!work || !saved}
+                      onClick={() => run('import', async () => {
+                        const out = await api.newProduct.openImport(local.code);
+                        toast(out.note);
+                      })}>
+                      {work === 'import' ? <span className="spinner-inline" /> : <Icon name="upload" size={14} />}
+                      {' '}Do administrace
+                    </button>
+                  </div>
+                  {work === 'import' && step ? <p className="np-step">{step}</p> : null}
+                  <p className="desc">
+                    Import nespustím — poslední kliknutí je na tobě. {local.naEshopu
+                      ? 'Produkt už je ve feedu — je na e-shopu.'
+                      : 'Až produkt bude ve feedu, objeví se tu „na e-shopu".'}
+                  </p>
+                </li>
+              </ol>
+            </section>
+          )}
 
-          <ParamsCard draft={local} state={state} onPatch={push} toast={toast}
-            work={work} run={run} />
-
-          <ImagesCard draft={local} onPatch={push} toast={toast} work={work} run={run} />
+          <div className="np-step-nav">
+            <button className="btn ghost" disabled={krokIndex <= 0} onClick={() => jdi(KROKY[krokIndex - 1].id)}>
+              <Icon name="chevLeft" size={13} /> {krokIndex > 0 ? KROKY[krokIndex - 1].nazev : 'Zpět'}
+            </button>
+            <span style={{ flex: 1 }} />
+            {krokIndex < KROKY.length - 1 && (
+              <button className="btn primary" onClick={() => jdi(KROKY[krokIndex + 1].id)}>
+                {KROKY[krokIndex + 1].nazev} <Icon name="chevRight" size={13} />
+              </button>
+            )}
+          </div>
         </div>
 
         <aside className="np-side">
-          <div className="np-side-lang">
-            <span className="np-label">Jazyk</span>
-            <div className="ig-seg np-langs">
-              {state.langs.map(one => {
-                const filled = !!(local.langs[one]?.title || '').trim();
-                return (
-                  <button key={one} className={one === lang ? 'active' : ''}
-                    onClick={() => setLang(one)}>
-                    {one.toUpperCase()}
-                    {one !== source && !filled ? <i className="np-dot" /> : null}
-                  </button>
-                );
-              })}
-            </div>
+          {/* Náhled: jak bude produkt vypadat ve výpisu e-shopu */}
+          <div className="np-preview">
+            {mainImg ? <img src={mainImg} alt="" /> : <span className="np-preview-noimg"><Icon name="image" size={22} /></span>}
+            <b>{local.langs[source]?.title || 'Bez názvu'}</b>
+            <span className="np-preview-price">{czk ? `${czk} Kč` : 'cena chybí'}</span>
+            <p>{(local.langs[source]?.short || '').replace(/<[^>]+>/g, ' ').slice(0, 160) || 'Krátký popis chybí.'}</p>
           </div>
 
           <h4>Co ještě chybí</h4>
@@ -235,7 +391,7 @@ function DraftEditor({ draft, state, toast, onReload }: {
             <ul className="np-gaps">
               {gaps.map(one => (
                 <li key={one.key}>
-                  <button className={one.level} onClick={() => jump(one.key)}>
+                  <button className={one.level} onClick={() => jdi(krokPro(one.key))}>
                     <Icon name={one.level === 'blocker' ? 'alert' : 'minus'} size={12} />
                     {one.label}
                   </button>
@@ -243,66 +399,291 @@ function DraftEditor({ draft, state, toast, onReload }: {
               ))}
             </ul>
           )}
-
-          <ol className="np-steps">
-            <li className={saved ? 'done' : 'now'}>
-              {/* Hotový krok nesmí vypadat jako tlačítko, které jde zmáčknout */}
-              <button className={`btn ${saved ? 'ghost' : 'primary'}`}
-                disabled={!!work || blockers.length > 0 || saved}
-                onClick={() => run('save', async () => {
-                  const out = await api.newProduct.toCatalog(local.id);
-                  setLocal(out.draft);
-                  await onReload();
-                  toast(`${out.code} je v katalogu.`);
-                })}>
-                {work === 'save' ? <span className="spinner-inline" /> : <Icon name="save" size={14} />}
-                {' '}Uložit do katalogu
-              </button>
-            </li>
-
-            <li className={written ? 'done' : (saved ? 'now' : '')}>
-              <button className="btn ghost" disabled={!!work || !saved}
-                onClick={() => run('complete', async () => {
-                  const out = await api.newProduct.complete(local.code);
-                  if (out.draft) setLocal(out.draft);
-                  await onReload();
-                  toast(out.errors.length
-                    ? `Hotovo, ale ${out.errors.length}× to nevyšlo: ${out.errors[0]}`
-                    : 'SEO, texty pro Google i překlady jsou dopsané.');
-                })}>
-                {work === 'complete' ? <span className="spinner-inline" /> : <Icon name="sparkles" size={14} />}
-                {' '}Dopsat SEO, Google a překlady
-              </button>
-              {work === 'complete' && step ? <p className="np-step">{step}</p> : null}
-            </li>
-
-            <li className={written ? 'now' : ''}>
-              <div className="np-two">
-                <button className="btn ghost" disabled={!!work || !saved}
-                  onClick={() => run('xml', async () => {
-                    const out = await api.ptrans.export({
-                      codes: [local.code], mode: 'full', state: 'current', includeSource: true
-                    });
-                    toast(out ? `Uloženo do ${out.path}` : 'Uložení se zrušilo.');
-                  })}>
-                  <Icon name="download" size={14} /> XML
-                </button>
-                <button className="btn ghost" disabled={!!work || !saved}
-                  onClick={() => run('import', async () => {
-                    const out = await api.newProduct.openImport(local.code);
-                    toast(out.note);
-                  })}>
-                  {work === 'import' ? <span className="spinner-inline" /> : <Icon name="upload" size={14} />}
-                  {' '}Do administrace
-                </button>
-              </div>
-              {work === 'import' && step ? <p className="np-step">{step}</p> : null}
-              <p className="desc">Import nespustím — poslední kliknutí je na tobě.</p>
-            </li>
-          </ol>
-
-          <CategoryPicker draft={local} onPatch={push} toast={toast} />
         </aside>
+      </div>
+      {serie && <SerieDialog draft={local} toast={toast} onClose={() => setSerie(false)}
+        onDone={async () => { setSerie(false); await onReload(); }} />}
+    </div>
+  );
+}
+
+/** Kroky nového produktu a které chybějící věci do kterého patří */
+const KROKY: { id: string; nazev: string; klice: string[] }[] = [
+  { id: 'zaklad', nazev: 'Založení', klice: ['code', 'price', 'category'] },
+  { id: 'fotky', nazev: 'Fotky', klice: ['images', 'main-image', 'upload', 'library'] },
+  { id: 'texty', nazev: 'Texty', klice: ['title', 'short', 'long', 'seo', 'google', 'template-same', 'template-left'] },
+  { id: 'parametry', nazev: 'Parametry', klice: ['params'] },
+  { id: 'jazyky', nazev: 'Jazyky', klice: ['lang', 'stale'] },
+  { id: 'import', nazev: 'Kontrola a import', klice: [] }
+];
+
+function krokPro(key: string): string {
+  const k = key.split(':')[0];
+  return KROKY.find(one => one.klice.includes(k))?.id ?? 'import';
+}
+
+/* ---------- fotky z knihovny ---------- */
+
+/**
+ * Fotky z knihovny fotek produktů (Patrik, 19. 12.): produkt, který se teprve
+ * zakládá, má fotky pod svým kódem v knihovně. Tady se nahrají do souborů
+ * e-shopu a jejich adresy jdou do importu — produkt vznikne i s fotkami.
+ */
+function FotkyKrok({ draft, onPatch, toast }: {
+  draft: NewProductDraft;
+  onPatch: (patch: Partial<NewProductDraft>, now?: boolean) => void;
+  toast: (text: string) => void;
+}) {
+  const [d, setD] = useState<FotkyDetail | null>(null);
+  const [busy, setBusy] = useState('');
+  const code = draft.code.trim();
+  const load = useCallback(() => {
+    if (!code) { setD(null); return; }
+    api.fotky.detail(code).then(setD).catch(() => setD(null));
+  }, [code]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => api.on('fotky:zmena', () => load()), [load]);
+
+  const pouzit = async () => {
+    if (!d) return;
+    const web = [...d.fotky.web.filter(w => w.hlavni), ...d.fotky.web.filter(w => !w.hlavni)];
+    if (!web.length) return;
+    setBusy('Nahrávám do souborů na e-shopu — v okně administrace to je vidět');
+    try {
+      const up = await api.articles.uploadFiles(web.map(w => w.soubor));
+      const ok = up.filter(one => one.url);
+      onPatch({
+        images: [...draft.images.filter(img => !ok.some(o => o.url === img.url)),
+          ...ok.map((one, i) => ({ url: one.url, name: one.name, main: draft.images.length === 0 && i === 0 }))]
+      }, true);
+      await api.fotky.oznacNahrane(code, web.filter(w => ok.some(o => o.name === w.nazev || o.url.includes(w.nazev.replace(/\.webp$/, '')))).map(w => w.nazev), true);
+      toast(ok.length === web.length ? `Nahráno ${ok.length} fotek z knihovny — půjdou s importem.`
+        : `Nahráno ${ok.length} z ${web.length}; u zbytku se nepodařilo přečíst adresu.`);
+    } catch (e: any) {
+      toast(e?.message ?? String(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  if (!code) {
+    return (
+      <section className="np-box">
+        <h4><Icon name="folder" size={14} /> Fotky z knihovny</h4>
+        <p className="desc">Nejdřív vyplň kód v kroku Založení — fotky se v knihovně řadí podle kódu.</p>
+      </section>
+    );
+  }
+  const foceni = d?.fotky.foceni.length ?? 0;
+  const upravene = d?.fotky.upravene.length ?? 0;
+  const web = d?.fotky.web ?? [];
+  return (
+    <section className="np-box">
+      <h4>
+        <Icon name="folder" size={14} /> Fotky z knihovny
+        <span className="np-count">{web.length}</span>
+        <button className="btn ghost np-right" onClick={() => void api.tool.open('fotky', code)}>
+          <Icon name="folder" size={13} /> Otevřít ve Fotkách produktů
+        </button>
+      </h4>
+      {!foceni && !upravene && !web.length ? (
+        <div className="np-fotky-stav">
+          <Icon name="camera" size={16} />
+          <span><b>{code}</b> ještě není nafocený. Ve focení vyber produkt (klávesa P) a zadej <code>{code}</code> — snímky půjdou rovnou do knihovny.</span>
+          <button className="btn ghost" onClick={() => void api.tool.open('shoot')}>Otevřít focení</button>
+        </div>
+      ) : !web.length ? (
+        <div className="np-fotky-stav">
+          <Icon name="pen" size={16} />
+          <span>Nafoceno {foceni}, upraveno {upravene}. Pro web zatím nic — ve Fotkách produktů je uprav ve Photoshopu a převeď pro web.</span>
+        </div>
+      ) : (
+        <>
+          <div className="np-fotky-web">
+            {web.map(w => <FotoNahled key={w.nazev} soubor={w.soubor} hlavni={w.hlavni} nahrano={!!w.nahrano} />)}
+          </div>
+          <div className="np-two">
+            <button className="btn primary" disabled={!!busy} onClick={pouzit}>
+              {busy ? <span className="spinner-inline" /> : <Icon name="upload" size={14} />} Použít fotky z knihovny
+            </button>
+          </div>
+          {busy ? <p className="np-step">{busy}</p> : <p className="desc">Titulní fotka z knihovny bude první. Nahrají se do souborů e-shopu a půjdou s importem produktu.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+function FotoNahled({ soubor, hlavni, nahrano }: { soubor: string; hlavni: boolean; nahrano: boolean }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => { api.fotky.nahled(soubor, 200).then(setUrl).catch(() => {}); }, [soubor]);
+  return (
+    <span className={`np-fotka ${hlavni ? 'main' : ''}`}>
+      {url ? <img src={url} alt="" /> : null}
+      {hlavni && <em>titulní</em>}
+      {nahrano && <i>v produktu</i>}
+    </span>
+  );
+}
+
+/* ---------- jazyky vedle sebe ---------- */
+
+const POLE_JAZYKU: { key: keyof NewProductTexts; label: string }[] = [
+  { key: 'title', label: 'Název' },
+  { key: 'short', label: 'Krátký popis' },
+  { key: 'long', label: 'Dlouhý popis' },
+  { key: 'seo_title', label: 'SEO titulek' },
+  { key: 'seo_desc', label: 'SEO popis' },
+  { key: 'google_title', label: 'Google titulek' },
+  { key: 'google_desc', label: 'Google popis' }
+];
+
+/**
+ * Jazyky vedle sebe — pole po poli, čeština a překlady.
+ *
+ * Překlad, který vznikl z dřívější češtiny, svítí jako zastaralý; dřív se
+ * na rozdíl přišlo až na e-shopu (česky „bordó", slovensky ještě „modrá").
+ */
+function JazykyKrok({ draft, state, lang, setLang, work, step, saved, blockers, onTranslate }: {
+  draft: NewProductDraft;
+  state: NewProductState;
+  lang: string;
+  setLang: (lang: string) => void;
+  work: string;
+  step: string;
+  saved: boolean;
+  blockers: number;
+  onTranslate: () => void;
+}) {
+  const source = state.sourceLang;
+  const targets = state.langs.filter(l => l !== source);
+  const text = (v: string) => String(v ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  /* Zastaralá pole posílá hlavní proces v klíči chybějící věci: stale:sk:title,short */
+  const stareMapa = new Map<string, Set<string>>();
+  for (const g of draft.gaps ?? []) {
+    const [k, l, pole] = g.key.split(':');
+    if (k === 'stale' && l) stareMapa.set(l, new Set((pole ?? '').split(',').filter(Boolean)));
+  }
+  const zastarale = (l: string, field: string) => !!stareMapa.get(l)?.has(field);
+  const chybi = targets.some(l => !draft.langs[l]?.title?.trim());
+  const stare = targets.some(l => POLE_JAZYKU.some(p => zastarale(l, p.key)));
+  return (
+    <section className="np-box">
+      <h4>
+        <Icon name="globe" size={14} /> Jazyky vedle sebe
+        <span style={{ flex: 1 }} />
+        <button className="btn primary" disabled={!!work || blockers > 0} onClick={onTranslate}
+          data-tip={saved ? 'Dopíše SEO a texty pro Google a přeloží do ostatních jazyků' : 'Uloží do katalogu, dopíše SEO a texty pro Google a přeloží'}>
+          {work === 'complete' ? <span className="spinner-inline" /> : <Icon name="sparkles" size={14} />}
+          {' '}{chybi ? 'Dopsat a přeložit' : stare ? 'Přeložit znovu' : 'Přeložit znovu vše'}
+        </button>
+      </h4>
+      {work === 'complete' && step ? <p className="np-step">{step}</p> : null}
+      {blockers > 0 && <p className="desc">Překlad jde až s vyplněným Založením a Texty (povinné věci).</p>}
+      <div className="np-jazyky" style={{ gridTemplateColumns: `130px repeat(${1 + targets.length}, minmax(0, 1fr))` }}>
+        <span className="np-jazyky-h" />
+        {[source, ...targets].map(l => (
+          <button key={l} className={`np-jazyky-h ${lang === l ? 'on' : ''}`} onClick={() => setLang(l)}
+            data-tip={l === source ? 'Zdrojový jazyk — píše se v kroku Texty' : `Upravit ${l.toUpperCase()} pod tabulkou`}>
+            {l.toUpperCase()}{l !== source && lang === l ? ' · upravuješ' : ''}
+          </button>
+        ))}
+        {POLE_JAZYKU.map(p => (
+          <Fragment key={p.key}>
+            <span className="np-jazyky-pole">{p.label}</span>
+            {[source, ...targets].map(l => {
+              const v = text((draft.langs[l] as any)?.[p.key] ?? '');
+              const stary = l !== source && zastarale(l, p.key);
+              return (
+                <span key={l} className={`np-jazyky-bunka ${!v ? 'prazdne' : ''} ${stary ? 'stary' : ''}`}>
+                  {stary && <em className="np-stary"><Icon name="alert" size={11} /> zastaralý překlad</em>}
+                  {v ? (p.key === 'long' ? `${v.slice(0, 220)}${v.length > 220 ? '…' : ''}` : v) : '—'}
+                </span>
+              );
+            })}
+          </Fragment>
+        ))}
+      </div>
+      <p className="desc">Klikni na jazyk v záhlaví a pod tabulkou ho můžeš upravit. Ruční oprava označí pole jako zkontrolované.</p>
+    </section>
+  );
+}
+
+/* ---------- série variant ---------- */
+
+function SerieDialog({ draft, toast, onClose, onDone }: {
+  draft: NewProductDraft;
+  toast: (text: string) => void;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [z, setZ] = useState('');
+  const [rows, setRows] = useState<{ code: string; na: string }[]>([{ code: '', na: '' }]);
+  const [busy, setBusy] = useState(false);
+
+  /* Kódy navrhnout v řadě za tímhle produktem */
+  useEffect(() => {
+    if (!draft.code.trim()) return;
+    api.newProduct.nextCode(draft.code).then(next => setRows([{ code: next, na: '' }])).catch(() => {});
+  }, [draft.code]);
+
+  const pridej = async () => {
+    const last = rows[rows.length - 1]?.code || draft.code;
+    const next = last ? await api.newProduct.nextCode(last).catch(() => '') : '';
+    const bump = (c: string) => { const m = /^(.*?)(\d+)$/.exec(c); return m ? `${m[1]}${String(Number(m[2]) + 1).padStart(m[2].length, '0')}` : ''; };
+    setRows(r => [...r, { code: rows.some(x => x.code === next) ? bump(last) : next, na: '' }]);
+  };
+
+  const zalozit = async () => {
+    setBusy(true);
+    try {
+      const made = await api.newProduct.series(draft.id, rows.filter(r => r.code.trim()).map(r => ({ code: r.code.trim(), z, na: r.na })));
+      toast(`Založeno ${made.length} ${made.length === 1 ? 'produkt' : made.length < 5 ? 'produkty' : 'produktů'} — najdeš je vlevo.`);
+      onDone();
+    } catch (e: any) {
+      toast(e?.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal np-serie">
+        <div className="modal-head">
+          <span className="modal-title"><Icon name="copy" size={15} /> Série variant z {draft.code || 'tohoto produktu'}</span>
+          <span style={{ flex: 1 }} />
+          <button className="icon-btn" onClick={onClose}><Icon name="x" size={16} /></button>
+        </div>
+        <div className="modal-body">
+          <p className="desc">
+            Každý řádek založí nový rozpracovaný produkt se stejnými kategoriemi, parametry, cenou a českými texty.
+            Slovo z prvního políčka se v textech i parametrech nahradí slovem z řádku. Překlady se udělají
+            z nové češtiny, fotky si každý najde podle kódu v knihovně.
+          </p>
+          <label className="np-field">
+            <span>Nahradit v textech</span>
+            <input value={z} onChange={e => setZ(e.target.value)} placeholder="např. bordó" />
+            <em className="np-hint">velké písmeno na začátku věty zůstane</em>
+          </label>
+          <div className="np-serie-rows">
+            {rows.map((r, i) => (
+              <div key={i} className="np-serie-row">
+                <input value={r.code} placeholder="Kód" onChange={e => setRows(x => x.map((y, j) => (j === i ? { ...y, code: e.target.value.toUpperCase() } : y)))} />
+                <input value={r.na} placeholder={z ? `místo „${z}"` : 'nové slovo'} onChange={e => setRows(x => x.map((y, j) => (j === i ? { ...y, na: e.target.value } : y)))} />
+                <button className="icon-btn" onClick={() => setRows(x => x.filter((_, j) => j !== i))} disabled={rows.length < 2}><Icon name="trash" size={14} /></button>
+              </div>
+            ))}
+            <button className="btn ghost" onClick={() => void pridej()}><Icon name="plus" size={13} /> Další varianta</button>
+          </div>
+        </div>
+        <div className="modal-foot">
+          <span style={{ flex: 1 }} />
+          <button className="btn ghost" onClick={onClose}>Zrušit</button>
+          <button className="btn primary" disabled={busy || !rows.some(r => r.code.trim())} onClick={() => void zalozit()}>
+            {busy ? <span className="spinner-inline" /> : null} Založit {rows.filter(r => r.code.trim()).length}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -345,9 +726,13 @@ function Basics({ draft, state, onPatch, toast, work, run, onLoaded }: {
   const [clash, setClash] = useState<{ taken: boolean; title: string } | null>(null);
   const [search, setSearch] = useState('');
   const [hits, setHits] = useState<PtransProduct[]>([]);
-  const [rate, setRate] = useState<EurRate | null>(null);
+  const [dalsi, setDalsi] = useState('');
 
-  useEffect(() => { api.newProduct.rate().then(setRate).catch(() => { /* bez kurzu se obejde */ }); }, []);
+  /* Kód v řadě za předlohou (PMKV92 → první volný PMKV93…) */
+  useEffect(() => {
+    if (draft.code.trim() || !draft.templateCode) { setDalsi(''); return; }
+    api.newProduct.nextCode(draft.templateCode).then(setDalsi).catch(() => setDalsi(''));
+  }, [draft.code, draft.templateCode]);
 
   useEffect(() => {
     if (!draft.code.trim()) { setClash(null); return; }
@@ -381,36 +766,30 @@ function Basics({ draft, state, onPatch, toast, work, run, onLoaded }: {
             onChange={e => onPatch({ code: e.target.value })} />
           {clash?.taken
             ? <em className="np-warn"><Icon name="alert" size={12} /> Má ho „{clash.title}"</em>
-            : draft.code.trim() ? <em className="np-good">volný</em> : <em className="np-hint">povinné</em>}
+            : draft.code.trim() ? <em className="np-good">volný</em>
+              : dalsi ? (
+                <button type="button" className="link np-rate" onClick={() => onPatch({ code: dalsi }, true)}>
+                  další v řadě: {dalsi} — použít
+                </button>
+              ) : <em className="np-hint">povinné</em>}
         </label>
 
-        {priceGroups(state).map(group => {
+        {/*
+          * Jen cena v korunách (Patrik, 19. 12.): euro si e-shop dopočítá sám,
+          * aplikace ho při importu neřeší.
+          */}
+        {priceGroups(state).filter(group => group.langs.includes(state.sourceLang)).map(group => {
           const value = draft.prices[group.langs[0]] ?? '';
           const set = (next: string) => {
             const prices = { ...draft.prices };
             for (const lang of group.langs) prices[lang] = next;
             onPatch({ prices });
           };
-          /*
-           * Přibližná cena v eurech z kurzu ČNB. Přesnou (s koncovkou .90)
-           * si člověk nastaví sám — přepočítávat v hlavě u každého produktu
-           * je zbytečná práce a přepsat se přitom dá čárka.
-           */
-          const czk = Number((draft.prices[state.sourceLang] ?? '').replace(',', '.'));
-          const suggest = group.currency === 'EUR' && rate && czk > 0
-            ? (Math.round((czk / rate.rate) * 10) / 10).toFixed(1).replace('.', ',')
-            : '';
           return (
             <label key={group.currency} className="np-field np-price">
               <span>Cena ({group.label})</span>
               <input value={value} inputMode="decimal" onChange={e => set(e.target.value)} />
-              {suggest && !value.trim() ? (
-                <button type="button" className="link np-rate"
-                  title={`Kurz ČNB ${rate!.rate.toFixed(3).replace('.', ',')} Kč/€ ze dne ${rate!.day}`}
-                  onClick={() => set(suggest)}>
-                  ≈ {suggest} € — použít
-                </button>
-              ) : <em className="np-hint">s DPH</em>}
+              <em className="np-hint">s DPH · eura dopočítá e-shop</em>
             </label>
           );
         })}
