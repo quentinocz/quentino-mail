@@ -3558,6 +3558,33 @@ const sadaZkouska = () => {
     }
   }
 
+  /*
+   * PMKVBM (19. 12.): bílý motýlek na bílém kapesníčku na čistě bílém
+   * pozadí. Látka je kolem 220, pozadí 255 — zaplavení podle barvy kraje
+   * přelilo celý motýlek; teď se pozadí bere jen jako body ≥ 250.
+   */
+  {
+    const g = novyObraz(W, H);
+    const bila = (x, y) => ((x >> 4) + (y >> 4)) % 2 ? [224, 228, 232] : [214, 219, 224];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const kap = x >= 60 && x < 540 && y >= 230 && y < 400;
+      const c = motylek(x, y) || kap ? bila(x, y) : [255, 255, 255];
+      g.body[i] = c[0]; g.body[i + 1] = c[1]; g.body[i + 2] = c[2]; g.body[i + 3] = 255;
+    }
+    const r3 = vyk.rozdelSadu(g, 0.5);
+    ok('bílý motýlek na bílém kapesníčku (čistě bílé pozadí) se rozdělí', !!r3 && r3.strana === 'nahore', r3 ? r3.strana : 'nic');
+    if (r3) {
+      const p = (x, y) => [...r3.motylek.body.slice((y * W + x) * 4, (y * W + x) * 4 + 3)];
+      ok('  a vrátí se na podkladu, od kterého se dá vyříznout (ne bílém)', JSON.stringify(r3.pozadi) !== '[255,255,255]' && JSON.stringify(p(80, 380)) === JSON.stringify(r3.pozadi), JSON.stringify(r3.pozadi));
+      ok('  křídlo zůstane', p(150, 190)[0] > 200 && p(150, 190)[1] > 200, JSON.stringify(p(150, 190)));
+    }
+    const m = new Uint8Array(100 * 100);
+    for (let y = 20; y < 60; y++) for (let x = 10; x < 90; x++) m[y * 100 + x] = 255;
+    const c = vyk.nejvetsiCtverec(m, 100, 100, 100);
+    ok('největší čtverec v masce', !!c && c.s === 40 && c.y === 20, JSON.stringify(c));
+  }
+
   /* Čistý motýlek bez kapesníčku: rozdělení není potřeba (obyčejný výřez) */
   const sam = novyObraz(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {

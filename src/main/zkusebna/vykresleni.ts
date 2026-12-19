@@ -1211,10 +1211,14 @@ async function vykresliKusNaPostave(
    * látka z plochy kapesníčku na fotce sady (mimo motýlek) — tvar
    * šablony, žádná AI. Dřív tu kreslila AI.
    */
-  const rozpKusu = row.ai?.kusy.find(one => one.cast === cast);
   let zeSady: { vzorek: string; hex: string; cm: number; strana: 'nahore' | 'dole' } | null = null;
   if (zpusob === 'fotka' && druh === 'kapesnicek' && sada && cast >= 0 && row.typ === 'kravata' && row.varianta.startsWith('motylek')
-    && (!rozpKusu || rozpKusu.zdroj === 'barva') && !nahraneLatky().has(`${kod}~${cast}`)) {
+    /*
+     * I když fotky přečetla AI: látka z plochy na fotce sady je změřená
+     * a bez kusu pozadí. Vzorek z rozpoznání u krémového kapesníčku
+     * (PMKV92, 19. 12.) chytil bílé pozadí a špička byla napůl bílá.
+     */
+    && !nahraneLatky().has(`${kod}~${cast}`)) {
     zeSady = latkaKapesnickuZeSady(cele, pomerSablony(postavaId, 'kravata', row.varianta), rozmerProduktu(kod).sirkaCm && rozmerProduktu(kod).sirkaCm! < 17 ? rozmerProduktu(kod).sirkaCm : 12);
     /* Kapesníček pod motýlkem: hned. Vějíř nad motýlkem: napřed špička z fotky (skutečný přehyb), tohle až po ní */
     {
@@ -1339,7 +1343,12 @@ async function vykresliKusNaPostave(
         const t = px.okraje(m, tvarVyrezu.sirka, tvarVyrezu.vyska);
         return t.w ? t.h / t.w : 0;
       })();
-      const rozdelene = cele.map(f => rozdelSadu(f, pomer)?.motylek).filter((one): one is Obraz => !!one);
+      let rozdelene = cele.map(f => rozdelSadu(f, pomer)?.motylek).filter((one): one is Obraz => !!one);
+      /* Nic nešlo: fotka v černé krabičce s pozadím natřeným barvou krabičky */
+      if (!rozdelene.length) {
+        rozdelene = cele.map(zKrabicky).filter((one): one is Obraz => !!one)
+          .map(f => rozdelSadu(f, pomer)?.motylek).filter((one): one is Obraz => !!one);
+      }
       const zRozdelene = rozdelene.length ? motylekZFotky(rozdelene, tvarVyrezu) : null;
       if (zRozdelene && drsnostObrysu(zRozdelene).drsnost <= 0.012) primo = zRozdelene;
     }
@@ -2579,7 +2588,7 @@ function prevratSvisle(o: Obraz): Obraz {
  * Vrací fotku, kde je mimo motýlek pozadí (vyřízne ji pak motylekZFotky
  * se všemi kontrolami tvaru), a masku kapesníčku (zbytek výrobku).
  */
-export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnicek: Uint8Array; strana: 'nahore' | 'dole'; sirkaMotylku: number } | null {
+export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnicek: Uint8Array; strana: 'nahore' | 'dole'; sirkaMotylku: number; pozadi: [number, number, number] } | null {
   if (f.sirka < 120 || f.vyska < 80 || !(pomer > 0.2 && pomer < 1.2)) return null;
   const pozadi = px.pozadiOdKraje(f);
   const vyrobek = px.jenVelke(maskaVyrobku(f, pozadi), f.sirka, f.vyska, 0.99);
@@ -2601,18 +2610,35 @@ export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnice
     const syt = Math.max(r, g, b) - Math.min(r, g, b);
     if ((Math.min(r, g, b) > 185 && syt < 28) || (barevna && syt < 16 && 0.3 * r + 0.59 * g + 0.11 * b > 110)) { bezBile[i] = 0; bilych += 1; }
   }
-  const masky = [vyrobek];
-  if (bilych > 0) masky.push(px.jenVelke(px.zuz(px.rozsir(bezBile, f.sirka, f.vyska, 2), f.sirka, f.vyska, 2), f.sirka, f.vyska, 0.99));
-  let nej: { motylek: Obraz; kapesnicek: Uint8Array; strana: 'nahore' | 'dole'; skore: number; sirkaMotylku: number } | null = null;
-  for (const vyrobekM of masky) for (const strana of ['nahore', 'dole'] as const) {
+  /* Dvojice masek: [čím se hledá obrys motýlku, z čeho se berou jeho body] */
+  const masky: [Uint8Array, Uint8Array][] = [[vyrobek, vyrobek]];
+  if (bilych > 0) masky.push([px.jenVelke(px.zuz(px.rozsir(bezBile, f.sirka, f.vyska, 2), f.sirka, f.vyska, 2), f.sirka, f.vyska, 0.99), vyrobek]);
+  /*
+   * Čistě bílé pozadí (vyříznutá produktová fotka): pozadí jsou jen body
+   * s kanály ≥ 250 spojené s okrajem. Bílý motýlek na bílém kapesníčku
+   * (PMKVBM, 19. 12.) má látku kolem 215–240 — běžné zaplavení podle
+   * barvy kraje ho přelilo celý, tohle ho nechá a najde i mezeru pod
+   * uzlíkem.
+   */
+  const cisteBile = cistePozadi(f);
+  if (cisteBile) {
+    const vyr = new Uint8Array(cisteBile.length);
+    for (let i = 0; i < vyr.length; i++) vyr[i] = cisteBile[i] ? 0 : 255;
+    const velke = px.jenVelke(vyr, f.sirka, f.vyska, 0.99);
+    masky.push([velke, velke]);
+  }
+  let nej: { motylek: Obraz; kapesnicek: Uint8Array; strana: 'nahore' | 'dole'; skore: number; sirkaMotylku: number; pozadi: [number, number, number] } | null = null;
+  for (const [vyrobekM, celyM] of masky) for (const strana of ['nahore', 'dole'] as const) {
     const foto = strana === 'nahore' ? f : prevratSvisle(f);
     const { sirka: w, vyska: h } = foto;
     const m = new Uint8Array(w * h);
+    const bilePozadi = cisteBile ? new Uint8Array(w * h) : null;
     /* Celý výrobek (i s odlesky, které maska bez bílé vynechala) — body motýlku se berou z něj */
     const cely = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const zdrojI = (strana === 'nahore' ? y : h - 1 - y) * w + x;
-      m[y * w + x] = vyrobekM[zdrojI]; cely[y * w + x] = vyrobek[zdrojI];
+      m[y * w + x] = vyrobekM[zdrojI]; cely[y * w + x] = celyM[zdrojI];
+      if (bilePozadi) bilePozadi[y * w + x] = cisteBile![zdrojI];
     }
     const o = px.okraje(m, w, h);
     if (o.w < 60 || o.h < 30) continue;
@@ -2677,7 +2703,16 @@ export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnice
       for (let x = xL; x <= xR; x += 3) if (cely[y * w + x]) kontrasty.push(odBg(y * w + x));
     }
     kontrasty.sort((p1, p2) => p1 - p2);
-    const hledatMezeru = kontrasty.length > 50 && kontrasty[kontrasty.length >> 1] > 150;
+    const hledatMezeru = (kontrasty.length > 50 && kontrasty[kontrasty.length >> 1] > 150) || !!bilePozadi;
+    /* Bod pozadí: u čistě bílého pozadí přesně podle zaplavení, jinak podle barvy */
+    const ciste = (i: number) => foto.body[i * 4] >= 250 && foto.body[i * 4 + 1] >= 250 && foto.body[i * 4 + 2] >= 250;
+    /*
+     * Mezera pod uzlíkem bývá uzavřená (motýlek nahoře, kapesníček dole),
+     * takže ji zaplavení od okraje nenajde — u uzlíku stačí čistě bílý bod.
+     */
+    const jePozadi = (i: number) => (bilePozadi
+      ? bilePozadi[i] > 0 || (Math.abs((i % w) - xc) < W * 0.1 && ciste(i))
+      : odBg(i) < 45);
     const dolni = new Int32Array(w);
     const mezera = new Uint8Array(w);
     const spodek = (ycX: number) => {
@@ -2689,7 +2724,18 @@ export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnice
         if (hledatMezeru) {
           const od = a + Math.max(3, Math.round((b - a) * 0.3));
           for (let y = od; y < b; y++) {
-            if (y + 2 < h && odBg(y * w + x) < 45 && odBg((y + 1) * w + x) < 45 && odBg((y + 2) * w + x) < 45) { b = y - 1; mezera[x] = 1; break; }
+            if (y + 2 < h && jePozadi(y * w + x) && jePozadi((y + 1) * w + x) && jePozadi((y + 2) * w + x)) {
+              /*
+               * Čistě bílý bod u uzlíku může být i odlesk saténu (PMKVTB).
+               * Mezera pod uzlíkem je ale bílá přes celý řádek kolem — odlesk
+               * je úzký proužek. Bere se, když je bílá i o kus vlevo a vpravo.
+               */
+              if (bilePozadi && !bilePozadi[y * w + x]) {
+                const d = Math.max(3, Math.round(W * 0.02));
+                if (x - d < 0 || x + d >= w || !jePozadi(y * w + x - d) || !jePozadi(y * w + x + d) || !jePozadi((y + 4 < h ? y + 4 : y) * w + x)) continue;
+              }
+              b = y - 1; mezera[x] = 1; break;
+            }
           }
         }
         dolni[x] = b;
@@ -2719,14 +2765,14 @@ export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnice
     }
     /* Hrana bez zubů: medián přes pár sloupců (mezera se hledá sloupec po sloupci) */
     if (hledatMezeru) {
-      const r = Math.max(1, Math.round(W * 0.006));
+      const r = Math.max(1, Math.round(W * 0.008));
       const puvodni = Int32Array.from(dolni);
       for (let x = xL; x <= xR; x++) {
         if (puvodni[x] < 0) continue;
         const v: number[] = [];
         for (let d = -r; d <= r; d++) if (x + d >= xL && x + d <= xR && puvodni[x + d] >= 0) v.push(puvodni[x + d]);
         v.sort((p1, p2) => p1 - p2);
-        dolni[x] = Math.min(puvodni[x] + 1, v[v.length >> 1]);
+        dolni[x] = v[v.length >> 1];
       }
     }
     const tvar = new Uint8Array(w * h);
@@ -2780,7 +2826,24 @@ export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnice
     for (let i = 0; i < m.length; i++) if (m[i] && !tvar[i]) zbytek += 1;
     /* Bez kapesníčku kolem to není tenhle případ (obyčejný výřez to zvládne sám) */
     if (zbytek < naVyrobku * 0.12) continue;
-    const bg = px.barvyKraje(foto).barvy[0] ?? [255, 255, 255];
+    /*
+     * Světlý motýlek se vrací na tmavém podkladu: výřez z fotky (který
+     * pozadí hledá podle barvy kraje) by bílý motýlek na bílé zase přelil
+     * a s ním i lem na koncích křídel (PMKVBM).
+     */
+    const puvodniBg = (px.barvyKraje(foto).barvy[0] ?? [255, 255, 255]) as [number, number, number];
+    /* Podklad co nejdál od všech barev motýlku (i od tmavého lemu — černá by ho spolkla) */
+    const kandidati: [number, number, number][] = [puvodniBg, [20, 20, 22], [255, 0, 255], [0, 200, 255]];
+    const vzdal = kandidati.map(c => {
+      const d: number[] = [];
+      for (let i = 0; i < tvar.length; i += 5) if (tvar[i]) d.push(Math.abs(foto.body[i * 4] - c[0]) + Math.abs(foto.body[i * 4 + 1] - c[1]) + Math.abs(foto.body[i * 4 + 2] - c[2]));
+      d.sort((a, b) => a - b);
+      return d.length ? d[Math.floor(d.length * 0.01)] : 0;
+    });
+    /* Původní pozadí, dokud se od motýlku dost liší — jiná barva jen tam, kde je potřeba */
+    let volba = 0;
+    if (vzdal[0] < 90) for (let k = 1; k < kandidati.length; k++) if (vzdal[k] > vzdal[volba]) volba = k;
+    const bg = kandidati[volba];
     const vystup = novyObraz(w, h);
     const kap = new Uint8Array(w * h);
     const okoli = px.rozsir(tvar, w, h, Math.max(2, Math.round(W * 0.03)));
@@ -2799,11 +2862,113 @@ export function rozdelSadu(f: Obraz, pomer: number): { motylek: Obraz; kapesnice
       nej = {
         motylek: strana === 'nahore' ? vystup : prevratSvisle(vystup),
         kapesnicek: strana === 'nahore' ? kap : Uint8Array.from({ length: kap.length }, (_, i) => kap[(h - 1 - Math.floor(i / w)) * w + (i % w)]),
-        strana, skore, sirkaMotylku: W
+        strana, skore, sirkaMotylku: W, pozadi: bg
       };
     }
   }
-  return nej ? { motylek: nej.motylek, kapesnicek: nej.kapesnicek, strana: nej.strana, sirkaMotylku: nej.sirkaMotylku } : null;
+  return nej ? { motylek: nej.motylek, kapesnicek: nej.kapesnicek, strana: nej.strana, sirkaMotylku: nej.sirkaMotylku, pozadi: nej.pozadi } : null;
+}
+
+/**
+ * Pozadí vyříznuté produktové fotky: body s kanály ≥ 250 spojené s okrajem.
+ * Jen když je okraj fotky skoro celý čistě bílý (jinak `null`).
+ */
+export function cistePozadi(f: Obraz): Uint8Array | null {
+  const { sirka: w, vyska: h } = f;
+  const bila = (i: number) => f.body[i * 4] >= 250 && f.body[i * 4 + 1] >= 250 && f.body[i * 4 + 2] >= 250;
+  let kraj = 0; let bilych = 0;
+  for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { kraj += 1; if (bila(y * w + x)) bilych += 1; }
+  for (let y = 0; y < h; y++) for (const x of [0, w - 1]) { kraj += 1; if (bila(y * w + x)) bilych += 1; }
+  if (bilych < kraj * 0.95) return null;
+  const out = new Uint8Array(w * h);
+  const fronta = new Int32Array(w * h);
+  let hlava = 0; let konec = 0;
+  const pridej = (i: number) => { if (!out[i] && bila(i)) { out[i] = 255; fronta[konec++] = i; } };
+  for (let x = 0; x < w; x++) { pridej(x); pridej((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { pridej(y * w); pridej(y * w + w - 1); }
+  while (hlava < konec) {
+    const i = fronta[hlava++]; const x = i % w; const y = (i - x) / w;
+    if (x > 0) pridej(i - 1);
+    if (x < w - 1) pridej(i + 1);
+    if (y > 0) pridej(i - w);
+    if (y < h - 1) pridej(i + w);
+  }
+  return out;
+}
+
+/** Největší čtverec (nejvýš `max`) celý uvnitř masky — nejblíž jejímu těžišti. */
+export function nejvetsiCtverec(maska: Uint8Array, w: number, h: number, max: number): { x: number; y: number; s: number } | null {
+  const dp = new Int32Array(w * h);
+  let nej = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (!maska[i]) continue;
+    dp[i] = x === 0 || y === 0 ? 1 : 1 + Math.min(dp[i - 1], dp[i - w], dp[i - w - 1]);
+    if (dp[i] > nej) nej = dp[i];
+  }
+  if (!nej) return null;
+  const s = Math.min(nej, Math.max(1, max));
+  let sx = 0; let sy = 0; let n = 0;
+  for (let i = 0; i < maska.length; i++) if (maska[i]) { sx += i % w; sy += Math.floor(i / w); n += 1; }
+  const tx = sx / n; const ty = sy / n;
+  let out: { x: number; y: number; s: number } | null = null; let dist = Infinity;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (dp[y * w + x] < s) continue;
+    /* dp je pravý dolní roh čtverce */
+    const cx = x - s / 2; const cy = y - s / 2;
+    const d = (cx - tx) ** 2 + (cy - ty) ** 2;
+    if (d < dist) { dist = d; out = { x: x - s + 1, y: y - s + 1, s }; }
+  }
+  return out;
+}
+
+/**
+ * Fotka sady v černé krabičce → tmavé pozadí kolem.
+ *
+ * PMKVBM (Patrik, 19. 12.): bílý motýlek s modrým lemem leží na bílém
+ * kapesníčku na bílém pozadí — z hlavní fotky se nedá vyříznout a kreslil
+ * se vzorkem (bez lemu, do modra). Na fotce v černé krabičce je ale bílý
+ * motýlek proti černé. Všechno mimo krabičku se natře její barvou a fotka
+ * se pak dělí jako každá jiná sada — jen s tmavým pozadím.
+ */
+export function zKrabicky(f: Obraz): Obraz | null {
+  const { sirka: w, vyska: h } = f;
+  const bg = px.barvyKraje(f).barvy[0];
+  if (!bg || 0.3 * bg[0] + 0.59 * bg[1] + 0.11 * bg[2] < 190) return null;
+  const tmave = new Uint8Array(w * h);
+  for (let i = 0; i < tmave.length; i++) {
+    const r = f.body[i * 4]; const g = f.body[i * 4 + 1]; const b = f.body[i * 4 + 2];
+    if (0.3 * r + 0.59 * g + 0.11 * b < 70 && Math.max(r, g, b) - Math.min(r, g, b) < 40) tmave[i] = 255;
+  }
+  const krabice = px.jenVelke(tmave, w, h, 0.99);
+  const o = px.okraje(krabice, w, h);
+  if (o.w * o.h < w * h * 0.15 || o.w < w * 0.3) return null;
+  let plne = 0; let svetle = 0;
+  for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) {
+    const i = y * w + x;
+    if (krabice[i]) plne += 1;
+    else if (0.3 * f.body[i * 4] + 0.59 * f.body[i * 4 + 1] + 0.11 * f.body[i * 4 + 2] > 120) svetle += 1;
+  }
+  /* Krabička: převážně tmavá, uvnitř světlý výrobek (aspoň 4 % plochy) */
+  if (plne < o.w * o.h * 0.4 || svetle < o.w * o.h * 0.04) return null;
+  /* Barva krabičky — medián tmavých bodů */
+  const jas: number[] = [];
+  for (let i = 0; i < krabice.length; i += 5) if (krabice[i]) jas.push(i);
+  jas.sort((a, b) => (f.body[a * 4] + f.body[a * 4 + 1] + f.body[a * 4 + 2]) - (f.body[b * 4] + f.body[b * 4 + 1] + f.body[b * 4 + 2]));
+  const m = jas[jas.length >> 1];
+  const barva = [f.body[m * 4], f.body[m * 4 + 1], f.body[m * 4 + 2]];
+  /* Okraj krabičky dovnitř o kousek — hrana bývá světlejší (odlesk, papír) */
+  const okraj = Math.max(2, Math.round(Math.min(o.w, o.h) * 0.015));
+  const out = novyObraz(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    const uvnitr = x >= o.x + okraj && x < o.x + o.w - okraj && y >= o.y + okraj && y < o.y + o.h - okraj;
+    out.body[i * 4] = uvnitr ? f.body[i * 4] : barva[0];
+    out.body[i * 4 + 1] = uvnitr ? f.body[i * 4 + 1] : barva[1];
+    out.body[i * 4 + 2] = uvnitr ? f.body[i * 4 + 2] : barva[2];
+    out.body[i * 4 + 3] = 255;
+  }
+  return out;
 }
 
 /** Poměr výška/šířka šablony kusu na postavě (u motýlku kolem 0,5). */
@@ -2852,7 +3017,8 @@ export function latkaKapesnickuZeSady(fotky: Obraz[], pomer: number, motylekCm =
     };
     const jeBg = (o: Obraz, i: number) => Math.abs(o.body[i * 4] - bg[0]) + Math.abs(o.body[i * 4 + 1] - bg[1]) + Math.abs(o.body[i * 4 + 2] - bg[2]) < 12;
     const kapB = prumer(f, i => r.kapesnicek[i] > 0);
-    const motB = prumer(r.motylek, i => !jeBg(r.motylek, i));
+    const jeBgMot = (o: Obraz, i: number) => Math.abs(o.body[i * 4] - r.pozadi[0]) + Math.abs(o.body[i * 4 + 1] - r.pozadi[1]) + Math.abs(o.body[i * 4 + 2] - r.pozadi[2]) < 12;
+    const motB = prumer(r.motylek, i => !jeBgMot(r.motylek, i));
     const stejna = !!kapB && !!motB && rozdilBarev(kapB, motB) < 45;
     if (!stejna && bodu < r.sirkaMotylku * r.sirkaMotylku * 0.01) continue;
     const zdroj = stejna ? r.motylek : jen;
@@ -2862,10 +3028,50 @@ export function latkaKapesnickuZeSady(fotky: Obraz[], pomer: number, motylekCm =
       vz = px.vzorekLatky(zdroj, Math.round(r.sirkaMotylku * dil), 0.01, 'prumer');
       if (vz && vz.sirka >= 24) {
         let pozadi = 0;
-        for (let i = 0; i < vz.sirka * vz.vyska; i++) if (jeBg(vz, i)) pozadi += 1;
+        for (let i = 0; i < vz.sirka * vz.vyska; i++) if (stejna ? jeBgMot(vz, i) : jeBg(vz, i)) pozadi += 1;
         if (pozadi <= vz.sirka * vz.vyska * 0.01) break;
       }
       vz = null;
+    }
+    /*
+     * Záloha bez hledání pozadí podle barvy: největší čtverec celý uvnitř
+     * masky látky. Bílý motýlek na bílém (PMKVBM) hledání podle barvy
+     * kraje přelilo celý a krémový kapesníček pod motýlkem (PMKV92) je
+     * jen úzký pruh — dřív se tu vzdalo a kapesníček kreslila AI nebo
+     * vzorek z rozpoznání s kusem bílého pozadí.
+     */
+    if (!vz) {
+      const w = f.sirka; const h = f.vyska;
+      let maska: Uint8Array;
+      if (stejna) {
+        const mot = new Uint8Array(w * h);
+        for (let k = 0; k < mot.length; k++) if (!jeBgMot(r.motylek, k)) mot[k] = 255;
+        maska = px.zuz(mot, w, h, Math.max(3, Math.round(r.sirkaMotylku * 0.035)));
+      } else {
+        maska = px.zuz(r.kapesnicek, w, h, Math.max(2, Math.round(r.sirkaMotylku * 0.012)));
+      }
+      const ctverec = nejvetsiCtverec(maska, w, h, Math.round(r.sirkaMotylku * (stejna ? 0.24 : 0.3)));
+      if (ctverec && ctverec.s >= 24) {
+        vz = px.vyrizniObdelnik(f, { x: ctverec.x, y: ctverec.y, w: ctverec.s, h: ctverec.s });
+      } else if (!stejna) {
+        /* Úzký pruh jednobarevné látky: dlaždice v její barvě */
+        const jasy: number[] = []; let rr = 0; let gg = 0; let bb = 0;
+        for (let k = 0; k < maska.length; k++) if (maska[k]) {
+          rr += f.body[k * 4]; gg += f.body[k * 4 + 1]; bb += f.body[k * 4 + 2];
+          jasy.push(0.3 * f.body[k * 4] + 0.59 * f.body[k * 4 + 1] + 0.11 * f.body[k * 4 + 2]);
+        }
+        const n = jasy.length;
+        if (n >= r.sirkaMotylku * 4) {
+          const stred = jasy.reduce((a, b) => a + b, 0) / n;
+          const rozptyl = Math.sqrt(jasy.reduce((a, b) => a + (b - stred) ** 2, 0) / n);
+          if (rozptyl < 14) {
+            vz = novyObraz(32, 32);
+            for (let k = 0; k < 32 * 32; k++) {
+              vz.body[k * 4] = Math.round(rr / n); vz.body[k * 4 + 1] = Math.round(gg / n); vz.body[k * 4 + 2] = Math.round(bb / n); vz.body[k * 4 + 3] = 255;
+            }
+          }
+        }
+      }
     }
     if (!vz) continue;
     /* Dlaždice bez švů (raport, jinak prolnutí) — jinak by se na špičce opakovaly hrany čtverce */
