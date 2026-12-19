@@ -370,6 +370,44 @@ export const ARTICLES: HelpTopic = {
   ]
 };
 
+export const FOTKY: HelpTopic = {
+  id: 'fotky',
+  title: 'Fotky produktů',
+  icon: 'folder',
+  color: '#2f8fc2',
+  intro: 'Knihovna fotek po produktech: originály z focení, úpravy z Photoshopu, WebP pro e-shop a záloha '
+    + 'všeho, co je na e-shopu. Funguje i pro produkty, které na e-shopu ještě nejsou.',
+  areas: [
+    { id: 'list', label: 'Produkty podle toho, co s nimi je potřeba udělat', x: 0, y: 0, w: 4, h: 8, target: '.fo-list' },
+    { id: 'detail', label: 'Fotky produktu: z focení → upravené → pro web', x: 4, y: 0, w: 8, h: 8, target: '.fo-detail' }
+  ],
+  guides: [
+    {
+      title: 'Od focení na e-shop',
+      steps: [
+        { text: 'Ve focení vyber produkt (klávesa P) — snímky se uloží rovnou do složky produktu v knihovně.', area: 'list' },
+        { text: 'Tady vyber fotky a [Upravit ve Photoshopu]. JPEG se otevře jako kopie ve složce upravené — '
+            + 'po uložení (Cmd+S) se úprava objeví sama. Z RAW exportuj JPEG nebo PNG do složky upravene.', area: 'detail' },
+        { text: '[Převést pro web] udělá WebP s názvem produktu. Hvězdičkou vyber titulní fotku, šipkami pořadí.', area: 'detail' },
+        { text: '[Nahrát na e-shop] otevře produkt v administraci a fotky vloží. Staré smažeš a produkt uložíš sám.', area: 'detail' }
+      ]
+    },
+    {
+      title: 'Produkt, který ještě není na e-shopu',
+      steps: [
+        { text: 'Vlevo naťukej kód a Enter — knihovna založí složku podle kódu.', area: 'list' },
+        { text: 'Fotky připrav stejně. Filtr **Čeká na produkt** ukazuje, co je hotové a čeká.', area: 'list' },
+        { text: 'Až se produkt objeví ve feedu, aplikace se ozve a fotky nahraješ jedním klikem.', area: 'detail' }
+      ]
+    }
+  ],
+  tips: [
+    'Knihovna je v podsložce sdílené složky aplikace (iCloud), takže ji vidí všechny počítače.',
+    '[Nastavení a záloha] stáhne všechny fotky z e-shopu v plné kvalitě — podruhé jen nové.',
+    'Soubory jde do pruhu přetáhnout z Finderu.'
+  ]
+};
+
 export const MEDIA: HelpTopic = {
   id: 'media',
   title: 'Konvertor médií',

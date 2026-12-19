@@ -24,7 +24,7 @@ import { productByCode, productName } from './ShootProduct';
  * a originály zůstávají: z JPEGu se kopie udělá znovu, z kopie originál
  * nikdy.
  */
-export default function ShootFinish({ shoot, photos, onClose, onConvert, onPatch, onUpload, onAssign, onAutoPick }: {
+export default function ShootFinish({ shoot, photos, onClose, onConvert, onPatch, onAssign, onAutoPick }: {
   shoot: Shoot;
   photos: ShootPhoto[];
   onClose: () => void;
@@ -34,9 +34,6 @@ export default function ShootFinish({ shoot, photos, onClose, onConvert, onPatch
    */
   onConvert: (quality: number, step: (done: number, total: number) => void) => Promise<number>;
   onPatch: (patch: Partial<Shoot>) => void;
-  /** Fotky jednoho produktu do WebP a rovnou k produktu v administraci */
-  onUpload?: (code: string, list: ShootPhoto[], quality: number,
-    step: (done: number, total: number) => void) => Promise<{ filled: boolean; note: string }>;
   /** Fotky nafocené bez produktu dodatečně přiřadit */
   onAssign?: (list: ShootPhoto[], code: string) => Promise<void>;
   /** U každého záběru vybrat nejostřejší snímek; vrací počet změn */
@@ -87,9 +84,6 @@ export default function ShootFinish({ shoot, photos, onClose, onConvert, onPatch
   const codes = [...new Set(photos.map(one => one.product).filter(Boolean))];
   const unassigned = photos.filter(one => !one.product);
   const [hits, setHits] = useState<Record<string, ProductHit | null>>({});
-  const [sending, setSending] = useState('');
-  const [sendStep, setSendStep] = useState('');
-  const [sent, setSent] = useState<Record<string, { ok: boolean; note: string }>>({});
   const [assignTo, setAssignTo] = useState('');
   const [pickNote, setPickNote] = useState('');
   /* Záběr nafocený víckrát — u něj má smysl vybírat nejostřejší */
@@ -110,29 +104,8 @@ export default function ShootFinish({ shoot, photos, onClose, onConvert, onPatch
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codes.join(',')]);
   /** Co půjde nahoru: vybrané (hvězdička), a když u produktu žádná není, všechny kromě samotných RAW */
-  const forUpload = (code: string) => {
-    const mine = photos.filter(one => one.product === code && !rawOnly(one));
-    const chosen = mine.filter(one => one.pick);
-    return chosen.length ? chosen : mine;
-  };
-  const upload = async (code: string) => {
-    if (!onUpload) return;
-    setSending(code);
-    setSendStep('');
-    try {
-      const out = await onUpload(code, forUpload(code), quality, (at, all) =>
-        setSendStep(at < all ? `převádím ${at + 1} z ${all}` : 'otevírám produkt v administraci'));
-      setSent(had => ({ ...had, [code]: { ok: out.filled, note: out.note } }));
-    } catch (e: any) {
-      setSent(had => ({ ...had, [code]: { ok: false, note: String(e?.message ?? e) } }));
-    } finally {
-      setSending('');
-      setSendStep('');
-    }
-  };
-
   return (
-    <div className="sh-big" onClick={busy || sending ? undefined : onClose}>
+    <div className="sh-big" onClick={busy ? undefined : onClose}>
       <div className="sh-finish" onClick={e => e.stopPropagation()}>
         <div className="sh-finish-head">
           <Icon name="check" size={16} />
@@ -164,16 +137,15 @@ export default function ShootFinish({ shoot, photos, onClose, onConvert, onPatch
           </button>
         </div>
 
-        {(codes.length > 0 || unassigned.length > 0) && onUpload && (
+        {(codes.length > 0 || unassigned.length > 0) && (
           <>
             <div className="sh-finish-head" style={{ marginTop: 14 }}>
               <Icon name="upload" size={15} />
-              <b>Na e-shop k produktům</b>
+              <b>Fotky produktů</b>
             </div>
             <div className="sh-finish-note">
-              Fotky se převedou do WebP a vloží k produktu v administraci. Jdou vybrané
-              (hvězdička), a když u produktu žádná vybraná není, všechny. Staré fotky se
-              nemažou a produkt se neukládá — pořadí, smazání starých a uložení je na tobě.
+              Snímky s kódem produktu jsou rovnou v knihovně fotek, ve složce produktu.
+              Tam je otevřeš ve Photoshopu, převedeš pro web a nahraješ k produktu.
             </div>
             {opakovane > 0 && onAutoPick && (
               <div className="sh-row">
@@ -188,25 +160,20 @@ export default function ShootFinish({ shoot, photos, onClose, onConvert, onPatch
             )}
             <div className="sh-finish-products">
               {codes.map(code => {
-                const list = forUpload(code);
                 const all = photos.filter(one => one.product === code).length;
                 const hit = hits[code];
-                const done = sent[code];
                 return (
                   <div key={code} className="sh-finish-product">
                     {hit?.image ? <img src={hit.image} alt="" /> : <span className="sh-product-noimg" />}
                     <span className="sh-finish-product-text">
                       <b>{code}</b>
                       <small>
-                        {hit ? productName(hit) : (code in hits ? 'není v katalogu — nahrát nejde' : '…')}
-                        {' · '}{list.length < all ? `${list.length} vybraných z ${all}` : `${all} ${all === 1 ? 'fotka' : all < 5 ? 'fotky' : 'fotek'}`}
+                        {hit ? productName(hit) : (code in hits ? 'ještě není na e-shopu' : '…')}
+                        {' · '}{all} {all === 1 ? 'snímek' : all < 5 ? 'snímky' : 'snímků'}
                       </small>
-                      {done && <small className={done.ok ? 'ok' : 'bad'}>{done.note}</small>}
-                      {sending === code && sendStep && <small>{sendStep}…</small>}
                     </span>
-                    <button className={done?.ok ? 'sh-mini' : 'sh-go'} disabled={!!sending || busy || !hit || !list.length}
-                      onClick={() => void upload(code)}>
-                      {sending === code ? 'Nahrávám…' : done?.ok ? 'Nahrát znovu' : 'Nahrát'}
+                    <button className="sh-go" onClick={() => void api.tool.open('fotky', code)}>
+                      Otevřít v knihovně
                     </button>
                   </div>
                 );
@@ -279,7 +246,7 @@ export default function ShootFinish({ shoot, photos, onClose, onConvert, onPatch
         </label>
 
         <div className="sh-finish-foot">
-          <button className="sh-mini" onClick={onClose} disabled={busy || !!sending}>Zavřít</button>
+          <button className="sh-mini" onClick={onClose} disabled={busy}>Zavřít</button>
         </div>
       </div>
     </div>

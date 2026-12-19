@@ -626,64 +626,15 @@ export default function ShootModal({ onClose, standalone = false }: {
     return made;
   }, [shoot, photos, toCanvas, note]);
 
-  /**
-   * Jedna fotka do WebP (vedle originálu, s ořezem a korekcí) — vrátí cestu.
-   * Má-li fotka kopii ve WebP už teď, použije se ta.
-   */
-  const toWebp = useCallback(async (photo: ShootPhoto, quality: number): Promise<string> => {
-    if (!shoot) return '';
-    if (/\.webp$/i.test(photo.webp || '')) return photo.webp;
-    if (!photo.file || /\.(cr2|cr3|nef|arw|dng|raf|orf|rw2|pef)$/i.test(photo.file)) return '';
-    const bytes = await api.shoot.view(photo.file);
-    if (!bytes) return '';
-    try {
-      const bitmap = await createImageBitmap(bytesToBlob(bytes));
-      const made = toCanvas(bitmap, bitmap.width, bitmap.height, shoot.crop, shoot.fix);
-      bitmap.close();
-      if (!made) return '';
-      const blob = await new Promise<Blob | null>(done =>
-        made.canvas.toBlob(done, 'image/webp', Math.max(1, Math.min(100, quality)) / 100));
-      made.canvas.width = 0;
-      made.canvas.height = 0;
-      if (!blob) return '';
-      const out = await api.shoot.bytes(shoot.id, 'webp', new Uint8Array(await blob.arrayBuffer()), photo.file);
-      if (out.photo) {
-        const saved = out.photo;
-        forgetThumb(saved.id);
-        setPhotos(had => had.map(one => (one.id === saved.id ? saved : one)));
-      }
-      return out.file || '';
-    } catch {
-      return '';
-    }
-  }, [shoot, toCanvas]);
-
-  /**
-   * Fotky produktu rovnou na e-shop: převod do WebP a vložení do produktu
-   * v administraci (stejnou cestou jako v konvertoru médií). Staré fotky
-   * se nemažou a produkt se neukládá — to zůstává na člověku.
-   */
-  const uploadProduct = useCallback(async (
-    code: string, list: ShootPhoto[], quality: number, step: (done: number, total: number) => void
-  ): Promise<{ filled: boolean; note: string }> => {
-    const files: string[] = [];
-    for (const [index, photo] of list.entries()) {
-      step(index, list.length);
-      const file = await toWebp(photo, quality);
-      if (file) files.push(file);
-    }
-    step(list.length, list.length);
-    if (!files.length) return { filled: false, note: 'Není co nahrát — fotky jsou jen v RAW.' };
-    const out = await api.media.productUpload(code, files);
-    return { filled: out.filled, note: out.note };
-  }, [toWebp]);
-
   /** Přiřadit fotky k produktu dodatečně (nafocené bez něj) */
   const assignProduct = useCallback(async (list: ShootPhoto[], code: string) => {
     for (const photo of list) {
       const saved = await api.shoot.savePhoto(photo.id, { product: code });
       if (saved) setPhotos(had => had.map(one => (one.id === saved.id ? saved : one)));
     }
+    /* Nafocené bez kódu leží ve složce focení — do knihovny produktu se zkopírují */
+    const files = list.flatMap(one => [one.file, one.raw]).filter(Boolean);
+    if (files.length) await api.fotky.pridat(code, 'foceni', files).catch(() => null);
   }, []);
 
   /**
@@ -970,7 +921,6 @@ export default function ShootModal({ onClose, standalone = false }: {
           onClose={() => setFinish(false)}
           onConvert={convertToWebp}
           onPatch={patch}
-          onUpload={uploadProduct}
           onAssign={assignProduct}
           onAutoPick={autoPick}
         />

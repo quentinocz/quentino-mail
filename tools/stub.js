@@ -2447,6 +2447,47 @@
           seo_url: 'what-to-wear-first-day-school', state: 'imported', updatedAt: null, words: 1873 }
       ]
     },
+    /* Fotky produktů — knihovna po kódech */
+    'fotky:prehled': {
+      koren: '/Users/p/Library/Mobile Documents/com~apple~CloudDocs/QuentinoMail-sync/Fotky produktů',
+      celkem: 3, souhrn: { prace: 3, 'k-webu': 1, 'k-uprave': 1, 'ceka-na-produkt': 1, hotovo: 4 },
+      polozky: [
+        { kod: 'PMKV92', nazev: 'Bordó pánský motýlek s béžovým lemem a puntíky', nahled: '', nahledMistni: '/k/PMKV92/foceni/PMKV92-01.jpg',
+          naEshopu: true, rozpracovany: false, pocty: { foceni: 3, upravene: 2, web: 1, eshop: 2 }, eshopFeed: 2,
+          kUprave: 1, kWebu: 1, kNahrani: 0, stav: 'k-webu', zmeneno: '2026-12-19T09:00:00Z' },
+        { kod: 'PMKVB', nazev: 'Bordó pánský motýlek s černým vzorem včetně kapesníčku', nahled: '', nahledMistni: '/k/PMKVB/foceni/PMKVB-01.jpg',
+          naEshopu: true, rozpracovany: false, pocty: { foceni: 4, upravene: 0, web: 0, eshop: 0 }, eshopFeed: 6,
+          kUprave: 4, kWebu: 0, kNahrani: 0, stav: 'k-uprave', zmeneno: '2026-12-19T08:00:00Z' },
+        { kod: 'PMKV99', nazev: 'Zelený motýlek s jemným vzorem', nahled: '', nahledMistni: '/k/PMKV99/web/a.webp',
+          naEshopu: false, rozpracovany: true, pocty: { foceni: 2, upravene: 2, web: 2, eshop: 0 }, eshopFeed: 0,
+          kUprave: 0, kWebu: 0, kNahrani: 2, stav: 'ceka-na-produkt', zmeneno: '2026-12-18T15:00:00Z' }
+      ]
+    },
+    'fotky:detail': (function () {
+      var f = function (role, nazev, extra) {
+        return Object.assign({ nazev: nazev, soubor: '/k/PMKV92/' + role + '/' + nazev, role: role, velikost: 4200000,
+          zmeneno: '2026-12-19T09:00:00Z', raw: /CR3$/.test(nazev), prevoditelne: !/CR3$/.test(nazev),
+          hlavni: false, nahrano: '', zdroj: '' }, extra || {});
+      };
+      return {
+        kod: 'PMKV92', nazev: 'Bordó pánský motýlek s béžovým lemem a puntíky', nahled: '', naEshopu: true, rozpracovany: false,
+        slozka: '/k/PMKV92', eshopFotky: [],
+        fotky: {
+          foceni: [f('foceni', 'PMKV92-01.CR3', { kUprave: false }), f('foceni', 'PMKV92-01.jpg', { kUprave: false }), f('foceni', 'PMKV92-02.jpg', { kUprave: true })],
+          upravene: [f('upravene', 'PMKV92-01.jpg', { kWebu: false }), f('upravene', 'PMKV92-03.png', { kWebu: true })],
+          web: [f('web', 'bordo-pansky-motylek-s-bezovym-lemem-a-puntiky-pmkv92-01.webp', { velikost: 180000, hlavni: true, nahrano: '2026-12-18T10:00:00Z', zdroj: 'PMKV92-01.jpg' })],
+          eshop: []
+        }
+      };
+    })(),
+    'fotky:nahled': 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#fff"/><path d="M30 70 L100 100 L170 70 L170 130 L100 100 L30 130 Z" fill="#5a1f2b"/><circle cx="60" cy="95" r="4" fill="#e8dcb8"/><circle cx="140" cy="105" r="4" fill="#e8dcb8"/></svg>'),
+    'fotky:precti': new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0, 75, 109, 41, 220, 0, 0, 0, 22, 73, 68, 65, 84, 120, 94, 99, 172, 208, 48, 98, 192, 6, 152, 176, 138, 50, 48, 12, 82, 9, 0, 169, 186, 0, 226, 134, 132, 66, 63, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]),
+    'fotky:stavZalohy': { bezi: false, hotovo: 0, celkem: 0, stazeno: 0, preskoceno: 0, chyby: [], bajtu: 0, posledni: '2026-12-15T21:00:00Z' },
+    'fotky:nastaveni': { koren: '/Users/p/Library/Mobile Documents/com~apple~CloudDocs/QuentinoMail-sync/Fotky produktů', vlastni: false,
+      sdilena: '/Users/p/Library/Mobile Documents/com~apple~CloudDocs/QuentinoMail-sync', photoshop: '/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app' },
+    'fotky:photoshop': '/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app',
+    'fotky:autoZaloha': true,
+    'fotky:misto': { foceni: 18e9, upravene: 4.2e9, web: 0.3e9, eshop: 2.1e9, celkem: 24.6e9 },
     'modely:stav': {
       zkontrolovano: new Date().toISOString(), chyba: '', nove: [],
       dostupne: [
@@ -2822,6 +2863,8 @@
   answers['shoot:auto'] = shootState;
   answers['shoot:shoots'] = shootState.shoots;
   answers['shoot:shoot'] = shootOne;
+  answers['fotky:zapisWeb'] = answers['fotky:detail'];
+  answers['fotky:poradi'] = answers['fotky:detail'];
   /*
    * Aktualizace z GitHubu. Výchozí stav je „máš poslední" — proužek s novou
    * verzí by jinak trčel přes všechny ostatní snímky. Náhled si novinku

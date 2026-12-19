@@ -93,7 +93,8 @@ const NASTROJE = {
   'AI Přehled': ['digest', 'prehled'], 'Balení objednávek': ['packing', 'baleni'],
   'Katalog a naskladnění': ['catalog', 'katalog'], 'Texty na webu': ['webtexts', 'texty'],
   'Recenze zákazníků': ['reviews', 'recenze'], 'Konvertor médií': ['media', 'media'],
-  'Sociální sítě': ['instagram', 'socialni'], 'Zkušební kabina': ['zkusebna', 'kabina']
+  'Sociální sítě': ['instagram', 'socialni'], 'Zkušební kabina': ['zkusebna', 'kabina'],
+  'Fotky produktů': ['fotky', 'fotky']
 };
 const vOkneNastroje = () => page.url().includes('#');
 /*

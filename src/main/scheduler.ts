@@ -46,6 +46,11 @@ export function startScheduler() {
   };
   setInterval(checkFeed, FEED_CHECK_INTERVAL);
 
+  /* Fotky produktů: týdenní záloha z e-shopu, když je zapnutá (kontrola po hodině) */
+  setInterval(() => {
+    void import('./fotky').then(f => { if (f.zalohaNaRade()) void f.zalohovat(); }).catch(() => {});
+  }, 60 * 60_000);
+
   /*
    * Zásoby zvlášť a častěji než celý katalog.
    *

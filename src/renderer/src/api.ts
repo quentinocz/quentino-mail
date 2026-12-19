@@ -32,6 +32,7 @@ import type {
   BannerSet, BannerClash, BannersState, BannerTemplate,
   MediaSetup, MediaFile, MediaResult, MediaTool, MediaWatch, MediaLogRow,
   MediaProductQuery, MediaProductPage, MediaProductSetup, MediaUpload,
+  FotkaRole, FotkyPrehled, FotkyDetail, FotkyNastaveni, FotkyZaloha,
   UpdateState, ZdrojePrehled, ZdrojObjednavky, ZdrojeStav, ZdrojeNastaveni
 } from '@shared/types';
 import type {
@@ -870,6 +871,35 @@ export const api = {
    * takže stačí plátno a `toBlob`. Hlavní proces jen čte a píše soubory
    * a u videa spouští ffmpeg.
    */
+  /** Fotky produktů — knihovna po kódech (focení → Photoshop → web → e-shop) */
+  fotky: {
+    prehled: (q: { hledat?: string; filtr?: string } = {}) => call<FotkyPrehled>('fotky:prehled', q),
+    detail: (kod: string) => call<FotkyDetail>('fotky:detail', kod),
+    nahled: (soubor: string, sirka = 320) => call<string>('fotky:nahled', soubor, sirka),
+    precti: (soubor: string) => call<Uint8Array>('fotky:precti', soubor),
+    upravit: (kod: string, nazvy: { role: FotkaRole; nazev: string }[]) =>
+      call<{ otevreno: number; poznamka: string }>('fotky:upravit', kod, nazvy),
+    zapisWeb: (kod: string, zdroj: string, bytes: Uint8Array) => call<FotkyDetail>('fotky:zapisWeb', kod, zdroj, bytes),
+    poradi: (kod: string, poradi: string[], hlavni?: string) => call<FotkyDetail>('fotky:poradi', kod, poradi, hlavni),
+    nahrat: (kod: string, nazvy?: string[]) =>
+      call<{ filled: boolean; note: string; detail: FotkyDetail }>('fotky:nahrat', kod, nazvy),
+    oznacNahrane: (kod: string, nazvy: string[], nahrano: boolean) =>
+      call<FotkyDetail>('fotky:oznacNahrane', kod, nazvy, nahrano),
+    vyhodit: (kod: string, role: FotkaRole, nazvy: string[]) => call<FotkyDetail>('fotky:vyhodit', kod, role, nazvy),
+    pridat: (kod: string, role: FotkaRole, cesty: string[]) => call<FotkyDetail>('fotky:pridat', kod, role, cesty),
+    ukazat: (kod: string, role?: FotkaRole) => call<boolean>('fotky:ukazat', kod, role),
+    ukazatSoubor: (soubor: string) => call<boolean>('fotky:ukazatSoubor', soubor),
+    nastaveni: () => call<FotkyNastaveni>('fotky:nastaveni'),
+    ulozNastaveni: (patch: Partial<{ koren: string; photoshop: string }>) => call<FotkyNastaveni>('fotky:ulozNastaveni', patch),
+    vybratKoren: () => call<FotkyNastaveni>('fotky:vybratKoren'),
+    vybratSoubory: () => call<string[]>('fotky:vybratSoubory'),
+    photoshop: () => call<string>('fotky:photoshop'),
+    zaloha: (kody?: string[]) => call<FotkyZaloha>('fotky:zaloha', kody),
+    stavZalohy: () => call<FotkyZaloha>('fotky:stavZalohy'),
+    zastavZalohu: () => call<boolean>('fotky:zastavZalohu'),
+    misto: () => call<Record<FotkaRole, number> & { celkem: number }>('fotky:misto'),
+    autoZaloha: (zapnuto?: boolean) => call<boolean>('fotky:autoZaloha', zapnuto)
+  },
   media: {
     setup: () => call<MediaSetup>('media:setup'),
     saveSetup: (patch: Partial<MediaSetup>) => call<MediaSetup>('media:saveSetup', patch),

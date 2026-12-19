@@ -10,6 +10,7 @@ import ArticlesModal from './ArticlesModal';
 import WebTextsModal from './WebTextsModal';
 import BannersModal from './BannersModal';
 import MediaModal from './MediaModal';
+import FotkyModal from './FotkyModal';
 import ReviewsModal from './ReviewsModal';
 import ZkusebnaModal from './ZkusebnaModal';
 import AdsModal from './AdsModal';
@@ -99,6 +100,8 @@ export default function ToolWindow({ id }: { id: ToolWindowId }) {
         return <BannersModal onClose={close} />;
       case 'media':
         return <MediaModal onClose={close} />;
+      case 'fotky':
+        return <FotkyModal openKod={arg} onClose={close} />;
       case 'reviews':
         return <ReviewsModal onClose={close} />;
       case 'zkusebna':

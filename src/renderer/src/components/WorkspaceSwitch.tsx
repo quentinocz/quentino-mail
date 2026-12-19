@@ -18,7 +18,7 @@ export type Workspace = 'mail' | 'chat' | 'instagram';
  * místa pro tutéž věc a v poště přebývala tlačítka, která s poštou nesouvisí.
  */
 export type AiTool = 'instagram' | 'digest' | 'packing' | 'catalog' | 'ptrans' | 'articles'
-  | 'webtexts' | 'banners' | 'media' | 'shoot' | 'reviews' | 'zkusebna' | 'ads';
+  | 'webtexts' | 'banners' | 'media' | 'shoot' | 'reviews' | 'zkusebna' | 'ads' | 'fotky';
 
 const TABS: { id: Workspace | 'ai'; icon: string; label: string; tip: string }[] = [
   { id: 'mail', icon: 'mail', label: 'Pošta', tip: 'E-mailová schránka' },
@@ -59,6 +59,12 @@ export const AI_TOOLS: {
   { id: 'instagram', icon: 'camera', label: 'Sociální sítě', group: 'provoz', color: '#c2417a',
     hint: 'Instagram a Facebook ve všech trzích' },
 
+  /*
+   * Fotky produktů — knihovna po kódech: focení → Photoshop → web → e-shop,
+   * záloha všeho z e-shopu. První v souborech, je to práce na každý den.
+   */
+  { id: 'fotky', icon: 'folder', label: 'Fotky produktů', group: 'soubory', color: '#2f8fc2',
+    hint: 'Knihovna po produktech, Photoshop, WebP a záloha', desktopOnly: true },
   { id: 'media', icon: 'image', label: 'Konvertor médií', group: 'soubory', color: '#3a9ec2',
     hint: 'WebP, WebM, ořez a hlídané složky', desktopOnly: true },
   /*

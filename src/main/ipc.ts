@@ -82,6 +82,7 @@ import * as zkusebna from './zkusebna';
 import { iconIdeas } from './bannericon';
 import * as media from './media';
 import * as mediashop from './mediashop';
+import * as fotky from './fotky';
 import { portalLogins, savePortalLogin } from './portallogin';
 import { articleStats, articleStat } from './artstats';
 import { pplSetup, savePplSetup, pplRows, exportPpl, openPplImport, openPplLabels } from './ppl';
@@ -657,6 +658,44 @@ export function registerIpc() {
    * proces, převod do WebP okno — kodér je v Chromiu, stejně jako u zbytku
    * konvertoru.
    */
+  /* Fotky produktů — knihovna po kódech (focení → Photoshop → web → e-shop) */
+  handle('fotky:prehled', (q: any) => fotky.prehled(q ?? {}));
+  handle('fotky:detail', (kod: string) => fotky.detail(String(kod ?? '')));
+  handle('fotky:nahled', (soubor: string, sirka?: number) => fotky.nahled(String(soubor ?? ''), Number(sirka) || 320));
+  handle('fotky:precti', (soubor: string) => fotky.precti(String(soubor ?? '')));
+  handle('fotky:upravit', (kod: string, nazvy: any[]) => fotky.upravit(String(kod ?? ''), nazvy ?? []));
+  handle('fotky:zapisWeb', (kod: string, zdroj: string, bytes: any) =>
+    fotky.zapisWeb(String(kod ?? ''), String(zdroj ?? ''), new Uint8Array(bytes)));
+  handle('fotky:poradi', (kod: string, poradi: string[], hlavni?: string) => fotky.poradiWebu(String(kod ?? ''), poradi ?? [], hlavni));
+  handle('fotky:nahrat', (kod: string, nazvy?: string[]) => fotky.nahrat(String(kod ?? ''), nazvy));
+  handle('fotky:oznacNahrane', (kod: string, nazvy: string[], nahrano: boolean) => fotky.oznacNahrane(String(kod ?? ''), nazvy ?? [], !!nahrano));
+  handle('fotky:vyhodit', (kod: string, role: any, nazvy: string[]) => fotky.vyhodit(String(kod ?? ''), role, nazvy ?? []));
+  handle('fotky:pridat', (kod: string, role: any, cesty: string[]) => fotky.pridat(String(kod ?? ''), role, cesty ?? []));
+  handle('fotky:ukazat', (kod: string, role?: any) => { fotky.ukazat(String(kod ?? ''), role); return true; });
+  handle('fotky:ukazatSoubor', (soubor: string) => { fotky.ukazatSoubor(String(soubor ?? '')); return true; });
+  handle('fotky:nastaveni', () => fotky.nastaveni());
+  handle('fotky:ulozNastaveni', (patch: any) => fotky.ulozNastaveni(patch ?? {}));
+  handle('fotky:vybratKoren', async () => {
+    const win = callerWindow();
+    const res = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] });
+    if (res.canceled || !res.filePaths[0]) return fotky.nastaveni();
+    return fotky.ulozNastaveni({ koren: res.filePaths[0] });
+  });
+  handle('fotky:vybratSoubory', async () => {
+    const win = callerWindow();
+    const res = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Fotky', extensions: ['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff', 'heic', 'psd', 'cr2', 'cr3', 'nef', 'arw', 'dng'] }] });
+    return res.canceled ? [] : res.filePaths;
+  });
+  handle('fotky:photoshop', () => fotky.najdiPhotoshop());
+  handle('fotky:zaloha', (kody?: string[]) => { void fotky.zalohovat(kody); return fotky.stavZalohy(); });
+  handle('fotky:stavZalohy', () => fotky.stavZalohy());
+  handle('fotky:zastavZalohu', () => { fotky.zastavZalohu(); return true; });
+  handle('fotky:misto', () => fotky.misto());
+  handle('fotky:autoZaloha', (zapnuto?: boolean) => {
+    if (zapnuto !== undefined) fotky.nastavAutoZalohu(!!zapnuto);
+    return fotky.autoZaloha();
+  });
   handle('media:products', (q: any) => mediashop.mediaProducts(q ?? {}));
   handle('media:productStats', () => mediashop.mediaProductStats());
   handle('media:productFetch', (code: string, urls: string[]) =>

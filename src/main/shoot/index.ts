@@ -3,6 +3,7 @@ import path from 'path';
 import { app, dialog, shell, BrowserWindow } from 'electron';
 import { getSetting, setSetting } from '../db';
 import * as store from './store';
+import * as knihovna from '../fotky';
 import * as gphoto from './gphoto';
 import * as config from './config';
 import * as live from './live';
@@ -403,6 +404,14 @@ function freeFile(dir: string, name: string): string {
 }
 
 function shootFolder(shoot: Shoot): string {
+  /*
+   * Fotí se produkt: snímek jde rovnou do knihovny fotek, do složky
+   * `foceni/` produktu (Patrik, 19. 12.). Odtud se otevírá v Photoshopu
+   * a odtud jde na e-shop — žádné kopírování ani třídění po focení.
+   */
+  if (shoot.product) {
+    try { return knihovna.slozka(shoot.product, 'foceni', true); } catch { /* knihovna nedostupná → složka focení */ }
+  }
   const dir = shoot.folder && shoot.folder.trim()
     ? shoot.folder
     : path.join(app.getPath('pictures'), 'Quentino focení', slug(shoot.name));

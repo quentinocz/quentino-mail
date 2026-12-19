@@ -4655,3 +4655,97 @@ export interface StavModelu {
   nove: ModelInfo[];
 }
 
+
+/* ---------- Fotky produktů (knihovna po kódech, 19. 12.) ---------- */
+
+/** Složka fotky u produktu: originál z focení → úprava → web → záloha z e-shopu */
+export type FotkaRole = 'foceni' | 'upravene' | 'web' | 'eshop';
+
+/**
+ * Stav produktu v knihovně — co je s fotkami potřeba udělat.
+ * `ceka-na-produkt` = fotky pro web jsou hotové, ale produkt ještě není na e-shopu.
+ */
+export type FotkyStav = 'bez-fotek' | 'jen-eshop' | 'k-uprave' | 'k-webu' | 'k-nahrani' | 'ceka-na-produkt' | 'hotovo';
+
+export interface FotkaSoubor {
+  nazev: string;
+  soubor: string;
+  role: FotkaRole;
+  velikost: number;
+  zmeneno: string;
+  raw: boolean;
+  /** Umí ji okno převést do WebP (JPEG, PNG, WebP) */
+  prevoditelne: boolean;
+  /** Jen web: titulní fotka */
+  hlavni: boolean;
+  /** Jen web: kdy se nahrála na e-shop; prázdné = ještě ne */
+  nahrano: string;
+  /** Jen web: ze které upravené fotky vznikla */
+  zdroj: string;
+  /** Jen upravené: WebP z ní ještě není, nebo je starší než úprava */
+  kWebu?: boolean;
+  /** Jen focení: k originálu ještě není úprava */
+  kUprave?: boolean;
+}
+
+export interface FotkyProdukt {
+  kod: string;
+  nazev: string;
+  /** Hlavní obrázek z feedu (adresa) */
+  nahled: string;
+  /** Soubor v knihovně pro náhled */
+  nahledMistni: string;
+  /** Produkt je ve feedu i s ID — dá se k němu nahrávat */
+  naEshopu: boolean;
+  /** Rozpracovaný v Novém produktu */
+  rozpracovany: boolean;
+  pocty: Record<FotkaRole, number>;
+  /** Kolik fotek má produkt na e-shopu podle feedu */
+  eshopFeed: number;
+  kUprave: number;
+  kWebu: number;
+  kNahrani: number;
+  stav: FotkyStav;
+  zmeneno: string;
+}
+
+export interface FotkyPrehled {
+  koren: string;
+  polozky: FotkyProdukt[];
+  celkem: number;
+  /** Počty podle stavu (+ `prace` = všechno, co čeká na úpravu, web nebo nahrání) */
+  souhrn: Record<string, number>;
+}
+
+export interface FotkyDetail {
+  kod: string;
+  nazev: string;
+  nahled: string;
+  naEshopu: boolean;
+  rozpracovany: boolean;
+  slozka: string;
+  fotky: Record<FotkaRole, FotkaSoubor[]>;
+  /** Adresy fotek, které má produkt teď na e-shopu */
+  eshopFotky: string[];
+}
+
+export interface FotkyNastaveni {
+  koren: string;
+  /** Kořen je nastavený ručně (jinak sdílená složka aplikace) */
+  vlastni: boolean;
+  /** Sdílená složka synchronizace mezi zařízeními */
+  sdilena: string;
+  photoshop: string;
+}
+
+export interface FotkyZaloha {
+  bezi: boolean;
+  hotovo: number;
+  celkem: number;
+  stazeno: number;
+  preskoceno: number;
+  chyby: string[];
+  bajtu: number;
+  /** Kdy doběhla poslední celá záloha */
+  posledni: string;
+}

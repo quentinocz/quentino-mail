@@ -144,6 +144,11 @@ const ALLOWED_INVOKE = [
   'media:watchLog', 'media:watchNote', 'media:writeBeside',
   'media:products', 'media:productStats', 'media:productFetch', 'media:productSave',
   'media:productUpload', 'media:productReveal', 'media:productSetup', 'media:productSetupSave',
+  // Fotky produktů — knihovna po kódech
+  'fotky:prehled', 'fotky:detail', 'fotky:nahled', 'fotky:precti', 'fotky:upravit', 'fotky:zapisWeb',
+  'fotky:poradi', 'fotky:nahrat', 'fotky:oznacNahrane', 'fotky:vyhodit', 'fotky:pridat', 'fotky:ukazat',
+  'fotky:ukazatSoubor', 'fotky:nastaveni', 'fotky:ulozNastaveni', 'fotky:vybratKoren', 'fotky:vybratSoubory',
+  'fotky:photoshop', 'fotky:zaloha', 'fotky:stavZalohy', 'fotky:zastavZalohu', 'fotky:misto', 'fotky:autoZaloha',
   // Focení: živý náhled z fotoaparátu na USB, vodítka a uložené série
   'shoot:state', 'shoot:setup', 'shoot:scan', 'shoot:connect', 'shoot:auto', 'shoot:disconnect',
   'shoot:gphotoPath', 'shoot:live', 'shoot:settings', 'shoot:setting', 'shoot:setSetting',
@@ -170,6 +175,7 @@ const ALLOWED_INVOKE = [
 ];
 
 const ALLOWED_EVENTS = [
+  'fotky:zmena', 'fotky:zaloha', 'fotky:pripraveno',
   'sync:state', 'messages:changed', 'folders:changed', 'outbox:changed', 'products:changed',
   'packing:progress', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
   'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok', 'modely:nove', 'zk:sync-krok', 'zk:synchronizovano',

@@ -289,6 +289,8 @@ export async function refreshFeed(): Promise<FeedStatus> {
   } catch (e) {
     console.error('Překladová databáze se nenaplnila:', e);
   }
+  /* Fotky připravené pro produkt, který se teď objevil na e-shopu — ozvat se */
+  void import('./fotky').then(f => f.ohlasPripravene()).catch(() => {});
   return feedStatus();
 }
 

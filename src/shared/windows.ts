@@ -22,7 +22,7 @@
 
 export type ToolWindowId =
   | 'shoot' | 'packing' | 'catalog' | 'ptrans' | 'articles'
-  | 'webtexts' | 'banners' | 'media' | 'reviews' | 'digest' | 'instagram' | 'zkusebna' | 'ads';
+  | 'webtexts' | 'banners' | 'media' | 'reviews' | 'digest' | 'instagram' | 'zkusebna' | 'ads' | 'fotky';
 
 export type ToolWindowDef = {
   id: ToolWindowId;
@@ -73,6 +73,9 @@ export const TOOL_WINDOWS: ToolWindowDef[] = [
    */
   { id: 'banners', hash: 'bannery', title: 'Bannery — Quentino App',
     width: 1360, height: 900, minWidth: 900, minHeight: 620 },
+  /* Fotky produktů: knihovna po kódech — vedle seznamu tři pruhy fotek, potřebuje šířku */
+  { id: 'fotky', hash: 'fotky', title: 'Fotky produktů — Quentino App',
+    width: 1320, height: 880, minWidth: 900, minHeight: 620 },
   { id: 'media', hash: 'media', title: 'Konvertor médií — Quentino App',
     width: 1180, height: 820, minWidth: 820, minHeight: 580 },
   { id: 'reviews', hash: 'recenze', title: 'Recenze zákazníků — Quentino App',
