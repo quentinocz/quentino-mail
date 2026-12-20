@@ -139,27 +139,47 @@ function radek(p: Pasek, y: number): { cx: number; hw: number } {
  * částí pásku (bez zúženého konce), ne z posledního řádku.
  */
 export function konceKsand(tvar: Obraz): { cx: number; y: number; hw: number; sklon: number }[] {
-  return pasky(tvar).map(p => {
-    const r = radek(p, p.bot - 3);
-    const h = p.bot - p.top;
-    const rady: { y: number; cx: number; w: number }[] = [];
-    for (let y = Math.max(p.top, p.bot - Math.round(h * 0.4)); y <= p.bot; y++) {
-      if (p.x0[y] < 0) continue;
-      rady.push({ y, cx: (p.x0[y] + p.x1[y] + 1) / 2, w: p.x1[y] - p.x0[y] + 1 });
-    }
-    const sirky = rady.map(one => one.w).sort((x, y) => x - y);
-    const typicka = sirky.length ? sirky[Math.floor(sirky.length / 2)] : 0;
-    /* Jen řádky v plné šířce — zúžený (našikmo uříznutý) konec by střed posunul */
-    const plne = rady.filter(one => one.w >= typicka * 0.8 && one.w <= typicka * 1.25);
-    if (plne.length < 6) return { cx: r.cx, y: p.bot, hw: r.hw, sklon: 0 };
-    let sy = 0; let sx = 0; let syy = 0; let sxy = 0; const n = plne.length;
-    for (const one of plne) { sy += one.y; sx += one.cx; syy += one.y * one.y; sxy += one.y * one.cx; }
-    const jm = n * syy - sy * sy;
-    const b = jm > 0 ? (n * sxy - sy * sx) / jm : 0;
-    const sklon = Math.max(-0.5, Math.min(0.5, b));
-    const cx = (sx - sklon * sy) / n + sklon * p.bot;
-    return { cx, y: p.bot, hw: Math.max(1, typicka / 2), sklon };
-  });
+  return pasky(tvar).map(konecPasku);
+}
+
+/**
+ * O kolik cm by spona nakreslená po staru (svisle pod posledním řádkem
+ * pásku) byla vedle té nové — kde je to vidět, kreslí se kšandy znovu.
+ */
+export function posunSpony(tvar: Obraz, naCm: number): number {
+  let nej = 0;
+  for (const p of pasky(tvar)) {
+    const stary = radek(p, p.bot - 3).cx;
+    const k = konecPasku(p);
+    const y0 = p.bot - 1.2 * naCm;
+    const nahore = Math.abs(k.cx + k.sklon * (y0 - k.y) - stary);
+    /* Spodek spony (~2,5 cm) se po pásku natočí */
+    const dole = Math.abs(k.cx + k.sklon * (y0 + 2.5 * naCm - k.y) - stary);
+    nej = Math.max(nej, nahore, dole);
+  }
+  return nej / Math.max(1, naCm);
+}
+
+function konecPasku(p: Pasek): { cx: number; y: number; hw: number; sklon: number } {
+  const r = radek(p, p.bot - 3);
+  const h = p.bot - p.top;
+  const rady: { y: number; cx: number; w: number }[] = [];
+  for (let y = Math.max(p.top, p.bot - Math.round(h * 0.4)); y <= p.bot; y++) {
+    if (p.x0[y] < 0) continue;
+    rady.push({ y, cx: (p.x0[y] + p.x1[y] + 1) / 2, w: p.x1[y] - p.x0[y] + 1 });
+  }
+  const sirky = rady.map(one => one.w).sort((x, y) => x - y);
+  const typicka = sirky.length ? sirky[Math.floor(sirky.length / 2)] : 0;
+  /* Jen řádky v plné šířce — zúžený (našikmo uříznutý) konec by střed posunul */
+  const plne = rady.filter(one => one.w >= typicka * 0.8 && one.w <= typicka * 1.25);
+  if (plne.length < 6) return { cx: r.cx, y: p.bot, hw: r.hw, sklon: 0 };
+  let sy = 0; let sx = 0; let syy = 0; let sxy = 0; const n = plne.length;
+  for (const one of plne) { sy += one.y; sx += one.cx; syy += one.y * one.y; sxy += one.y * one.cx; }
+  const jm = n * syy - sy * sy;
+  const b = jm > 0 ? (n * sxy - sy * sx) / jm : 0;
+  const sklon = Math.max(-0.5, Math.min(0.5, b));
+  const cx = (sx - sklon * sy) / n + sklon * p.bot;
+  return { cx, y: p.bot, hw: Math.max(1, typicka / 2), sklon };
 }
 
 /* ---------------------------------------------------------- kreslení */

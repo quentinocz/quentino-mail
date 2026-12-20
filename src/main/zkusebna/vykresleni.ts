@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
-import { konceKsand, kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, pasky, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
+import { konceKsand, kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, pasky, posunSpony, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
 import { KoncovkaZFotky, bezLatkyPodKoncovkou, koncovkyZFotky, orizniPruh, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
 import { barvaZNazvu, bezKapesnicku, hexNaRgb, hotovaDlazdice, najdiLatku, rozdilBarev } from './latka';
 import { kapesnicekNaKarte, kapesnicekZRohu } from './kapesnicek';
@@ -3804,7 +3804,7 @@ export function prizpusobVykresleni(postavaId: string, typ: ZkVrstvaTyp, variant
       }
       /* Přenos kusu, který se kreslí zdarma (kšandy se sponami z fotky): nakreslit znovu, nekřivit */
       if (v.model === 'přenos' && zdrojZdarma(v)) {
-        if (prizpusobJednu(v, postavaId, typ, varianta, true).jine) prekresliPrenos([v]);
+        if (prizpusobJednu(v, postavaId, typ, varianta, true).jine) prekresliNaPozadi([v]);
         continue;
       }
       if (ZDARMA.has(v.model) && v.model !== 'izolace' && v.stav !== 'zamitnuto') {
@@ -3877,46 +3877,104 @@ function zdrojZdarma(v: store.ZkVykresleniRow): store.ZkVykresleniRow | null {
 }
 
 /*
- * Přenesená kresba kusu, který se kreslí zdarma. Patrik (20. 12.: „u
- * kojence jsou rozbité klipy u kšand", „a taky to dělá nějaké
- * šmouhy"): dětské kšandy a motýlky se kojenci přenesly z dítěte
- * přetvarováním (starší kresby z doby, kdy se přenášelo všechno) —
- * spony z fotky se zkřivily a kraje motýlku rozmazaly do vodorovných
- * šmouh. Kusy kreslené bez AI se proto na každé postavě nakreslí znovu
- * jejich vlastní šablonou. Schválení zůstane, když nová kresba sedí.
+ * Kresby, které se na pozadí nakreslí znovu — zdarma, bez AI, každá
+ * vlastní šablonou postavy. Schválení zůstane, když nová kresba vyjde.
+ *
+ * Patrik (20. 12.: „u kojence jsou rozbité klipy u kšand", „a taky to
+ * dělá nějaké šmouhy"): dětské kšandy a motýlky se kojenci přenesly
+ * z dítěte přetvarováním (starší kresby z doby, kdy se přenášelo
+ * všechno) — spony z fotky se zkřivily a kraje motýlku rozmazaly do
+ * vodorovných šmouh. „Pořád ty spony nesedí": i kšandy kreslené přímo
+ * na kojenci měly sponu svisle a vedle šikmého pásku (konceKsand).
+ *
+ * Fronta se ukládá do nastavení, takže přežije zavření aplikace; karta
+ * výrobku ukazuje, že se kreslí.
  */
+const FRONTA_POZADI = 'zkPrekreslitNaPozadi';
+function frontaPozadi(): string[] {
+  try {
+    const a = JSON.parse(getSetting(FRONTA_POZADI, '[]') || '[]');
+    return Array.isArray(a) ? a.map(String) : [];
+  } catch { return []; }
+}
+function ulozFrontuPozadi(klice: string[]): void { setSetting(FRONTA_POZADI, JSON.stringify([...new Set(klice)])); }
+
+/** Jak kresbu nakreslit znovu zdarma; null = nejde (kresba od AI). */
+function prekresleniZdarma(v: store.ZkVykresleniRow): { zpusob?: store.ZkZpusob } | null {
+  if (v.model === 'přenos') {
+    const h = zdrojZdarma(v);
+    return h ? { zpusob: h.model === 'vzorek' ? 'vzorek' : undefined } : null;
+  }
+  if (v.typ === 'ksandy' && (v.model === 'vzorek' || v.model === 'uplet')) return { zpusob: 'vzorek' };
+  if (String(v.model).startsWith('samostatny:')) return {};
+  return null;
+}
+
 let prekresluji = false;
-const frontaPrenosu: store.ZkVykresleniRow[] = [];
-function prekresliPrenos(kresby: store.ZkVykresleniRow[]): void {
-  for (const k of kresby) if (!frontaPrenosu.some(one => one.kod === k.kod && one.cast === k.cast && one.postava === k.postava)) frontaPrenosu.push(k);
+function prekresliNaPozadi(kresby: store.ZkVykresleniRow[]): void {
+  if (kresby.length) ulozFrontuPozadi([...frontaPozadi(), ...kresby.map(v => `${v.kod}|${v.cast}|${v.postava}`)]);
   if (prekresluji) return;
   prekresluji = true;
   const dalsi = async (): Promise<void> => {
-    const v = frontaPrenosu.shift();
-    if (!v) { prekresluji = false; return; }
+    const klic = frontaPozadi()[0];
+    if (!klic) { prekresluji = false; return; }
+    const [kod, castText, postava] = klic.split('|');
+    const cast = Number(castText);
+    const v = store.vykresleni(kod).find(one => one.cast === cast && one.postava === postava);
+    const jak = v && v.soubor ? prekresleniZdarma(v) : null;
+    const ukazuji = !kresliSe.has(kod);
     try {
-      const h = zdrojZdarma(v);
-      if (h) {
-        const r = await vykresliKusNaPostave(v.kod, v.cast, v.postava, {
-          bezAi: true, bezPrenosu: true, nahradit: true, zpusob: h.model === 'vzorek' ? 'vzorek' : undefined
-        });
-        if (r.stav === 'hotovo' && v.stav === 'schvaleno') store.nastavStavVykresleni(v.kod, v.cast, v.postava, 'schvaleno');
+      if (v && jak) {
+        if (ukazuji) kresliSe.set(kod, new Date().toISOString());
+        const r = await vykresliKusNaPostave(kod, cast, postava, { bezAi: true, bezPrenosu: true, nahradit: true, ...jak });
+        if (r.stav === 'hotovo' && v.stav === 'schvaleno') store.nastavStavVykresleni(kod, cast, postava, 'schvaleno');
       }
     } catch (e: any) {
-      console.warn(`[kabina] ${v.kod} na ${v.postava}: přenos se nepřekreslil`, e?.message ?? e);
+      console.warn(`[kabina] ${kod} na ${postava}: znovu se nenakreslilo`, e?.message ?? e);
+    } finally {
+      if (ukazuji) kresliSe.delete(kod);
     }
+    ulozFrontuPozadi(frontaPozadi().filter(one => one !== klic));
     setTimeout(() => { void dalsi(); }, 30);
   };
   setTimeout(() => { void dalsi(); }, 50);
 }
 
-/** Všechny přenesené kresby kusů kreslených zdarma — nakreslit znovu (na pozadí, jednou za spuštění). */
-let prenosyZkontrolovany = false;
+/** Kšandy kreslené před opravou spon na postavách, kde spona viditelně nesedí (kojenec). */
+const VERZE_SPON = '2026-12-20';
+function ksandySeStarouSponou(): store.ZkVykresleniRow[] {
+  const posuny = new Map<string, number>();
+  return store.vykresleni().filter(v => {
+    if (v.typ !== 'ksandy' || !v.soubor || !prekresleniZdarma(v) || v.model === 'přenos') return false;
+    const klic = `${v.postava}|${v.varianta}`;
+    if (!posuny.has(klic)) {
+      let cm = 0;
+      try {
+        const p = store.postava(v.postava);
+        const s = nactiVrstvu(v.postava, 'ksandy', v.varianta);
+        if (p && s) cm = posunSpony(s, (p.podrazka - p.temeno) / Math.max(40, p.vyskaCm));
+      } catch { cm = 0; }
+      posuny.set(klic, cm);
+    }
+    return (posuny.get(klic) ?? 0) > 0.15;
+  });
+}
+
+/**
+ * Jednou za spuštění (při otevření Zkušebny): přenesené kresby kusů
+ * kreslených zdarma, jednou po aktualizaci kšandy se starou sponou,
+ * a dokončit frontu z minula.
+ */
+let pozadiSpusteno = false;
 export function prekresliPreneseneZdarma(): number {
-  if (prenosyZkontrolovany) return 0;
-  prenosyZkontrolovany = true;
+  if (pozadiSpusteno) return 0;
+  pozadiSpusteno = true;
   const kresby = store.vykresleni().filter(v => v.model === 'přenos' && v.soubor && zdrojZdarma(v));
-  if (kresby.length) prekresliPrenos(kresby);
+  if (getSetting('zkSponyKsand', '') !== VERZE_SPON) {
+    kresby.push(...ksandySeStarouSponou());
+    setSetting('zkSponyKsand', VERZE_SPON);
+  }
+  prekresliNaPozadi(kresby);
   return kresby.length;
 }
 

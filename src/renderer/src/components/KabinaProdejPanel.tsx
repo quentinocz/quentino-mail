@@ -21,6 +21,7 @@ import Icon from './Icon';
 /** Kód pro každý jazyk — starší nastavení mělo jeden řetězec pro všechny. */
 const kodyTrhu = (v: KabinaTexty | string | undefined): KabinaTexty =>
   typeof v === 'string' || !v ? { cz: v ?? '', sk: v ?? '', en: v ?? '' } as KabinaTexty : { cz: v.cz ?? '', sk: v.sk ?? '', en: v.en ?? '' };
+const PRIKLAD_SLEVY: KabinaTexty = { cz: 'slevu 10 %', sk: 'zľavu 10 %', en: '10% off' };
 const pocetKodu = (zasoba: string) => zasoba.split(/[\s,;]+/).filter(Boolean).length;
 
 const TRHY: { id: KabinaTrh; nazev: string; mena: string }[] = [
@@ -159,27 +160,34 @@ export default function KabinaProdejPanel() {
             const nastavStupen = (co: Partial<typeof st>) => zmen({ stupne: n.stupne.map((x, j) => j === i ? { ...x, ...co } : x) });
             return (
               <div key={i} className="zk-prodej-stupen">
-                <span className="desc">od</span>
-                {TRHY.map(t => (
-                  <label key={t.id} className="zk-prodej-od" data-tip={`Hranice pro ${t.nazev} (${t.mena}); 0 = na tomto trhu ne`}>
-                    <input type="number" min={0} value={st.od[t.id] || ''} placeholder="0"
-                      onChange={e => nastavStupen({ od: { ...st.od, [t.id]: Math.max(0, Number(e.target.value) || 0) }, kusu: 0 })} />
-                    <span>{t.mena}{t.id !== 'cz' ? ` ${t.nazev}` : ''}</span>
-                  </label>
-                ))}
-                {textPole(st.sleva, t => nastavStupen({ sleva: t }), 'co dostane: slevu 10 %')}
-                <button className="icon-btn" data-tip="Odebrat" onClick={() => zmen({ stupne: n.stupne.filter((_, j) => j !== i) })}>
-                  <Icon name="trash" size={13} />
-                </button>
-                <div className="zk-prodej-kody">
-                  <span className="desc">kód</span>
+                {/* Patrik (20. 12.): kód i text slevy může být pro každý jazyk jiný — všechny jazyky vedle sebe */}
+                <div className="zk-prodej-jazyky">
+                  <b className="zk-prodej-radek">Stupeň {i + 1}</b>
+                  {TRHY.map(t => <span key={t.id} className="zk-prodej-jazyk">{t.nazev}</span>)}
+                  <button className="icon-btn" data-tip="Odebrat stupeň" onClick={() => zmen({ stupne: n.stupne.filter((_, j) => j !== i) })}>
+                    <Icon name="trash" size={13} />
+                  </button>
+                  <span className="zk-prodej-radek">Od hodnoty nákupu</span>
                   {TRHY.map(t => (
-                    <label key={t.id} data-tip={`Slevový kód pro ${t.nazev} — každý jazyk může mít jiný. Prázdný = sleva se v košíku odečte sama.`}>
-                      <span>{t.nazev}</span>
-                      <input value={st.kod[t.id]} placeholder="bez kódu"
-                        onChange={e => nastavStupen({ kod: { ...st.kod, [t.id]: e.target.value } })} />
+                    <label key={t.id} className="zk-prodej-od" data-tip={`Hranice pro ${t.nazev} (${t.mena}); 0 = na tomto trhu ne`}>
+                      <input type="number" min={0} value={st.od[t.id] || ''} placeholder="0"
+                        onChange={e => nastavStupen({ od: { ...st.od, [t.id]: Math.max(0, Number(e.target.value) || 0) }, kusu: 0 })} />
+                      <span>{t.mena}</span>
                     </label>
                   ))}
+                  <span />
+                  <span className="zk-prodej-radek">Co zákazník dostane</span>
+                  {TRHY.map(t => (
+                    <input key={t.id} className="zk-prodej-sleva" value={st.sleva[t.id]} placeholder={PRIKLAD_SLEVY[t.id]}
+                      onChange={e => nastavStupen({ sleva: { ...st.sleva, [t.id]: e.target.value } })} />
+                  ))}
+                  <span />
+                  <span className="zk-prodej-radek" data-tip="Prázdný = sleva se v košíku odečte sama (automatická sleva v Upgates)">Kód <small>nepovinný</small></span>
+                  {TRHY.map(t => (
+                    <input key={t.id} className="zk-prodej-kod" value={st.kod[t.id]} placeholder="bez kódu"
+                      onChange={e => nastavStupen({ kod: { ...st.kod, [t.id]: e.target.value } })} />
+                  ))}
+                  <span />
                 </div>
                 {st.kusu > 0 && !(st.od.cz || st.od.sk || st.od.en) && (
                   <span className="desc zk-prodej-varovani">Starší stupeň „od {st.kusu} kusů" — zadejte částku, platí pak hodnota nákupu.</span>
@@ -410,20 +418,29 @@ export default function KabinaProdejPanel() {
             <div className="zk-prodej-mrizka zk-prodej-siroke">
               <label><span>Předmět</span>{textPole(k.predmet, t => zmenKrok(i, { predmet: t }))}</label>
               <label><span>Text</span>{textPole(k.text, t => zmenKrok(i, { text: t }), '', 3)}</label>
-              <label><span>Co kupón dává</span>{textPole(kupon.sleva, t => zmenKrok(i, { kupon: { ...kupon, sleva: t } }), 'slevu 10 %')}</label>
-              <div className="zk-prodej-kody">
-                <span>Společný kód</span>
-                {TRHY.map(t => (
-                  <label key={t.id} data-tip={`Kód pro zákazníky v jazyce ${t.nazev}`}>
-                    <span>{t.nazev}</span>
-                    <input value={kupon.kod[t.id]} placeholder="bez kupónu"
-                      onChange={e => zmenKrok(i, { kupon: { ...kupon, kod: { ...kupon.kod, [t.id]: e.target.value } } })} />
-                  </label>
-                ))}
-              </div>
-              <label><span>Zásoba jednorázových kódů — {TRHY.find(t => t.id === jazyk)?.nazev}</span>
-                <textarea rows={2} value={kupon.zasoba[jazyk]} placeholder="jeden kód na řádek (přednost před společným)"
-                  onChange={e => zmenKrok(i, { kupon: { ...kupon, zasoba: { ...kupon.zasoba, [jazyk]: e.target.value } } })} /></label>
+            </div>
+            <div className="zk-prodej-jazyky zk-prodej-kupon">
+              <b className="zk-prodej-radek">Kupón</b>
+              {TRHY.map(t => <span key={t.id} className="zk-prodej-jazyk">{t.nazev}</span>)}
+              <span />
+              <span className="zk-prodej-radek">Co kupón dává</span>
+              {TRHY.map(t => (
+                <input key={t.id} className="zk-prodej-sleva" value={kupon.sleva[t.id]} placeholder={PRIKLAD_SLEVY[t.id]}
+                  onChange={e => zmenKrok(i, { kupon: { ...kupon, sleva: { ...kupon.sleva, [t.id]: e.target.value } } })} />
+              ))}
+              <span />
+              <span className="zk-prodej-radek">Společný kód</span>
+              {TRHY.map(t => (
+                <input key={t.id} className="zk-prodej-kod" value={kupon.kod[t.id]} placeholder="bez kupónu"
+                  onChange={e => zmenKrok(i, { kupon: { ...kupon, kod: { ...kupon.kod, [t.id]: e.target.value } } })} />
+              ))}
+              <span />
+              <span className="zk-prodej-radek" data-tip="Jeden kód na řádek; mají přednost před společným. Každý zákazník dostane jiný.">Jednorázové kódy</span>
+              {TRHY.map(t => (
+                <textarea key={t.id} className="zk-prodej-kod" rows={2} value={kupon.zasoba[t.id]} placeholder="jeden na řádek"
+                  onChange={e => zmenKrok(i, { kupon: { ...kupon, zasoba: { ...kupon.zasoba, [t.id]: e.target.value } } })} />
+              ))}
+              <span />
             </div>
             {k.zapnuto && TRHY.filter(t => /\{sleva\}|\{kod\}/.test(k.predmet[t.id] + k.text[t.id]) && !kupon.kod[t.id] && !kupon.zasoba[t.id].trim()).map(t => (
               <p key={t.id} className="zk-prodej-chybi">Text {t.nazev} mluví o slevě, ale kupón pro {t.nazev} není vyplněný.</p>

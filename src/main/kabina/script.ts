@@ -2231,7 +2231,33 @@ const TEMPLATE = String.raw`
     + ".qkb-pobidka-radek>.qkb-pobidka-hlava,.qkb-pobidka-radek>.qkb-prouzek{grid-column:1}"
     + ".qkb-pobidka-radek>.qkb-doplnek{grid-column:2;grid-row:1 / span 2;width:auto;max-width:300px;padding:4px 4px 4px 4px}"
     + ".qkb-pobidka .qkb-pobidka-hlava .qkb-pobidka-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
-    + ".qkb-doplnek img,.qkb-doplnek-bez{width:32px;height:32px}.qkb-doplnek-plus{padding:6px 10px}}";
+    + ".qkb-doplnek img,.qkb-doplnek-bez{width:32px;height:32px}.qkb-doplnek-plus{padding:6px 10px}}"
+    /*
+     * 20. 12. večer — pata nesmí sníst střed (Patrik: „když se toho dole
+     * zobrazuje hodně, je minimální prostor pro tu střední část"). Jedna
+     * pobídka (věta + tenký proužek) s doplňkem vpravo, dosažená sleva
+     * a doprava jako štítek u ceny. Na telefonu asi 120 px místo 200.
+     */
+    + ".qkb-pobidka-radek{grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:5px}"
+    + ".qkb-pobidka-radek>.qkb-pobidka-hlava,.qkb-pobidka-radek>.qkb-prouzek{grid-column:1}"
+    + ".qkb-pobidka-radek>.qkb-doplnek{grid-column:2;grid-row:1 / span 2;width:auto;max-width:300px;padding:3px 4px 3px 3px;gap:8px}"
+    + ".qkb-pobidka .qkb-prouzek{height:3px}"
+    + ".qkb-doplnek-plus i{font-style:normal}"
+    + ".qkb-doplnek-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    + ".qkb-suma-mam{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;margin-top:3px;color:#166534;font-size:12.5px;font-weight:600;line-height:1.25}"
+    + ".qkb-suma-mam-ikona{display:inline-flex;width:15px;height:15px;color:#16a34a}.qkb-suma-mam-ikona svg{width:15px;height:15px}"
+    + ".qkb-kod-maly{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:6px;font-size:12px;letter-spacing:.02em}"
+    + ".qkb-kod-ikona{display:inline-flex;opacity:.75}"
+    + "@media (max-width:719px){.qkb-pobidka-ikona{width:24px;height:24px}.qkb-pobidka-ikona svg{width:15px;height:15px}"
+    + ".qkb-pobidka .qkb-prouzek{margin-left:32px}.qkb-pobidka-radek{font-size:12.5px;line-height:1.3}"
+    + ".qkb-pobidka .qkb-pobidka-hlava .qkb-pobidka-text{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}"
+    + ".qkb-pobidka-radek>.qkb-doplnek{max-width:46vw;background:#fff}"
+    + ".qkb-pobidka .qkb-doplnek img,.qkb-pobidka .qkb-doplnek-bez{width:34px;height:34px}"
+    + ".qkb-pobidka .qkb-doplnek-text b{font-size:12.5px}.qkb-pobidka .qkb-doplnek-text small{font-size:11.5px}"
+    + ".qkb-pobidka .qkb-doplnek-plus{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border-radius:999px;font-size:15px;line-height:1}"
+    + ".qkb-pobidka .qkb-doplnek-plus-text,.qkb-pobidka .qkb-doplnek-latka{display:none}"
+    + ".qkb-suma b{font-size:18px}.qkb-suma .qkb-sub{font-size:12px}}"
+    + "@media (min-width:720px){.qkb-suma-mam{justify-content:flex-end}}";
 
   /* ----------------------------------------------------------- okno */
 
@@ -4400,6 +4426,15 @@ const TEMPLATE = String.raw`
       popisSumy = t("zaOba", { n: jmena.join(" + ") }) + " · " + kusu + " " + (JAZYK === "en" ? "pcs" : "ks");
     }
     vlevo.appendChild(el("span", "qkb-sub", popisSumy));
+    /*
+     * Co už zákazník má (sleva s kódem, doprava zdarma), patří k ceně —
+     * ne jako další řádek nad ní. Patrik (20. 12.): „když se toho dole
+     * zobrazuje hodně, je minimální prostor pro střední část". Řádek nad
+     * cenou mluví jen o tom, co je dál (další stupeň, doprava).
+     */
+    var mamSlevu = kusu > 0 ? stavSlevy(suma, kusu).mam : null;
+    if (mamSlevu) vlevo.appendChild(stitekSlevy(mamSlevu));
+    else if (kusu > 0 && limitDopravy() && suma >= limitDopravy()) vlevo.appendChild(stitekSlevy(null));
     pata.appendChild(vlevo);
 
     var tlacitko = tlac("qkb-kosik", t("doKosiku"), function () { doKosiku(nakup, tlacitko); });
@@ -4621,6 +4656,28 @@ const TEMPLATE = String.raw`
     return radek;
   }
 
+  /** Zelený štítek pod cenou: „✓ Máte slevu 15 %" a kód (klepnutím do schránky), nebo „✓ Doprava zdarma je vaše". */
+  function stitekSlevy(stupen) {
+    var box = el("div", "qkb-suma-mam");
+    var ikona = el("span", "qkb-suma-mam-ikona");
+    ikona.innerHTML = IKONY_POBIDKY.mam;
+    box.appendChild(ikona);
+    var veta = stupen ? t("slevaMate", { s: stupen.sleva }) : t("dopravaMate");
+    box.appendChild(el("span", "qkb-suma-mam-text", String(veta).replace(/[.!]\s*$/, "")));
+    if (stupen && stupen.kod) {
+      var kod = tlac("qkb-kod qkb-kod-maly", stupen.kod, function () { zkopiruj(stupen.kod, t("kodZkopirovan")); });
+      kod.setAttribute("title", t("slevaKod") + " · " + t("kopirovat"));
+      kod.setAttribute("aria-label", t("kopirovat") + " " + stupen.kod);
+      var kopie = el("span", "qkb-kod-ikona");
+      kopie.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
+      kod.appendChild(kopie);
+      box.appendChild(kod);
+    } else if (stupen) {
+      box.setAttribute("title", t("slevaSama"));
+    }
+    return box;
+  }
+
   function prouzek(hotovo) {
     var p = el("div", "qkb-prouzek");
     var v = el("i");
@@ -4675,10 +4732,16 @@ const TEMPLATE = String.raw`
       b.appendChild(el("span", "qkb-doplnek-bez"));
     }
     var txt = el("span", "qkb-doplnek-text");
-    txt.appendChild(el("b", null, nazevDruhu(p.typ, p) + (k.latka ? " " + t("veStejneLatce") : "")));
-    txt.appendChild(el("small", null, p.cena));
+    txt.appendChild(el("b", null, nazevDruhu(p.typ, p)));
+    var drobne = el("small", null, p.cena);
+    /* Na telefonu se „ve stejné látce" nevejde — látku ukáže obrázek */
+    if (k.latka) drobne.appendChild(el("span", "qkb-doplnek-latka", " · " + t("veStejneLatce")));
+    txt.appendChild(drobne);
     b.appendChild(txt);
-    b.appendChild(el("span", "qkb-doplnek-plus", "＋ " + t("pridat")));
+    var plus = el("span", "qkb-doplnek-plus");
+    plus.appendChild(el("i", null, "＋"));
+    plus.appendChild(el("span", "qkb-doplnek-plus-text", " " + t("pridat")));
+    b.appendChild(plus);
     b.setAttribute("title", p.nazev);
     b.setAttribute("aria-label", t("pridat") + ": " + p.nazev + ", " + p.cena);
     return b;
@@ -4698,8 +4761,8 @@ const TEMPLATE = String.raw`
     var s = stavSlevy(suma, kusu);
     var limit = limitDopravy();
     var radky = [];
+    /* Dosažená sleva je u ceny (stitekSlevy) — tady jen to, co je dál: další stupeň, doprava */
     var max = jeMobil() ? 1 : 2;
-    if (s.mam) radky.push(kodSlevy(s.mam));
     var bylDoplnek = false;
     if (kusu > 0 && smiMluvitOSleve(s, false) && radky.length < max) {
       var dop = null;
@@ -4717,10 +4780,7 @@ const TEMPLATE = String.raw`
       radky.push(r);
     }
     if (limit && kusu > 0 && radky.length < max) {
-      if (suma >= limit) {
-        /* „Doprava zdarma je vaše" vedle dosažené slevy na mobilu nepotřebujeme */
-        if (!radky.length) radky.push(radekPobidky("mam", el("span", "qkb-pobidka-text", t("dopravaMate")), null, null));
-      } else {
+      if (suma < limit) {
         var dd = bylDoplnek ? null : doplnekDo(limit - suma);
         if (!doplnekStoji(dd, limit - suma)) dd = null;
         radky.push(radekPobidky("doprava", vetaSTucnym("dopravaZbyva", { c: cena(limit - suma) }, cena(limit - suma)), suma / limit, dd));

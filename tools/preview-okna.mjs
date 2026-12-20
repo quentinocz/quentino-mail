@@ -3121,14 +3121,21 @@ for (const okno of OKNA) {
   const prodejSk = await page.evaluate(() => [...document.querySelectorAll('.zk-prodej-stupen input')].map(one => one.value).join(' '));
   say('  přepínač jazyka přepne texty na slovenské', /zľavu 10 %/.test(prodejSk), prodejSk);
   /* Patrik (20. 12.): „slevový kód může být pro každý jazyk jiný" — kód CZ/SK/EN vedle sebe, i u připomínky */
-  const kodyJazyku = await page.evaluate(() => ({
-    stupen: [...document.querySelectorAll('.zk-prodej-stupen .zk-prodej-kody label')].map(one => `${one.textContent.trim()}=${one.querySelector('input').value}`).join(' '),
-    krok: [...document.querySelectorAll('.zk-prodej-krok .zk-prodej-kody label')].map(one => `${one.textContent.trim()}=${one.querySelector('input').value}`).join(' '),
-    varovani: [...document.querySelectorAll('.zk-prodej-chybi')].map(one => one.textContent.trim()).join(' | ')
-  }));
-  say('  slevový kód pro každý jazyk zvlášť (sleva od hodnoty i kupón v připomínce)',
-    kodyJazyku.stupen === 'CZ=KABINA10 SK=KABINA10SK EN=LOOK10' && /CZ=VZHLED10 SK=VZHLAD10 EN=$/.test(kodyJazyku.krok),
-    `${kodyJazyku.stupen} · ${kodyJazyku.krok} · ${kodyJazyku.varovani}`);
+  /* … „a i text/název slevy může být v každém jazyku jiný" — CZ, SK a EN vedle sebe, nezávisle na přepínači */
+  const kodyJazyku = await page.evaluate(() => {
+    const hodnoty = (sel) => [...document.querySelectorAll(sel)].map(one => one.value).join('/');
+    return {
+      jazyky: [...document.querySelectorAll('.zk-prodej-stupen .zk-prodej-jazyk')].map(one => one.textContent.trim()).join('/'),
+      kod: hodnoty('.zk-prodej-stupen .zk-prodej-kod'),
+      sleva: hodnoty('.zk-prodej-stupen .zk-prodej-sleva'),
+      krokKod: [...document.querySelectorAll('.zk-prodej-krok')].map(k => [...k.querySelectorAll('input.zk-prodej-kod')].map(one => one.value).join('/')).join(' | '),
+      krokSleva: [...document.querySelectorAll('.zk-prodej-krok')].map(k => [...k.querySelectorAll('.zk-prodej-sleva')].map(one => one.value).join('/')).join(' | ')
+    };
+  });
+  say('  kód i text slevy pro každý jazyk zvlášť, vedle sebe (sleva od hodnoty i kupón v připomínce)',
+    kodyJazyku.jazyky === 'CZ/SK/EN' && kodyJazyku.kod === 'KABINA10/KABINA10SK/LOOK10' && kodyJazyku.sleva === 'slevu 10 %/zľavu 10 %/10% off'
+      && /VZHLED10\/VZHLAD10\/$/.test(kodyJazyku.krokKod) && /slevu 10 %\/\/$/.test(kodyJazyku.krokSleva),
+    JSON.stringify(kodyJazyku));
   const nahledSouhlasu = await page.evaluate(() => ({
     text: (document.querySelector('.zk-prodej-souhlas-nahled')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
     povinny: (document.querySelector('.zk-prodej-souhlas-nahled')?.parentElement?.textContent ?? '').includes('souhlas je povinný')
@@ -3990,9 +3997,20 @@ for (const okno of OKNA) {
     !/slev/i.test(pob1) && /Ještě 810 Kč a máte dopravu zdarma/.test(pob1) && /Přidat/.test(pob1), pob1);
   await prodejStr.evaluate(() => window.quentinoKabina.pridej({ url: '/p/kapesnicek-bily', nazev: 'Kapesníček bílý' }));
   await prodejStr.waitForTimeout(900);
-  const pob2 = await prodejStr.evaluate(() => (document.querySelector('.qkb-pobidka')?.textContent ?? '').replace(/\s+/g, ' ').trim());
-  say('  po dosažení hranice (980 Kč) ukáže dosaženou slevu s kódem — na mobilu jedinou zprávou',
-    /Máte slevu 10 %/.test(pob2) && /KABINA10/.test(pob2) && !/15 %/.test(pob2), pob2);
+  const pob2 = await prodejStr.evaluate(() => ({
+    pobidka: (document.querySelector('.qkb-pobidka')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    radku: document.querySelectorAll('.qkb-pobidka-radek').length,
+    cena: (document.querySelector('.qkb-pata .qkb-suma')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    pata: Math.round(document.querySelector('.qkb-pata').getBoundingClientRect().height)
+  }));
+  /*
+   * Patrik (20. 12. večer): „ukáže jen nejnižší variantu a dál už ne" a „když se toho dole zobrazuje
+   * hodně, je minimální prostor pro střední část": dosažená sleva s kódem je štítek u ceny, nad cenou
+   * jediná pobídka — další stupeň (chybí 220 Kč do 15 %). Pata nízká.
+   */
+  say('  po dosažení hranice (980 Kč): sleva s kódem u ceny, nad ní další stupeň — pata nízká',
+    /Máte slevu 10 %/.test(pob2.cena) && /KABINA10/.test(pob2.cena) && pob2.radku === 1
+      && /Ještě 220 Kč a máte slevu 15 %/.test(pob2.pobidka) && pob2.pata <= 140, JSON.stringify(pob2));
 
   /* Zavírání s vybranými kusy: jednou nabídne, kolik chybí k další slevě, košík a uložení e-mailem */
   await prodejStr.locator('.qkb-hlava .qkb-ikona').click();
