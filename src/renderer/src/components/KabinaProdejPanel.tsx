@@ -18,6 +18,11 @@ import Icon from './Icon';
  * Texty jsou ve třech jazycích — přepínač platí pro všechna pole najednou.
  */
 
+/** Kód pro každý jazyk — starší nastavení mělo jeden řetězec pro všechny. */
+const kodyTrhu = (v: KabinaTexty | string | undefined): KabinaTexty =>
+  typeof v === 'string' || !v ? { cz: v ?? '', sk: v ?? '', en: v ?? '' } as KabinaTexty : { cz: v.cz ?? '', sk: v.sk ?? '', en: v.en ?? '' };
+const pocetKodu = (zasoba: string) => zasoba.split(/[\s,;]+/).filter(Boolean).length;
+
 const TRHY: { id: KabinaTrh; nazev: string; mena: string }[] = [
   { id: 'cz', nazev: 'CZ', mena: 'Kč' },
   { id: 'sk', nazev: 'SK', mena: '€' },
@@ -142,14 +147,15 @@ export default function KabinaProdejPanel() {
         <p className="desc">
           Kabina hlídá hodnotu vzhledu a podle nastavení ukáže, kolik chybí ke slevě — s proužkem a návrhem
           konkrétního doplňku, který do hranice chybí (třeba kapesníček ve stejné látce). Dosaženou slevu ukáže
-          vždycky, i po vložení do košíku. Kód je nepovinný: když je sleva v Upgates nastavená jako automatická
-          sleva od hodnoty objednávky, nechte kód prázdný a kabina napíše „sleva se v košíku odečte sama".
-          Kód založte v Upgates (Marketing → Slevové kupóny) <b>s podmínkou na hodnotu objednávky</b>.
+          vždycky, i po vložení do košíku. Kód je nepovinný a pro každý jazyk může být jiný (kupón v Upgates
+          bývá vázaný na měnu): když je sleva v Upgates nastavená jako automatická sleva od hodnoty objednávky,
+          nechte kód prázdný a kabina napíše „sleva se v košíku odečte sama". Kód založte v Upgates
+          (Marketing → Slevové kupóny) <b>s podmínkou na hodnotu objednávky</b>.
         </p>
         <div className="zk-prodej-stupne">
           {n.stupne.map((st0, i) => {
             /* Starší uložené nastavení nemusí mít částky (stupně „od N kusů") */
-            const st = { ...st0, od: st0.od ?? { cz: 0, sk: 0, en: 0 } };
+            const st = { ...st0, od: st0.od ?? { cz: 0, sk: 0, en: 0 }, kod: kodyTrhu(st0.kod) };
             const nastavStupen = (co: Partial<typeof st>) => zmen({ stupne: n.stupne.map((x, j) => j === i ? { ...x, ...co } : x) });
             return (
               <div key={i} className="zk-prodej-stupen">
@@ -162,10 +168,19 @@ export default function KabinaProdejPanel() {
                   </label>
                 ))}
                 {textPole(st.sleva, t => nastavStupen({ sleva: t }), 'co dostane: slevu 10 %')}
-                {textPole(st.kod, t => nastavStupen({ kod: t }), 'kód (nepovinný)')}
                 <button className="icon-btn" data-tip="Odebrat" onClick={() => zmen({ stupne: n.stupne.filter((_, j) => j !== i) })}>
                   <Icon name="trash" size={13} />
                 </button>
+                <div className="zk-prodej-kody">
+                  <span className="desc">kód</span>
+                  {TRHY.map(t => (
+                    <label key={t.id} data-tip={`Slevový kód pro ${t.nazev} — každý jazyk může mít jiný. Prázdný = sleva se v košíku odečte sama.`}>
+                      <span>{t.nazev}</span>
+                      <input value={st.kod[t.id]} placeholder="bez kódu"
+                        onChange={e => nastavStupen({ kod: { ...st.kod, [t.id]: e.target.value } })} />
+                    </label>
+                  ))}
+                </div>
                 {st.kusu > 0 && !(st.od.cz || st.od.sk || st.od.en) && (
                   <span className="desc zk-prodej-varovani">Starší stupeň „od {st.kusu} kusů" — zadejte částku, platí pak hodnota nákupu.</span>
                 )}
@@ -370,11 +385,15 @@ export default function KabinaProdejPanel() {
 
         <h4>Připomínky (jen se souhlasem)</h4>
         <p className="desc">
-          V textech jde použít <code>{'{sleva}'}</code> a <code>{'{kod}'}</code>. Kupón je buď jeden společný
+          V textech jde použít <code>{'{sleva}'}</code> a <code>{'{kod}'}</code>. Kupón je buď společný
           kód, nebo zásoba jednorázových kódů z Upgates (každý zákazník dostane jiný — nejde přeposlat do
-          slevové skupiny na Facebooku). Když vzhled dosáhl na slevu od hodnoty nákupu, připomene se v e-mailu i ta.
+          slevové skupiny na Facebooku). Kód i zásoba jsou pro každý jazyk zvlášť — zákazník dostane kód
+          svého jazyka. Když vzhled dosáhl na slevu od hodnoty nákupu, připomene se v e-mailu i ta.
         </p>
-        {n.email.kroky.map((k, i) => (
+        {n.email.kroky.map((k, i) => {
+          /* Starší nastavení: jeden kód pro všechny jazyky */
+          const kupon = { ...k.kupon, kod: kodyTrhu(k.kupon.kod), zasoba: kodyTrhu(k.kupon.zasoba) };
+          return (
           <div key={i} className={`zk-prodej-krok ${k.zapnuto ? '' : 'vypnuto'}`}>
             <div className="zk-prodej-krok-hlava">
               <label className="zk-zaskrt">
@@ -391,26 +410,36 @@ export default function KabinaProdejPanel() {
             <div className="zk-prodej-mrizka zk-prodej-siroke">
               <label><span>Předmět</span>{textPole(k.predmet, t => zmenKrok(i, { predmet: t }))}</label>
               <label><span>Text</span>{textPole(k.text, t => zmenKrok(i, { text: t }), '', 3)}</label>
-              <label><span>Co kupón dává</span>{textPole(k.kupon.sleva, t => zmenKrok(i, { kupon: { ...k.kupon, sleva: t } }), 'slevu 10 %')}</label>
-              <label><span>Společný kód</span>
-                <input value={k.kupon.kod} placeholder="bez kupónu nechte prázdné"
-                  onChange={e => zmenKrok(i, { kupon: { ...k.kupon, kod: e.target.value } })} /></label>
-              <label><span>Zásoba jednorázových kódů</span>
-                <textarea rows={2} value={k.kupon.zasoba} placeholder="jeden kód na řádek (přednost před společným)"
-                  onChange={e => zmenKrok(i, { kupon: { ...k.kupon, zasoba: e.target.value } })} /></label>
+              <label><span>Co kupón dává</span>{textPole(kupon.sleva, t => zmenKrok(i, { kupon: { ...kupon, sleva: t } }), 'slevu 10 %')}</label>
+              <div className="zk-prodej-kody">
+                <span>Společný kód</span>
+                {TRHY.map(t => (
+                  <label key={t.id} data-tip={`Kód pro zákazníky v jazyce ${t.nazev}`}>
+                    <span>{t.nazev}</span>
+                    <input value={kupon.kod[t.id]} placeholder="bez kupónu"
+                      onChange={e => zmenKrok(i, { kupon: { ...kupon, kod: { ...kupon.kod, [t.id]: e.target.value } } })} />
+                  </label>
+                ))}
+              </div>
+              <label><span>Zásoba jednorázových kódů — {TRHY.find(t => t.id === jazyk)?.nazev}</span>
+                <textarea rows={2} value={kupon.zasoba[jazyk]} placeholder="jeden kód na řádek (přednost před společným)"
+                  onChange={e => zmenKrok(i, { kupon: { ...kupon, zasoba: { ...kupon.zasoba, [jazyk]: e.target.value } } })} /></label>
             </div>
-            {k.zapnuto && /\{sleva\}|\{kod\}/.test(k.predmet[jazyk] + k.text[jazyk]) && !k.kupon.kod && !k.kupon.zasoba.trim() && (
-              <p className="zk-prodej-chybi">Text mluví o slevě, ale kupón není vyplněný.</p>
-            )}
-            {k.kupon.zasoba.trim() && (
-              <p className="desc">{k.kupon.zasoba.split(/[\s,;]+/).filter(Boolean).length} kódů v zásobě · až dojdou, použije se společný kód.</p>
+            {k.zapnuto && TRHY.filter(t => /\{sleva\}|\{kod\}/.test(k.predmet[t.id] + k.text[t.id]) && !kupon.kod[t.id] && !kupon.zasoba[t.id].trim()).map(t => (
+              <p key={t.id} className="zk-prodej-chybi">Text {t.nazev} mluví o slevě, ale kupón pro {t.nazev} není vyplněný.</p>
+            ))}
+            {TRHY.some(t => kupon.zasoba[t.id].trim()) && (
+              <p className="desc">
+                V zásobě {TRHY.map(t => `${t.nazev} ${pocetKodu(kupon.zasoba[t.id])}`).join(' · ')} · až dojdou, použije se společný kód.
+              </p>
             )}
           </div>
-        ))}
+          );
+        })}
         <button className="btn ghost" disabled={n.email.kroky.length >= 5} onClick={() => zmenEmail({
           kroky: [...n.email.kroky, {
             zapnuto: true, poHodinach: (n.email.kroky[n.email.kroky.length - 1]?.poHodinach ?? 24) + 48,
-            predmet: prazdne(), text: prazdne(), kupon: { kod: '', zasoba: '', sleva: prazdne() }
+            predmet: prazdne(), text: prazdne(), kupon: { kod: prazdne(), zasoba: prazdne(), sleva: prazdne() }
           }]
         })}>＋ Přidat připomínku</button>
 

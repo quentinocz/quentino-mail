@@ -3120,6 +3120,15 @@ for (const okno of OKNA) {
   await page.waitForTimeout(150);
   const prodejSk = await page.evaluate(() => [...document.querySelectorAll('.zk-prodej-stupen input')].map(one => one.value).join(' '));
   say('  přepínač jazyka přepne texty na slovenské', /zľavu 10 %/.test(prodejSk), prodejSk);
+  /* Patrik (20. 12.): „slevový kód může být pro každý jazyk jiný" — kód CZ/SK/EN vedle sebe, i u připomínky */
+  const kodyJazyku = await page.evaluate(() => ({
+    stupen: [...document.querySelectorAll('.zk-prodej-stupen .zk-prodej-kody label')].map(one => `${one.textContent.trim()}=${one.querySelector('input').value}`).join(' '),
+    krok: [...document.querySelectorAll('.zk-prodej-krok .zk-prodej-kody label')].map(one => `${one.textContent.trim()}=${one.querySelector('input').value}`).join(' '),
+    varovani: [...document.querySelectorAll('.zk-prodej-chybi')].map(one => one.textContent.trim()).join(' | ')
+  }));
+  say('  slevový kód pro každý jazyk zvlášť (sleva od hodnoty i kupón v připomínce)',
+    kodyJazyku.stupen === 'CZ=KABINA10 SK=KABINA10SK EN=LOOK10' && /CZ=VZHLED10 SK=VZHLAD10 EN=$/.test(kodyJazyku.krok),
+    `${kodyJazyku.stupen} · ${kodyJazyku.krok} · ${kodyJazyku.varovani}`);
   const nahledSouhlasu = await page.evaluate(() => ({
     text: (document.querySelector('.zk-prodej-souhlas-nahled')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
     povinny: (document.querySelector('.zk-prodej-souhlas-nahled')?.parentElement?.textContent ?? '').includes('souhlas je povinný')
@@ -3127,6 +3136,7 @@ for (const okno of OKNA) {
   say('  souhlas: náhled, texty k úpravě a volba „povinný"',
     /Súhlasím so zasielaním/.test(nahledSouhlasu.text) && nahledSouhlasu.povinny, nahledSouhlasu.text);
   await page.locator('.zk-prodej').screenshot({ path: path.join(SHOTS, 'okno-kabina-prodej.png') });
+  await page.locator('.zk-prodej-krok').nth(1).screenshot({ path: path.join(SHOTS, 'okno-kabina-prodej-kupon.png') });
 
   await page.locator('.zk-head-right .tab', { hasText: 'Nastavení' }).click();
   await page.waitForTimeout(500);

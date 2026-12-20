@@ -135,7 +135,7 @@ export function vychoziProdej(): KabinaProdej {
             'Uložili ste si vzhľad zo skúšobnej kabínky. Ak váhate s farbou alebo veľkosťou, odpovedzte na tento e-mail — radi poradíme.',
             'You saved a look in our fitting room. If you are unsure about the colour or size, just reply to this email — we are happy to help.'
           ),
-          kupon: { kod: '', zasoba: '', sleva: tx('', '', '') }
+          kupon: { kod: tx('', '', ''), zasoba: tx('', '', ''), sleva: tx('', '', '') }
         },
         {
           zapnuto: false, poHodinach: 72,
@@ -145,7 +145,7 @@ export function vychoziProdej(): KabinaProdej {
             'Ešte ste sa nerozhodli? Na vzhľad zo skúšobnej kabínky máte {sleva}. Stačí v košíku zadať kód.',
             'Still deciding? You get {sleva} on your fitting-room look. Just enter the code in your cart.'
           ),
-          kupon: { kod: '', zasoba: '', sleva: tx('slevu 10 %', 'zľavu 10 %', '10% off') }
+          kupon: { kod: tx('', '', ''), zasoba: tx('', '', ''), sleva: tx('slevu 10 %', 'zľavu 10 %', '10% off') }
         }
       ],
       zaHodinu: 60,
@@ -161,6 +161,12 @@ const texty = (v: any, zaklad: KabinaTexty, max = 2000): KabinaTexty => ({
   sk: v && v.sk !== undefined ? text(v.sk, max) : zaklad.sk,
   en: v && v.en !== undefined ? text(v.en, max) : zaklad.en
 });
+/** Kód pro každý jazyk; starší nastavení mělo jeden společný (řetězec) — platí pak pro všechny. */
+const kodyTrhu = (v: any, max: number, orezat = true): KabinaTexty => {
+  const t = (x: unknown) => (orezat ? text(x, max).trim() : text(x, max));
+  if (typeof v === 'string') return { cz: t(v), sk: t(v), en: t(v) };
+  return { cz: t(v?.cz), sk: t(v?.sk), en: t(v?.en) };
+};
 const cislo = (v: unknown, min: number, max: number, zaklad: number) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : zaklad;
@@ -184,7 +190,7 @@ export function nastaveniProdeje(): KabinaProdej {
         /* Starší stupeň „od N kusů" platí, dokud se mu nezadá částka */
         kusu: podleCastky ? 0 : Math.round(cislo(s?.kusu, 0, 50, 0)),
         sleva: texty(s?.sleva, prazdny, 120),
-        kod: texty(s?.kod, prazdny, 60)
+        kod: kodyTrhu(s?.kod, 60)
       };
     }),
     ukazatSlevu: u.ukazatSlevu === 'odchod' || u.ukazatSlevu === 'vzdy' ? u.ukazatSlevu : 'blizko',
@@ -214,8 +220,8 @@ export function nastaveniProdeje(): KabinaProdej {
           predmet: texty(k?.predmet, zk.predmet, 200),
           text: texty(k?.text, zk.text),
           kupon: {
-            kod: text(k?.kupon?.kod, 60).trim(),
-            zasoba: text(k?.kupon?.zasoba, 200_000),
+            kod: kodyTrhu(k?.kupon?.kod, 60),
+            zasoba: kodyTrhu(k?.kupon?.zasoba, 200_000, false),
             sleva: texty(k?.kupon?.sleva, prazdny, 120)
           }
         };
@@ -473,14 +479,14 @@ function vHodinach(n: KabinaProdej, ted: Date): boolean {
   return n.email.od < n.email.do ? h >= n.email.od && h < n.email.do : h >= n.email.od || h < n.email.do;
 }
 
-/** Kód pro připomínku: společný, nebo první volný ze zásoby. */
-async function kodProKrok(k: KabinaKrok): Promise<string> {
-  const zasoba = k.kupon.zasoba.split(/[\s,;]+/).map(one => one.trim()).filter(Boolean);
-  if (!zasoba.length) return k.kupon.kod;
+/** Kód pro připomínku v jazyce zákazníka: společný, nebo volný ze zásoby. */
+async function kodProKrok(k: KabinaKrok, trh: KabinaTrh): Promise<string> {
+  const zasoba = k.kupon.zasoba[trh].split(/[\s,;]+/).map(one => one.trim()).filter(Boolean);
+  if (!zasoba.length) return k.kupon.kod[trh];
   const pouzite = await sb(`${TABULKA_ZAJEMCU}?select=kupon&kupon=neq.&limit=10000`) as { kupon: string }[];
   const vzate = new Set(pouzite.map(one => one.kupon));
   const volne = zasoba.filter(one => !vzate.has(one));
-  if (!volne.length) return k.kupon.kod;
+  if (!volne.length) return k.kupon.kod[trh];
   /* Náhodně z volných — dva počítače najednou tak skoro nikdy nesáhnou po stejném */
   return volne[Math.floor(Math.random() * Math.min(volne.length, 20))];
 }
@@ -577,7 +583,7 @@ export async function zpracuj(ted = new Date()): Promise<{ odeslano: number; chy
         if (!moje) continue;
         try {
           const trh = trhZ(moje.jazyk);
-          const kod = k.kupon.kod || k.kupon.zasoba.trim() ? (moje.kupon || await kodProKrok(k)) : '';
+          const kod = k.kupon.kod[trh] || k.kupon.zasoba[trh].trim() ? (moje.kupon || await kodProKrok(k, trh)) : '';
           const z = sestavEmail(moje, {
             predmet: k.predmet[trh], text: k.text[trh],
             kupon: kod ? { kod, sleva: k.kupon.sleva[trh] } : null
@@ -694,7 +700,7 @@ export async function posliZkusebni(komu: string, krok: number, jazyk: KabinaTrh
   };
   const k = krok > 0 ? n.email.kroky[krok - 1] : null;
   const z = k
-    ? sestavEmail(r, { predmet: k.predmet[jazyk], text: k.text[jazyk], kupon: (k.kupon.kod || k.kupon.zasoba.trim()) ? { kod: k.kupon.kod || k.kupon.zasoba.split(/[\s,;]+/).filter(Boolean)[0] || '', sleva: k.kupon.sleva[jazyk] } : null }, n, 'test')
+    ? sestavEmail(r, { predmet: k.predmet[jazyk], text: k.text[jazyk], kupon: (k.kupon.kod[jazyk] || k.kupon.zasoba[jazyk].trim()) ? { kod: k.kupon.kod[jazyk] || k.kupon.zasoba[jazyk].split(/[\s,;]+/).filter(Boolean)[0] || '', sleva: k.kupon.sleva[jazyk] } : null }, n, 'test')
     : sestavEmail(r, { predmet: n.email.uvod.predmet[jazyk], text: n.email.uvod.text[jazyk] }, n, 'test');
   await posilac({ komu, predmet: `[Zkouška] ${z.predmet}`, html: z.html, text: z.text, odhlasit: '', idem: `qkb-test-${Date.now()}` });
 }

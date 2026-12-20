@@ -211,7 +211,7 @@
       potiz: 'Postava se nakreslila znovu a tenhle kus je dokreslený na tu předchozí — dokresli ho znovu.' }] },
   'zk:prodej': {
     nastaveni: {
-      stupne: [{ od: { cz: 1500, sk: 60, en: 60 }, kusu: 0, sleva: { cz: 'slevu 10 %', sk: 'zľavu 10 %', en: '10% off' }, kod: { cz: 'KABINA10', sk: 'KABINA10', en: 'KABINA10' } }],
+      stupne: [{ od: { cz: 1500, sk: 60, en: 60 }, kusu: 0, sleva: { cz: 'slevu 10 %', sk: 'zľavu 10 %', en: '10% off' }, kod: { cz: 'KABINA10', sk: 'KABINA10SK', en: 'LOOK10' } }],
       ukazatSlevu: 'blizko', blizko: 30,
       doprava: { cz: 1500, sk: 60, en: 60 },
       email: {
@@ -225,9 +225,9 @@
         uvod: { predmet: { cz: 'Váš vzhled ze zkušební kabiny', sk: 'Váš vzhľad', en: 'Your look' }, text: { cz: 'Tady je vzhled…', sk: 'Tu je…', en: 'Here…' } },
         kroky: [
           { zapnuto: true, poHodinach: 24, predmet: { cz: 'Váš vzhled na vás pořád čeká', sk: '', en: '' }, text: { cz: 'Uložili jste si vzhled…', sk: '', en: '' },
-            kupon: { kod: '', zasoba: '', sleva: { cz: '', sk: '', en: '' } } },
+            kupon: { kod: { cz: '', sk: '', en: '' }, zasoba: { cz: '', sk: '', en: '' }, sleva: { cz: '', sk: '', en: '' } } },
           { zapnuto: false, poHodinach: 72, predmet: { cz: '{sleva} na váš vzhled', sk: '', en: '' }, text: { cz: 'Máte {sleva}.', sk: '', en: '' },
-            kupon: { kod: '', zasoba: '', sleva: { cz: 'slevu 10 %', sk: '', en: '' } } }
+            kupon: { kod: { cz: 'VZHLED10', sk: 'VZHLAD10', en: '' }, zasoba: { cz: '', sk: '', en: '' }, sleva: { cz: 'slevu 10 %', sk: '', en: '' } } }
         ],
         zaHodinu: 60, od: 8, do: 20
       }

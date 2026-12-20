@@ -1958,6 +1958,40 @@ const vykresleniZkouska = async () => {
     /* Dva pásky v šabloně → přezka a klip na obou, s kůží navíc hnědé poutko */
     const t = png.novyObraz(300, 600);
     for (let y = 40; y < 520; y++) for (const x0 of [60, 210]) for (let x = x0; x < x0 + 30; x++) { const i = (y * 300 + x) * 4; t.body[i] = 128; t.body[i + 1] = 128; t.body[i + 2] = 128; t.body[i + 3] = 255; }
+    /*
+     * Patrik (20. 12.): „u kojence jsou rozbité klipy u kšand" — pásky
+     * kojence jdou šikmo a šablona je dole uříznutá našikmo. Střed a sklon
+     * se berou z pásku, ne z uříznutého konce; spona sedí na pásku a je
+     * otočená po něm.
+     */
+    {
+      const kf = require(path.join(DIST, 'zkusebna/ksandyfoto.js'));
+      const s = png.novyObraz(400, 600);
+      for (let y = 40; y < 500; y++) for (const [x0, k] of [[80, 0.1], [290, -0.1]]) {
+        const zac = x0 + k * (y - 40);
+        for (let x = Math.round(zac); x < Math.round(zac) + 40; x++) {
+          if (y > 480 && x - zac > 40 - (y - 480) * 2) continue;
+          const i = (y * 400 + x) * 4; s.body[i] = 128; s.body[i + 1] = 128; s.body[i + 2] = 128; s.body[i + 3] = 255;
+        }
+      }
+      const konce = ksm.konceKsand(s).sort((a, b) => a.cx - b.cx);
+      const ocek = [80 + 0.1 * 459 + 20, 290 - 0.1 * 459 + 20];
+      ok('šikmý pásek uříznutý našikmo: střed konce na pásku, sklon po pásku',
+        konce.length === 2 && Math.abs(konce[0].cx - ocek[0]) < 2.5 && Math.abs(konce[1].cx - ocek[1]) < 2.5
+          && Math.abs(konce[0].sklon - 0.1) < 0.015 && Math.abs(konce[1].sklon + 0.1) < 0.015,
+        konce.map(one => `${one.cx.toFixed(1)}/${one.sklon.toFixed(3)}`).join(' · ') + ` (čekám ${ocek.map(one => one.toFixed(1)).join(', ')})`);
+      const klip = png.novyObraz(40, 60);
+      for (let i = 0; i < klip.body.length; i += 4) { klip.body[i] = 180; klip.body[i + 1] = 180; klip.body[i + 2] = 185; klip.body[i + 3] = 255; }
+      const pol = kf.polozKoncovky(s, konce, { koncovka: klip, koncovky: null, sirkaPasku: 40, pruh: klip, jistota: 1 }, 10, 4);
+      /* Střed spony nahoře a dole (levá polovina obrázku) */
+      const stredRadku = (y) => { let a = -1; let b = -1; for (let x = 0; x < 200; x++) if (pol.obraz.body[(y * 400 + x) * 4 + 3] > 128) { if (a < 0) a = x; b = x; } return a < 0 ? null : (a + b) / 2; };
+      const h0 = pol.horni.sort((a, b) => a.cx - b.cx)[0];
+      const nahore = stredRadku(h0.y + 3); const dole = stredRadku(h0.y + 55);
+      const pasekNaY0 = 80 + 0.1 * (h0.y - 40) + 20;
+      ok('spona na šikmém pásku: střed na pásku a natočená po něm',
+        nahore !== null && dole !== null && Math.abs(nahore - pasekNaY0) < 3 && dole - nahore > 3.5 && dole - nahore < 7,
+        `nahoře ${nahore} (pásek ${pasekNaY0.toFixed(1)}), dole ${dole}`);
+    }
     const k1 = ksm.kovKsand(t, 8.6, null); const k2 = ksm.kovKsand(t, 8.6, 'hneda');
     const bod = (o, x, y) => Array.from(o.body.slice((y * 300 + x) * 4, (y * 300 + x) * 4 + 4));
     const yA = Math.round(40 + 480 * 0.4);

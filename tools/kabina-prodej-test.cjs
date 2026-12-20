@@ -220,6 +220,29 @@ ok('HTML se escapuje', prodej.sestavEmail({ ...novy('c', 'a@b.cz'), produkty: [{
     r.odeslano === 4 && new Set(kody.filter(k => k !== 'SPOLECNY')).size === 2 && kody.includes('SPOLECNY'), kody.join(','));
   ok('kód je v e-mailu a {sleva} v předmětu', POSLANO.slice(-1)[0].predmet.startsWith('slevu 10 %'));
 
+  /* Patrik (20. 12.): „slevový kód může být pro každý jazyk jiný" */
+  const nj = prodej.nastaveniProdeje();
+  ok('starší nastavení s jedním kódem platí pro všechny jazyky',
+    nj.email.kroky[1].kupon.kod.sk === 'SPOLECNY' && nj.email.kroky[1].kupon.kod.en === 'SPOLECNY' && nj.email.kroky[1].kupon.zasoba.sk.includes('JEDNA1'),
+    JSON.stringify(nj.email.kroky[1].kupon.kod));
+  nj.email.kroky[1] = { ...nj.email.kroky[1], kupon: {
+    kod: { cz: 'VZHLED10', sk: 'VZHLAD10', en: 'LOOK10' }, zasoba: { cz: '', sk: 'SKJEDEN', en: '' },
+    sleva: { cz: 'slevu 10 %', sk: 'zľavu 10 %', en: '10% off' }
+  } };
+  prodej.ulozProdej({ email: nj.email });
+  ZAJEMCI.push(novy('11111111-0000-4000-a000-000000000007', 'eva@example.sk', { souhlas: true, krok: 2, vytvoreno: pred2h, jazyk: 'sk', mena: '€' }));
+  ZAJEMCI.push(novy('11111111-0000-4000-a000-000000000008', 'max@example.sk', { souhlas: true, krok: 2, vytvoreno: pred2h, jazyk: 'sk', mena: '€' }));
+  ZAJEMCI.push(novy('11111111-0000-4000-a000-000000000009', 'tom@example.com', { souhlas: true, krok: 2, vytvoreno: pred2h, jazyk: 'en', mena: '€' }));
+  ZAJEMCI.push(novy('11111111-0000-4000-a000-000000000010', 'ema@example.cz', { souhlas: true, krok: 2, vytvoreno: pred2h }));
+  r = await prodej.zpracuj(new Date(za3dny.getTime() + 3600_000));
+  const kodPro = (e) => ZAJEMCI.find(one => one.email === e)?.kupon;
+  ok('každý jazyk dostane svůj kód (SK ze slovenské zásoby, pak společný SK)',
+    r.odeslano === 4 && [kodPro('eva@example.sk'), kodPro('max@example.sk')].sort().join(',') === 'SKJEDEN,VZHLAD10'
+      && kodPro('tom@example.com') === 'LOOK10' && kodPro('ema@example.cz') === 'VZHLED10',
+    ['eva@example.sk', 'max@example.sk', 'tom@example.com', 'ema@example.cz'].map(kodPro).join(','));
+  const tom = POSLANO.find(one => one.komu === 'tom@example.com');
+  ok('anglický e-mail má anglický kód', !!tom && tom.html.includes('LOOK10') && !tom.html.includes('VZHLED10'));
+
   console.log('\nnákup a odhlášení');
   ZAJEMCI = [
     novy('22222222-0000-4000-a000-000000000001', 'kupec@example.cz', { souhlas: true, krok: 1, vytvoreno: pred2h }),

@@ -3802,6 +3802,11 @@ export function prizpusobVykresleni(postavaId: string, typ: ZkVrstvaTyp, variant
         if (prizpusobJednu(v, postavaId, typ, varianta, true).jine) klice.push(`${v.kod}|${v.cast}|${v.postava}`);
         continue;
       }
+      /* Přenos kusu, který se kreslí zdarma (kšandy se sponami z fotky): nakreslit znovu, nekřivit */
+      if (v.model === 'přenos' && zdrojZdarma(v)) {
+        if (prizpusobJednu(v, postavaId, typ, varianta, true).jine) prekresliPrenos([v]);
+        continue;
+      }
       if (ZDARMA.has(v.model) && v.model !== 'izolace' && v.stav !== 'zamitnuto') {
         if (prizpusobJednu(v, postavaId, typ, varianta, true).jine) znovu.push(v.kod);
         continue;
@@ -3846,6 +3851,8 @@ export function prizpusobPrenesene(): number {
     const [kod, cast, postava] = klic.split('|');
     const v = store.vykresleni(kod).find(one => one.cast === Number(cast) && one.postava === postava);
     if (!v || v.model !== 'přenos' || !v.soubor || !fs.existsSync(v.soubor)) { if (v && v.model !== 'přenos') zustava.push(klic); continue; }
+    /* Kus kreslený zdarma se nekřiví — nakreslí se znovu (prekresliPreneseneZdarma) */
+    if (zdrojZdarma(v)) continue;
     try { if (prizpusobJednu(v, postava, v.typ as ZkVrstvaTyp, v.varianta, false).zmeneno) hotovo += 1; } catch { zustava.push(klic); }
   }
   if (zustava.length !== klice.length) ulozPoSablone(zustava);
@@ -3858,6 +3865,59 @@ export function prizpusobVse(): { produktu: number; kreseb: number } {
   let kreseb = 0;
   for (const kod of kody) kreseb += prizpusobProdukt(kod);
   return { produktu: kody.length, kreseb };
+}
+
+/**
+ * Přenesená kresba, jejíž zdroj se kreslí zdarma (vzorek, z fotky…) —
+ * vrací tu zdrojovou. Takové přenosy se nekřiví, ale kreslí znovu.
+ */
+function zdrojZdarma(v: store.ZkVykresleniRow): store.ZkVykresleniRow | null {
+  if (v.model !== 'přenos') return null;
+  return store.vykresleni(v.kod).find(one => one.cast === v.cast && one.postava !== v.postava && !!one.soubor && kreslenaZdarma(one.model)) ?? null;
+}
+
+/*
+ * Přenesená kresba kusu, který se kreslí zdarma. Patrik (20. 12.: „u
+ * kojence jsou rozbité klipy u kšand", „a taky to dělá nějaké
+ * šmouhy"): dětské kšandy a motýlky se kojenci přenesly z dítěte
+ * přetvarováním (starší kresby z doby, kdy se přenášelo všechno) —
+ * spony z fotky se zkřivily a kraje motýlku rozmazaly do vodorovných
+ * šmouh. Kusy kreslené bez AI se proto na každé postavě nakreslí znovu
+ * jejich vlastní šablonou. Schválení zůstane, když nová kresba sedí.
+ */
+let prekresluji = false;
+const frontaPrenosu: store.ZkVykresleniRow[] = [];
+function prekresliPrenos(kresby: store.ZkVykresleniRow[]): void {
+  for (const k of kresby) if (!frontaPrenosu.some(one => one.kod === k.kod && one.cast === k.cast && one.postava === k.postava)) frontaPrenosu.push(k);
+  if (prekresluji) return;
+  prekresluji = true;
+  const dalsi = async (): Promise<void> => {
+    const v = frontaPrenosu.shift();
+    if (!v) { prekresluji = false; return; }
+    try {
+      const h = zdrojZdarma(v);
+      if (h) {
+        const r = await vykresliKusNaPostave(v.kod, v.cast, v.postava, {
+          bezAi: true, bezPrenosu: true, nahradit: true, zpusob: h.model === 'vzorek' ? 'vzorek' : undefined
+        });
+        if (r.stav === 'hotovo' && v.stav === 'schvaleno') store.nastavStavVykresleni(v.kod, v.cast, v.postava, 'schvaleno');
+      }
+    } catch (e: any) {
+      console.warn(`[kabina] ${v.kod} na ${v.postava}: přenos se nepřekreslil`, e?.message ?? e);
+    }
+    setTimeout(() => { void dalsi(); }, 30);
+  };
+  setTimeout(() => { void dalsi(); }, 50);
+}
+
+/** Všechny přenesené kresby kusů kreslených zdarma — nakreslit znovu (na pozadí, jednou za spuštění). */
+let prenosyZkontrolovany = false;
+export function prekresliPreneseneZdarma(): number {
+  if (prenosyZkontrolovany) return 0;
+  prenosyZkontrolovany = true;
+  const kresby = store.vykresleni().filter(v => v.model === 'přenos' && v.soubor && zdrojZdarma(v));
+  if (kresby.length) prekresliPrenos(kresby);
+  return kresby.length;
 }
 
 /** Nová kresba výrobku = už není ze staré šablony. */

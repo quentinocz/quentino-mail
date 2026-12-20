@@ -128,9 +128,38 @@ function radek(p: Pasek, y: number): { cx: number; hw: number } {
   return { cx: (p.x0[yy] + p.x1[yy] + 1) / 2, hw: Math.max(1, (p.x1[yy] - p.x0[yy] + 1) / 2) };
 }
 
-/** Konce obou pásků (střed, řádek konce, polovina šířky) — sem přijdou koncovky. */
-export function konceKsand(tvar: Obraz): { cx: number; y: number; hw: number }[] {
-  return pasky(tvar).map(p => { const r = radek(p, p.bot - 3); return { cx: r.cx, y: p.bot, hw: r.hw }; });
+/**
+ * Konce obou pásků (střed, řádek konce, polovina šířky) — sem přijdou
+ * koncovky. `sklon` = posun středu pásku na řádek dolů ve spodní části.
+ *
+ * Patrik (20. 12.: „u kojence jsou rozbité klipy u kšand"): pásky
+ * kojence jdou šikmo a šablona je dole uříznutá našikmo — střed
+ * posledních řádků byl o půl šířky pásku vedle a spona visela svisle
+ * vedle pásku. Střed i sklon se proto berou z přímky proložené spodní
+ * částí pásku (bez zúženého konce), ne z posledního řádku.
+ */
+export function konceKsand(tvar: Obraz): { cx: number; y: number; hw: number; sklon: number }[] {
+  return pasky(tvar).map(p => {
+    const r = radek(p, p.bot - 3);
+    const h = p.bot - p.top;
+    const rady: { y: number; cx: number; w: number }[] = [];
+    for (let y = Math.max(p.top, p.bot - Math.round(h * 0.4)); y <= p.bot; y++) {
+      if (p.x0[y] < 0) continue;
+      rady.push({ y, cx: (p.x0[y] + p.x1[y] + 1) / 2, w: p.x1[y] - p.x0[y] + 1 });
+    }
+    const sirky = rady.map(one => one.w).sort((x, y) => x - y);
+    const typicka = sirky.length ? sirky[Math.floor(sirky.length / 2)] : 0;
+    /* Jen řádky v plné šířce — zúžený (našikmo uříznutý) konec by střed posunul */
+    const plne = rady.filter(one => one.w >= typicka * 0.8 && one.w <= typicka * 1.25);
+    if (plne.length < 6) return { cx: r.cx, y: p.bot, hw: r.hw, sklon: 0 };
+    let sy = 0; let sx = 0; let syy = 0; let sxy = 0; const n = plne.length;
+    for (const one of plne) { sy += one.y; sx += one.cx; syy += one.y * one.y; sxy += one.y * one.cx; }
+    const jm = n * syy - sy * sy;
+    const b = jm > 0 ? (n * sxy - sy * sx) / jm : 0;
+    const sklon = Math.max(-0.5, Math.min(0.5, b));
+    const cx = (sx - sklon * sy) / n + sklon * p.bot;
+    return { cx, y: p.bot, hw: Math.max(1, typicka / 2), sklon };
+  });
 }
 
 /* ---------------------------------------------------------- kreslení */

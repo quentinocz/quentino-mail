@@ -1913,7 +1913,7 @@ export interface KabinaStupen {
   kusu: number;
   /** Co zákazník dostane — „slevu 10 % na celý nákup". */
   sleva: KabinaTexty;
-  /** Slevový kód z Upgates (pro každý trh, klidně stejný). Prázdný = sleva se v košíku odečte sama. */
+  /** Slevový kód z Upgates — pro každý jazyk jiný, nebo stejný. Prázdný = sleva se v košíku odečte sama. */
   kod: KabinaTexty;
 }
 
@@ -1934,8 +1934,13 @@ export interface KabinaKrok {
   poHodinach: number;
   predmet: KabinaTexty;
   text: KabinaTexty;
-  /** Kupón v e-mailu: společný kód, nebo zásoba jednorázových (každý dostane jiný). */
-  kupon: { kod: string; zasoba: string; sleva: KabinaTexty };
+  /**
+   * Kupón v e-mailu: společný kód, nebo zásoba jednorázových (každý dostane
+   * jiný). Pro každý jazyk zvlášť — v Upgates bývá kupón vázaný na měnu
+   * a jazykovou verzi (Patrik, 20. 12.: „slevový kód může být pro každý
+   * jazyk jiný").
+   */
+  kupon: { kod: KabinaTexty; zasoba: KabinaTexty; sleva: KabinaTexty };
 }
 
 export interface KabinaProdej {

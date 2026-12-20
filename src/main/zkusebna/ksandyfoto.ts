@@ -475,9 +475,42 @@ function koncovkyMez(fotka: Obraz, mez: number): KoncovkaZFotky | null {
  * Koncovky z fotky přiložené na konce obou pásků šablony. `sirkaCm` =
  * šířka pásku výrobku; koncovka začíná na konci pásku šablony.
  */
-export function polozKoncovky(tvar: Obraz, konce: { cx: number; y: number; hw: number }[], kon: KoncovkaZFotky, naCm: number, sirkaCm: number): { obraz: Obraz; horni: { cx: number; y: number; hw: number }[] } {
+/**
+ * Koncovka otočená po pásku: střed její horní hrany na (ax, ay), svislá
+ * osa ve směru pásku (`sklon` = posun na řádek dolů). Bilineárně, s
+ * předem vynásobenou průhledností (bez tmavých okrajů).
+ */
+function otocenaKoncovka(W: number, H: number, kus: Obraz, ax: number, ay: number, sklon: number): Obraz {
+  const out = novyObraz(W, H);
+  const fi = -Math.atan(sklon); const c = Math.cos(fi); const s = Math.sin(fi);
+  const sw = kus.sirka; const sh = kus.vyska;
+  const rohy = [[-sw / 2, 0], [sw / 2, 0], [-sw / 2, sh], [sw / 2, sh]].map(([dx, dy]) => [ax + dx * c - dy * s, ay + dx * s + dy * c]);
+  const xa = Math.max(0, Math.floor(Math.min(...rohy.map(r => r[0])) - 1)); const xb = Math.min(W - 1, Math.ceil(Math.max(...rohy.map(r => r[0])) + 1));
+  const ya = Math.max(0, Math.floor(Math.min(...rohy.map(r => r[1])) - 1)); const yb = Math.min(H - 1, Math.ceil(Math.max(...rohy.map(r => r[1])) + 1));
+  const b = kus.body;
+  for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
+    const dx = x + 0.5 - ax; const dy = y + 0.5 - ay;
+    const u = c * dx + s * dy + sw / 2 - 0.5; const v = -s * dx + c * dy - 0.5;
+    const ix = Math.floor(u); const iy = Math.floor(v);
+    if (ix < -1 || iy < -1 || ix >= sw || iy >= sh) continue;
+    const tx = u - ix; const ty = v - iy;
+    let a = 0; let r = 0; let g = 0; let bl = 0;
+    for (const [ox, oy, w] of [[0, 0, (1 - tx) * (1 - ty)], [1, 0, tx * (1 - ty)], [0, 1, (1 - tx) * ty], [1, 1, tx * ty]]) {
+      const xx = ix + ox; const yy = iy + oy;
+      if (xx < 0 || yy < 0 || xx >= sw || yy >= sh || w <= 0) continue;
+      const j = (yy * sw + xx) * 4; const aw = (b[j + 3] / 255) * w;
+      a += aw; r += b[j] * aw; g += b[j + 1] * aw; bl += b[j + 2] * aw;
+    }
+    if (a <= 0.004) continue;
+    const i = (y * W + x) * 4;
+    out.body[i] = Math.round(r / a); out.body[i + 1] = Math.round(g / a); out.body[i + 2] = Math.round(bl / a); out.body[i + 3] = Math.round(Math.min(1, a) * 255);
+  }
+  return out;
+}
+
+export function polozKoncovky(tvar: Obraz, konce: { cx: number; y: number; hw: number; sklon?: number }[], kon: KoncovkaZFotky, naCm: number, sirkaCm: number): { obraz: Obraz; horni: { cx: number; y: number; hw: number; sklon?: number }[] } {
   const out = novyObraz(tvar.sirka, tvar.vyska);
-  const horni: { cx: number; y: number; hw: number }[] = [];
+  const horni: { cx: number; y: number; hw: number; sklon?: number }[] = [];
   const naCmKoncovky = kon.sirkaPasku / sirkaCm;
   const meritko = naCm / naCmKoncovky;
   const zmensena = (o: Obraz) => {
@@ -503,8 +536,18 @@ export function polozKoncovky(tvar: Obraz, konce: { cx: number; y: number; hw: n
     const doCelisti = ((0.92 * sirkaCm + 0.1) * 1.05 + 0.55 - 0.45) * naCm;
     /* Krátká koncovka (jen klip) navazuje na konec pásku — mezera by byla vidět */
     const y0 = Math.round(Math.min(k.y + doCelisti - dh, k.y - 0.15 * naCm));
-    horni.push({ cx: k.cx, y: y0, hw: Math.max(k.hw, dw / 2) });
-    const kus = px.vlozObdelnik(novyObraz(tvar.sirka, tvar.vyska), mensi, { x: Math.round(k.cx - dw / 2), y: y0, w: dw, h: dh });
+    /*
+     * Šikmý pásek (kojenec, Patrik 20. 12.: „u kojence jsou rozbité klipy
+     * u kšand"): spona visela svisle pod koncem pásku šablony, takže byla
+     * o kus vedle pásku a nakřivo. Teď sedí na středu pásku v místě, kde
+     * začíná, a je otočená po pásku.
+     */
+    const sklon = k.sklon ?? 0;
+    const cx = k.cx + sklon * (y0 - k.y);
+    horni.push({ cx, y: y0, hw: Math.max(k.hw, dw / 2), sklon });
+    const kus = Math.abs(sklon) < 0.02
+      ? px.vlozObdelnik(novyObraz(tvar.sirka, tvar.vyska), mensi, { x: Math.round(cx - dw / 2), y: y0, w: dw, h: dh })
+      : otocenaKoncovka(tvar.sirka, tvar.vyska, mensi, cx, y0, sklon);
     for (let j = 0; j < out.body.length; j += 4) {
       const a = kus.body[j + 3];
       if (!a) continue;
@@ -517,11 +560,15 @@ export function polozKoncovky(tvar: Obraz, konce: { cx: number; y: number; hw: n
 }
 
 /** Látka pásku pod horní hranou koncovky pryč — koncovka (kůže, klip) je užší a pásek by kolem ní prosvítal. */
-export function bezLatkyPodKoncovkou(latka: Obraz, horni: { cx: number; y: number; hw: number }[], naCm: number): void {
+export function bezLatkyPodKoncovkou(latka: Obraz, horni: { cx: number; y: number; hw: number; sklon?: number }[], naCm: number): void {
   const { sirka: W, vyska: H, body } = latka;
   for (const k of horni) {
     const od = Math.max(0, Math.round(k.y + 0.35 * naCm));
-    for (let y = od; y < H; y++) for (let x = Math.max(0, Math.floor(k.cx - k.hw * 1.3)); x <= Math.min(W - 1, Math.ceil(k.cx + k.hw * 1.3)); x++) body[(y * W + x) * 4 + 3] = 0;
+    for (let y = od; y < H; y++) {
+      /* Po pásku — u šikmého pásku jde střed s ním */
+      const cx = k.cx + (k.sklon ?? 0) * (y - k.y);
+      for (let x = Math.max(0, Math.floor(cx - k.hw * 1.3)); x <= Math.min(W - 1, Math.ceil(cx + k.hw * 1.3)); x++) body[(y * W + x) * 4 + 3] = 0;
+    }
   }
 }
 
