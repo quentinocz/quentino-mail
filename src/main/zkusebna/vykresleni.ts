@@ -473,6 +473,39 @@ export function bezSvetlehoLemu(tvar: Obraz): Obraz {
   return out;
 }
 
+/**
+ * Dlaždice bez osamělých tmavých teček.
+ *
+ * Na švu dlaždice (zrcadlení, prolnutí) občas zůstane pár skoro černých
+ * bodů. Vydlážděné po celé kravatě z nich byly pravidelné černé tečky
+ * (REGBS, 20. 12.). Bod o hodně tmavší než okolí se nahradí okolím;
+ * skutečný tmavý vzor (proužek, motiv) má tmavé i sousedy, ten zůstane.
+ */
+export function bezTemnychTecek(t: Obraz, kol = 2): Obraz {
+  const { sirka: w, vyska: h } = t;
+  if (w < 3 || h < 3) return t;
+  /* Dvakrát: po první odstraněné tečce zůstane tmavší okraj, ten zmizí ve druhém kole */
+  if (kol > 1) t = bezTemnychTecek(t, kol - 1);
+  const jas = (i: number) => t.body[i * 4] * 0.3 + t.body[i * 4 + 1] * 0.59 + t.body[i * 4 + 2] * 0.11;
+  const out: Obraz = { sirka: w, vyska: h, body: new Uint8Array(t.body) };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    const sousede: number[] = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      sousede.push(((y + dy + h) % h) * w + ((x + dx + w) % w));
+    }
+    const jasy = sousede.map(jas).sort((a, b) => a - b);
+    const median = (jasy[3] + jasy[4]) / 2;
+    /* Tmavá tečka: o hodně tmavší než okolí a nanejvýš dva tmavé sousedé */
+    if (jas(i) < median - 45 && jasy[2] > median - 35) {
+      const svetle = sousede.filter(j => jas(j) >= median - 20);
+      for (let k = 0; k < 3; k++) out.body[i * 4 + k] = Math.round(svetle.reduce((s2, j) => s2 + t.body[j * 4 + k], 0) / svetle.length);
+    }
+  }
+  return out;
+}
+
 export function vzorkemVeVyrezu(
   tvarSurovy: Obraz,
   kus: { hex: string; vzorek?: string; vzorekCm?: number },
@@ -485,9 +518,10 @@ export function vzorkemVeVyrezu(
   const cm = (kus.vzorekCm || 2.8) * (meritko || 1);
   const cil = Math.max(2, cm * naCm);
   const tw = Math.max(2, Math.round(cil)); const th = Math.max(2, Math.round(cil * (vz.vyska / vz.sirka)));
-  let t = vz;
+  /* Tečky se čistí v původním rozlišení — zvětšené by z nich byly skvrny */
+  let t = bezTemnychTecek(vz);
   while (t.sirka > tw * 2 && t.vyska > th * 2) t = px.zmensi(t, 2);
-  t = px.prevzorkuj(t, tw, th);
+  t = bezTemnychTecek(px.prevzorkuj(t, tw, th));
   const { sirka, vyska } = tvar;
   const out = novyObraz(sirka, vyska);
   const zaklad = barvaPodMapu(kus.hex || '#808080');
@@ -498,7 +532,12 @@ export function vzorkemVeVyrezu(
     if (!a) continue;
     const j = ((y % th) * tw + ((((x - posun) % tw) + tw) % tw)) * 4;
     const va = t.body[j + 3] / 255;
-    const stin = tvar.body[i];
+    /*
+     * Nejhlubší stíny šablony jsou jen pár bodů (konce záhybů regaty) —
+     * na látce z nich byly černé tečky. Pod 84 se stín jen zjemní.
+     */
+    const s0 = tvar.body[i];
+    const stin = s0 < 84 ? Math.round(84 - (84 - s0) * 0.3) : s0;
     out.body[i] = svetloLatky(t.body[j] * va + zaklad.r * (1 - va), stin);
     out.body[i + 1] = svetloLatky(t.body[j + 1] * va + zaklad.g * (1 - va), stin);
     out.body[i + 2] = svetloLatky(t.body[j + 2] * va + zaklad.b * (1 - va), stin);
@@ -4121,6 +4160,14 @@ async function kontrolaAOprava(
       if (meritkem.has(cast)) continue;
       const kus = cast < 0 ? row : row.casti?.[cast];
       if (!kus || druhKusu(kus.typ as ZkVrstvaTyp, kus.varianta) === 'ksandy') continue;
+      /*
+       * Způsob, který člověk vybral („vzorek z fotky, bez AI", „z fotky"),
+       * platí i pro opravu po kontrole (Patrik, 20. 12.: REGBS a REGBS2 —
+       * „regaty to pořád nezvládá"). Oprava je přepsala na kresbu AI
+       * a zůstala, když ji kontrola hodnotila o chlup líp.
+       */
+      const zvoleny = store.zpusob(kod, cast);
+      if (zvoleny && zvoleny !== 'ai') continue;
       try {
         await vykresliKus(kod, cast, hlavni, { nahradit: true, oprava: k.oprava, zpusob: 'ai' });
         znovu += 1;
