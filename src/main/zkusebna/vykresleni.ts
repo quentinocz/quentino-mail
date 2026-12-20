@@ -1165,11 +1165,24 @@ async function vykresliKusNaPostave(
   let varovaniLatky = '';
   if (zpusob === 'vzorek' && moznosti.nahradit && cast < 0 && !moznosti.fotky && !fotkyNaZkousku
     && row.ai && (druh === 'kravata' || druh === 'pletena' || druh === 'regata')) {
+    /*
+     * Patrik (20. 12., REGBS2): „předtím byl přesný vzor, teď je vzor
+     * mimo". Nové čtení fotek AI dopadá pokaždé trochu jinak — a když
+     * tentokrát látku nenašlo, dobrá látka se zahodila a kus kreslila AI.
+     * Když nové čtení látku nemá, zůstává ta dosavadní.
+     */
+    const dosavadni = kus.vzorek ? { vzorek: kus.vzorek, vzorekCm: kus.vzorekCm, hex: kus.hex } : null;
     try {
       const { rozpoznej } = await import('./rozpoznani');
       await rozpoznej(kod, { dokreslit: false });
       row = store.produktyRows().find(one => one.kod === kod) ?? row;
       kus = kusZRadku(row) ?? kus;
+      if (!kus.vzorek && dosavadni) {
+        store.zapisProdukt({ ...row, vzorek: dosavadni.vzorek, vzorekCm: dosavadni.vzorekCm, hex: row.rucne ? row.hex : (row.hex || dosavadni.hex) });
+        row = store.produktyRows().find(one => one.kod === kod) ?? row;
+        kus = kusZRadku(row) ?? kus;
+        varovaniLatky = 'Látku se z fotek tentokrát přečíst nepodařilo — kreslí se s dosavadní.';
+      }
     } catch (e: any) {
       console.warn(`[kabina] ${kod}: příprava látky selhala — kreslí se se starou`, e?.message ?? e);
       varovaniLatky = `Látku se nepodařilo z fotek přečíst znovu (${String(e?.message ?? e).slice(0, 120)}) — kreslí se se starou.`;
@@ -1191,6 +1204,20 @@ async function vykresliKusNaPostave(
       console.warn(`[kabina] ${kod}: vzorek z fotek se nepřečetl`, e?.message ?? e);
       varovaniLatky = `Vzorek se nepodařilo z fotek přečíst znovu (${String(e?.message ?? e).slice(0, 120)}) — kreslí se se starým.`;
     }
+  }
+  /*
+   * „Vzorek z fotky, bez AI" znamená bez AI i tehdy, když látka chybí:
+   * kus se nakreslí šablonou v barvě výrobku a řekne se proč. Dřív to
+   * spadlo do kreslení AI (šedá regata s černými fleky — REGBS2, 20. 12.).
+   */
+  if (zpusob === 'vzorek' && !kus.vzorek && druh !== 'kapesnicek') {
+    const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
+    const kovV = kov ? px.prevzorkuj(px.vyrizniObdelnik(kov, r), r.W, r.H) : null;
+    const barvou = vzorkemVeVyrezu(tvarV, { hex: kus.hex || '#808080' }, 1, naCm * (r.W / r.w));
+    const hotovy = kovV ? px.slozeni([{ obraz: barvou }, { obraz: kovV }], r.W, r.H) : barvou;
+    return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, hotovy,
+      [varovaniLatky, 'Látka z fotky chybí — nakresleno jen barvou výrobku. Nahraj fotku látky, nebo dej „Vykreslit znovu".'].filter(Boolean).join(' '),
+      'vzorek', moznosti);
   }
   if (zpusob === 'vzorek' && kus.vzorek) {
     const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);

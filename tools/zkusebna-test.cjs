@@ -1320,6 +1320,18 @@ const vykresleniZkouska = async () => {
     }
     return out;
   });
+  /*
+   * „Vzorek z fotky, bez AI" bez látky (REGBS2, 20. 12.): nesmí kreslit AI —
+   * kus se nakreslí barvou výrobku a řekne se proč.
+   */
+  {
+    const pred = volani;
+    const rBezLatky = await vyk.vykresliKus('REV1', -1, 'dospely-bezny', { fotky: [fotka], nahradit: true, zpusob: 'vzorek' });
+    const vB = store.vykresleni('REV1').find(one => one.postava === 'dospely-bezny' && one.cast === -1);
+    ok('vzorek bez látky: AI nekreslí, barvou výrobku a s vysvětlením',
+      volani === pred && rBezLatky.stav !== 'chyba' && vB && vB.model === 'vzorek' && /jen barvou/.test(vB.potiz),
+      `${volani - pred}× AI, ${rBezLatky.stav}, ${vB && vB.model}, ${vB && vB.potiz}`);
+  }
   const rTvar = await vyk.vykresliKus('REV1', -1, 'dospely-bezny', { fotky: [fotka], nahradit: true });
   const vT = store.vykresleni('REV1').find(one => one.postava === 'dospely-bezny' && one.cast === -1);
   const oT = png.nacti(fs.readFileSync(vT.soubor));
