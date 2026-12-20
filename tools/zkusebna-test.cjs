@@ -522,6 +522,80 @@ console.log('\nřetěz oblékání');
     const z = px.zmensi(kus, 2);
     check('zmenšení na půl: barva vážená průhledností', [z.body[0], z.body[3]], [200, 128]);
   }
+
+  /*
+   * Regata z fotky (Patrik, 20. 12.: „regata má většinou i druhou fotku,
+   * kde jde vidět celá"): na bílém pozadí se najde celá regata, pásek
+   * kolem krku se odřízne; fotka na košili (široká bílá plocha) se
+   * nepoužije. Na modelu regata nevyleze ze šablony (pod límec).
+   */
+  {
+    const reg = require(path.join(DIST, 'zkusebna/regata.js'));
+    const W = 300; const H = 600;
+    const fotka = (sKosili) => {
+      const o = { sirka: W, vyska: H, body: new Uint8Array(W * H * 4).fill(255) };
+      const bod = (x, y, c) => { const i = (y * W + x) * 4; o.body[i] = c[0]; o.body[i + 1] = c[1]; o.body[i + 2] = c[2]; };
+      for (let y = 0; y < H; y++) {
+        let pul = 0;
+        if (y >= 10 && y < 40) pul = 90 - (y - 10); /* pásek kolem krku — široká smyčka */
+        else if (y >= 40 && y < 140) pul = 36; /* uzel */
+        else if (y >= 140 && y < 170) pul = 14; /* krček */
+        else if (y >= 170 && y < 480) pul = 14 + Math.min(26, (y - 170) * 0.2); /* list */
+        else if (y >= 480 && y < 560) pul = Math.max(1, 40 * (560 - y) / 80); /* špička */
+        for (let x = 150 - Math.round(pul); x < 150 + Math.round(pul); x++) bod(x, y, (y >= 10 && y < 40 && Math.abs(x - 150) < 60) ? [255, 255, 255] : [90 + ((x + y) % 7), 120, 100]);
+        if (sKosili && y < 420) for (let x = 40; x < 260; x++) if (Math.abs(x - 150) > (y < 140 ? 36 : 20)) bod(x, y, [235, 236, 238]);
+      }
+      return o;
+    };
+    const n = reg.najdiRegatu(fotka(false));
+    ok('regata na bílém: najde se celá', !!n && !n.duvod, n && n.duvod);
+    ok('regata na bílém: pásek kolem krku odříznutý, uzel celý', !!n && n.ram.y >= 38 && n.ram.y <= 44, n && JSON.stringify(n.ram));
+    ok('regata na bílém: špička dole celá', !!n && n.ram.y + n.ram.h >= 555, n && JSON.stringify(n.ram));
+    check('regata na bílém: šířka uzlu', n && n.uzelSirka, 72);
+    const s = reg.najdiRegatu(fotka(true));
+    ok('regata na košili: nepoužije se', !s || !!s.duvod, s && s.duvod);
+    /* Šablona: uzel 20 bodů, krček 12, list 36 */
+    const tw = 100; const th = 200;
+    const tvar = { sirka: tw, vyska: th, body: new Uint8Array(tw * th * 4) };
+    for (let y = 20; y < 180; y++) {
+      const pul = y < 50 ? 10 : y < 60 ? 6 : 18;
+      for (let x = 50 - pul; x < 50 + pul; x++) tvar.body[(y * tw + x) * 4 + 3] = 255;
+    }
+    const z = reg.regataZFotky([fotka(true), fotka(false)], tvar);
+    ok('regata z fotky se posadí do šablony', !!z);
+    let mimo = 0; let uvnitr = 0;
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+      const a = z.body[(y * tw + x) * 4 + 3];
+      if (!a) continue;
+      let blizko = false;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx; const yy = y + dy;
+        if (xx >= 0 && yy >= 0 && xx < tw && yy < th && tvar.body[(yy * tw + xx) * 4 + 3]) blizko = true;
+      }
+      if (blizko) uvnitr += 1; else mimo += 1;
+    }
+    ok('regata z fotky nevyleze ze šablony (límec)', mimo === 0 && uvnitr > 1500, `${mimo} mimo, ${uvnitr} uvnitř`);
+    const radek = y => { let a = -1; let b = -1; for (let x = 0; x < tw; x++) if (z.body[(y * tw + x) * 4 + 3] > 128) { if (a < 0) a = x; b = x; } return [a, b]; };
+    const [ua, ub] = radek(35);
+    ok('uzel regaty uprostřed šablony a v její šířce', Math.abs((ua + ub) / 2 - 49.5) <= 1.5 && ub - ua + 1 >= 18, `${ua}–${ub}`);
+    check('barva regaty z fotky', [z.body[(100 * tw + 50) * 4 + 1], z.body[(100 * tw + 50) * 4 + 2]], [120, 100]);
+    const vyk = require(path.join(DIST, 'zkusebna/vykresleni.js'));
+    check('regata se automaticky kreslí z fotky (bez AI)', vyk.zpusobAutomaticky('X', -1, 'regata', true), 'fotka');
+    /* Jednorázově: uložený „vzorek" u regaty se zapomene, jiný způsob zůstává */
+    const st = require(path.join(DIST, 'zkusebna/store.js'));
+    const dbm = require(path.join(DIST, 'db.js'));
+    st.zapisProdukt({ kod: 'REGTEST', typ: 'kravata', varianta: 'regata', hex: '#dddddd', vzorek: '', vzorekCm: 3, rucne: false, velikosti: false, schvaleno: true });
+    const zal = st.produktyRows().find(r => r.kod === 'REGTEST');
+    {
+      st.ulozZpusob(zal.kod, -1, 'vzorek');
+      dbm.setSetting('zk_regaty_z_fotky', '0');
+      check('uložený vzorek u regaty se po aktualizaci zapomene', vyk.zpusobKresleni(zal.kod, -1, 'regata', true), 'fotka');
+      st.ulozZpusob(zal.kod, -1, 'vzorek');
+      check('…ale jen jednou (znovu vybraný vzorek platí)', vyk.zpusobKresleni(zal.kod, -1, 'regata', true), 'vzorek');
+      st.ulozZpusob(zal.kod, -1, '');
+      dbm.getDb().prepare('DELETE FROM zk_produkty WHERE kod = ?').run('REGTEST');
+    }
+  }
   }
 
   /* A složený vzhled má barvu, kterou si zákazník vybral */

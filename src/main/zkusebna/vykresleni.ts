@@ -4,7 +4,7 @@ import { konceKsand, kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, p
 import { KoncovkaZFotky, bezLatkyPodKoncovkou, koncovkyZFotky, orizniPruh, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
 import { barvaZNazvu, bezKapesnicku, hexNaRgb, hotovaDlazdice, najdiLatku, rozdilBarev } from './latka';
 import { kapesnicekNaKarte, kapesnicekZRohu } from './kapesnicek';
-import { ZK_PODKLAD_HEX, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
+import { ZK_PODKLAD_HEX, ZkCast, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
 import { Obraz, nacti, novyObraz, uloz } from './png';
 import * as px from './pixely';
 import * as store from './store';
@@ -12,6 +12,7 @@ import { naZmenuSablony } from './sablony';
 import { maskaVyrobku } from './meritko';
 import * as obrazky from './obrazky';
 import { dvojiceSady, fotkyProduktu, kusDvojice, nahraneLatky, nazevProduktu, popisKusuSady, proKabinu, rozmerProduktu, samostatnyKus, stahniFotku } from './produkty';
+import { regataZFotky } from './regata';
 
 /**
  * Produkt vykreslený na modelu — celý, ne jako dlaždice vzoru.
@@ -1118,7 +1119,28 @@ async function vykresliKusNaPostave(
    *  - ostatní: AI do tvaru šablony.
    * Člověk to může u výrobku přepnout (Způsob v detailu).
    */
-  const zpusob = moznosti.zpusob || zpusobKresleni(kod, cast, druh, !!kus.vzorek);
+  let zpusob = moznosti.zpusob || zpusobKresleni(kod, cast, druh, !!kus.vzorek);
+
+  /*
+   * Regata z fotky (Patrik, 20. 12.: „podívej se na to ještě pořádněji,
+   * aby to sedělo přesně… regata má většinou i druhou fotku, kde jde
+   * vidět celá"). Celá regata se z té fotky vyřízne a posadí na model
+   * podle uzlu šablony — vzor, lesk a tvar uzlu jsou skutečné. Bez AI.
+   * Kde samostatná celá regata na fotkách není (jen sada na košili),
+   * kreslí se látkou z fotky do šablony, jako dřív.
+   */
+  if (zpusob === 'fotka' && druh === 'regata') {
+    const fotkyR = (await fotkyVyrobku(row, moznosti.fotky)).map(o => {
+      const k = Math.min(1, 1024 / Math.max(o.sirka, o.vyska));
+      return k < 1 ? px.prevzorkuj(o, Math.round(o.sirka * k), Math.round(o.vyska * k)) : o;
+    });
+    const tvarV = px.prevzorkuj(px.vyrizniObdelnik(sablona, r), r.W, r.H);
+    const zFotky = fotkyR.length ? regataZFotky(fotkyR, tvarV) : null;
+    if (zFotky) return ulozVykresleni(kod, cast, postavaId, kus, sablona, r, stinPodKusem(zFotky, 0.2), '', 'fotka', moznosti);
+    /* Běžné u sad (regata jen na košili) — není to chyba, jen se kreslí vzorkem */
+    zpusob = 'vzorek';
+    console.info(`[kabina] ${kod}: celá regata samotná na fotkách není — kreslí se vzorkem`);
+  }
 
   if (zpusob === 'vzorek' && druh === 'ksandy') {
     /*
@@ -1717,7 +1739,32 @@ async function vykresliKusNaPostave(
  * podle změřených barev; ostatní AI.
  */
 export function zpusobKresleni(kod: string, cast: number, druh: string, maVzorek: boolean): store.ZkZpusob {
+  if (druh === 'regata') prevedRegaty();
   return store.zpusob(kod, cast) || zpusobAutomaticky(kod, cast, druh, maVzorek);
+}
+
+/*
+ * Jednou po aktualizaci (20. 12.): u regat se zapomene uložený způsob
+ * „vzorek" — ukládal se i sám (oprava velikosti vzoru po AI) a bránil by
+ * novému kreslení celé regaty z fotky. Kdo chce vzorek, vybere ho znovu.
+ */
+let regatyPrevedeny = false;
+function prevedRegaty(): void {
+  if (regatyPrevedeny) return;
+  regatyPrevedeny = true;
+  try {
+    if (getSetting('zk_regaty_z_fotky') === '1') return;
+    for (const row of store.produktyRows()) {
+      const kusy: [number, { typ?: string; varianta?: string }][] = [[-1, row], ...(row.casti ?? []).map((c, i) => [i, c] as [number, ZkCast])];
+      for (const [cast, kus] of kusy) {
+        if (kus.typ !== 'kravata' || kus.varianta !== 'regata') continue;
+        if (store.zpusob(row.kod, cast) === 'vzorek') store.ulozZpusob(row.kod, cast, '');
+      }
+    }
+    setSetting('zk_regaty_z_fotky', '1');
+  } catch (e: any) {
+    console.warn('[kabina] převod regat na kreslení z fotky selhal', e?.message ?? e);
+  }
 }
 
 export function zpusobAutomaticky(kod: string, cast: number, druh: string, maVzorek: boolean): store.ZkZpusob {
@@ -1731,6 +1778,8 @@ export function zpusobAutomaticky(kod: string, cast: number, druh: string, maVzo
    * kreslí se lemem (podle názvu) nebo AI.
    */
   if (druh === 'kapesnicek') return 'fotka';
+  /* Regata (20. 12.): celá z fotky, kde je samotná; jinak látkou z fotky do šablony — bez AI */
+  if (druh === 'regata') return 'fotka';
   return 'ai';
 }
 
@@ -4168,6 +4217,8 @@ async function kontrolaAOprava(
        */
       const zvoleny = store.zpusob(kod, cast);
       if (zvoleny && zvoleny !== 'ai') continue;
+      /* Regata kreslená z fotky nebo vzorkem bez AI zůstává bez AI i po kontrole */
+      if (druhKusu(kus.typ as ZkVrstvaTyp, kus.varianta) === 'regata' && zpusobKresleni(kod, cast, 'regata', !!kus.vzorek) !== 'ai') continue;
       try {
         await vykresliKus(kod, cast, hlavni, { nahradit: true, oprava: k.oprava, zpusob: 'ai' });
         znovu += 1;

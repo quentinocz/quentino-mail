@@ -1173,7 +1173,7 @@ const TELA: Record<string, string> = { hubeny: 'štíhlý', bezny: 'běžný', s
  */
 /** Odkud je kresba — štítek na kartě a v detailu */
 const ZDROJ: Record<string, { nazev: string; tip: string }> = {
-  fotka: { nazev: 'z fotky', tip: 'Z fotky výrobku — bez AI: motýlek vyříznutý, kapesníček horní špička ve skutečné velikosti (lem, vzor)' },
+  fotka: { nazev: 'z fotky', tip: 'Z fotky výrobku — bez AI: motýlek vyříznutý, kapesníček horní špička ve skutečné velikosti (lem, vzor), regata celá z fotky, kde je samotná' },
   izolace: { nazev: 'z fotky (AI výřez)', tip: 'AI motýlek z fotky jen vystřihla na bílé, tvar a vzor jsou z fotky' },
   vzorek: { nazev: 'vzorek', tip: 'Šablona s látkou z fotky ve skutečné velikosti a skutečnými sponami — bez AI' },
   uplet: { nazev: 'úplet v barvě', tip: 'Látka z fotky nešla vzít (spona, kůže nebo pozadí ve výřezu) — pásek je úplet v barvě výrobku, spony nakreslené. Lepší vzorek: nahraj fotku pásku.' },
@@ -1182,7 +1182,7 @@ const ZDROJ: Record<string, { nazev: string; tip: string }> = {
   dvojice: { nazev: 'z pánského a dětského setu', tip: 'Set pro tátu a syna — na dospělém modelu je kresba pánského setu, na dětském dětského. Opravuje se u nich.' }
 };
 const ZPUSOBY: [string, string][] = [
-  ['fotka', 'z fotky výrobku (motýlek vyříznutý, kapesníček špička), bez AI'],
+  ['fotka', 'z fotky výrobku (motýlek vyříznutý, kapesníček špička, regata celá), bez AI'],
   ['vzorek', 'vzorek z fotky, bez AI'],
   ['lem', 'látka + lem z fotky, bez AI'],
   ['ai', 'AI podle fotek']
