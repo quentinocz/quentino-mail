@@ -284,10 +284,10 @@ export const ZKUSEBNA: HelpTopic = {
       ]
     },
     {
-      title: 'Sleva za víc kusů a vzhled e-mailem',
+      title: 'Sleva od hodnoty nákupu a vzhled e-mailem',
       steps: [
         { text: 'V Upgates založ slevový kód (Marketing → Slevové kupóny) s podmínkou na počet kusů nebo hodnotu.', area: 'main' },
-        { text: '[Prodej] → Sleva za víc kusů: od kolika kusů, co zákazník dostane a kód. Kabina pak ukazuje, kolik chybí.', area: 'tabs' },
+        { text: '[Prodej] → Sleva od hodnoty nákupu: od jaké částky (CZ, SK, EN), co zákazník dostane a kód (nepovinný). Kabina o ní mluví až když chybí málo, nebo při odchodu — podle volby „Kdy o slevě mluvit“.', area: 'tabs' },
         { text: 'Vzhled e-mailem: klíč k Resendu, odesílatel z ověřené domény a jednou [Zkopírovat SQL tabulek] do Supabase.', area: 'main' },
         { text: '[Poslat zkoušku] na svou adresu, pak [Uložit a vystavit].', area: 'main' }
       ]

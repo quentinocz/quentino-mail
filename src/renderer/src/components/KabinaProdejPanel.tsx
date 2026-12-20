@@ -14,7 +14,7 @@ import Icon from './Icon';
  *
  * Nahoře je, jak to vydělává (bez čísel se nedá rozhodnout, jestli sleva
  * stojí za to), pod tím nastavení v pořadí, v jakém ho zákazník potká:
- * sleva za kusy a doprava zdarma v kabině, pak e-mail a připomínky.
+ * sleva od hodnoty nákupu a doprava zdarma v kabině, pak e-mail a připomínky.
  * Texty jsou ve třech jazycích — přepínač platí pro všechna pole najednou.
  */
 
@@ -138,40 +138,80 @@ export default function KabinaProdejPanel() {
       </section>
 
       <section>
-        <h3>Sleva za víc kusů</h3>
+        <h3>Sleva od hodnoty nákupu</h3>
         <p className="desc">
-          V kabině nad tlačítkem do košíku stojí, kolik doplňků chybí ke slevě, s proužkem, který se plní
-          („Přidejte ještě 1 doplněk a máte slevu 10 %"). Po dosažení se ukáže kód — i po vložení do košíku,
-          ať ho zákazník nezapomene zadat. <b>Kód založte v Upgates</b> (Marketing → Slevové kupóny) s podmínkou
-          na počet kusů nebo hodnotu objednávky, jinak by ho šlo použít i na jeden kus.
+          Kabina hlídá hodnotu vzhledu a podle nastavení ukáže, kolik chybí ke slevě — s proužkem a návrhem
+          konkrétního doplňku, který do hranice chybí (třeba kapesníček ve stejné látce). Dosaženou slevu ukáže
+          vždycky, i po vložení do košíku. Kód je nepovinný: když je sleva v Upgates nastavená jako automatická
+          sleva od hodnoty objednávky, nechte kód prázdný a kabina napíše „sleva se v košíku odečte sama".
+          Kód založte v Upgates (Marketing → Slevové kupóny) <b>s podmínkou na hodnotu objednávky</b>.
         </p>
         <div className="zk-prodej-stupne">
-          {n.stupne.map((st, i) => (
-            <div key={i} className="zk-prodej-stupen">
-              <label>od <input type="number" min={1} max={50} value={st.kusu}
-                onChange={e => zmen({ stupne: n.stupne.map((x, j) => j === i ? { ...x, kusu: Number(e.target.value) || 1 } : x) })} /> kusů</label>
-              {textPole(st.sleva, t => zmen({ stupne: n.stupne.map((x, j) => j === i ? { ...x, sleva: t } : x) }), 'co dostane: slevu 10 %')}
-              {textPole(st.kod, t => zmen({ stupne: n.stupne.map((x, j) => j === i ? { ...x, kod: t } : x) }), 'kód z Upgates')}
-              <button className="icon-btn" data-tip="Odebrat" onClick={() => zmen({ stupne: n.stupne.filter((_, j) => j !== i) })}>
-                <Icon name="trash" size={13} />
-              </button>
-            </div>
-          ))}
-          <button className="btn ghost" disabled={n.stupne.length >= 6} onClick={() => zmen({
-            stupne: [...n.stupne, { kusu: (n.stupne[n.stupne.length - 1]?.kusu ?? 1) + 1, sleva: prazdne(), kod: prazdne() }]
-          })}>＋ Přidat stupeň</button>
+          {n.stupne.map((st0, i) => {
+            /* Starší uložené nastavení nemusí mít částky (stupně „od N kusů") */
+            const st = { ...st0, od: st0.od ?? { cz: 0, sk: 0, en: 0 } };
+            const nastavStupen = (co: Partial<typeof st>) => zmen({ stupne: n.stupne.map((x, j) => j === i ? { ...x, ...co } : x) });
+            return (
+              <div key={i} className="zk-prodej-stupen">
+                <span className="desc">od</span>
+                {TRHY.map(t => (
+                  <label key={t.id} className="zk-prodej-od" data-tip={`Hranice pro ${t.nazev} (${t.mena}); 0 = na tomto trhu ne`}>
+                    <input type="number" min={0} value={st.od[t.id] || ''} placeholder="0"
+                      onChange={e => nastavStupen({ od: { ...st.od, [t.id]: Math.max(0, Number(e.target.value) || 0) }, kusu: 0 })} />
+                    <span>{t.mena}{t.id !== 'cz' ? ` ${t.nazev}` : ''}</span>
+                  </label>
+                ))}
+                {textPole(st.sleva, t => nastavStupen({ sleva: t }), 'co dostane: slevu 10 %')}
+                {textPole(st.kod, t => nastavStupen({ kod: t }), 'kód (nepovinný)')}
+                <button className="icon-btn" data-tip="Odebrat" onClick={() => zmen({ stupne: n.stupne.filter((_, j) => j !== i) })}>
+                  <Icon name="trash" size={13} />
+                </button>
+                {st.kusu > 0 && !(st.od.cz || st.od.sk || st.od.en) && (
+                  <span className="desc zk-prodej-varovani">Starší stupeň „od {st.kusu} kusů" — zadejte částku, platí pak hodnota nákupu.</span>
+                )}
+              </div>
+            );
+          })}
+          <button className="btn ghost" disabled={n.stupne.length >= 6} onClick={() => {
+            const posledni = n.stupne[n.stupne.length - 1];
+            zmen({
+              stupne: [...n.stupne, {
+                od: posledni ? { cz: posledni.od.cz + 1000, sk: posledni.od.sk + 40, en: posledni.od.en + 40 } : { cz: 2000, sk: 80, en: 80 },
+                kusu: 0, sleva: prazdne(), kod: prazdne()
+              }]
+            });
+          }}>＋ Přidat stupeň</button>
+        </div>
+        <div className="zk-prodej-kdy">
+          <label>
+            <span>Kdy o slevě mluvit</span>
+            <select value={n.ukazatSlevu} onChange={e => zmen({ ukazatSlevu: e.target.value as KabinaProdej['ukazatSlevu'] })}>
+              <option value="blizko">až když chybí málo, a při odchodu (doporučeno)</option>
+              <option value="odchod">jen když zákazník odchází s nevloženým vzhledem</option>
+              <option value="vzdy">pořád, hned od prvního doplňku</option>
+            </select>
+          </label>
+          {n.ukazatSlevu === 'blizko' && (
+            <label>
+              <span>„Chybí málo" = nejvýš</span>
+              <input type="number" min={5} max={90} value={n.blizko}
+                onChange={e => zmen({ blizko: Math.max(5, Math.min(90, Number(e.target.value) || 30)) })} />
+              <span>% z hranice</span>
+            </label>
+          )}
         </div>
         <p className="desc">
-          Osvědčuje se jeden až dva stupně: 2 kusy → menší sleva, 3 a víc → větší. Zákazník, kterému chybí
-          jeden kus, ho přidá častěji, než když je cíl daleko.
+          Proč ne hned: sleva ukázaná od prvního kliknutí učí čekat na slevu a bere marži i těm, kdo by koupili
+          tak jako tak. Kdo je kousek od hranice, doplněk přidá rád (efekt blízkého cíle) — a kdo odchází,
+          dostane jednou za návštěvu důvod zůstat. Do té doby kabina ukazuje jen dopravu zdarma.
         </p>
       </section>
 
       <section>
         <h3>Doprava zdarma</h3>
         <p className="desc">
-          Když je zadaná částka, kabina ukáže „Do dopravy zdarma chybí 210 Kč" — jen pokud se nevejde
-          řádek o slevě. Nechte 0, pokud dopravu zdarma nemáte.
+          Když je zadaná částka, kabina ukáže „Do dopravy zdarma zbývá 210 Kč" s návrhem doplňku, který
+          to doplní. Má přednost před slevou, dokud sleva „nechybí málo". Nechte 0, pokud dopravu zdarma nemáte.
         </p>
         <div className="zk-kontakt">
           {TRHY.map(t => (
@@ -332,7 +372,7 @@ export default function KabinaProdejPanel() {
         <p className="desc">
           V textech jde použít <code>{'{sleva}'}</code> a <code>{'{kod}'}</code>. Kupón je buď jeden společný
           kód, nebo zásoba jednorázových kódů z Upgates (každý zákazník dostane jiný — nejde přeposlat do
-          slevové skupiny na Facebooku). Když vzhled dosáhl na slevu za kusy, připomene se v e-mailu i ta.
+          slevové skupiny na Facebooku). Když vzhled dosáhl na slevu od hodnoty nákupu, připomene se v e-mailu i ta.
         </p>
         {n.email.kroky.map((k, i) => (
           <div key={i} className={`zk-prodej-krok ${k.zapnuto ? '' : 'vypnuto'}`}>

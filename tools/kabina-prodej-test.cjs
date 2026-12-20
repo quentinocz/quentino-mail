@@ -141,6 +141,27 @@ ok('se souhlasem je odkaz na odhlášení na webu zákazníka', zs.html.includes
 ok('kupón připomínky má přednost před kódem za kusy, {sleva} se doplní',
   zs.html.includes('NAVRAT') && !zs.html.includes('KABINA10') && zs.html.includes('T zľavu 5 %'));
 ok('slovenský e-mail má slovenské texty', zs.html.includes('Otvoriť vzhľad'));
+/*
+ * Sleva od hodnoty nákupu (Patrik, 20. 12.: „slevy nastavujeme spíš od
+ * hodnoty objednávky"). Kód je nepovinný — automatická sleva v Upgates.
+ */
+{
+  const ulozene = prodej.nastaveniProdeje();
+  prodej.ulozProdej({
+    stupne: [{ od: { cz: 1000, sk: 40, en: 40 }, kusu: 3, sleva: { cz: 'slevu 10 %', sk: 'zľavu 10 %', en: '10% off' }, kod: { cz: '', sk: '', en: '' } }],
+    ukazatSlevu: 'nesmysl', blizko: 500
+  });
+  const h = prodej.nastaveniProdeje();
+  ok('stupeň od částky: počet kusů se zahodí, režim a „blízko" se srovnají',
+    h.stupne[0].od.cz === 1000 && h.stupne[0].kusu === 0 && h.ukazatSlevu === 'blizko' && h.blizko === 90, JSON.stringify(h.stupne[0]));
+  const w = prodej.prodejProKabinu();
+  ok('do kabiny jde stupeň od částky i bez kódu, s režimem', w.stupne.length === 1 && w.stupne[0].od.cz === 1000 && w.ukazatSlevu === 'blizko');
+  const ez = prodej.sestavEmail({ ...novy('d', 'a@b.cz'), suma: 1180 }, { predmet: 'a', text: 'b' }, h, 'v');
+  ok('nad hranicí: e-mail napíše slevu a že se odečte sama', ez.html.includes('nad 1') && ez.html.includes('odečte sama') && !ez.html.includes('<b style="font-size:18px'), '');
+  const pod = prodej.sestavEmail({ ...novy('e', 'a@b.cz'), suma: 600 }, { predmet: 'a', text: 'b' }, h, 'v');
+  ok('pod hranicí: o slevě ani slovo', !pod.html.includes('slevu 10 %'));
+  prodej.ulozProdej({ stupne: ulozene.stupne, ukazatSlevu: 'blizko', blizko: 30 });
+}
 ok('HTML se escapuje', prodej.sestavEmail({ ...novy('c', 'a@b.cz'), produkty: [{ nazev: '<script>x</script>', cena: '1', pocet: 1 }] },
   { predmet: 'a', text: 'b' }, n, 'v').html.includes('&lt;script&gt;'));
 

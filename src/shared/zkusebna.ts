@@ -1864,15 +1864,32 @@ export interface ZkNahled {
 export type KabinaTrh = 'cz' | 'sk' | 'en';
 export type KabinaTexty = Record<KabinaTrh, string>;
 
-/** Sleva za víc kusů na modelu — kód se zakládá v Upgates a vkládá sem. */
+/**
+ * Sleva v kabině. Patrik (20. 12.): „slevy u nás nastavujeme spíš od
+ * hodnoty objednávky než podle počtu kusů". Stupeň má proto částku pro
+ * každý trh (`od`, CZ v Kč, SK a EN v eurech); počet kusů zůstal jen
+ * pro starší nastavení (`kusu` > 0 a žádná částka).
+ */
 export interface KabinaStupen {
-  /** Od kolika kusů ke koupi sleva platí. */
+  /** Od jaké hodnoty nákupu sleva platí (0 = na tom trhu ne). */
+  od: Record<KabinaTrh, number>;
+  /** Starší stupně: od kolika kusů (0 = podle částky). */
   kusu: number;
   /** Co zákazník dostane — „slevu 10 % na celý nákup". */
   sleva: KabinaTexty;
-  /** Slevový kód z Upgates (pro každý trh, klidně stejný). */
+  /** Slevový kód z Upgates (pro každý trh, klidně stejný). Prázdný = sleva se v košíku odečte sama. */
   kod: KabinaTexty;
 }
+
+/**
+ * Kdy kabina o slevě mluví. Patrik (20. 12.): „nenabízet okamžitě slevu
+ * jako na zlatém podnose, spíš aby to udrželo zákazníka, cílem je nákup".
+ *  - `blizko`: až když do hranice chybí málo (nejvýš `blizko` % z ní) a při odchodu,
+ *  - `odchod`: jen když zákazník odchází s nevloženým vzhledem,
+ *  - `vzdy`: pořád (jako dřív).
+ * Dosaženou slevu kabina ukáže vždycky — to je odměna, ne návnada.
+ */
+export type KabinaUkazatSlevu = 'blizko' | 'odchod' | 'vzdy';
 
 /** Jeden e-mail v řadě připomínek. */
 export interface KabinaKrok {
@@ -1887,6 +1904,9 @@ export interface KabinaKrok {
 
 export interface KabinaProdej {
   stupne: KabinaStupen[];
+  ukazatSlevu: KabinaUkazatSlevu;
+  /** „Chybí málo" = nejvýš tolik procent z hranice slevy. */
+  blizko: number;
   /** Od jaké částky je doprava zdarma (0 = neukazovat). CZ v Kč, SK a EN v eurech. */
   doprava: Record<KabinaTrh, number>;
   email: {

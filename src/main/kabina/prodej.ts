@@ -101,6 +101,8 @@ const tx = (cz: string, sk: string, en: string): KabinaTexty => ({ cz, sk, en })
 export function vychoziProdej(): KabinaProdej {
   return {
     stupne: [],
+    ukazatSlevu: 'blizko',
+    blizko: 30,
     doprava: { cz: 0, sk: 0, en: 0 },
     email: {
       zapnuto: false,
@@ -172,11 +174,21 @@ export function nastaveniProdeje(): KabinaProdej {
   const e = u.email ?? {};
   const prazdny = tx('', '', '');
   return {
-    stupne: (Array.isArray(u.stupne) ? u.stupne : []).slice(0, 6).map((s: any): KabinaStupen => ({
-      kusu: Math.round(cislo(s?.kusu, 1, 50, 2)),
-      sleva: texty(s?.sleva, prazdny, 120),
-      kod: texty(s?.kod, prazdny, 60)
-    })),
+    stupne: (Array.isArray(u.stupne) ? u.stupne : []).slice(0, 6).map((s: any): KabinaStupen => {
+      const od = {
+        cz: Math.round(cislo(s?.od?.cz, 0, 1e6, 0)), sk: Math.round(cislo(s?.od?.sk, 0, 1e5, 0)), en: Math.round(cislo(s?.od?.en, 0, 1e5, 0))
+      };
+      const podleCastky = od.cz > 0 || od.sk > 0 || od.en > 0;
+      return {
+        od,
+        /* Starší stupeň „od N kusů" platí, dokud se mu nezadá částka */
+        kusu: podleCastky ? 0 : Math.round(cislo(s?.kusu, 0, 50, 0)),
+        sleva: texty(s?.sleva, prazdny, 120),
+        kod: texty(s?.kod, prazdny, 60)
+      };
+    }),
+    ukazatSlevu: u.ukazatSlevu === 'odchod' || u.ukazatSlevu === 'vzdy' ? u.ukazatSlevu : 'blizko',
+    blizko: Math.round(cislo(u.blizko, 5, 90, 30)),
     doprava: {
       cz: cislo(u.doprava?.cz, 0, 1e6, 0), sk: cislo(u.doprava?.sk, 0, 1e5, 0), en: cislo(u.doprava?.en, 0, 1e5, 0)
     },
@@ -237,7 +249,7 @@ function resendKlic(): string {
  * smí do tabulky jen vkládat.
  */
 export function prodejProKabinu(): {
-  stupne: KabinaStupen[]; doprava: Record<KabinaTrh, number>;
+  stupne: KabinaStupen[]; doprava: Record<KabinaTrh, number>; ukazatSlevu: KabinaProdej['ukazatSlevu']; blizko: number;
   email?: {
     url: string; klic: string; tabulka: string; odhlaseni: string; souhlas: KabinaTexty; pobidka: KabinaTexty;
     podminky: KabinaTexty; podminkyText: KabinaTexty; souhlasPovinny: boolean; souhlasChyba: KabinaTexty;
@@ -245,8 +257,9 @@ export function prodejProKabinu(): {
 } {
   const n = nastaveniProdeje();
   const p = pripojeni();
-  const stupne = n.stupne.filter(s => s.kusu > 0 && TRHY.some(t => s.kod[t] && s.sleva[t]));
-  const out: ReturnType<typeof prodejProKabinu> = { stupne, doprava: n.doprava };
+  /* Kód je nepovinný: sleva od hodnoty objednávky se v Upgates umí odečíst sama */
+  const stupne = n.stupne.filter(s => TRHY.some(t => s.sleva[t] && (s.od[t] > 0 || s.kusu > 0)));
+  const out: ReturnType<typeof prodejProKabinu> = { stupne, doprava: n.doprava, ukazatSlevu: n.ukazatSlevu, blizko: n.blizko };
   if (n.email.zapnuto && p.url && p.anon) {
     out.email = {
       url: p.url, klic: p.anon, tabulka: TABULKA_ZAJEMCU, odhlaseni: TABULKA_ODHLASENI,
@@ -303,18 +316,21 @@ const SLOVA: Record<KabinaTrh, Record<string, string>> = {
   cz: {
     otevrit: 'Otevřít vzhled a vložit do košíku', celkem: 'Celkem', ks: 'ks', kod: 'Slevový kód',
     kodRada: 'Zadejte ho v košíku.', stupen: 'Za {kusu} a více kusů máte {sleva} — v košíku zadejte kód',
+    stupenCastka: 'Váš vzhled je nad {castka} — máte {sleva}', stupenKod: 'v košíku zadejte kód', stupenSama: 'Sleva se v košíku odečte sama.',
     pata: 'Tento e-mail jste si poslal(a) ze zkušební kabiny na {web}.',
     odhlasit: 'Nechci další připomínky', poradime: 'Odpovězte na tento e-mail, rádi poradíme.'
   },
   sk: {
     otevrit: 'Otvoriť vzhľad a vložiť do košíka', celkem: 'Spolu', ks: 'ks', kod: 'Zľavový kód',
     kodRada: 'Zadajte ho v košíku.', stupen: 'Za {kusu} a viac kusov máte {sleva} — v košíku zadajte kód',
+    stupenCastka: 'Váš vzhľad je nad {castka} — máte {sleva}', stupenKod: 'v košíku zadajte kód', stupenSama: 'Zľava sa v košíku odpočíta sama.',
     pata: 'Tento e-mail ste si poslali zo skúšobnej kabínky na {web}.',
     odhlasit: 'Nechcem ďalšie pripomienky', poradime: 'Odpovedzte na tento e-mail, radi poradíme.'
   },
   en: {
     otevrit: 'Open the look and add it to your cart', celkem: 'Total', ks: 'pcs', kod: 'Discount code',
     kodRada: 'Enter it in your cart.', stupen: 'With {kusu} or more items you get {sleva} — enter the code in your cart',
+    stupenCastka: 'Your look is over {castka} — you get {sleva}', stupenKod: 'enter the code in your cart', stupenSama: 'The discount is applied in your cart automatically.',
     pata: 'You sent yourself this email from the fitting room on {web}.',
     odhlasit: 'No more reminders', poradime: 'Just reply to this email, we are happy to help.'
   }
@@ -355,10 +371,11 @@ export function sestavEmail(r: Radek, krok: { predmet: string; text: string; kup
   const predmet = nahrad(krok.predmet).trim();
   const uvod = nahrad(krok.text).trim();
 
-  /* Sleva za kusy, na kterou vzhled dosáhl — připomene se i s kódem */
+  /* Sleva, na kterou vzhled dosáhl (hodnotou, u starších stupňů počtem kusů) — připomene se i s kódem */
+  const suma = Number(r.suma) || 0;
   const stupen = nastaveni.stupne
-    .filter(st => st.kusu <= kusu && st.kod[trh] && st.sleva[trh])
-    .sort((a, b) => b.kusu - a.kusu)[0];
+    .filter(st => st.sleva[trh] && (st.od?.[trh] > 0 ? st.od[trh] <= suma : st.kusu > 0 && st.kusu <= kusu))
+    .sort((a, b) => (b.od?.[trh] || 0) - (a.od?.[trh] || 0) || b.kusu - a.kusu)[0];
 
   const radky = kusy.map(p => `
     <tr>
@@ -372,14 +389,18 @@ export function sestavEmail(r: Radek, krok: { predmet: string; text: string; kup
   const boxKodu = (nadpis: string, kod: string, rada: string) => `
     <tr><td style="padding:14px 0 4px">
       <div style="border:1px dashed #16a34a;background:#f0fdf4;border-radius:12px;padding:12px 14px;font-size:14px;color:#166534;line-height:1.45">
-        ${esc(nadpis)}<br><b style="font-size:18px;letter-spacing:.04em">${esc(kod)}</b>${rada ? `<br><span style="font-size:13px">${esc(rada)}</span>` : ''}
+        ${esc(nadpis)}${kod ? `<br><b style="font-size:18px;letter-spacing:.04em">${esc(kod)}</b>` : ''}${rada ? `<br><span style="font-size:13px">${esc(rada)}</span>` : ''}
       </div>
     </td></tr>`;
 
   const kupon = krok.kupon && krok.kupon.kod
     ? boxKodu(`${s.kod}${krok.kupon.sleva ? ` — ${krok.kupon.sleva}` : ''}`, krok.kupon.kod, s.kodRada) : '';
   const kodStupne = !kupon && stupen
-    ? boxKodu(s.stupen.replace('{kusu}', String(stupen.kusu)).replace('{sleva}', stupen.sleva[trh]), stupen.kod[trh], '') : '';
+    ? (stupen.od?.[trh] > 0
+      ? boxKodu(s.stupenCastka.replace('{castka}', castka(stupen.od[trh], r.mena, trh)).replace('{sleva}', stupen.sleva[trh])
+        + (stupen.kod[trh] ? ` — ${s.stupenKod}` : ''), stupen.kod[trh], stupen.kod[trh] ? '' : s.stupenSama)
+      : stupen.kod[trh] ? boxKodu(s.stupen.replace('{kusu}', String(stupen.kusu)).replace('{sleva}', stupen.sleva[trh]), stupen.kod[trh], '') : '')
+    : '';
   const obrazek = r.obrazek_url
     ? `<tr><td style="padding:6px 0 10px" align="center"><a href="${esc(odkaz)}"><img src="${esc(r.obrazek_url)}" width="280" alt="" style="display:block;width:280px;max-width:100%;height:auto;border-radius:14px;background:#f4f4f5"></a></td></tr>` : '';
   const pataOdhlaseni = r.souhlas
@@ -408,7 +429,7 @@ export function sestavEmail(r: Radek, krok: { predmet: string; text: string; kup
     predmet, '', uvod, '',
     ...kusy.map(p => `• ${p?.nazev ?? ''} — ${p?.cena ?? ''}${Number(p?.pocet) > 1 ? ` × ${Number(p.pocet)}` : ''}`),
     `${s.celkem}: ${castka(Number(r.suma) || 0, r.mena, trh)}`,
-    krok.kupon?.kod ? `\n${s.kod}: ${krok.kupon.kod} (${s.kodRada})` : stupen ? `\n${stupen.kod[trh]} — ${stupen.sleva[trh]}` : '',
+    krok.kupon?.kod ? `\n${s.kod}: ${krok.kupon.kod} (${s.kodRada})` : stupen ? `\n${stupen.kod[trh] ? `${stupen.kod[trh]} — ` : ''}${stupen.sleva[trh]}${stupen.kod[trh] ? '' : ` (${s.stupenSama})`}` : '',
     '', `${s.otevrit}: ${odkaz}`, '', s.poradime,
     r.souhlas ? `\n${s.odhlasit}: ${odhlasit}` : ''
   ].join('\n');

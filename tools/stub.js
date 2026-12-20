@@ -211,7 +211,8 @@
       potiz: 'Postava se nakreslila znovu a tenhle kus je dokreslený na tu předchozí — dokresli ho znovu.' }] },
   'zk:prodej': {
     nastaveni: {
-      stupne: [{ kusu: 2, sleva: { cz: 'slevu 10 %', sk: 'zľavu 10 %', en: '10% off' }, kod: { cz: 'KABINA10', sk: 'KABINA10', en: 'KABINA10' } }],
+      stupne: [{ od: { cz: 1500, sk: 60, en: 60 }, kusu: 0, sleva: { cz: 'slevu 10 %', sk: 'zľavu 10 %', en: '10% off' }, kod: { cz: 'KABINA10', sk: 'KABINA10', en: 'KABINA10' } }],
+      ukazatSlevu: 'blizko', blizko: 30,
       doprava: { cz: 1500, sk: 60, en: 60 },
       email: {
         zapnuto: true, odesilatel: 'Quentino <kabina@quentino.cz>', odpovedet: 'info@quentino.cz',
