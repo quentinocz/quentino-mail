@@ -929,10 +929,33 @@ export function klicProKresbu(fotky: Obraz[]): Klic {
     }
   }
   if (!body.length) return KLICE[0];
+  /*
+   * Blízko klíčovací barvy je i tmavý odstín téže barvy. Patrik (20. 12.,
+   * KPK11 „tyto sady to nezvládá"): smaragdová kravata (31, 64, 58) má
+   * „převahu" zelené jen 6 a kreslila se na zelené plátno — vyklíčování
+   * pak světlejší místa kravaty zprůhlednilo a odbarvilo do šeda. Proto
+   * i podle odstínu (do 38° od barvy plátna, sytost aspoň 0,18).
+   */
+  const odstin = (r: number, g: number, b: number): { h: number; s: number; v: number } => {
+    const max = Math.max(r, g, b); const min = Math.min(r, g, b); const d = max - min;
+    let h = 0;
+    if (d > 0) {
+      if (max === r) h = 60 * (((g - b) / d) % 6);
+      else if (max === g) h = 60 * ((b - r) / d + 2);
+      else h = 60 * ((r - g) / d + 4);
+    }
+    return { h: (h + 360) % 360, s: max ? d / max : 0, v: max / 255 };
+  };
   let nejlepsi = KLICE[0]; let nejmene = Infinity;
   for (const k of KLICE) {
+    const hk = odstin(k.rgb[0], k.rgb[1], k.rgb[2]).h;
     let blizko = 0;
-    for (let i = 0; i < body.length; i += 3) if (k.prevaha(body[i], body[i + 1], body[i + 2]) > 18) blizko += 1;
+    for (let i = 0; i < body.length; i += 3) {
+      if (k.prevaha(body[i], body[i + 1], body[i + 2]) > 18) { blizko += 1; continue; }
+      const o = odstin(body[i], body[i + 1], body[i + 2]);
+      const dh = Math.min(Math.abs(o.h - hk), 360 - Math.abs(o.h - hk));
+      if (o.s >= 0.18 && o.v >= 0.1 && dh <= 38) blizko += 1;
+    }
     const podil = blizko / (body.length / 3);
     if (podil < 0.01) return k;
     if (podil < nejmene) { nejmene = podil; nejlepsi = k; }
@@ -3906,6 +3929,7 @@ function prekresleniZdarma(v: store.ZkVykresleniRow): { zpusob?: store.ZkZpusob 
     return h ? { zpusob: h.model === 'vzorek' ? 'vzorek' : undefined } : null;
   }
   if (v.typ === 'ksandy' && (v.model === 'vzorek' || v.model === 'uplet')) return { zpusob: 'vzorek' };
+  if (v.typ === 'kapesnicek' && v.model === 'fotka') return {};
   if (String(v.model).startsWith('samostatny:')) return {};
   return null;
 }
@@ -3942,6 +3966,7 @@ function prekresliNaPozadi(kresby: store.ZkVykresleniRow[]): void {
 
 /** Kšandy kreslené před opravou spon na postavách, kde spona viditelně nesedí (kojenec). */
 const VERZE_SPON = '2026-12-20';
+const VERZE_KAPESNICKU = '2026-12-20';
 function ksandySeStarouSponou(): store.ZkVykresleniRow[] {
   const posuny = new Map<string, number>();
   return store.vykresleni().filter(v => {
@@ -3973,6 +3998,17 @@ export function prekresliPreneseneZdarma(): number {
   if (getSetting('zkSponyKsand', '') !== VERZE_SPON) {
     kresby.push(...ksandySeStarouSponou());
     setSetting('zkSponyKsand', VERZE_SPON);
+  }
+  /*
+   * Kapesníčky s lemem z fotky (Patrik, 20. 12.: KAPL08 jen proužek lemu,
+   * KAPL33 lem „nevýrazný a roztřepený"): kartička se už nehledá na
+   * fotce, kde kapesníček přesahuje okraj, a lem se měří na všech
+   * fotkách. Jednou po aktualizaci se nakreslí znovu — zdarma.
+   */
+  if (getSetting('zkKapesnickySLemem', '') !== VERZE_KAPESNICKU) {
+    kresby.push(...store.vykresleni().filter(v => v.typ === 'kapesnicek' && v.model === 'fotka' && v.cast < 0 && !!v.soubor
+      && /\blem(em|y|u)?\b/i.test(nazevProduktu(v.kod))));
+    setSetting('zkKapesnickySLemem', VERZE_KAPESNICKU);
   }
   prekresliNaPozadi(kresby);
   return kresby.length;

@@ -202,7 +202,7 @@ export function spickaSablony(tvar: Obraz): { spicka: { x: number; y: number }; 
 export function kapesnicekZRohu(tvar: Obraz, fotky: Obraz[], naCm: number, stranaCm = 23, sLemem = false, prisne = false): { obraz: Obraz; jistota: number; foto: number; lemCm: number } | null {
   const t = spickaSablony(tvar);
   if (!t) return null;
-  let nej: { k: Kosoctverec; f: Obraz; i: number; skore: number } | null = null;
+  const kandidati: { k: Kosoctverec; f: Obraz; i: number; skore: number }[] = [];
   fotky.forEach((f0, i) => {
     if (f0.sirka < 120 || f0.vyska < 120) return;
     /* Hledá se na zmenšené fotce, vzorkuje z plné */
@@ -213,21 +213,42 @@ export function kapesnicekZRohu(tvar: Obraz, fotky: Obraz[], naCm: number, stran
     const s = f0.sirka / male.sirka;
     const k: Kosoctverec = { ...k0, spicka: { x: (k0.spicka.x + 0.5) * s - 0.5, y: (k0.spicka.y + 0.5) * s - 0.5 }, naCm: k0.naCm * s };
     /* První fotka má přednost — bývá to hlavní fotka výrobku */
-    const skore = k.jistota - i * 0.3;
-    if (!nej || skore > nej.skore) nej = { k, f: f0, i, skore };
+    kandidati.push({ k, f: f0, i, skore: k.jistota - i * 0.3 });
   });
-  if (!nej) return null;
-  const { k, f, i: foto } = nej as { k: Kosoctverec; f: Obraz; i: number };
+  if (!kandidati.length) return null;
+  kandidati.sort((a, b) => b.skore - a.skore);
   const jed = (a: { x: number; y: number }, b: { x: number; y: number }) => { const d = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / d, y: (b.y - a.y) / d }; };
   const tL = jed(t.spicka, t.levy); const tR = jed(t.spicka, t.pravy);
   /* Šablona: bod q = T + (a·tL + b·tR)·naCm (a, b v cm podél hran) */
   const det = tL.x * tR.y - tL.y * tR.x;
   if (Math.abs(det) < 0.2) return null;
   /* Fotka: bod = špička + naCmF·(x, c·y) ze skutečného posunu a·sL + b·sR */
-  const doFotky = (a: number, b: number) => {
-    const rx = a * k.smerL.x + b * k.smerR.x; const ry = a * k.smerL.y + b * k.smerR.y;
-    return { x: k.spicka.x + rx * k.naCm, y: k.spicka.y + ry * k.c * k.naCm };
+  const prevod = (kk: Kosoctverec) => (a: number, b: number) => {
+    const rx = a * kk.smerL.x + b * kk.smerR.x; const ry = a * kk.smerL.y + b * kk.smerR.y;
+    return { x: kk.spicka.x + rx * kk.naCm, y: kk.spicka.y + ry * kk.c * kk.naCm };
   };
+  /*
+   * Jednobarevná látka s lemem (bílý s barevným lemem — řada KAPL):
+   * lem se změří na fotce kolmo k čistší hraně ve skutečných cm a nakreslí
+   * se čistě, bez druhé vrstvy a zaoblené špičky z fotky. Vzorované
+   * kapesníčky se berou z fotky bod po bodu.
+   *
+   * Patrik (20. 12.: KAPL33 „světlounce růžový" lem „nevýrazný
+   * a roztřepený"): na hlavní fotce (matná, kapesníček víc přes okraj)
+   * vyšlo měřítko asi poloviční a lem se nezměřil — špička se pak brala
+   * z fotky bod po bodu i s druhou vrstvou. Lem se proto zkouší na všech
+   * fotkách s kosočtvercem a bere se první, kde jde změřit.
+   */
+  let vybrany = kandidati[0];
+  let lem: { lem: number[]; telo: number[]; cm: number } | null = null;
+  if (sLemem) {
+    for (const kand of kandidati) {
+      const l = zmerLem(kand.f, kand.k, prevod(kand.k));
+      if (l) { vybrany = kand; lem = l; break; }
+    }
+  }
+  const { k, f, i: foto } = vybrany;
+  const doFotky = prevod(k);
   /* O kousek dovnitř, ať se nebere vyhlazený kraj fotky (směs s pozadím) */
   const odsaz = Math.max(1.3 / k.naCm, 0.1);
   const { sirka: W, vyska: H, body } = tvar;
@@ -236,13 +257,6 @@ export function kapesnicekZRohu(tvar: Obraz, fotky: Obraz[], naCm: number, stran
   const prumer = n ? svetlo / n : 128;
   const out = novyObraz(W, H);
   const c = [0, 0, 0];
-  /*
-   * Jednobarevná látka s lemem (bílý s barevným lemem — řada KAPL):
-   * lem se změří na fotce kolmo k čistší hraně ve skutečných cm a nakreslí
-   * se čistě, bez druhé vrstvy a zaoblené špičky z fotky. Vzorované
-   * kapesníčky se berou z fotky bod po bodu.
-   */
-  const lem = sLemem ? zmerLem(f, k, doFotky) : null;
   /*
    * Přísně (kapesníček v sadě): na fotce sady je víc věcí a „špička" bývá
    * vršek motýlku nebo kravaty. Vzorkovaná plocha musí ležet celá na
@@ -381,6 +395,13 @@ function naKarte(t: NonNullable<ReturnType<typeof spickaSablony>>, f: Obraz, m: 
   const { sirka: w, vyska: h, body } = f;
   const o = px.okraje(m, w, h);
   if (o.w < w * 0.2 || o.h < h * 0.3 || o.y <= 1 || o.y + o.h >= h - 1) return null;
+  /*
+   * Kartička stojí celá ve fotce. Bílý kapesníček s lemem na bílém
+   * pozadí (KAPL08, Patrik 20. 12.) dá při malé citlivosti jen horní
+   * trojúhelník mezi lemem — boční rohy uříznuté okrajem fotky vypadaly
+   * jako rovné boky kartičky a „nad kartičkou" zbyl jen proužek lemu.
+   */
+  if (o.x <= 1 || o.x + o.w >= w - 1) return null;
   /* Kartička: spodní řádky výrobku stejně široké, světlé a jednolité */
   const radek = (y: number) => {
     let x0 = -1; let x1 = -1; let r = 0; let g = 0; let b = 0; let n = 0;

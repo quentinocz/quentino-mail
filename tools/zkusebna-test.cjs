@@ -1763,6 +1763,25 @@ const vykresleniZkouska = async () => {
     let tesne = 0;
     if (k2) for (let x = 100; x < 200; x++) { const y = Math.floor(linka(x)) - 1; if (k2.obraz.body[(y * 260 + x) * 4 + 3] > 128) tesne++; }
     ok('  kapesníček na kartičce zasunutý do šikmé kapsy', !!k2 && podKapsou === 0 && nadKapsou > 500 && tesne > 90, `pod kapsou ${podKapsou} · nad ${nadKapsou} · až ke kapse ${tesne}/100`);
+    /*
+     * Patrik (20. 12., KAPL08): bílý kapesníček s šedým lemem na bílém
+     * pozadí, boční rohy uříznuté okrajem fotky — horní trojúhelník mezi
+     * lemem vypadal jako „kartička" a do kapsy šel jen proužek lemu.
+     */
+    const fb = png.novyObraz(400, 400);
+    for (let y = 0; y < 400; y++) for (let x = 0; x < 400; x++) {
+      const i = (y * 400 + x) * 4; fb.body[i + 3] = 255;
+      /* Široký kosočtverec: lem nahoře, boky uříznuté fotkou, spodní vrstva rovně pod rohy */
+      const d = Math.abs(x - 200); let c = [255, 255, 255];
+      const horni = 40 + d * 0.35;
+      if (y >= horni && y < horni + 8) c = [95, 95, 98];
+      /* Na uříznutých rozích je vidět lem spodních vrstev */
+      else if (y >= horni && y < 201 && (x < 5 || x > 394)) c = [110, 110, 112];
+      else if (y >= horni + 8 && y < 199) c = [253, 253, 253];
+      else if (y >= 199 && y < 201) c = [236, 236, 238];
+      fb.body[i] = c[0]; fb.body[i + 1] = c[1]; fb.body[i + 2] = c[2];
+    }
+    ok('  bílý s lemem na bílém, rohy uříznuté fotkou: není to kartička', kap.kapesnicekNaKarte(tv, [fb]) === null);
   }
 
   /*
@@ -2094,6 +2113,9 @@ const vykresleniZkouska = async () => {
     const kModre = T.klicProKresbu([fotkaS([[30, 45, 90], [240, 240, 236], [200, 120, 90]])]);
     ok('  klíčovací pozadí: k zelenému výrobku jiné než zelené, k modrému zelené', kZelene.nazev !== 'green' && kModre.nazev === 'green',
       `${kZelene.nazev} / ${kModre.nazev}`);
+    /* Patrik (20. 12., KPK11): tmavě smaragdová kravata a ponožky — zelené plátno by je vyklíčovalo */
+    const kSmaragd = T.klicProKresbu([fotkaS([[31, 64, 58], [24, 58, 40], [46, 92, 80], [240, 240, 236]])]);
+    ok('  k tmavě smaragdovému výrobku taky jiné než zelené (podle odstínu)', kSmaragd.nazev !== 'green', kSmaragd.nazev);
     const zelena = T.klicProKresbu([]);
     const kresbaK = obr((x, y) => !kridla(x, y) ? (x < 30 ? [0, 120, 44] : [0, 177, 64]) : ((x % 12 < 5) && (y % 10 < 5) ? [244, 243, 240] : [30, 50, 110]));
     const vk = T.vyklicuj(kresbaK, zelena, dovoleno);
