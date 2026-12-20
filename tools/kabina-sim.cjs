@@ -155,7 +155,7 @@ const POSTAVA = process.env.POSTAVA || 'dospely-bezny';
       ai.length = 0;
       const t = Date.now();
       let r;
-      try { r = await vyk.vykresliKus(kod, cast, POSTAVA, { nahradit: true, bezAi: !!process.env.BEZAI }); }
+      try { r = await vyk.vykresliKus(kod, cast, POSTAVA, { nahradit: true, bezAi: !!process.env.BEZAI, ...(process.env.ZPUSOB ? { zpusob: process.env.ZPUSOB } : {}) }); }
       catch (e) { r = { stav: 'chyba', potiz: String(e?.message ?? e).slice(0, 200) }; }
       const v = store.vykresleni(kod).find(one => one.postava === POSTAVA && one.cast === cast);
       zaznam.kusy.push({ cast, stav: r?.stav, potiz: r?.potiz || v?.potiz || '', model: v?.model ?? '', ai: ai.length ? ai.slice() : undefined, ms: Date.now() - t });

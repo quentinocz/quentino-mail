@@ -494,6 +494,34 @@ console.log('\nřetěz oblékání');
     ok('  a kroky oblékání taky', store.kroky('dospely-bezny').length === 1);
     /* Zpátky, ať má zbytek zkoušky na čem měřit */
     ukazka.postavUkazku('dospely-bezny');
+
+  /*
+   * Halo kolem regaty (Patrik, 20. 12.): okraj šablony je světlejší než
+   * látka (světlo od pozadí). Okraj má převzít světlo zevnitř a zmenšení
+   * nesmí míchat barvu průhledných bodů do okraje.
+   */
+  {
+    const w = 20; const h = 6;
+    const t = { sirka: w, vyska: h, body: new Uint8Array(w * h * 4) };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const a = x < 8 ? 255 : x < 12 ? 255 - (x - 7) * 50 : 0;
+      const v = x < 8 ? 120 : 230; /* světlý lem na okraji */
+      t.body[i] = v; t.body[i + 1] = v; t.body[i + 2] = v; t.body[i + 3] = a;
+    }
+    const c = require(path.join(DIST, 'zkusebna/vykresleni.js')).bezSvetlehoLemu(t);
+    const okraj = (6 * w + 9) * 4;
+    check('okraj šablony bez světlého lemu', c.body[(2 * w + 9) * 4], 120);
+    const al = x => c.body[(2 * w + x) * 4 + 3];
+    const puv = x => t.body[(2 * w + x) * 4 + 3];
+    ok('průhlednost okraje užší (strmější), ale ne skokem', al(11) < puv(11) && al(9) > puv(9) && al(11) > 0 && al(9) < 255);
+    void okraj;
+    const kus = { sirka: 4, vyska: 1, body: new Uint8Array([200, 200, 200, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) };
+    const m = px.prevzorkuj(kus, 2, 1);
+    check('zmenšení: okraj nezčerná od průhledných bodů', m.body[0], 200);
+    const z = px.zmensi(kus, 2);
+    check('zmenšení na půl: barva vážená průhledností', [z.body[0], z.body[3]], [200, 128]);
+  }
   }
 
   /* A složený vzhled má barvu, kterou si zákazník vybral */

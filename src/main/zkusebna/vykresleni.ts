@@ -422,12 +422,64 @@ export function oblecVzorkem(
  * jemná pruženka kšand se tím rozpadla na hrubé pruhy (Patrik, 30. 11.:
  * „struktura je správná, ale zkreslená, že je moc velká").
  */
+/**
+ * Šablona bez světlého lemu (Patrik, 20. 12.: REGBS2 „regata skoro
+ * dokonale, ale je kolem ní nějaké halo").
+ *
+ * Šablona nese světlo v barvě bodů a její okraj je poloprůhledný. Body na
+ * okraji mají ale světlo od pozadí, ze kterého šablona vznikla — o dost
+ * světlejší než látka hned vedle. Na tmavé vestě to dělalo bílou linku
+ * kolem celé regaty. Okrajovým bodům se proto světlo převezme od
+ * nejbližšího plného bodu uvnitř a průhlednost okraje se zúží, ať obrys
+ * není rozmazaný.
+ */
+export function bezSvetlehoLemu(tvar: Obraz): Obraz {
+  const { sirka: w, vyska: h } = tvar;
+  const out: Obraz = { sirka: w, vyska: h, body: new Uint8Array(tvar.body) };
+  const b = out.body;
+  const plny = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) plny[i] = b[i * 4 + 3] >= 245 ? 1 : 0;
+  /* Po vrstvách od plných bodů ven: okraj dostane barvu souseda blíž ke středu */
+  let fronta: number[] = [];
+  for (let i = 0; i < w * h; i++) if (plny[i]) fronta.push(i);
+  for (let krok = 0; krok < 48 && fronta.length; krok++) {
+    const dalsi: number[] = [];
+    const nove = new Map<number, [number, number, number, number]>();
+    for (const i of fronta) {
+      const x = i % w; const y = (i - x) / w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx; const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const j = ny * w + nx;
+        if (plny[j] || !b[j * 4 + 3]) continue;
+        const s2 = nove.get(j) ?? [0, 0, 0, 0];
+        s2[0] += b[i * 4]; s2[1] += b[i * 4 + 1]; s2[2] += b[i * 4 + 2]; s2[3] += 1;
+        nove.set(j, s2);
+      }
+    }
+    for (const [j, s2] of nove) {
+      b[j * 4] = Math.round(s2[0] / s2[3]); b[j * 4 + 1] = Math.round(s2[1] / s2[3]); b[j * 4 + 2] = Math.round(s2[2] / s2[3]);
+      plny[j] = 1;
+      dalsi.push(j);
+    }
+    fronta = dalsi;
+  }
+  /* Užší přechod průhlednosti: hrana zůstane hladká, ale ne rozmazaná */
+  for (let i = 3; i < b.length; i += 4) {
+    const a = b[i];
+    if (a && a < 255) b[i] = Math.max(0, Math.min(255, Math.round(((a - 40) * 255) / 180)));
+  }
+  return out;
+}
+
 export function vzorkemVeVyrezu(
-  tvar: Obraz,
+  tvarSurovy: Obraz,
   kus: { hex: string; vzorek?: string; vzorekCm?: number },
   meritko: number,
   naCm: number
 ): Obraz {
+  const tvar = bezSvetlehoLemu(tvarSurovy);
   const vz = vzorekZDat(kus.vzorek);
   if (!vz || (kus.vzorekCm ?? 0) < 0) return oblecVzorkem(tvar, kus, meritko, naCm);
   const cm = (kus.vzorekCm || 2.8) * (meritko || 1);
@@ -465,6 +517,7 @@ export function vzorkemVeVyrezu(
  * kapesníčku. Když fotka na „látka + úzký lem" nevypadá, vrátí null.
  */
 export function kapesnicekSLemem(tvar: Obraz, fotky: Obraz[], naCm: number, stranaCm = 24): Obraz | null {
+  tvar = bezSvetlehoLemu(tvar);
   let mer: { telo: number[]; lem: number[]; cm: number } | null = null;
   for (const f of fotky) {
     if (f.sirka < 100 || f.vyska < 100) continue;

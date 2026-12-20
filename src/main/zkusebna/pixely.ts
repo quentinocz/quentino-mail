@@ -1191,14 +1191,16 @@ export function zmensi(obraz: Obraz, kolikrat: number): Obraz {
           const sy = y * k + dy;
           if (sx >= obraz.sirka || sy >= obraz.vyska) continue;
           const i = (sy * obraz.sirka + sx) * 4;
-          r += obraz.body[i]; g += obraz.body[i + 1]; b += obraz.body[i + 2]; a += obraz.body[i + 3];
+          const al = obraz.body[i + 3];
+          /* Barva vážená průhledností — průhledné body okraj nepřebarví */
+          r += obraz.body[i] * al; g += obraz.body[i + 1] * al; b += obraz.body[i + 2] * al; a += al;
           n += 1;
         }
       }
       const i = (y * sirka + x) * 4;
-      out.body[i] = Math.round(r / n);
-      out.body[i + 1] = Math.round(g / n);
-      out.body[i + 2] = Math.round(b / n);
+      out.body[i] = a ? Math.round(r / a) : 0;
+      out.body[i + 1] = a ? Math.round(g / a) : 0;
+      out.body[i + 2] = a ? Math.round(b / a) : 0;
       out.body[i + 3] = Math.round(a / n);
     }
   }
@@ -1336,11 +1338,22 @@ export function prevzorkuj(obraz: Obraz, sirka: number, vyska: number): Obraz {
       const c = (y1 * obraz.sirka + x0) * 4;
       const d = (y1 * obraz.sirka + x1) * 4;
       const k = (y * sirka + x) * 4;
-      for (let s = 0; s < 4; s++) {
-        const horni = obraz.body[a + s] * (1 - tx) + obraz.body[b + s] * tx;
-        const dolni = obraz.body[c + s] * (1 - tx) + obraz.body[d + s] * tx;
-        out.body[k + s] = Math.round(horni * (1 - ty) + dolni * ty);
+      /*
+       * Barva vážená průhledností (20. 12., halo kolem regaty): průhledné
+       * body mají barvu černou nebo pozadí, ze kterého vrstva vznikla, a
+       * prostým průměrem se okraj kusu obarvil jejich barvou.
+       */
+      const wa = (1 - tx) * (1 - ty) * obraz.body[a + 3];
+      const wb = tx * (1 - ty) * obraz.body[b + 3];
+      const wc = (1 - tx) * ty * obraz.body[c + 3];
+      const wd = tx * ty * obraz.body[d + 3];
+      const alfa = wa + wb + wc + wd;
+      for (let s = 0; s < 3; s++) {
+        out.body[k + s] = alfa > 0
+          ? Math.round((obraz.body[a + s] * wa + obraz.body[b + s] * wb + obraz.body[c + s] * wc + obraz.body[d + s] * wd) / alfa)
+          : Math.round((obraz.body[a + s] * (1 - tx) + obraz.body[b + s] * tx) * (1 - ty) + (obraz.body[c + s] * (1 - tx) + obraz.body[d + s] * tx) * ty);
       }
+      out.body[k + 3] = Math.round(alfa);
     }
   }
   return out;
