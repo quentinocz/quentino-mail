@@ -439,5 +439,25 @@ function naKarte(t: NonNullable<ReturnType<typeof spickaSablony>>, f: Obraz, m: 
   mensi = px.prevzorkuj(mensi, dw, dh);
   const dnoT = Math.max(t.levy.y, t.pravy.y);
   const cx = (t.levy.x + t.pravy.x) / 2;
-  return { obraz: px.vlozObdelnik(novyObraz(tvar.sirka, tvar.vyska), mensi, { x: Math.round(cx - dw / 2), y: Math.round(dnoT - dh), w: dw, h: dh }) };
+  const out = px.vlozObdelnik(novyObraz(tvar.sirka, tvar.vyska), mensi, { x: Math.round(cx - dw / 2), y: Math.round(dnoT - dh), w: dw, h: dh });
+  zasunDoKapsy(out, t.levy, t.pravy);
+  return { obraz: out };
+}
+
+/**
+ * Kapesníček zasunutý do kapsy (Patrik, 20. 12.: kapesníčky na kartičce
+ * „to nedává do kapsy"): spodek výřezu z fotky je rovný (horní hrana
+ * kartičky), kapsa saka je ale šikmá. Co je pod linkou kapsy (spojnice
+ * rohů šablony), je v kapse a nevidí se; okraj se vyhladí na jeden bod.
+ */
+export function zasunDoKapsy(o: Obraz, levy: { x: number; y: number }, pravy: { x: number; y: number }): void {
+  const { sirka: w, vyska: h, body } = o;
+  const sklon = pravy.x !== levy.x ? (pravy.y - levy.y) / (pravy.x - levy.x) : 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4 + 3;
+    if (!body[i]) continue;
+    const d = y - (levy.y + (x - levy.x) * sklon);
+    if (d >= 0.5) body[i] = 0;
+    else if (d > -0.5) body[i] = Math.round(body[i] * (0.5 - d));
+  }
 }

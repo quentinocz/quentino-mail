@@ -284,7 +284,8 @@ export async function vystavKabinu(
   const vykresleni = (soubor: string, klic: string): string => {
     let telo: Buffer;
     try { telo = fs.readFileSync(soubor); } catch { return ''; }
-    const cesta = `${CESTA}/vykresleni/${String(klic).replace(/[^\w.~/-]+/g, '-')}${kratky(sha1(telo))}.${pripona}`;
+    /* Supabase nebere v klíči „~" (kus sady DST70BA03~0 → InvalidKey, 20. 12.) */
+    const cesta = `${CESTA}/vykresleni/${String(klic).replace(/~/g, '_').replace(/[^\w./-]+/g, '-')}${kratky(sha1(telo))}.${pripona}`;
     souboryVrstev.set(cesta, { cesta, telo, popis: `vykreslení ${klic}` });
     vykreslenePridej.add(verejnaAdresa(cesta));
     return verejnaAdresa(cesta);

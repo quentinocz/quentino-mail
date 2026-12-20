@@ -27,6 +27,11 @@ import { seznamKbeliku } from '../kabina/vystav';
  *  * `kdy.json` — kdy a odkud se stav naposledy zapsal (malé, čte se často),
  *  * `soubory/ab/abcdef…` — obrázky podle otisku obsahu; stejný obrázek
  *    je tam jednou, ať ho má kolik chce řádků.
+ *  * `obsah/ab/abcdef…` — dlouhé hodnoty z řádků (látky jako `data:`
+ *    obrázky, přípravy AI). V řádku zůstane jen odkaz `@obsah/<otisk>`.
+ *    Patrik (20. 12.): „Nahrání stav.json.gz se nepovedlo: 413 Payload too
+ *    large" — se vzorky látek všech 1225 výrobků byl stav přes limit
+ *    úložiště na jeden soubor (50 MB).
  *
  * ## Jak se slučuje
  *
@@ -42,7 +47,16 @@ import { seznamKbeliku } from '../kabina/vystav';
  */
 
 export const KBELIK = 'kabina-prace';
-const VERZE = 1;
+const VERZE = 2;
+/* Verze 1 měla dlouhé hodnoty přímo v řádcích — přečte se a převede */
+const CTENE_VERZE = new Set([1, 2]);
+/** Od kolika znaků jde hodnota řádku do vlastního souboru */
+const DLOUHA = 4096;
+const ODKAZ = '@obsah/';
+const ODKAZY_V_JSONU = /"@obsah\/([0-9a-f]{40})"/g;
+/** Obsah dlouhých hodnot podle otisku — z místní databáze, z úložiště verze 1 a stažený */
+const obsahy = new Map<string, string>();
+const otisk = (text: string) => crypto.createHash('sha1').update(text).digest('hex');
 
 /** Tabulky kabiny a jejich klíče */
 export const TABULKY: Record<string, string[]> = {
@@ -139,6 +153,11 @@ function relativne(hodnota: unknown, koren: string): unknown {
 }
 
 function absolutne(hodnota: unknown, koren: string): unknown {
+  if (typeof hodnota === 'string' && hodnota.startsWith(ODKAZ)) {
+    const v = obsahy.get(hodnota.slice(ODKAZ.length));
+    if (v === undefined) throw new Error('V úložišti chybí část dat kabiny — synchronizujte znovu z druhého počítače.');
+    return v;
+  }
   if (typeof hodnota !== 'string' || !hodnota.startsWith(PREDPONA)) return hodnota;
   return path.join(koren, ...hodnota.slice(PREDPONA.length).split('/'));
 }
@@ -149,8 +168,40 @@ function klicRadku(tabulka: string, radek: Record<string, unknown>): string {
 
 function jsonRadku(radek: Record<string, unknown>, koren: string): string {
   const out: Record<string, unknown> = {};
-  for (const k of Object.keys(radek).sort()) out[k] = relativne(radek[k], koren);
+  for (const k of Object.keys(radek).sort()) out[k] = naOdkaz(relativne(radek[k], koren));
   return JSON.stringify(out);
+}
+
+function naOdkaz(hodnota: unknown): unknown {
+  if (typeof hodnota !== 'string' || hodnota.length <= DLOUHA) return hodnota;
+  const sha = otisk(hodnota);
+  obsahy.set(sha, hodnota);
+  return ODKAZ + sha;
+}
+
+/** Řádky se starší verze (dlouhé hodnoty přímo v řádku) převede na odkazy */
+function radkyNaOdkazy(radky: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, json] of Object.entries(radky)) {
+    if (json.length <= DLOUHA) { out[k] = json; continue; }
+    try {
+      const r = JSON.parse(json) as Record<string, unknown>;
+      const o: Record<string, unknown> = {};
+      for (const kl of Object.keys(r).sort()) o[kl] = naOdkaz(r[kl]);
+      out[k] = JSON.stringify(o);
+    } catch { out[k] = json; }
+  }
+  return out;
+}
+
+/** Otisky dlouhých hodnot, na které řádky odkazují */
+function odkazy(radky: Record<string, string | undefined>): Set<string> {
+  const out = new Set<string>();
+  for (const json of Object.values(radky)) {
+    if (!json || !json.includes(ODKAZ)) continue;
+    for (const m of json.matchAll(ODKAZY_V_JSONU)) out.add(m[1]);
+  }
+  return out;
 }
 
 function nactiRadky(koren: string): Record<string, string> {
@@ -215,7 +266,8 @@ const prazdny = (): ZkStav => ({ verze: VERZE, kdy: '', zarizeni: '', nazev: '',
 function nactiZaklad(): ZkStav {
   try {
     const z = JSON.parse(fs.readFileSync(path.join(zkDir(), ZAKLAD), 'utf8')) as ZkStav;
-    return z && z.radky && z.soubory ? z : prazdny();
+    if (!z || !z.radky || !z.soubory) return prazdny();
+    return z.verze === VERZE ? z : { ...z, verze: VERZE, radky: radkyNaOdkazy(z.radky) };
   } catch { return prazdny(); }
 }
 
@@ -267,6 +319,7 @@ async function nahraj(cesta: string, data: Buffer, typ: string): Promise<void> {
 }
 
 const cestaSouboru = (sha: string) => `soubory/${sha.slice(0, 2)}/${sha}`;
+const cestaObsahu = (sha: string) => `obsah/${sha.slice(0, 2)}/${sha}`;
 
 interface Razitko { kdy: string; zarizeni: string; nazev: string }
 
@@ -280,7 +333,7 @@ async function vzdalenyStav(): Promise<ZkStav> {
   const b = await stahni('stav.json.gz');
   if (!b) return prazdny();
   const z = JSON.parse(zlib.gunzipSync(b).toString('utf8')) as ZkStav;
-  if (!z || z.verze !== VERZE) throw new Error('Kabina v úložišti je z jiné verze aplikace — aktualizujte aplikaci na všech počítačích.');
+  if (!z || !CTENE_VERZE.has(z.verze)) throw new Error('Kabina v úložišti je z jiné verze aplikace — aktualizujte aplikaci na všech počítačích.');
   return z;
 }
 
@@ -344,11 +397,14 @@ export function stejneStavy(a: Pick<ZkStav, 'radky' | 'soubory'>, b: Pick<ZkStav
  * se smažou — nejvýš jednou denně a jen starší než den (druhý Mac je
  * mohl zrovna nahrát pro stav, který ještě nezapsal).
  */
-async function uklidUloziste(stav: Pick<ZkStav, 'soubory'>): Promise<number> {
+async function uklidUloziste(stav: Pick<ZkStav, 'soubory' | 'radky'>): Promise<number> {
   const posledni = Date.parse(getSetting('zkSyncUklid', '') || '') || 0;
   if (Date.now() - posledni < 24 * 3600 * 1000) return 0;
-  const chtene = new Set(Object.values(stav.soubory).map(one => cestaSouboru(one.sha)));
-  const vse = await seznamKbeliku('soubory/', KBELIK);
+  const chtene = new Set([
+    ...Object.values(stav.soubory).map(one => cestaSouboru(one.sha)),
+    ...[...odkazy(stav.radky)].map(cestaObsahu)
+  ]);
+  const vse = [...await seznamKbeliku('soubory/', KBELIK), ...await seznamKbeliku('obsah/', KBELIK)];
   const pryc = vse.filter(one => !chtene.has(one.cesta) && Date.now() - one.kdy > 24 * 3600 * 1000).map(one => one.cesta);
   for (let i = 0; i < pryc.length; i += 500) {
     const res = await fetch(`${webStorage().url}/storage/v1/object/${KBELIK}`, {
@@ -358,6 +414,13 @@ async function uklidUloziste(stav: Pick<ZkStav, 'soubory'>): Promise<number> {
   }
   setSetting('zkSyncUklid', new Date().toISOString());
   return pryc.length;
+}
+
+/** Po šesti najednou — poprvé se posílají látky všech výrobků (stovky souborů) */
+async function poSesti<T>(polozky: T[], udelej: (one: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  const pracovnik = async () => { while (i < polozky.length) await udelej(polozky[i++]); };
+  await Promise.all(Array.from({ length: Math.min(6, polozky.length) }, pracovnik));
 }
 
 let bezi: Promise<ZkSyncVysledek> | null = null;
@@ -384,6 +447,8 @@ async function jedenBeh(hlas: (co: string) => void): Promise<ZkSyncVysledek | nu
   if (!s.url || !s.key) throw new Error('Synchronizace kabiny potřebuje adresu Supabase a servisní klíč (Texty na webu).');
   const koren = zkDir();
   hlas('Porovnávám');
+  obsahy.clear();
+  const zakladSurovy = (() => { try { return JSON.parse(fs.readFileSync(path.join(koren, ZAKLAD), 'utf8')) as ZkStav; } catch { return null; } })();
   const zaklad = nactiZaklad();
   const mistni = mistniStav();
   const rz = await razitko();
@@ -394,8 +459,31 @@ async function jedenBeh(hlas: (co: string) => void): Promise<ZkSyncVysledek | nu
     return { kdy: zaklad.kdy, stazeno: 0, odeslano: 0, souboruStazeno: 0, souboruOdeslano: 0, bezZmen: true };
   }
   hlas('Stahuji stav z úložiště');
-  const vzdalene = vzdaleneBeze ? zaklad : rz ? await vzdalenyStav() : prazdny();
+  const zakladV2 = zakladSurovy?.verze === VERZE;
+  const stazeny = vzdaleneBeze ? null : rz ? await vzdalenyStav() : prazdny();
+  /* Úložiště je ještě ve verzi 1 (dlouhé hodnoty v řádcích) — zapíše se znovu po novu */
+  const vzdaleneV1 = stazeny ? stazeny.verze !== VERZE && Object.keys(stazeny.radky).length > 0 : !zakladV2;
+  /* Dlouhé hodnoty, které už v úložišti jsou: odkazy ze stavu verze 2 a ze základu verze 2 (ten se zapsal až po nahrání) */
+  const vUlozistiObsah = new Set([
+    ...(stazeny && stazeny.verze === VERZE ? odkazy(stazeny.radky) : []),
+    ...(zakladV2 ? odkazy(zaklad.radky) : [])
+  ]);
+  const vzdalene = !stazeny ? zaklad : stazeny.verze === VERZE ? stazeny : { ...stazeny, verze: VERZE, radky: radkyNaOdkazy(stazeny.radky) };
   const m = sloucStav(mistni, vzdalene, zaklad);
+
+  /* Dlouhé hodnoty řádků, které se tady zapíšou a nejsou tu */
+  const chybi = new Set<string>();
+  for (const [k, json] of Object.entries(m.radky)) {
+    if (json === mistni.radky[k]) continue;
+    for (const sha of odkazy({ k: json })) if (!obsahy.has(sha)) chybi.add(sha);
+  }
+  let obsahu = 0;
+  await poSesti([...chybi], async sha => {
+    const data = await stahni(cestaObsahu(sha));
+    if (!data) throw new Error('V úložišti chybí část dat kabiny (látka výrobku) — synchronizujte znovu z počítače, kde vznikla.');
+    obsahy.set(sha, data.toString('utf8'));
+    hlas(`Stahuji látky (${++obsahu} z ${chybi.size})`);
+  });
 
   /* Soubory z druhého Macu */
   const stahnout = Object.entries(m.soubory).filter(([k, v]) => mistni.soubory[k]?.sha !== v.sha);
@@ -425,14 +513,24 @@ async function jedenBeh(hlas: (co: string) => void): Promise<ZkSyncVysledek | nu
     await nahraj(cestaSouboru(v.sha), data, 'application/octet-stream');
     odeslanoSha.add(v.sha);
   }
-  const zmenaProUloziste = !stejneStavy(m, vzdalene);
+  /* Dlouhé hodnoty, které v úložišti ještě nejsou */
+  const novyObsah = [...odkazy(m.radky)].filter(sha => !vUlozistiObsah.has(sha));
+  let obsahuOdeslano = 0;
+  await poSesti(novyObsah, async sha => {
+    const text = obsahy.get(sha);
+    if (text === undefined) return;
+    await nahraj(cestaObsahu(sha), Buffer.from(text, 'utf8'), 'application/octet-stream');
+    hlas(`Odesílám látky (${++obsahuOdeslano} z ${novyObsah.length})`);
+  });
+  const zmenaProUloziste = vzdaleneV1 || !stejneStavy(m, vzdalene);
   let odeslano = 0;
   let kdy = rz?.kdy ?? '';
   if (zmenaProUloziste) {
     /* Mezitím zapsal jiný Mac? Pak znovu od začátku (stažené už sedí, příště se jen porovná). */
     const znovu = await razitko();
     if ((znovu?.kdy ?? '') !== (rz?.kdy ?? '')) {
-      ulozZaklad({ ...vzdalene, radky: { ...vzdalene.radky }, soubory: { ...vzdalene.soubory } });
+      /* Ze stavu verze 1 odkazy na dlouhé hodnoty v úložišti ještě nejsou — základ se tak neoznačí */
+      ulozZaklad({ ...vzdalene, verze: vzdaleneV1 ? 1 : VERZE, radky: { ...vzdalene.radky }, soubory: { ...vzdalene.soubory } });
       return null;
     }
     hlas('Zapisuji stav do úložiště');

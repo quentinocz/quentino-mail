@@ -1737,6 +1737,23 @@ const vykresleniZkouska = async () => {
     let modrych = 0; let svetlych = 0;
     if (kk) for (let i = 0; i < kk.obraz.body.length; i += 4) { if (kk.obraz.body[i + 3] < 128) continue; if (kk.obraz.body[i + 2] > 140 && kk.obraz.body[i] < 80) modrych++; else if (kk.obraz.body[i] > 200) svetlych++; }
     ok('  kapesníček složený na kartičce: tvar z fotky bez kartičky', !!kk && modrych > 500 && svetlych < modrych * 0.03, `${kk ? 'ano' : 'ne'} · modrých ${modrych} · světlých ${svetlych}`);
+    /* Kapsa saka je šikmá (Patrik, 20. 12.: „nedává do kapsy"): pod linkou kapsy nic, nad ní celý */
+    const tv2 = png.novyObraz(260, 160);
+    const kapsa = x => 150 - (x - 11) * 0.25;
+    for (let y = 0; y < 160; y++) for (let x = 0; x < 260; x++) {
+      if (y > 10 + Math.abs(x - 140) * 0.62 && y < kapsa(x) && x > 10 && x < 250) tv2.body[(y * 260 + x) * 4 + 3] = 255;
+    }
+    const k2 = kap.kapesnicekNaKarte(tv2, [fk]);
+    const t2 = kap.spickaSablony(tv2);
+    let podKapsou = 0; let nadKapsou = 0;
+    const linka = x => t2.levy.y + (x - t2.levy.x) * (t2.pravy.y - t2.levy.y) / (t2.pravy.x - t2.levy.x);
+    if (k2) for (let y = 0; y < 160; y++) for (let x = 0; x < 260; x++) {
+      if (k2.obraz.body[(y * 260 + x) * 4 + 3] < 128) continue;
+      if (y > linka(x) + 1) podKapsou++; else nadKapsou++;
+    }
+    let tesne = 0;
+    if (k2) for (let x = 100; x < 200; x++) { const y = Math.floor(linka(x)) - 1; if (k2.obraz.body[(y * 260 + x) * 4 + 3] > 128) tesne++; }
+    ok('  kapesníček na kartičce zasunutý do šikmé kapsy', !!k2 && podKapsou === 0 && nadKapsou > 500 && tesne > 90, `pod kapsou ${podKapsou} · nad ${nadKapsou} · až ke kapse ${tesne}/100`);
   }
 
   /*
@@ -3593,13 +3610,48 @@ const synchronizaceZkouska = async () => {
     ok('  smazané na druhém Macu zmizí i tady (řádek i obrázek)',
       poznamka('SYNC2') === undefined && !fs.existsSync(path.join(koren, 'p1', 'vykresleni', 'Y.png')));
 
+    /*
+     * Dlouhé hodnoty (látky jako data: obrázky) jdou do vlastních souborů
+     * (Patrik, 20. 12.: „stav.json.gz … 413 Payload too large").
+     */
+    const dlouhy = 'data:image/png;base64,' + 'A'.repeat(20000);
+    getDb().prepare("INSERT OR REPLACE INTO zk_poznamky (kod, text, kdy) VALUES ('SYNC3', ?, '2026-12-07T16:00:00Z')").run(dlouhy);
+    await sync.synchronizuj();
+    const v6 = vzdaleny();
+    const radek6 = v6.radky['zk_poznamky|SYNC3'];
+    const odk = JSON.parse(radek6).text;
+    ok('dlouhá hodnota řádku jde do vlastního souboru, ve stavu jen odkaz',
+      radek6.length < 300 && /^@obsah\/[0-9a-f]{40}$/.test(odk) && objekty.get('obsah/' + odk.slice(7, 9) + '/' + odk.slice(7))?.toString() === dlouhy,
+      radek6.slice(0, 120));
+    /* Druhý Mac pošle jinou dlouhou hodnotu odkazem */
+    const jina = 'data:image/png;base64,' + 'B'.repeat(9000);
+    objekty.set('obsah/' + sha(jina).slice(0, 2) + '/' + sha(jina), Buffer.from(jina));
+    const v7 = vzdaleny();
+    v7.radky['zk_poznamky|SYNC4'] = JSON.stringify({ kdy: '2026-12-07T17:00:00Z', kod: 'SYNC4', text: '@obsah/' + sha(jina) });
+    zapisVzdaleny(v7);
+    await sync.synchronizuj();
+    ok('  dlouhá hodnota z druhého Macu se stáhne celá', poznamka('SYNC4') === jina);
+    /* Úložiště ze starší verze (dlouhé hodnoty přímo v řádku) se přečte a převede */
+    const v8 = vzdaleny();
+    v8.verze = 1;
+    const stara = 'data:image/png;base64,' + 'C'.repeat(7000);
+    v8.radky['zk_poznamky|SYNC5'] = JSON.stringify({ kdy: '2026-12-07T18:00:00Z', kod: 'SYNC5', text: stara });
+    v8.radky['zk_poznamky|SYNC4'] = JSON.stringify({ kdy: '2026-12-07T17:00:00Z', kod: 'SYNC4', text: jina });
+    zapisVzdaleny(v8);
+    await sync.synchronizuj();
+    const v9 = vzdaleny();
+    ok('  stav ze starší verze se přečte a zapíše po novu (odkazy, soubory nahrané)',
+      poznamka('SYNC5') === stara && v9.verze === 2 && JSON.parse(v9.radky['zk_poznamky|SYNC5']).text === '@obsah/' + sha(stara)
+        && objekty.has('obsah/' + sha(stara).slice(0, 2) + '/' + sha(stara)) && Object.values(v9.radky).every(r => !r.includes('CCCCCCCC')),
+      `${poznamka('SYNC5') === stara} · verze ${v9.verze} · ${String(v9.radky['zk_poznamky|SYNC5']).slice(0, 90)} · ${objekty.has('obsah/' + sha(stara).slice(0, 2) + '/' + sha(stara))}`);
+
     /* Sloučení: smazání proti změně — změna vyhraje */
     const m = sync.slouc({ a: 'zmena' }, {}, { a: 'puvodni' }, (x, y) => x === y, () => null);
     ok('  smazání proti změně: změna zůstane', m.a === 'zmena');
   } finally {
     global.fetch = puvodni;
     electron.app.getPath = puvodniCesta;
-    for (const k of ['SYNC1', 'SYNC2']) getDb().prepare('DELETE FROM zk_poznamky WHERE kod = ?').run(k);
+    for (const k of ['SYNC1', 'SYNC2', 'SYNC3', 'SYNC4', 'SYNC5']) getDb().prepare('DELETE FROM zk_poznamky WHERE kod = ?').run(k);
     getDb().prepare("DELETE FROM zk_vykresleni WHERE kod = 'SYNC1'").run();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
