@@ -3977,7 +3977,7 @@ for (const okno of OKNA) {
   const pob1 = await prodejStr.evaluate(() => (document.querySelector('.qkb-pobidka')?.textContent ?? '').replace(/\s+/g, ' ').trim());
   /* Patrik (20. 12.): sleva ne na zlatém podnose — daleko od hranice jen doprava zdarma */
   say('kabina: daleko od slevy mlčí o ní, ukáže dopravu zdarma s doplňkem',
-    !/slev/i.test(pob1) && /Do dopravy zdarma zbývá 810/.test(pob1) && /＋/.test(pob1), pob1);
+    !/slev/i.test(pob1) && /Ještě 810 Kč a máte dopravu zdarma/.test(pob1) && /Přidat/.test(pob1), pob1);
   await prodejStr.evaluate(() => window.quentinoKabina.pridej({ url: '/p/kapesnicek-bily', nazev: 'Kapesníček bílý' }));
   await prodejStr.waitForTimeout(900);
   const pob2 = await prodejStr.evaluate(() => (document.querySelector('.qkb-pobidka')?.textContent ?? '').replace(/\s+/g, ' ').trim());

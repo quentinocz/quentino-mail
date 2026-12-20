@@ -1181,6 +1181,10 @@ const ZDROJ: Record<string, { nazev: string; tip: string }> = {
   samostatny: { nazev: 'ze samostatného', tip: 'Kus sady se prodává i samostatně — kresba je převzatá z jeho čisté fotky (třeba motýlek ze sady s kšandami)' },
   dvojice: { nazev: 'z pánského a dětského setu', tip: 'Set pro tátu a syna — na dospělém modelu je kresba pánského setu, na dětském dětského. Opravuje se u nich.' }
 };
+const VEKY_NAZEV: Record<string, string> = { dospely: 'dospělý', dite: 'dítě', kojenec: 'kojenec' };
+const VOLBY_VEKU: [string, string][] = [
+  ['dospely', 'dospělý'], ['dite', 'dítě (větší)'], ['kojenec', 'kojenec'], ['dite+kojenec', 'dítě i kojenec'], ['dospely+dite', 'dospělý i dítě']
+];
 const ZPUSOBY: [string, string][] = [
   ['fotka', 'z fotky výrobku (motýlek vyříznutý, kapesníček špička, regata celá), bez AI'],
   ['vzorek', 'vzorek z fotky, bez AI'],
@@ -1489,7 +1493,8 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
       && (!one.kontrolaAi || one.kontrolaAi.problemy.some(p => /nečitelnou|neposoudila všechny/.test(p.co)))).length,
     nesedi: fronta.filter(one => one.kresba === 'nesedi' || (one.kresba === 'hotovo' && one.kontrolaAi && !one.kontrolaAi.sedi && !one.kontrolaAi.problemy.some(p => /nečitelnou/.test(p.co)))).length,
     nevykresleno: fronta.filter(one => one.kresba === 'zadne').length,
-    kresli: fronta.filter(one => one.kresliSe).length
+    kresli: fronta.filter(one => one.kresliSe).length,
+    poSablone: fronta.filter(one => one.poSablone).length
   };
   const zaKus = odhad && odhad.kusu ? odhad.usd / odhad.kusu : null;
   const cena = (n: number) => (zaKus ? ` · ~${(Math.round(n * zaKus * 100) / 100).toLocaleString('cs-CZ')} $` : '');
@@ -1651,6 +1656,22 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
                 {ZPUSOBY.map(([id, nazev]) => <option key={id} value={id}>kreslit: {nazev}</option>)}
               </select>
             )}
+            {/*
+              * Patrik (20. 12.): kabina nesmí nikdy ukázat pánský motýlek na dítěti ani MINI na
+              * školákovi. Pro koho výrobek je, plyne z varianty a názvu; kde to nesedí, nastaví se tady.
+              */}
+            {ted.typ && detail && (
+              <select value={detail.vekyRucne ?? ''} aria-label="Pro koho"
+                data-tip="Na kterém modelu se výrobek v kabině ukáže. Automaticky: MINI motýlek kojenec, dětský motýlek a kravata dítě, dětské kšandy dítě i kojenec, ostatní dospělý. Jinde se zákazníkovi založí vzhled se správným modelem."
+                onChange={async e => {
+                  const v = await api.zk.veky(ted.kod, e.target.value);
+                  setDetail(d => (d ? { ...d, vekyRucne: v } : d));
+                  toast('Uloženo — na e-shopu po „Vystavit".', 'info');
+                }}>
+                <option value="">pro koho: automaticky ({(detail.vekyAuto ?? ['dospely']).map(one => VEKY_NAZEV[one]).join(' i ')})</option>
+                {VOLBY_VEKU.map(([id, nazev]) => <option key={id} value={id}>pro: {nazev}</option>)}
+              </select>
+            )}
           </div>
 
           <div className="zk-schvaleni-fotky">
@@ -1739,6 +1760,17 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
             <button className="btn ghost" onClick={() => void schval('schvalit', fronta.filter(one => one.kresba === 'hotovo' && one.kontrolaAi?.sedi).map(one => one.kod))}
               data-tip="Schválí naráz všechno, co AI porovnala s fotkami výrobku a sedí (druh, barvy, vzor, velikost vzoru, kůže a kov). Nesedící zůstanou ke kontrole s důvodem.">
               <Icon name="check" size={13} /> Schválit ověřené AI ({pocty.overeno})
+            </button>
+          )}
+          {!(vybrane.size > 0 && pohled === 'mrizka') && pocty.poSablone > 0 && (
+            <button className="btn ghost" onClick={async () => {
+              try {
+                const r = await api.zk.prizpusobitVse();
+                toast(`Přizpůsobeno nové šabloně: ${r.kreseb} kreseb u ${r.produktu} výrobků. Nic se nekreslilo.`, 'info');
+                await nactiFrontu();
+              } catch (e: any) { toast(e.message, 'error'); }
+            }} data-tip="Šablona (Vizuály) se změnila po schválení. Přetvaruje schválené kresby na novou šablonu všem naráz — nic se nekreslí a schválení zůstane.">
+              <Icon name="refresh" size={13} /> Přizpůsobit nové šabloně ({pocty.poSablone})
             </button>
           )}
           {!(vybrane.size > 0 && pohled === 'mrizka') && pocty.bezKontroly > 0 && (

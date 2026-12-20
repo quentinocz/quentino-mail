@@ -9,7 +9,7 @@ import { getSetting, setSetting } from '../db';
 import { listProducts } from '../products';
 import { getDb } from '../db';
 import {
-  ZkProdukt, ZkVek, ZkVrstvaTyp, ZK_VRSTVY, sablonaPro, variantaPodleRozmeru, vrstvaDef,
+  ZkProdukt, ZkVek, ZkVrstvaTyp, ZK_VRSTVY, sablonaPro, variantaPodleRozmeru, vrstvaDef, vekyVyrobku,
   type ZkDvojiceVek,
 } from '../../shared/zkusebna';
 import { getField, productParameters } from '../ptrans/xml';
@@ -1272,6 +1272,27 @@ export function proVek(nazev: string, kategorie: string): ZkVek[] | undefined {
  * (Patrik, 25. 11.) se dá zapnout, ať zákazník nevidí kus, na který se
  * ještě nikdo nepodíval. Vypnuto = jako dosud (schválit musí jen sady).
  */
+/*
+ * Pro koho výrobek je, určené ručně (Patrik, 20. 12.: „musí aplikace
+ * vědět, které doplňky jsou pro dospělého, které pro děti — šle pro dítě
+ * i kojence —, které jen pro větší dítě a které jen pro kojence").
+ * Automaticky to plyne z varianty a názvu (vekyVyrobku); kde se to
+ * netrefí, nastaví se u výrobku. Nastavení jde s ostatními přes trezor.
+ */
+const VEKY_RUCNE = 'zkVekyRucne';
+export const VOLBY_VEKU: Record<string, ZkVek[]> = {
+  dospely: ['dospely'], dite: ['dite'], kojenec: ['kojenec'], 'dite+kojenec': ['dite', 'kojenec'], 'dospely+dite': ['dospely', 'dite']
+};
+export function vekyRucne(): Record<string, string> {
+  try { return JSON.parse(getSetting(VEKY_RUCNE, '{}') || '{}') || {}; } catch { return {}; }
+}
+export function ulozVekyRucne(kod: string, volba: string): string {
+  const vse = vekyRucne();
+  if (VOLBY_VEKU[volba]) vse[kod] = volba; else delete vse[kod];
+  setSetting(VEKY_RUCNE, JSON.stringify(vse));
+  return vse[kod] ?? '';
+}
+
 export function jenSchvalene(): boolean {
   return getSetting('zkJenSchvalene', '0') === '1';
 }
@@ -1291,6 +1312,7 @@ export function proKabinu(limit = 400, vcetneKontroly = false, iVyprodane = fals
    * klikne, dostane slušnou zprávu a podobné kusy (to dělá kabina).
    */
   const jenSchvalene_ = jenSchvalene();
+  const rucne = vekyRucne();
   const zarazene = store.produktyRows().filter(one => one.typ
     && ZK_VRSTVY.some(d => d.typ === one.typ && d.zbozi)
     && (vcetneKontroly || ((!one.kontrola || one.schvaleno) && (!jenSchvalene_ || one.schvaleno))));
@@ -1361,7 +1383,11 @@ export function proKabinu(limit = 400, vcetneKontroly = false, iVyprodane = fals
         velikosti: row.velikosti || velikostiSeznam.length > 1,
         skladem: produkt.stock == null || produkt.stock > 0,
         velikostiSeznam: velikostiSeznam.length > 1 ? velikostiSeznam : undefined,
-        proVek: dvojice ? ['dospely', 'dite'] : proVek(produkt.title?.cz ?? '', produkt.category ?? ''),
+        proVek: rucne[produkt.code] && VOLBY_VEKU[rucne[produkt.code]] ? VOLBY_VEKU[rucne[produkt.code]]
+          : dvojice ? ['dospely', 'dite']
+            : vekyVyrobku(row.typ, sjednotVariantu(row.typ as ZkVrstvaTyp, row.varianta), (row.casti ?? []).map(c => ({ typ: c.typ, varianta: c.varianta })),
+              proVek(produkt.title?.cz ?? '', produkt.category ?? '')),
+        ...(rucne[produkt.code] && VOLBY_VEKU[rucne[produkt.code]] ? { vekRucne: true } : {}),
         ...(dvojice ? { dvojice } : {}),
         ...(vyprodano ? { vyprodano: true } : {}),
         trhy: Object.keys(trhy).length > 0 ? trhy : undefined

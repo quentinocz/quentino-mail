@@ -4,7 +4,7 @@ import { getSetting, setSetting } from '../db';
 import { encrypt } from '../secure';
 import {
   ZkFrontaRadek, ZkNahled, ZkPrehled, ZkProduktRadek, ZkVrstva, ZkVrstvaProOkno, ZkVrstvaTyp, ZK_KSANDY_DIL, ZK_VRSTVY,
-  vrstvaDef, vzhledDoTextu, vzhledZTextu
+  vrstvaDef, vekyVyrobku, vzhledDoTextu, vzhledZTextu
 } from '../../shared/zkusebna';
 import { nacti, uloz } from './png';
 import { prevzorkuj, zalepDiryVrstvy, zmensi } from './pixely';
@@ -556,6 +556,7 @@ export function fronta(): ZkFrontaRadek[] {
   const vKabine = new Map(produkty.proKabinu(5000, true, true).map(one => [one.kod, one]));
   const vykreslene = new Set(vykresleniModul.doKabiny().keys());
   const rozpracovane = new Map(vykresleniModul.rozpracovane().map(one => [one.kod, one.od]));
+  try { vykresleniModul.prizpusobPrenesene(); } catch { /* zůstane k ručnímu přizpůsobení */ }
   const poSablone = vykresleniModul.poZmeneSablony();
   return store.produktyRows().filter(one => one.typ).map(row => {
     const p = vKabine.get(row.kod);
@@ -640,8 +641,20 @@ export function produktDetail(kod: string): ZkProduktRadek | null {
     vlastniFotky: vlastniFotkyProOkno(kod),
     poznamka: store.poznamka(kod),
     zpusob: store.zpusob(kod, -1),
-    zpusobAuto: row.typ ? vykresleniModul.zpusobAutomaticky(kod, -1, vykresleniModul.druhKusu(row.typ, row.varianta), !!row.vzorek) : 'ai'
+    zpusobAuto: row.typ ? vykresleniModul.zpusobAutomaticky(kod, -1, vykresleniModul.druhKusu(row.typ, row.varianta), !!row.vzorek) : 'ai',
+    vekyRucne: produkty.vekyRucne()[kod] ?? '',
+    vekyAuto: (() => {
+      const p = produkty.proKabinu(5000, true, true).find(one => one.kod === kod);
+      if (!row.typ) return undefined;
+      return vekyVyrobku(row.typ, row.varianta, (row.casti ?? []).map(c => ({ typ: c.typ, varianta: c.varianta })),
+        produkty.proVek(p?.nazev ?? produkty.nazevProduktu(kod), ''));
+    })()
   };
+}
+
+/** Pro koho výrobek je ('' = automaticky podle varianty a názvu). */
+export function ulozVeky(kod: string, volba: string): string {
+  return produkty.ulozVekyRucne(kod, volba);
 }
 
 /** Jak se výrobek kreslí ('' = automaticky podle druhu). */

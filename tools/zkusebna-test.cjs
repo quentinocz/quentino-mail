@@ -581,6 +581,15 @@ console.log('\nřetěz oblékání');
     check('barva regaty z fotky', [z.body[(100 * tw + 50) * 4 + 1], z.body[(100 * tw + 50) * 4 + 2]], [120, 100]);
     const vyk = require(path.join(DIST, 'zkusebna/vykresleni.js'));
     check('regata se automaticky kreslí z fotky (bez AI)', vyk.zpusobAutomaticky('X', -1, 'regata', true), 'fotka');
+    /* Patrik (20. 12.): nikdy pánský motýlek na dítěti, ani MINI na velkém dítěti */
+    const vv = zk.vekyVyrobku;
+    check('pro koho: MINI motýlek jen kojenec', vv('kravata', 'motylek-mini', [], ['kojenec', 'dite']), ['kojenec']);
+    check('pro koho: dětský motýlek jen větší dítě', vv('kravata', 'motylek-detsky', [], ['dite', 'kojenec']), ['dite']);
+    check('pro koho: dětská kravata jen dítě', vv('kravata', 'kravata-6', [], ['dite', 'kojenec']), ['dite']);
+    check('pro koho: úzká pánská kravata dospělý', vv('kravata', 'kravata-6', [], ['dospely']), ['dospely']);
+    check('pro koho: dětské kšandy dítě i kojenec', vv('ksandy', 'uzke', [], ['dite', 'kojenec']), ['dite', 'kojenec']);
+    check('pro koho: dětské kšandy s dětským motýlkem jen dítě', vv('ksandy', 'uzke', [{ typ: 'kravata', varianta: 'motylek-detsky' }], ['dite', 'kojenec']), ['dite']);
+    check('pro koho: pánský motýlek dospělý', vv('kravata', 'motylek', [], ['dospely']), ['dospely']);
     /* Jednorázově: uložený „vzorek" u regaty se zapomene, jiný způsob zůstává */
     const st = require(path.join(DIST, 'zkusebna/store.js'));
     const dbm = require(path.join(DIST, 'db.js'));

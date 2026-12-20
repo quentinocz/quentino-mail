@@ -705,6 +705,37 @@ export interface ZkVzhled {
 }
 
 /** Výchozí vzhled pro danou věkovou skupinu. */
+/**
+ * Pro který model výrobek je — přísně. Patrik (20. 12.): „nesmí aplikace
+ * NIKDY dovolit zobrazení dospělého motýlka na dítěti… mini motýlek na
+ * velké dítě". U kravat a motýlků rozhoduje velikost: MINI motýlek je
+ * pro kojence, dětský motýlek a dětská kravata pro dítě, pánské šířky
+ * pro dospělého. Kšandy a kapesníček se řídí názvem (dětské kšandy mají
+ * délky pro dítě i kojence). U sady musí sedět všechny kusy. Set pro
+ * tátu a syna (dvojice) má kusy pro oba a řeší se zvlášť.
+ * Stejná pravidla má kabina na e-shopu (vekyProduktu ve skriptu).
+ */
+export function vekyKusu(typ: string, varianta: string, zNazvu: ZkVek[] | undefined): ZkVek[] | undefined {
+  if (typ !== 'kravata') return zNazvu;
+  if (varianta === 'motylek-mini') return ['kojenec'];
+  if (varianta === 'motylek-detsky') return ['dite'];
+  const detsky = !!zNazvu && (zNazvu.includes('dite') || zNazvu.includes('kojenec'));
+  const dospely = !zNazvu || zNazvu.includes('dospely');
+  return detsky && !dospely ? ['dite'] : ['dospely'];
+}
+
+export function vekyVyrobku(typ: string, varianta: string, casti: { typ: string; varianta: string }[] | undefined, zNazvu: ZkVek[] | undefined): ZkVek[] | undefined {
+  let out = vekyKusu(typ, varianta, zNazvu);
+  for (const c of casti ?? []) {
+    const vc = vekyKusu(c.typ, c.varianta, zNazvu);
+    if (!vc) continue;
+    if (!out) { out = vc; continue; }
+    const prunik = out.filter(v => vc.includes(v));
+    if (prunik.length) out = prunik;
+  }
+  return out;
+}
+
 export function vychoziVzhled(vek: ZkVek = 'dospely'): ZkVzhled {
   const stredniVyska = Math.round((ZK_VEKY[vek].vyska[0] + ZK_VEKY[vek].vyska[1]) / 2);
   return {
@@ -845,6 +876,8 @@ export interface ZkProdukt {
    * a naopak. Prázdné = platí pro všechny.
    */
   proVek?: ZkVek[];
+  /** Pro koho určil člověk v aplikaci — kabina pak věky nepřepočítává z varianty. */
+  vekRucne?: boolean;
   /**
    * Set pro tátu a syna (TASKM…): jak vypadá na dospělém a na dětském
    * modelu. Kabina z něj založí dva vzhledy a ukáže je vedle sebe.
@@ -1799,6 +1832,9 @@ export interface ZkProduktRadek {
   /** Jak se kreslí: určeno ručně ('' = automaticky) a co by bylo automaticky */
   zpusob?: ZkZpusobKresleni | '';
   zpusobAuto?: ZkZpusobKresleni;
+  /** Pro koho výrobek je: určeno ručně ('' = automaticky) a co vychází automaticky */
+  vekyRucne?: string;
+  vekyAuto?: ZkVek[];
 }
 
 /**

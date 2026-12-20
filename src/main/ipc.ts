@@ -1023,6 +1023,7 @@ export function registerIpc() {
   handle('zk:produkt-detail', (kod: string) => zkusebna.produktDetail(String(kod ?? '')));
   handle('zk:poznamka', (kod: string, text: string) => zkusebna.ulozPoznamku(String(kod ?? ''), String(text ?? '')));
   handle('zk:zpusob', (kod: string, z: string) => zkusebna.ulozZpusob(String(kod ?? ''), String(z ?? '')));
+  handle('zk:veky', (kod: string, volba: string) => zkusebna.ulozVeky(String(kod ?? ''), String(volba ?? '')));
   handle('zk:jen-schvalene', (hodnota?: boolean) => zkusebna.jenSchvalene(typeof hodnota === 'boolean' ? hodnota : undefined));
   // Produkt na modelu pro schvalování — složený v aplikaci, nic nestojí
   handle('zk:nahled-produktu', (kod: string, postava?: string, vyska?: number) =>
@@ -1040,6 +1041,7 @@ export function registerIpc() {
   handle('zk:prodej-test', (komu: string, krok: number, jazyk: string) =>
     kabinaProdej.posliZkusebni(String(komu ?? '').trim(), Number(krok) || 0, (['cz', 'sk', 'en'].includes(jazyk) ? jazyk : 'cz') as any));
   handle('zk:prizpusobit', (kod: string) => zkusebna.vykresleni.prizpusobProdukt(String(kod ?? '')));
+  handle('zk:prizpusobit-vse', () => zkusebna.vykresleni.prizpusobVse());
   handle('zk:fotka-pridat', (kod: string, data: string) => zkusebna.pridejFotku(String(kod ?? ''), String(data ?? '')));
   handle('zk:fotka-smazat', (kod: string, id: string) => zkusebna.smazFotku(String(kod ?? ''), String(id ?? '')));
   // Kontrola AI u už vykreslených (bez nového kreslení)

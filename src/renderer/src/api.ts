@@ -1137,6 +1137,10 @@ export const api = {
     /** Fotka pro kabinu (vzor, detail), kterou nahrál člověk — vrací všechny vlastní fotky výrobku. */
     /** Schválenou kresbu výrobku přizpůsobit nové šabloně (bez kreslení). */
     prizpusobit: (kod: string) => call<number>('zk:prizpusobit', kod),
+    /** Všem schváleným kresbám ze starší šablony přizpůsobí kresbu (nic se nekreslí). */
+    prizpusobitVse: () => call<{ produktu: number; kreseb: number }>('zk:prizpusobit-vse'),
+    /** Pro koho výrobek je: dospely, dite, kojenec, dite+kojenec, dospely+dite; '' = automaticky. */
+    veky: (kod: string, volba: string) => call<string>('zk:veky', kod, volba),
     /** Prodej z kabiny: sleva za kusy, doprava zdarma, vzhled e-mailem a připomínky. */
     prodej: () => call<KabinaProdejStav>('zk:prodej'),
     prodejUloz: (co: Partial<KabinaProdej>) => call<KabinaProdej>('zk:prodej-uloz', co),

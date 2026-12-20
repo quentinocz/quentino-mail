@@ -3790,7 +3790,15 @@ export function prizpusobVykresleni(postavaId: string, typ: ZkVrstvaTyp, variant
   for (const v of store.vykresleni().filter(one => one.postava === postavaId && one.typ === typ && one.varianta === varianta)) {
     if (!v.soubor || !fs.existsSync(v.soubor)) continue;
     try {
-      if (v.stav === 'schvaleno') {
+      /*
+       * Přenesená kresba (z hlavní postavy na další, „přenos") se šabloně
+       * přizpůsobí vždycky, i schválená. Patrik (20. 12.): „špatně to
+       * vykresluje u kojence, i když to mám na vizuálech nastavené
+       * správně" — kojenec má skoro všechno přenesené z dítěte a schválení
+       * výrobku ho drželo na staré šabloně. Přenos je jen přetvarování,
+       * žádná vlastní kresba, takže se ho schválení netýká.
+       */
+      if (v.stav === 'schvaleno' && v.model !== 'přenos') {
         if (prizpusobJednu(v, postavaId, typ, varianta, true).jine) klice.push(`${v.kod}|${v.cast}|${v.postava}`);
         continue;
       }
@@ -3823,6 +3831,33 @@ export function prizpusobProdukt(kod: string): number {
   }
   ulozPoSablone(klice.filter(one => !one.startsWith(`${kod}|`)));
   return hotovo;
+}
+
+/**
+ * Přenesené kresby, které zůstaly na starší šabloně (schválené před touhle
+ * verzí), se přizpůsobí hned — bez kreslení. Volá se při načtení seznamu.
+ */
+export function prizpusobPrenesene(): number {
+  const klice = poSabloneKlice();
+  if (!klice.length) return 0;
+  let hotovo = 0;
+  const zustava: string[] = [];
+  for (const klic of klice) {
+    const [kod, cast, postava] = klic.split('|');
+    const v = store.vykresleni(kod).find(one => one.cast === Number(cast) && one.postava === postava);
+    if (!v || v.model !== 'přenos' || !v.soubor || !fs.existsSync(v.soubor)) { if (v && v.model !== 'přenos') zustava.push(klic); continue; }
+    try { if (prizpusobJednu(v, postava, v.typ as ZkVrstvaTyp, v.varianta, false).zmeneno) hotovo += 1; } catch { zustava.push(klic); }
+  }
+  if (zustava.length !== klice.length) ulozPoSablone(zustava);
+  return hotovo;
+}
+
+/** Všem výrobkům se schválenou kresbou ze starší šablony ji přizpůsobí (bez kreslení). */
+export function prizpusobVse(): { produktu: number; kreseb: number } {
+  const kody = [...poZmeneSablony()];
+  let kreseb = 0;
+  for (const kod of kody) kreseb += prizpusobProdukt(kod);
+  return { produktu: kody.length, kreseb };
 }
 
 /** Nová kresba výrobku = už není ze staré šablony. */
