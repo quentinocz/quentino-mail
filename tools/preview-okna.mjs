@@ -3619,6 +3619,16 @@ for (const okno of OKNA) {
    * nepůjde. Kdyby se přidal, byla by to ta nejhorší chyba, jakou může
    * kabina udělat.
    */
+  /* Patrik (21. 12.): úspornější zobrazení — na telefonu od tří kusů dlaždice, seznam jde zapnout (a pamatuje se) */
+  const autoDlazdice = await page.evaluate(() => ({
+    dlazdic: document.querySelectorAll('.qkb-dlazdice-kus:not(.qkb-dlazdice-pridat)').length,
+    karet: document.querySelectorAll('.qkb-kusy > .qkb-kus').length
+  }));
+  await page.locator('.qkb-zobrazeni-volba').first().click();
+  await page.waitForTimeout(300);
+  const poSeznamu = await page.evaluate(() => ({ karet: document.querySelectorAll('.qkb-kusy > .qkb-kus').length, ulozeno: localStorage.getItem('quentino-kabina-zobrazeni') }));
+  say('na telefonu od tří kusů dlaždice, seznam jde přepnout a zůstane', autoDlazdice.dlazdic >= 3 && autoDlazdice.karet === 0 && poSeznamu.karet >= 3 && poSeznamu.ulozeno === 'seznam',
+    JSON.stringify({ ...autoDlazdice, ...poSeznamu }));
   const pred = await page.evaluate(() => (document.querySelector('.qkb-suma b')?.textContent ?? '').trim());
   await page.evaluate(() => {
     const kus = [...document.querySelectorAll('.qkb-kus')]
@@ -3718,6 +3728,21 @@ for (const okno of OKNA) {
   await page.locator('.qkb-mrizka .qkb-karta').first().click();
   await page.waitForTimeout(500);
   await page.locator('.qkb-kosik').click();
+  await page.waitForTimeout(400);
+  /*
+   * Patrik (21. 12.): „po kliknutí do košíku by se mělo dát na výběr, zda
+   * vložit jen aktuální model, nebo všechny vzhledy". Tři vzhledy, dva
+   * modely (pán a dítě) — hlavní volba „Všechny", tady se vkládá jen tento.
+   */
+  const volbaKosiku = await page.evaluate(() => ({
+    nadpis: document.querySelector('.qkb-dotaz h3')?.textContent ?? '',
+    hlavni: document.querySelector('.qkb-dotaz .qkb-dotaz-hlavni')?.textContent ?? '',
+    volby: [...document.querySelectorAll('.qkb-dotaz button')].map(one => one.textContent.trim())
+  }));
+  say('do košíku s víc vzhledy: zeptá se — všechny (pro různé modely hlavní), nebo jen tento, obojí s cenou',
+    /Co vložit do košíku/.test(volbaKosiku.nadpis) && /^Všechny vzhledy \(3\) · \d/.test(volbaKosiku.hlavni)
+      && volbaKosiku.volby.some(one => /^Jen tento vzhled · \d/.test(one)), JSON.stringify(volbaKosiku));
+  await page.locator('.qkb-dotaz button', { hasText: 'Jen tento vzhled' }).click();
   await page.waitForTimeout(2200);
   const kosik = await page.request.get('http://localhost:4324/kosik');
   const kosikHtml = await kosik.text();
@@ -3953,6 +3978,40 @@ for (const okno of OKNA) {
     aktivni: (document.querySelector('.qkb-vedle-jmeno[aria-pressed="true"]')?.textContent ?? '').trim()
   }));
   say('  klepnutí na jméno pod modelem vybere, koho upravuji', vybrany.aktivni === kdo && vybrany.nadpis.endsWith(kdo), JSON.stringify(vybrany));
+  /*
+   * Patrik (21. 12.): „ukazovat jen to, co je na konkrétním modelu…
+   * správnou nabídku dalších doplňků" — výběr se překreslí s modelem,
+   * štítek „Na modelu" patří jen tomu, co na něm opravdu je.
+   */
+  const nabidkaModelu = async () => siroka.evaluate(() => ({
+    aktivni: (document.querySelector('.qkb-vedle-jmeno[aria-pressed="true"]')?.textContent ?? '').trim(),
+    karty: [...document.querySelectorAll('.qkb-hledani-blok .qkb-mrizka .qkb-karta b')].map(one => one.textContent.trim()),
+    stitky: [...document.querySelectorAll('.qkb-hledani-blok .qkb-karta-na b')].map(one => one.textContent.trim()),
+    kusy: [...document.querySelectorAll('.qkb-kusy .qkb-kus-nazev')].map(one => one.textContent.trim())
+  }));
+  const nabA = await nabidkaModelu();
+  await siroka.locator('.qkb-vedle-jmeno[aria-pressed="false"]').first().click();
+  await siroka.waitForTimeout(900);
+  const nabB = await nabidkaModelu();
+  const [nabTata, nabSyn] = /^Táta/.test(nabA.aktivni) ? [nabA, nabB] : [nabB, nabA];
+  say('  nabídka doplňků podle vybraného modelu: tátovi bez dětských, synovi dětské a bez pánských',
+    !nabTata.karty.includes('Dětské kšandy modré') && nabSyn.karty.includes('Dětské kšandy modré') && !nabSyn.karty.includes('Motýlek kostkovaný')
+      && nabTata.karty.includes('Motýlek kostkovaný'),
+    `táta: ${nabTata.karty.join(', ')} · syn: ${nabSyn.karty.join(', ')}`);
+  say('  štítek „Na modelu" jen u toho, co na vybraném modelu je',
+    [nabA, nabB].every(n => n.stitky.every(one => n.kusy.some(k => k === one || /set/.test(k)))), JSON.stringify([nabA.stitky, nabB.stitky]));
+  /* Seznam a dlaždice: klepnutí na dlaždici rozbalí kartu toho kusu */
+  await siroka.locator('.qkb-zobrazeni-volba').nth(1).click();
+  await siroka.waitForTimeout(300);
+  const dlazd = await siroka.evaluate(() => ({ dlazdic: document.querySelectorAll('.qkb-dlazdice-kus:not(.qkb-dlazdice-pridat)').length, karet: document.querySelectorAll('.qkb-kusy > .qkb-kus').length }));
+  await siroka.locator('.qkb-dlazdice-kus').first().click();
+  await siroka.waitForTimeout(300);
+  const detail = await siroka.evaluate(() => !!document.querySelector('.qkb-kus-detail .qkb-pocet'));
+  await siroka.screenshot({ path: path.join(SHOTS, 'kabina-dlazdice.png') });
+  await siroka.locator('.qkb-zobrazeni-volba').nth(0).click();
+  await siroka.waitForTimeout(300);
+  say('  co je na modelu jde přepnout na dlaždice (miniatury) a klepnutím upravit kus', dlazd.dlazdic >= 1 && dlazd.karet === 0 && detail, JSON.stringify({ ...dlazd, detail }));
+
   await siroka.screenshot({ path: path.join(SHOTS, 'kabina-vedle-sebe.png') });
   /* Pojmenování: klepnutí na vybrané jméno pod modelem otevře okénko se jménem */
   await siroka.locator('.qkb-vedle-jmeno[aria-pressed="true"]').click();
