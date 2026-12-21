@@ -4,7 +4,7 @@ import {
 } from '../../shared/zkusebna';
 import { ZkExtra, ZkProdukt } from '../../shared/zkusebna';
 import * as store from './store';
-import { extraProKabinu, proKabinu } from './produkty';
+import { extraProKabinu, proKabinu, souvisejiciZFeedu } from './produkty';
 import { kotvyPostavy, orezKapesnickuBody } from './sablony';
 import { doKabiny } from './vykresleni';
 
@@ -285,10 +285,15 @@ export function kabina(
     if (!nazvy?.length) return undefined;
     return nazvy.map(n => { let i = kolekce.indexOf(n); if (i < 0) { kolekce.push(n); i = kolekce.length - 1; } return i; });
   };
+  /* Související z feedu — jen kódy, které kabina zná (výrobky na modelu a doplňky mimo něj) */
+  let sou = new Map<string, string[]>();
+  try { sou = souvisejiciZFeedu(); } catch { sou = new Map(); }
+  const zname = new Set([...data.produkty.map(p => p.kod), ...extra.map(e => e.kod)]);
   data.produkty = data.produkty.map(p => {
     const { kolekce: k, ...zbytek } = p;
     const ko = index(k);
-    return ko ? { ...zbytek, ko } : zbytek;
+    const s = (sou.get(p.kod) ?? []).filter(kod => kod !== p.kod && zname.has(kod)).slice(0, 12);
+    return { ...zbytek, ...(ko ? { ko } : {}), ...(s.length ? { sou: s } : {}) };
   });
   data.extra = extra.map(e => {
     const { kolekce: k, ...zbytek } = e;

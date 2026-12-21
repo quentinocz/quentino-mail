@@ -759,6 +759,16 @@ console.log('\nšablony zboží');
     sablony.vygenerujSablony('dospely-bezny');
   }
 
+  /* Barvy z názvu pro doporučení v kabině: podklad i vzor, delší výraz napřed */
+  {
+    const { barvyZNazvu } = require(path.join(DIST, 'zkusebna/latka.js'));
+    const b1 = barvyZNazvu('Bílý pánský bavlněný motýlek s vínově růžovými kvítky');
+    const b2 = barvyZNazvu('Tmavě modrá kravata se světle modrými puntíky');
+    ok('barvy z názvu: bílá, bordó, růžová; tmavě a světle modrá bez obyčejné modré',
+      JSON.stringify(b1) === JSON.stringify(['#f1ede3', '#5e1f2e', '#e07fa0']) && JSON.stringify(b2) === JSON.stringify(['#1f2d4d', '#8fb3dc']),
+      JSON.stringify([b1, b2]));
+  }
+
   /* Živý náhled bodů (21. 12.): doplňky zvlášť, s body z tahu, nic se neuloží */
   {
     const p0 = store.postava('dospely-bezny');

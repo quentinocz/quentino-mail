@@ -3913,8 +3913,9 @@ for (const okno of OKNA) {
   const vinova = sada.motylek[0] > sada.motylek[1] + 40 && sada.motylek[0] > sada.motylek[2] + 30;
   say('sada kšandy + motýlek: na modelu jsou oba kusy',
     vinova, `motýlek rgb(${sada.motylek.join(', ')})`);
-  say('  v seznamu je sada jednou a ví, co v ní je',
-    sada.radky.filter(one => /Sada/.test(one)).length === 1 && sada.druh.some(one => /sada/.test(one) && /\+/.test(one)),
+  /* Patrik (21. 12.): „popis sady je zbytečný, v názvu je vše" — pod názvem jen cena */
+  say('  v seznamu je sada jednou, pod názvem jen cena (bez „Kšandy + Motýlek (sada)")',
+    sada.radky.filter(one => /Sada/.test(one)).length === 1 && sada.druh.every(one => !/sada|\+/.test(one)) && sada.druh.some(one => /Kč/.test(one)),
     sada.druh.join(' | '));
   say('  spona kšand je kov, ne obarvená látkou',
     Math.abs(sada.spona[0] - 206) < 12 && Math.abs(sada.spona[2] - 214) < 12, `rgb(${sada.spona.join(', ')})`);

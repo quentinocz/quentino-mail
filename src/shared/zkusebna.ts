@@ -850,6 +850,10 @@ export interface ZkProdukt {
   /** Svatební kolekce e-shopu („Smaragdová elegance svatby") — kabina podle nich páruje doplňky mimo model */
   kolekce?: string[];
   ko?: number[];
+  /** Barvy z názvu (podklad i vzor, „#rrggbb") — kabina podle nich radí, co k čemu ladí */
+  barvy?: string[];
+  /** Související produkty z feedu (RELATED_PRODUCTS), jen ty, které kabina zná */
+  sou?: string[];
   /** Jen v okně aplikace (proKabinu s iVyprodane): zrovna není skladem */
   vyprodano?: boolean;
   nazev: string;

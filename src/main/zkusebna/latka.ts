@@ -151,6 +151,28 @@ export function barvaZNazvu(nazev: string, predVzorem = false): [number, number,
   return nej ? hexNaRgb(nej.hex) : null;
 }
 
+/**
+ * Všechny barvy, o kterých název mluví, v pořadí (bez opakování): „Bílý
+ * motýlek s vínově růžovými kvítky" → bílá, bordó, růžová. Pro kabinu
+ * — doporučení „ladí barvou" se řídí i barvou vzoru, ne jen podkladem.
+ * Delší výraz má přednost („tmavě modrá" nezapočítá ještě „modrou").
+ */
+export function barvyZNazvu(nazev: string): string[] {
+  let t = bezDiakritiky(nazev);
+  const nalez: { kde: number; hex: string }[] = [];
+  for (const [re, hex] of BARVY_NAZVU) {
+    const g = new RegExp(re.source, 'g');
+    let m: RegExpExecArray | null;
+    while ((m = g.exec(t))) {
+      nalez.push({ kde: m.index, hex });
+      /* Nalezené slovo se zakryje, ať ho kratší výraz nenajde znovu */
+      t = t.slice(0, m.index) + ' '.repeat(m[0].length) + t.slice(m.index + m[0].length);
+      if (!m[0].length) g.lastIndex += 1;
+    }
+  }
+  return [...new Set(nalez.sort((a, b) => a.kde - b.kde).map(one => one.hex))];
+}
+
 /** Původní výběr barvy z názvu — jen pro srovnání v testech. */
 export function barvaZNazvuPodlePoradi(nazev: string): [number, number, number] | null {
   const t = bezDiakritiky(nazev);

@@ -15,7 +15,7 @@ import {
 import { getField, productParameters } from '../ptrans/xml';
 import { Obraz, nacti, novyObraz, uloz } from './png';
 import { barvaProduktu, prevzorkuj, zmensi } from './pixely';
-import { barvaZNazvu, barvaZNazvuPodlePoradi, kapesnicekVedle, najdiLatku, prumerHex, rgbNaHex } from './latka';
+import { barvaZNazvu, barvaZNazvuPodlePoradi, barvyZNazvu, kapesnicekVedle, najdiLatku, prumerHex, rgbNaHex } from './latka';
 import { kapesnicekZRohu } from './kapesnicek';
 import * as store from './store';
 
@@ -1391,11 +1391,33 @@ export function proKabinu(limit = 400, vcetneKontroly = false, iVyprodane = fals
         ...(dvojice ? { dvojice } : {}),
         ...(vyprodano ? { vyprodano: true } : {}),
         ...(kolekceZKategorii(produkt.categories).length ? { kolekce: kolekceZKategorii(produkt.categories) } : {}),
+        /* Barvy z názvu (podklad i vzor) — kabina podle nich radí, co ladí */
+        ...(() => { const b = barvyZNazvu(produkt.title?.cz ?? ''); return b.length ? { barvy: b } : {}; })(),
         trhy: Object.keys(trhy).length > 0 ? trhy : undefined
       });
       if (out.length >= limit) break;
     }
   }
+  return out;
+}
+
+/**
+ * Související produkty z feedu (RELATED_PRODUCTS), jak je e-shop k výrobku
+ * přiřadil. Kabina je bere jako jeden z důvodů doporučení — jen to, co na
+ * modelu ještě není. Čte se jen kousek surového XML u každého výrobku.
+ */
+export function souvisejiciZFeedu(): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  try {
+    const rows = getDb().prepare(
+      "SELECT code, substr(raw_xml, instr(raw_xml, '<RELATED_PRODUCTS>'), 3000) AS rel FROM ptrans_products WHERE instr(raw_xml, '<RELATED_PRODUCTS>') > 0"
+    ).all() as { code: string; rel: string }[];
+    for (const r of rows) {
+      const blok = /<RELATED_PRODUCTS>([\s\S]*?)<\/RELATED_PRODUCTS>/.exec(r.rel ?? '')?.[1] ?? '';
+      const kody = [...blok.matchAll(/<CODE>([^<]+)<\/CODE>/g)].map(m => m[1].trim()).filter(Boolean);
+      if (kody.length) out.set(r.code, [...new Set(kody)]);
+    }
+  } catch { /* bez tabulky feedu nic */ }
   return out;
 }
 

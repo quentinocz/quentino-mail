@@ -128,7 +128,7 @@ const TEMPLATE = String.raw`
       dotazVice: "Na modelu už je %n. Vyměnit za kusy ze sady „%m“, nebo si nechat i to, co tam je?",
       nechatOba: "Nechat oba", ukazatNovy: "Ukázat nový", zrusit: "Zrušit",
       tip: "Další doplněk přidáte přes ＋ na modelu.", vzhledMenu: "Vzhledy — porovnejte víc kombinací",
-      novyVzhled: "Nový vzhled", vymenenoZa: "Vyměněno za %m.", pridatDalsi: "Přidat další doplněk", vratitNaModel: "Vrátit na model", koupitTaky: "Koupit taky", odlozeneRada: "Nejsou na modelu — vrátíte je jedním klepnutím.", slevaChybi: "Přidejte ještě %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadejte kód", dopravaChybi: "Do dopravy zdarma zbývá %c.", dopravaMate: "Doprava zdarma je vaše", kopirovat: "Kopírovat", kodZkopirovan: "Kód je ve schránce.", emailTlacitko: "Poslat si vzhled e-mailem", emailNadpis: "Pošleme vám vzhled e-mailem", emailText: "Obrázek modelu a odkaz, kterým ho kdykoli otevřete a jedním klepnutím vložíte do košíku.", emailUlozNadpis: "Uložit si vzhled na později?", emailUlozText: "Pošleme vám ho e-mailem — obrázek i odkaz, kterým se k němu kdykoli vrátíte.", emailPole: "Váš e-mail", emailSouhlas: "Souhlasím se zasíláním e-mailů", emailPodminky: "podmínky", emailSouhlasChybi: "Pro zaslání vzhledu potřebujeme váš souhlas.", emailTlacitkoSub: "Obrázek i odkaz, který vzhled vloží do košíku", emailOdeslat: "Poslat", emailOdesilam: "Posílám…", emailZrusit: "Teď ne", emailZavritBez: "Zavřít bez uložení", emailHotovo: "Hotovo — vzhled je na cestě do %e.", emailSpatne: "Zkontrolujte prosím e-mailovou adresu.", emailChyba: "Odeslat se nepovedlo. Zkuste to prosím znovu.", odhlaseno: "Hotovo — připomínky z kabiny vám už nepošleme.", zavritOkno: "Zavřít", slevaBlizko: "Ještě %c a máte %s", slevaSama: "Odečte se v košíku sama.", stejnaLatka: "Ve stejné látce",
+      novyVzhled: "Nový vzhled", vymenenoZa: "Vyměněno za %m.", pridatDalsi: "Přidat další doplněk", vratitNaModel: "Vrátit na model", koupitTaky: "Koupit taky", odlozeneRada: "Nejsou na modelu — vrátíte je jedním klepnutím.", slevaChybi: "Přidejte ještě %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadejte kód", dopravaChybi: "Do dopravy zdarma zbývá %c.", dopravaMate: "Doprava zdarma je vaše", kopirovat: "Kopírovat", kodZkopirovan: "Kód je ve schránce.", emailTlacitko: "Poslat si vzhled e-mailem", emailNadpis: "Pošleme vám vzhled e-mailem", emailText: "Obrázek modelu a odkaz, kterým ho kdykoli otevřete a jedním klepnutím vložíte do košíku.", emailUlozNadpis: "Uložit si vzhled na později?", emailUlozText: "Pošleme vám ho e-mailem — obrázek i odkaz, kterým se k němu kdykoli vrátíte.", emailPole: "Váš e-mail", emailSouhlas: "Souhlasím se zasíláním e-mailů", emailPodminky: "podmínky", emailSouhlasChybi: "Pro zaslání vzhledu potřebujeme váš souhlas.", emailTlacitkoSub: "Obrázek i odkaz, který vzhled vloží do košíku", emailOdeslat: "Poslat", emailOdesilam: "Posílám…", emailZrusit: "Teď ne", emailZavritBez: "Zavřít bez uložení", emailHotovo: "Hotovo — vzhled je na cestě do %e.", emailSpatne: "Zkontrolujte prosím e-mailovou adresu.", emailChyba: "Odeslat se nepovedlo. Zkuste to prosím znovu.", odhlaseno: "Hotovo — připomínky z kabiny vám už nepošleme.", zavritOkno: "Zavřít", slevaBlizko: "Ještě %c a máte %s", slevaSama: "Odečte se v košíku sama.", stejnaLatka: "Ve stejné látce", duvodBarva: "Ladí barvou", duvodSet: "Celý set", duvodKlasika: "Klasika",
       vekNovy: "Pro nový model jsme založili nový vzhled, ten původní zůstal.", vekLatka: "%n je tu ve stejné látce v jeho velikosti.", prepnutoKojenec: "Přepnul jsem model na miminko.", novyVzhledKojenec: "Kousek pro miminko jsme dali na nový vzhled s modelem miminka.", dopravaZbyva: "Ještě %c a máte dopravu zdarma", veStejneLatce: "ve stejné látce", vekNeni: "%n pro tenhle model v nabídce nemáme.", vekBez: "%n se na tenhle model nehodí — vyberte jiný.",
       extraNadpis: "Dokončete vzhled", extraPopis: "Na modelu je neuvidíte, ale k outfitu patří.", extraNavic: "Navíc k vzhledu", extraPridano: "%n — přidáno k vzhledu.",
       extraManzetove: "Manžetové knoflíčky", extraStuha: "Stuha pro ni", extraKlopa: "Do klopy", extraPonozky: "Ponožky",
@@ -197,7 +197,7 @@ const TEMPLATE = String.raw`
       dotazVice: "Na modeli už je %n. Vymeniť za kusy zo sady „%m“, alebo si nechať aj to, čo tam je?",
       nechatOba: "Nechať oba", ukazatNovy: "Ukázať nový", zrusit: "Zrušiť",
       tip: "Ďalší doplnok pridáte cez ＋ na modeli.", vzhledMenu: "Vzhľady — porovnajte viac kombinácií",
-      novyVzhled: "Nový vzhľad", vymenenoZa: "Vymenené za %m.", pridatDalsi: "Pridať ďalší doplnok", vratitNaModel: "Vrátiť na model", koupitTaky: "Kúpiť tiež", odlozeneRada: "Nie sú na modeli — vrátite ich jedným ťuknutím.", slevaChybi: "Pridajte ešte %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadajte kód", dopravaChybi: "Do dopravy zadarmo zostáva %c.", dopravaMate: "Doprava zadarmo je vaša.", kopirovat: "Kopírovať", kodZkopirovan: "Kód je v schránke.", emailTlacitko: "Poslať si vzhľad e-mailom", emailNadpis: "Pošleme vám vzhľad e-mailom", emailText: "Obrázok modelu a odkaz, ktorým ho kedykoľvek otvoríte a jedným ťuknutím vložíte do košíka.", emailUlozNadpis: "Uložiť si vzhľad na neskôr?", emailUlozText: "Pošleme vám ho e-mailom — obrázok aj odkaz, ktorým sa k nemu kedykoľvek vrátite.", emailPole: "Váš e-mail", emailSouhlas: "Súhlasím so zasielaním e-mailov", emailPodminky: "podmienky", emailSouhlasChybi: "Na zaslanie vzhľadu potrebujeme váš súhlas.", emailTlacitkoSub: "Obrázok aj odkaz, ktorý vzhľad vloží do košíka", emailOdeslat: "Poslať", emailOdesilam: "Posielam…", emailZrusit: "Teraz nie", emailZavritBez: "Zavrieť bez uloženia", emailHotovo: "Hotovo — vzhľad je na ceste do %e.", emailSpatne: "Skontrolujte prosím e-mailovú adresu.", emailChyba: "Odoslať sa nepodarilo. Skúste to prosím znova.", odhlaseno: "Hotovo — pripomienky z kabínky vám už nepošleme.", zavritOkno: "Zavrieť", slevaBlizko: "Ešte %c a máte %s", slevaSama: "Odpočíta sa v košíku sama.", stejnaLatka: "V rovnakej látke",
+      novyVzhled: "Nový vzhľad", vymenenoZa: "Vymenené za %m.", pridatDalsi: "Pridať ďalší doplnok", vratitNaModel: "Vrátiť na model", koupitTaky: "Kúpiť tiež", odlozeneRada: "Nie sú na modeli — vrátite ich jedným ťuknutím.", slevaChybi: "Pridajte ešte %n a máte %s.", slevaMate: "Máte %s.", slevaKod: "V košíku zadajte kód", dopravaChybi: "Do dopravy zadarmo zostáva %c.", dopravaMate: "Doprava zadarmo je vaša.", kopirovat: "Kopírovať", kodZkopirovan: "Kód je v schránke.", emailTlacitko: "Poslať si vzhľad e-mailom", emailNadpis: "Pošleme vám vzhľad e-mailom", emailText: "Obrázok modelu a odkaz, ktorým ho kedykoľvek otvoríte a jedným ťuknutím vložíte do košíka.", emailUlozNadpis: "Uložiť si vzhľad na neskôr?", emailUlozText: "Pošleme vám ho e-mailom — obrázok aj odkaz, ktorým sa k nemu kedykoľvek vrátite.", emailPole: "Váš e-mail", emailSouhlas: "Súhlasím so zasielaním e-mailov", emailPodminky: "podmienky", emailSouhlasChybi: "Na zaslanie vzhľadu potrebujeme váš súhlas.", emailTlacitkoSub: "Obrázok aj odkaz, ktorý vzhľad vloží do košíka", emailOdeslat: "Poslať", emailOdesilam: "Posielam…", emailZrusit: "Teraz nie", emailZavritBez: "Zavrieť bez uloženia", emailHotovo: "Hotovo — vzhľad je na ceste do %e.", emailSpatne: "Skontrolujte prosím e-mailovú adresu.", emailChyba: "Odoslať sa nepodarilo. Skúste to prosím znova.", odhlaseno: "Hotovo — pripomienky z kabínky vám už nepošleme.", zavritOkno: "Zavrieť", slevaBlizko: "Ešte %c a máte %s", slevaSama: "Odpočíta sa v košíku sama.", stejnaLatka: "V rovnakej látke", duvodBarva: "Ladí farbou", duvodSet: "Celý set", duvodKlasika: "Klasika",
       vekNovy: "Pre nový model sme založili nový vzhľad, ten pôvodný zostal.", vekLatka: "%n je tu v rovnakej látke v jeho veľkosti.", prepnutoKojenec: "Prepol som model na bábätko.", novyVzhledKojenec: "Kúsok pre bábätko sme dali na nový vzhľad s modelom bábätka.", dopravaZbyva: "Ešte %c a máte dopravu zadarmo", veStejneLatce: "v rovnakej látke", vekNeni: "%n pre tento model v ponuke nemáme.", vekBez: "%n sa na tento model nehodí — vyberte iný.",
       extraNadpis: "Dokončite vzhľad", extraPopis: "Na modeli ich neuvidíte, ale k outfitu patria.", extraNavic: "Navyše k vzhľadu", extraPridano: "%n — pridané k vzhľadu.",
       extraManzetove: "Manžetové gombíky", extraStuha: "Stuha pre ňu", extraKlopa: "Do klopy", extraPonozky: "Ponožky",
@@ -266,7 +266,7 @@ const TEMPLATE = String.raw`
       dotazVice: "The model already wears %n. Swap for the pieces of the set “%m”, or keep what is there too?",
       nechatOba: "Keep both", ukazatNovy: "Show the new one", zrusit: "Cancel",
       tip: "Add another accessory with ＋ on the model.", vzhledMenu: "Looks — compare more combinations",
-      novyVzhled: "New look", vymenenoZa: "Swapped for %m.", pridatDalsi: "Add another accessory", vratitNaModel: "Back on the model", koupitTaky: "Buy too", odlozeneRada: "Not on the model — one tap puts them back.", slevaChybi: "Add %n and get %s.", slevaMate: "You've got %s.", slevaKod: "Enter this code in your cart", dopravaChybi: "%c away from free shipping.", dopravaMate: "Free shipping is yours.", kopirovat: "Copy", kodZkopirovan: "Code copied.", emailTlacitko: "Email me this look", emailNadpis: "We'll email you the look", emailText: "A picture of the model and a link that opens it any time — one tap puts it in your cart.", emailUlozNadpis: "Save this look for later?", emailUlozText: "We'll email it to you — a picture and a link to come back to it any time.", emailPole: "Your email", emailSouhlas: "I agree to receive emails", emailPodminky: "terms", emailSouhlasChybi: "We need your consent to send the look.", emailTlacitkoSub: "A picture and a link that puts the look in your cart", emailOdeslat: "Send", emailOdesilam: "Sending…", emailZrusit: "Not now", emailZavritBez: "Close without saving", emailHotovo: "Done — the look is on its way to %e.", emailSpatne: "Please check the email address.", emailChyba: "Sending failed. Please try again.", odhlaseno: "Done — no more reminders from the fitting room.", zavritOkno: "Close", slevaBlizko: "%c more and you get %s", slevaSama: "Applied in your cart automatically.", stejnaLatka: "Same fabric",
+      novyVzhled: "New look", vymenenoZa: "Swapped for %m.", pridatDalsi: "Add another accessory", vratitNaModel: "Back on the model", koupitTaky: "Buy too", odlozeneRada: "Not on the model — one tap puts them back.", slevaChybi: "Add %n and get %s.", slevaMate: "You've got %s.", slevaKod: "Enter this code in your cart", dopravaChybi: "%c away from free shipping.", dopravaMate: "Free shipping is yours.", kopirovat: "Copy", kodZkopirovan: "Code copied.", emailTlacitko: "Email me this look", emailNadpis: "We'll email you the look", emailText: "A picture of the model and a link that opens it any time — one tap puts it in your cart.", emailUlozNadpis: "Save this look for later?", emailUlozText: "We'll email it to you — a picture and a link to come back to it any time.", emailPole: "Your email", emailSouhlas: "I agree to receive emails", emailPodminky: "terms", emailSouhlasChybi: "We need your consent to send the look.", emailTlacitkoSub: "A picture and a link that puts the look in your cart", emailOdeslat: "Send", emailOdesilam: "Sending…", emailZrusit: "Not now", emailZavritBez: "Close without saving", emailHotovo: "Done — the look is on its way to %e.", emailSpatne: "Please check the email address.", emailChyba: "Sending failed. Please try again.", odhlaseno: "Done — no more reminders from the fitting room.", zavritOkno: "Close", slevaBlizko: "%c more and you get %s", slevaSama: "Applied in your cart automatically.", stejnaLatka: "Same fabric", duvodBarva: "Matching colour", duvodSet: "Full set", duvodKlasika: "Classic",
       vekNovy: "We started a new look for this model and kept the original one.", vekLatka: "%n is here in the same fabric, in his size.", prepnutoKojenec: "Switched the model to a baby.", novyVzhledKojenec: "We put the baby piece on a new look with a baby model.", dopravaZbyva: "%c more for free shipping", veStejneLatce: "in the same fabric", vekNeni: "%n: not available for this model.", vekBez: "%n does not suit this model — please pick another.",
       extraNadpis: "Finish the look", extraPopis: "Not visible on the model, but part of the outfit.", extraNavic: "Extras for this look", extraPridano: "%n — added to the look.",
       extraManzetove: "Cufflinks", extraStuha: "Ribbon for her", extraKlopa: "Lapel", extraPonozky: "Socks",
@@ -352,13 +352,6 @@ const TEMPLATE = String.raw`
     if (!x || !y) return 1;
     var d = Math.sqrt((x.r - y.r) * (x.r - y.r) + (x.g - y.g) * (x.g - y.g) + (x.b - y.b) * (x.b - y.b));
     return Math.min(1, d / 441.67);
-  }
-
-  function ztmav(hex, dil) {
-    var rgb = naHex(hex);
-    if (!rgb) return hex;
-    var k = Math.max(0, 1 - dil);
-    return zHex(rgb.r * k, rgb.g * k, rgb.b * k);
   }
 
   function bezDiakritiky(text) {
@@ -633,12 +626,6 @@ const TEMPLATE = String.raw`
     var preklad = t(typ);
     if (preklad !== typ) return preklad;
     return d ? d.nazev : typ;
-  }
-
-  function maProdukty(typ) {
-    var vse = vsechny();
-    for (var i = 0; i < vse.length; i++) if (vse[i].typ === typ) return true;
-    return false;
   }
 
   /* --------------------------------------------------------- vzhledy */
@@ -1468,11 +1455,6 @@ const TEMPLATE = String.raw`
     return out;
   }
 
-  function nejblizsi(typ, hex, varianta, vek) {
-    var n = produktyKVrstve(typ, hex, varianta, vek);
-    return n[0] || null;
-  }
-
   /*
    * Látka výrobku podle kódu. Quentino značí kolekci látky koncem kódu:
    * PMBA06 (motýlek), PKBA06 (kravata), PKSBA06 (kapesníček), DMBA06
@@ -1607,97 +1589,209 @@ const TEMPLATE = String.raw`
     return nej;
   }
 
+  /* ------------------------------------------------------ doporučení */
+
   /*
-   * Co ke vzhledu dokoupit: jen druhy, které na modelu chybí (doplňuje
-   * se, nic se nevyměňuje), jen pro tenhle věk a jen to, co jde na model
-   * ukázat. Nahoře kusy ve stejné látce, pak rada poradce, pak barevně
-   * nejbližší.
+   * Co ke vzhledu doporučit („Hodí se k tomu", doplněk v patě).
+   *
+   * Patrik (21. 12.): „podle čeho to uvažuje? Mělo by to nabízet doplňky,
+   * které ještě nejsou na modelu, v dané barvě nebo v barvách, které se
+   * k sobě hodí — podle pravidel stylingu i etikety… využít i související
+   * produkty z feedu… například k motýlku kšandy, případně celé sety
+   * v podobných odstínech". Dřív se nabízely i náhrady toho, co na modelu
+   * už je (druhá kravata, jiný motýlek), a pořadí bylo skoro náhodné.
+   *
+   * Teď jen druhy, které na modelu chybí — nic se nevyměňuje (výjimka:
+   * celý set v podobném odstínu, označený). Body za:
+   *  - stejnou látku (kapesníček k motýlku z téže látky),
+   *  - souvislost, kterou k výrobku na modelu určil e-shop (feed),
+   *  - barvu: tón v tónu, příbuzný odstín, klasický doprovod tmavé barvy,
+   *    neutrální (bílá, šedá, černá); barvy, které se perou, ubírají,
+   *  - to, co obleku chybí nejvíc: k motýlku kšandy, ke kšandám motýlek,
+   *    k saku kapesníček (bílý je klasika podle etikety vždy).
+   * Výsledek je pestrý: nejlepší kus z každého druhu napřed.
    */
-  function doplnkyKeVzhledu(v) {
-    var postava = postavaPro(v);
-    var naModelu = [];
+  function hslZHex(hex) {
+    var c = naHex(hex);
+    if (!c) return null;
+    var r = c.r / 255, g = c.g / 255, b = c.b / 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var l = (max + min) / 2, s = 0, h = 0, d = max - min;
+    if (d > 0.0001) {
+      s = d / (1 - Math.abs(2 * l - 1) || 1);
+      if (max === r) h = ((g - b) / d) % 6; else if (max === g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return { h: h, s: Math.min(1, s), l: l };
+  }
+  function neutralni(x) { return !x || x.s < 0.16 || x.l > 0.88 || x.l < 0.12; }
+  /** Barvy výrobku: změřená z fotky napřed, pak barvy z názvu (podklad i vzor). */
+  function barvyProduktu(p) {
+    var out = [];
+    if (p && p.hex) out.push(p.hex);
+    var b = (p && p.barvy) || [];
+    for (var i = 0; i < b.length; i++) if (out.indexOf(b[i]) < 0) out.push(b[i]);
+    return out;
+  }
+  /** Jak spolu dvě barvy ladí: 3 tón v tónu, 2 příbuzné, 1 neutrální nebo klasický doprovod, −2 se perou. */
+  function ladeni(a, b) {
+    var x = hslZHex(a), y = hslZHex(b);
+    if (!x || !y) return 0;
+    if (neutralni(x) || neutralni(y)) return 1;
+    var dh = Math.abs(x.h - y.h);
+    if (dh > 180) dh = 360 - dh;
+    if (dh < 18) return Math.abs(x.l - y.l) < 0.35 ? 3 : 2;
+    if (dh < 42) return 2;
+    /* Doplňková dvojice (námořní modrá a bordó, modrá a hnědá) — když je jedna strana tmavá nebo tlumená */
+    if (dh > 140) return (x.l < 0.35 || y.l < 0.35 || x.s < 0.35 || y.s < 0.35) ? 1 : 0;
+    if (dh > 70 && x.s > 0.35 && y.s > 0.35 && x.l > 0.25 && y.l > 0.25 && x.l < 0.8 && y.l < 0.8) return -2;
+    return 0;
+  }
+  /** Ladění kandidáta s tím, co je na modelu: nejlepší shoda podkladu, malý bonus za barvu vzoru, srážka ubírá. */
+  function ladeniKusu(p, vse, hlavni) {
+    var pb = barvyProduktu(p);
+    if (!pb.length || !vse.length) return 0;
+    var nej = -9;
+    for (var i = 0; i < vse.length; i++) nej = Math.max(nej, ladeni(pb[0], vse[i]));
+    var vzor = 0;
+    for (var a = 1; a < pb.length && !vzor; a++) for (var b = 0; b < vse.length; b++) if (ladeni(pb[a], vse[b]) >= 3) { vzor = 0.5; break; }
+    var nejhur = 9;
+    for (var h = 0; h < hlavni.length; h++) nejhur = Math.min(nejhur, ladeni(pb[0], hlavni[h]));
+    return nej + vzor + (nejhur <= -2 ? -1.5 : 0);
+  }
+  function slotKusu(typ, varianta) {
+    return typ === "kravata" ? rodina(typ, varianta) : typ;
+  }
+
+  /** Co je na modelu: výrobky, kusy k porovnání látky, barvy a co k nim přiřadil e-shop. */
+  function kontextModelu(v) {
+    var naModelu = naModeluProdukty(v);
     var obsazene = {};
+    var porovnat = naModelu.slice();
+    var barvyModelu = [];
+    var hlavniBarvy = [];
+    var pridejBarvu = function (seznam, hex) { if (hex && seznam.indexOf(hex) < 0) seznam.push(hex); };
     for (var typ in v.kusy) {
       if (!Object.prototype.hasOwnProperty.call(v.kusy, typ)) continue;
       var d = defVrstvy(typ);
-      if (!d || !d.zbozi || !v.kusy[typ] || !v.kusy[typ].produkt) continue;
+      var kus = v.kusy[typ];
+      if (!d || !d.zbozi || !kus || !kus.produkt) continue;
       obsazene[typ] = 1;
-      var pm = produkt(String(v.kusy[typ].produkt).split("~")[0]);
-      if (pm) naModelu.push(pm);
+      var pk = zboziProVek(produkt(kus.produkt), v.vek);
+      /*
+       * Kus sady (motýlek ze setu s kšandami) má vlastní látku, ale název
+       * patří celé sadě („Bordó set…"). Porovná se proto jen kódem látky
+       * a barvou toho kusu — kapesníček k bílému motýlku setu BA03 je pak
+       * „ve stejné látce", i když se sada jmenuje bordó.
+       */
+      if (pk && (pk.sada || (pk.casti && pk.casti.length) || pk.dvojice)) porovnat.push({ kod: String(kus.produkt), nazev: "", hex: pk.hex });
+      if (pk) {
+        pridejBarvu(hlavniBarvy, pk.hex);
+        var bp = barvyProduktu(pk);
+        for (var ib = 0; ib < bp.length; ib++) pridejBarvu(barvyModelu, bp[ib]);
+      }
     }
-    var rady = poradce(v);
-    var radi = {};
-    for (var r = 0; r < rady.length; r++) radi[rady[r].produkt] = 1;
-    var sako = sakoNaModelu(v);
+    for (var n0 = 0; n0 < naModelu.length; n0++) {
+      var bn = barvyProduktu(naModelu[n0]);
+      for (var ib2 = 0; ib2 < bn.length; ib2++) pridejBarvu(barvyModelu, bn[ib2]);
+    }
+    /* Co k výrobkům na modelu přiřadil e-shop (feed) a co je pod produktem na stránce */
+    var souvisi = {};
+    for (var s0 = 0; s0 < naModelu.length; s0++) {
+      var sou = naModelu[s0].sou || [];
+      for (var s1 = 0; s1 < sou.length; s1++) souvisi[sou[s1]] = 1;
+    }
+    for (var s2 = 0; s2 < SOUVISEJICI.length; s2++) {
+      var ps = najdiProdukt(SOUVISEJICI[s2]);
+      if (ps) souvisi[ps.kod] = 1;
+    }
+    return { naModelu: naModelu, obsazene: obsazene, porovnat: porovnat, barvy: barvyModelu, hlavni: hlavniBarvy, souvisi: souvisi };
+  }
+
+  /** Všichni kandidáti s body, od nejlepšího (bez omezení počtu). */
+  function kandidatiKeVzhledu(v) {
+    var postava = postavaPro(v);
+    var kx = kontextModelu(v);
+    var naModelu = kx.naModelu;
+    if (!naModelu.length) return [];
+    var obsazene = kx.obsazene, porovnat = kx.porovnat, barvyModelu = kx.barvy, hlavniBarvy = kx.hlavni, souvisi = kx.souvisi;
+    var krk = v.kusy.kravata && v.kusy.kravata.produkt ? slotKusu("kravata", v.kusy.kravata.varianta) : "";
+    var maSako = !!(v.kusy.sako && postava && (vrstvaPro(postava.id, "sako", v.kusy.sako.varianta) || zalozniVrstva(postava.id, "sako")));
+    var oblek = v.kusy.sako ? v.kusy.sako.hex : "";
     var out = [];
     var vse = vsechny();
     for (var i = 0; i < vse.length; i++) {
       var p = vse[i];
-      if (obsazene[p.typ] || p.skladem === false || !hodiSeVek(p, v.vek)) continue;
-      if (p.typ === "kapesnicek" && !sako) continue;
-      var casti = p.casti || [];
-      var koliduje = false;
-      for (var c = 0; c < casti.length; c++) if (obsazene[casti[c].typ]) koliduje = true;
-      if (koliduje) continue;
-      if (postava && !vrstvaPro(postava.id, p.typ, zboziProVek(p, v.vek).varianta)) continue;
+      if (p.skladem === false || p.dvojice || !hodiSeVek(p, v.vek) || naModelu.indexOf(p) >= 0) continue;
+      var typy = [p.typ];
+      for (var c = 0; c < (p.casti || []).length; c++) typy.push(p.casti[c].typ);
+      var nove = 0;
+      for (var ty = 0; ty < typy.length; ty++) if (!obsazene[typy[ty]]) nove += 1;
+      /* Druh, který na modelu už je, by kus vyměnil — to se tu nenabízí */
+      if (!nove) continue;
+      var set = typy.length > 1;
+      if (!set && obsazene[p.typ]) continue;
+      if (typy.indexOf("kapesnicek") >= 0 && !maSako) continue;
+      var pv = zboziProVek(p, v.vek);
+      if (postava && !vrstvaPro(postava.id, p.typ, pv.varianta)) continue;
+      var slot = set ? "set" : slotKusu(p.typ, pv.varianta);
+      var skore = 0;
+      var duvod = "";
       var latka = false;
-      var blizko = 1;
-      for (var n = 0; n < naModelu.length; n++) {
-        if (stejnaLatka(naModelu[n], p)) latka = true;
-        blizko = Math.min(blizko, rozdilBarev(naModelu[n].hex, p.hex));
+      for (var n = 0; n < porovnat.length; n++) if (stejnaLatka(porovnat[n], p)) latka = true;
+      if (latka) { skore += 6; duvod = "latka"; }
+      if (souvisi[p.kod]) skore += 2.5;
+      var lad = ladeniKusu(p, barvyModelu, hlavniBarvy);
+      skore += lad;
+      if (!duvod && lad >= 3) duvod = "barva";
+      if (set) {
+        /* Celý set jen v podobném odstínu (nebo z téže látky) — vymění, co na modelu je */
+        if (!latka && lad < 2.5) continue;
+        skore -= 1;
+        duvod = "set";
+      } else if (slot === "ksandy") {
+        skore += krk === "motylek" ? 2 : krk === "kravata" ? 1 : krk ? 0.3 : 1;
+      } else if (slot === "motylek") {
+        skore += obsazene.ksandy ? 2 : 1.2;
+      } else if (slot === "kravata") {
+        skore += obsazene.ksandy ? 0.8 : 1.2;
+      } else if (slot === "regata") {
+        skore += 0.2;
+      } else if (slot === "kapesnicek") {
+        skore += sakoVidi(v) ? 1.6 : 1;
+        /* Bílý kapesníček je podle etikety vždy v pořádku */
+        var hk = hslZHex(p.hex);
+        if (hk && hk.l > 0.86 && hk.s < 0.3) { skore += 1; if (!duvod) duvod = "klasika"; }
       }
-      out.push({ produkt: p, latka: latka, vaha: (latka ? 3 : 0) + (radi[p.kod] ? 2 : 0) + (1 - blizko) });
+      /* Kravata v barvě saka v něm zmizí */
+      if ((slot === "kravata" || slot === "motylek") && oblek && sakoVidi(v) && rozdilBarev(p.hex, oblek) < 0.08) skore -= 1;
+      if (skore < 1.5) continue;
+      out.push({ produkt: p, skore: skore, latka: latka, duvod: duvod, slot: slot, set: set });
     }
-    out.sort(function (a, b) { return b.vaha - a.vaha; });
+    out.sort(function (a, b) { return (b.skore - a.skore) || (a.produkt.cenaCislo - b.produkt.cenaCislo); });
     return out;
   }
 
-  /**
-   * Co doporučit k tomu, co už na modelu je.
-   *
-   * Každé doporučení musí mít **proč**. Náhodné „tohle se taky kupuje"
-   * se v obleku pozná: k námořnickému saku to doporučí hnědý pásek a
-   * zákazník přestane radám věřit.
-   */
-  function poradce(v) {
-    var rady = [];
-    var sako = v.kusy.sako;
-    var kosile = v.kusy.kosile;
-    var kravata = v.kusy.kravata;
+  /** „Hodí se k tomu": pestře — nejlepší kus z každého druhu napřed, setů nejvýš dva. */
+  function doporuceni(v, kolik) {
+    var vse = kandidatiKeVzhledu(v);
+    var pocty = {};
+    var prvni = [];
+    var dalsi = [];
+    for (var i = 0; i < vse.length; i++) {
+      var k = vse[i];
+      var n = pocty[k.slot] = (pocty[k.slot] || 0) + 1;
+      if (n === 1) prvni.push(k);
+      else if (n <= (k.slot === "set" ? 2 : 4)) dalsi.push(k);
+    }
+    return prvni.concat(dalsi).slice(0, kolik || 12);
+  }
 
-    if (!kravata && (sako || v.kusy.vesta) && maProdukty("kravata")) {
-      var podklad = sako ? sako.hex : v.kusy.vesta.hex;
-      var kus = nejblizsi("kravata", ztmav(podklad, 0.18), "", v.vek);
-      if (kus) rady.push({ typ: "kravata", produkt: kus.kod, druh: "chybi" });
-    }
-    if (!v.kusy.kapesnicek && sako && sakoVidi(v) && maProdukty("kapesnicek")) {
-      var kap = kravata && kravata.produkt ? produkt(kravata.produkt) : null;
-      var kapesnicek = nejblizsi("kapesnicek", kap ? kap.hex : (kosile ? kosile.hex : ""), "", v.vek);
-      if (kapesnicek) rady.push({ typ: "kapesnicek", produkt: kapesnicek.kod, druh: "ladi" });
-    }
-    if (!v.kusy.pasek && !v.kusy.ksandy && maProdukty("pasek") && v.kusy.boty) {
-      var pasek = nejblizsi("pasek", v.kusy.boty.hex, "", v.vek);
-      if (pasek) rady.push({ typ: "pasek", produkt: pasek.kod, druh: "ladi" });
-    }
-    /* Doplněk, který na podkladu splyne, je vyhozená koupě */
-    var poradi = katalog().poradi || [];
-    for (var i = 0; i < poradi.length; i++) {
-      var typ = poradi[i];
-      var def = defVrstvy(typ);
-      if (!def || !def.zbozi) continue;
-      var naModelu = v.kusy[typ];
-      if (!naModelu || !naModelu.produkt) continue;
-      var pod = typ === "kapesnicek" ? (sako ? sako.hex : "") : (kosile ? kosile.hex : "");
-      if (!pod) continue;
-      if (rozdilBarev(naModelu.hex, pod) > 0.14) continue;
-      var jiny = null;
-      var nabidka = produktyKVrstve(typ, "", naModelu.varianta, v.vek);
-      for (var j = 0; j < nabidka.length; j++) {
-        if (rozdilBarev(nabidka[j].hex, pod) > 0.3) { jiny = nabidka[j]; break; }
-      }
-      if (jiny) rady.push({ typ: typ, produkt: jiny.kod, druh: "splyva" });
-    }
-    return rady;
+  /** Kandidáti pro doplněk v patě (bez setů — ty kus vymění). */
+  function doplnkyKeVzhledu(v) {
+    return kandidatiKeVzhledu(v).filter(function (k) { return !k.set; })
+      .map(function (k) { return { produkt: k.produkt, latka: k.latka, vaha: k.skore }; });
   }
 
   /* ------------------------------------------------------- velikosti */
@@ -2253,15 +2347,17 @@ const TEMPLATE = String.raw`
     + ".qkb-prouzek i{display:block;height:100%;border-radius:9px;background:#18181b;transition:width .35s ease}"
     + ".qkb-kod{flex:0 0 auto;padding:5px 10px;border:1px dashed #16a34a;border-radius:8px;background:#f0fdf4;color:#166534;"
     + "font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.02em;cursor:pointer}"
-    + ".qkb-poslat-email{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:11px 14px;border:1px solid #e4e4e7;"
-    + "border-radius:12px;background:#f4f4f5;color:#18181b;font:inherit;text-align:left;cursor:pointer}"
-    + ".qkb-poslat-email:hover{background:#ececef;border-color:#d4d4d8}"
-    + ".qkb-poslat-ikona{flex:0 0 auto;width:40px;height:40px;border-radius:999px;background:#fff;color:#18181b;display:inline-flex;"
-    + "align-items:center;justify-content:center;box-shadow:0 0 0 1px rgba(24,24,27,.08),0 2px 6px rgba(24,24,27,.08)}"
+    + ".qkb-poslat-email{display:inline-flex;align-items:center;gap:8px;margin:4px 0 0;padding:5px 12px 5px 5px;border:0;border-radius:999px;"
+    + "background:transparent;color:#3f3f46;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}"
+    + ".qkb-poslat-email:hover{background:#f4f4f5;color:#18181b}"
+    + ".qkb-poslat-ikona{flex:0 0 auto;width:28px;height:28px;border-radius:999px;background:#f4f4f5;color:#18181b;display:inline-flex;"
+    + "align-items:center;justify-content:center}"
     + ".qkb-poslat-ikona svg{display:block}"
-    + ".qkb-poslat-text{display:flex;flex-direction:column;gap:2px;min-width:0}"
-    + ".qkb-poslat-text b{font-size:14.5px;font-weight:650}"
-    + ".qkb-poslat-text span{font-size:12.5px;color:#52525b}"
+    + ".qkb-poslat-text{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    /* Karta kusu na počítači: název a koš nahoře, cena vlevo a ovládání vpravo na jednom řádku */
+    + "@media (min-width:900px){.qkb-kus-telo{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:center}"
+    + ".qkb-kus-hlava{grid-column:1/-1}.qkb-kus-telo>.qkb-kus-cena{grid-column:1;grid-row:2;margin-top:0}"
+    + ".qkb-kus-telo>.qkb-kus-radek{grid-column:2;grid-row:2;margin-top:2px}.qkb-kus-telo>.qkb-rada{grid-column:1/-1}}"
     + ".qkb-email form{display:flex;flex-direction:column;gap:10px}"
     + ".qkb-email-pole{width:100%;box-sizing:border-box;min-height:48px;padding:12px 14px;border:1px solid #d4d4d8;border-radius:12px;font:inherit;font-size:16px}"
     + ".qkb-email-pole:focus{outline:2px solid #18181b;outline-offset:1px}"
@@ -2356,6 +2452,8 @@ const TEMPLATE = String.raw`
     + ".qkb-doplnek:hover .qkb-doplnek-plus{background:#18181b;color:#fff}"
     + ".qkb-odchod .qkb-doplnek{background:#fff}"
     + ".qkb-stitek-latka{left:auto;right:12px;background:#166534}"
+    + ".qkb-karta-duvod{display:block;margin:6px 0 -2px;font-size:11px;font-weight:700;line-height:1.3;color:#52525b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    + ".qkb-karta[data-duvod='latka'] .qkb-karta-duvod{color:#166534}.qkb-karta[data-duvod='set'] .qkb-karta-duvod{color:#1e3a8a}"
     + ".qkb-napoveda{position:absolute;z-index:60;box-sizing:border-box;padding:10px 30px 10px 12px;border-radius:12px;background:#18181b;"
     + "color:#fff;font-size:13px;line-height:1.4;box-shadow:0 10px 30px rgba(0,0,0,.25);pointer-events:none}"
     + ".qkb-napoveda::before{content:'';position:absolute;left:var(--sipka,20px);top:-6px;width:12px;height:12px;background:#18181b;transform:rotate(45deg);border-radius:2px}"
@@ -2516,8 +2614,6 @@ const TEMPLATE = String.raw`
     + ".qkb-scena[data-sbaleno]{cursor:zoom-in}"
     + ".qkb-detail-latka{margin:-2px 0 8px;font-size:12.5px;color:#166534}"
     /* Vzhled e-mailem na telefonu v jednom řádku — model a nabídka mají přednost */
-    + "@media (max-width:719px){.qkb-poslat-email{padding:7px 12px;gap:10px}.qkb-poslat-ikona{width:32px;height:32px}"
-    + ".qkb-poslat-text span{display:none}.qkb-poslat-text b{font-size:14px}}"
     + ".qkb-jinde-nadpis{grid-column:1 / -1;margin:10px 0 0;padding-top:10px;border-top:1px solid #ececef;font-size:12.5px;font-weight:600;color:#52525b}";
 
   /* ----------------------------------------------------------- okno */
@@ -3470,13 +3566,11 @@ const TEMPLATE = String.raw`
     pryc.setAttribute("title", t("odebrat"));
     prvni.appendChild(pryc);
     telo.appendChild(prvni);
-    /* „Motýlek" místo „Kravata nebo motýlek" */
-    var druh = nazevDruhu(typ, kus);
-    if (p && p.casti && p.casti.length) {
-      for (var ic = 0; ic < p.casti.length; ic++) druh += " + " + nazevVrstvy(p.casti[ic].typ);
-      druh += " (" + t("sada") + ")";
-    }
-    telo.appendChild(el("div", "qkb-sub", druh + (p ? " · " + p.cena : "")));
+    /*
+     * Jen cena — druh („Kšandy + Motýlek (sada)") říká název sám
+     * (Patrik, 21. 12.: „popis sady je v celku zbytečný").
+     */
+    telo.appendChild(el("div", "qkb-sub qkb-kus-cena", p ? p.cena : nazevDruhu(typ, kus)));
 
     var ovladani = el("div", "qkb-kus-radek");
     var krok = el("div", "qkb-pocet");
@@ -3700,17 +3794,16 @@ const TEMPLATE = String.raw`
 
     /* Hlavní cesta k dalšímu doplňku: jedno velké tlačítko (na mobilu otevře výběr); v dlaždicích je to dlaždice ＋ */
     if (!dlazdice) blok.appendChild(tlac("qkb-pridat", "＋ " + t(naModelu.length ? "pridatDalsi" : "pridatDoplnek"), function () { otevriVyber(""); }));
+    /* E-mail jako nenápadný odkaz s ikonou — dřív velká šedá karta přes celou šířku (Patrik, 21. 12.) */
     if (emailZapnuty() && naModelu.length) {
       var posl = tlac("qkb-poslat-email", null, function () { otevriEmail(false); });
       var ikona = el("span", "qkb-poslat-ikona");
-      ikona.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" '
+      ikona.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" '
         + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/>'
         + '<path d="m4 7.5 7.1 5.2a1.6 1.6 0 0 0 1.8 0L20 7.5"/></svg>';
       posl.appendChild(ikona);
-      var poslText = el("span", "qkb-poslat-text");
-      poslText.appendChild(el("b", null, t("emailTlacitko")));
-      poslText.appendChild(el("span", null, t("emailTlacitkoSub")));
-      posl.appendChild(poslText);
+      posl.appendChild(el("span", "qkb-poslat-text", t("emailTlacitko")));
+      posl.setAttribute("title", t("emailTlacitkoSub"));
       blok.appendChild(posl);
     }
 
@@ -3814,43 +3907,25 @@ const TEMPLATE = String.raw`
   function vykresliRady() {
     var blok = okno.querySelector(".qkb-rady");
     blok.innerHTML = "";
-    var v = vzhled();
-    var nabidka = [];
-    var videne = {};
-    var latkou = {};
-    var i, p;
-    var pridej = function (q, latka) {
-      if (!q || videne[q.kod] || !hodiSeVek(q, v.vek) || q.skladem === false) return;
-      if (v.kusy[q.typ] && String(v.kusy[q.typ].produkt || "").split("~")[0] === q.kod) return;
-      videne[q.kod] = 1;
-      if (latka) latkou[q.kod] = 1;
-      nabidka.push(q);
-    };
-    /*
-     * Pořadí (Patrik, 20. 12.: u motýlku pro dospělého se nabízel dětský):
-     * nejdřív doplňky ve stejné látce — kapesníček k motýlku je to, co
-     * zákazník hledá a sám by nenašel —, pak rada poradce, pak to, co
-     * k produktu přiřadil e-shop (jen pro tenhle věk), a nakonec další
-     * doplňky, které na modelu chybí.
-     */
-    var doplnky = doplnkyKeVzhledu(v);
-    for (i = 0; i < doplnky.length; i++) if (doplnky[i].latka) pridej(doplnky[i].produkt, true);
-    var rady = poradce(v);
-    for (i = 0; i < rady.length; i++) pridej(produkt(rady[i].produkt), false);
-    for (i = 0; i < SOUVISEJICI.length; i++) pridej(najdiProdukt(SOUVISEJICI[i]), false);
-    for (i = 0; i < doplnky.length && nabidka.length < 12; i++) pridej(doplnky[i].produkt, false);
+    var nabidka = doporuceni(vzhled(), 12);
     if (nabidka.length === 0) return;
     blok.appendChild(el("h3", null, t("doporucujeme")));
     var pas = el("div", "qkb-pas");
-    for (i = 0; i < Math.min(nabidka.length, 12); i++) {
-      var k = kartaProduktu(nabidka[i], (function (kus) {
+    /* Proč se kus nabízí — řádek nad názvem (štítek přes obrázek by se pral s lupou) */
+    var duvody = { latka: ["latka", "stejnaLatka"], barva: ["barva", "duvodBarva"], set: ["set", "duvodSet"], klasika: ["barva", "duvodKlasika"] };
+    for (var i = 0; i < nabidka.length; i++) {
+      var k = kartaProduktu(nabidka[i].produkt, (function (kus) {
         return function () { nasad(kus); };
-      })(nabidka[i]));
-      if (latkou[nabidka[i].kod]) k.firstChild.appendChild(el("span", "qkb-stitek qkb-stitek-latka", t("stejnaLatka")));
+      })(nabidka[i].produkt));
+      var du = duvody[nabidka[i].duvod];
+      var karta = k.querySelector(".qkb-karta");
+      if (du && karta) karta.insertBefore(el("span", "qkb-karta-duvod", t(du[1])), karta.querySelector("b"));
+      if (du && karta) karta.setAttribute("data-duvod", du[0]);
       pas.appendChild(k);
     }
     blok.appendChild(pas);
   }
+
 
   /* ------------------------------------------- doplňky mimo model */
 
@@ -3883,7 +3958,8 @@ const TEMPLATE = String.raw`
     return false;
   }
   function extraKeVzhledu(v) {
-    var naModelu = naModeluProdukty(v);
+    var kx = kontextModelu(v);
+    var naModelu = kx.naModelu;
     if (!naModelu.length) return [];
     var vse = extraVse();
     var out = [];
@@ -3893,15 +3969,20 @@ const TEMPLATE = String.raw`
       if (e.druh !== "stuha" && v.vek !== "dospely") continue;
       var skore = 0;
       var latka = false;
-      for (var n = 0; n < naModelu.length; n++) {
-        var p = naModelu[n];
-        if (stejnaLatka(e, p)) { skore += 6; latka = true; }
-        if (spolecnaKolekce(e.ko, p.ko)) skore += 4;
-        if (e.hex && p.hex) {
-          var d = rozdilBarev(e.hex, p.hex);
-          if (d < 0.08) skore += 2; else if (d < 0.16) skore += 1;
-        }
-      }
+      var souvisi = !!kx.souvisi[e.kod];
+      if (souvisi) skore += 4;
+      for (var n = 0; n < kx.porovnat.length; n++) if (stejnaLatka(e, kx.porovnat[n])) latka = true;
+      if (latka) skore += 6;
+      for (var m = 0; m < naModelu.length; m++) if (spolecnaKolekce(e.ko, naModelu[m].ko)) { skore += 4; break; }
+      /* Barva podle stylingu (tón v tónu, příbuzná) — tmavá nebo neutrální „ladí" se vším, to nestačí */
+      var lad = e.hex ? ladeniKusu({ hex: e.hex }, kx.barvy, kx.hlavni) : 0;
+      if (lad >= 3) skore += 2; else if (lad >= 2) skore += 1;
+      /*
+       * Ponožky s pivem nebo vánočními soby se ke svatebnímu obleku
+       * nenabízejí, jen když k výrobku patří (stejná látka, e-shop je
+       * k němu přiřadil). Motiv se pozná podle slova velkými písmeny.
+       */
+      if (!latka && !souvisi && (/(^|\s)[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]{3,}(\s|$)/.test(e.nazev || "") || /vánoč|vanoc|christmas/i.test(e.nazev || ""))) continue;
       if (skore >= 2) out.push({ produkt: e, skore: skore, latka: latka, extra: true });
     }
     out.sort(function (a, b) { return (b.skore - a.skore) || (a.produkt.cenaCislo - b.produkt.cenaCislo); });
