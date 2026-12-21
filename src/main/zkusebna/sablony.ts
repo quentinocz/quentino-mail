@@ -989,8 +989,13 @@ function kapesnicek(obraz: Obraz, k: Kotvy, s: ZkSablona): void {
   vypln(obraz, tvar, (px0, py) => {
     /* Na které straně hřbetu (špička → střed kapsy) bod leží */
     const strana = (spicka.x - x) * (py - y) - (spicka.y - y) * (px0 - x);
-    let v = strana > 0 ? 142 : 112;
     const odHrbetu = Math.abs(strana) / (Math.hypot(spicka.x - x, spicka.y - y) || 1);
+    /*
+     * Přechod přes hřbet plynule (přes ~1 mm), ne skokem: u jednobarevného
+     * kapesníčku (DRM03, 21. 12.) byl hřbet schodovitý.
+     */
+    const plynule = Math.max(-1, Math.min(1, (Math.sign(strana) * odHrbetu) / Math.max(0.6, 0.1 * c)));
+    let v = 127 + 15 * plynule;
     if (odHrbetu < 0.35 * c) v += 18 * (1 - odHrbetu / (0.35 * c));
     if (py > y - 0.4 * c) v -= 22 * Math.min(1, (py - (y - 0.4 * c)) / (0.4 * c));
     return v;
@@ -1123,6 +1128,32 @@ export function vygenerujSablony(
   }
   for (const v of out) sablonaZmenena(postavaId, v.typ, v.varianta);
   return out;
+}
+
+/**
+ * Jednou po aktualizaci: šablony kapesníčku znovu (plynulý hřbet). Tvar
+ * se nemění, jen světlo — kresby výrobků se proto nepřizpůsobují.
+ * Ruční úpravy z revize a realistické šablony od AI zůstávají.
+ */
+const VERZE_KAPESNICKU = '2026-12-21';
+export function obnovSablonyKapesnicku(): number {
+  if (getSetting('zkSablonaKapesnicku', '') === VERZE_KAPESNICKU) return 0;
+  let n = 0;
+  for (const p of store.postavy()) {
+    try {
+      const mereni = kotvyPostavy(p.id);
+      if (!mereni) continue;
+      for (const v of store.vrstvy(p.id).filter(one => one.typ === 'kapesnicek' && one.soubor && fs.existsSync(one.soubor))) {
+        if (v.zadani.startsWith(REVIZE) || v.zadani.startsWith(AI_SABLONA)) continue;
+        const obraz = nakresliSablonu('kapesnicek', v.varianta, mereni.kotvy, mereni.postava.sirka, mereni.postava.vyska);
+        if (!obraz) continue;
+        fs.writeFileSync(v.soubor, uloz(obraz));
+        n += 1;
+      }
+    } catch { /* postava bez obrázku — příště */ }
+  }
+  setSetting('zkSablonaKapesnicku', VERZE_KAPESNICKU);
+  return n;
 }
 
 /* -------------------------------------------------------------- náhled */

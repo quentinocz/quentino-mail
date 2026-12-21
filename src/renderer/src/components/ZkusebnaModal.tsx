@@ -1313,6 +1313,8 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   const zdarmaZFotky = !!detail && ((detail.zpusob || detail.zpusobAuto) ?? 'ai') !== 'ai';
   const [nahledy, setNahledy] = useState<Record<string, { obraz: string; vykresleno: boolean } | string>>({});
   const [velke, setVelke] = useState<Record<string, string>>({});
+  /* Set pro tátu a syna: i dětský model vedle dospělého (Patrik, 21. 12.: „ať je jasné, že aplikace ví…") */
+  const [velkeDite, setVelkeDite] = useState<Record<string, string>>({});
   const [jenSchvalene, setJenSchvalene] = useState(false);
   const [pohled, setPohled] = useState<'mrizka' | 'jeden'>('mrizka');
   const [otevreno, setOtevreno] = useState(false);
@@ -1339,6 +1341,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   const zahodNahled = (k: string) => {
     setNahledy(prev => { const n = { ...prev }; delete n[k]; return n; });
     setVelke(prev => { const n = { ...prev }; delete n[k]; return n; });
+    setVelkeDite(prev => { const n = { ...prev }; delete n[k]; return n; });
   };
 
   /*
@@ -1401,6 +1404,16 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
     return () => { platne = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ted?.kod, ted?.kresba, aktivni, nahledy[ted?.kod ?? '']]);
+  useEffect(() => {
+    if (!ted || !aktivni || !detail?.dvojice || detail.kod !== ted.kod || velkeDite[ted.kod]) return;
+    let platne = true;
+    const k = ted.kod;
+    api.zk.nahledProduktu(k, 'vek:dite', 1200)
+      .then(n => { if (platne) setVelkeDite(prev => ({ ...prev, [k]: n.obraz })); })
+      .catch((e: any) => { if (platne) setVelkeDite(prev => ({ ...prev, [k]: `chyba:${String(e?.message ?? e)}` })); });
+    return () => { platne = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ted?.kod, ted?.kresba, aktivni, detail?.kod, detail?.dvojice?.dite]);
 
   const posun = (o: number) => {
     if (!videt.length) return;
@@ -1555,10 +1568,25 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
    */
   const teloDetailu = !ted ? null : (
     <div className="zk-schvaleni-telo">
-      <figure className={`zk-schvaleni-model${kresli ? ' kresli' : ''}`}>
+      <figure className={`zk-schvaleni-model${kresli ? ' kresli' : ''}${detail?.dvojice && detail.kod === ted.kod ? ' dvojice' : ''}`}>
         {typeof nahled === 'string'
           ? <span className="zk-potiz">{nahled}</span>
-          : nahled ? <img src={velke[ted.kod] || nahled.obraz} alt={`${ted.nazev} na modelu`} /> : <span className="spin" />}
+          : !nahled ? <span className="spin" />
+            : detail?.dvojice && detail.kod === ted.kod ? (
+              <div className="zk-dvojice-modely">
+                <div>
+                  <img src={velke[ted.kod] || nahled.obraz} alt={`${ted.nazev} — táta`} />
+                  <figcaption><b>Táta</b> · z {detail.dvojice.dospely}</figcaption>
+                </div>
+                <div>
+                  {!velkeDite[ted.kod] ? <span className="spin" />
+                    : velkeDite[ted.kod].startsWith('chyba:') ? <span className="zk-potiz">{velkeDite[ted.kod].slice(6)}</span>
+                      : <img src={velkeDite[ted.kod]} alt={`${ted.nazev} — syn`} />}
+                  <figcaption><b>Syn</b> · z {detail.dvojice.dite}</figcaption>
+                </div>
+              </div>
+            )
+              : <img src={velke[ted.kod] || nahled.obraz} alt={`${ted.nazev} na modelu`} />}
         {kresli && (
           <div className="zk-kresli-prekryv" role="status" aria-live="polite">
             <span className="spin" />

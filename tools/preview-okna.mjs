@@ -3423,11 +3423,41 @@ for (const okno of OKNA) {
   say('úprava modelu má „Zpět" a „Hotovo" a model zůstává vidět',
     /Zpět/.test(panel.zpet) && /Hotovo/.test(panel.hotovo) && panel.modelVidet && panel.historie === 2,
     `${panel.zpet} · ${panel.hotovo} · model ${panel.modelVidet ? 'vidět' : 'schovaný'}`);
-  /* Oblek jedním klepnutím (Patrik, 20. 12.: úprava postavy byla „kostrbatá") — barva s názvem */
+  /*
+   * Oblek a postava jako seznam rozbalovacích řádků (Patrik, 21. 12.:
+   * „nastavení kalhot úplně zapadlo… chci to přehledné, stručné, jasné").
+   * Každý kus má svůj řádek s barvou v souhrnu, rozbalený je jen jeden,
+   * a oblek jde pořád jedním klepnutím — sako s vypínačem „Kalhoty ve
+   * stejné barvě".
+   */
+  const radky = await page.evaluate(() => [...document.querySelectorAll('.qkb-zavoj .qkb-sekce')].map(one => ({
+    id: one.dataset.sekce,
+    nazev: one.querySelector('.qkb-sekce-nazev')?.textContent,
+    souhrn: one.querySelector('.qkb-sekce-text')?.textContent,
+    otevreny: one.hasAttribute('data-otevrena')
+  })));
+  say('oblek a postava: řádek pro každý kus, kalhoty vidět, nic rozbalené',
+    ['sako', 'kalhoty', 'kosile', 'kdo'].every(id => radky.some(r => r.id === id && r.souhrn)) && !radky.some(r => r.otevreny),
+    radky.map(r => `${r.nazev}: ${r.souhrn}`).join(' | '));
+  await page.locator('.qkb-sekce[data-sekce="sako"] .qkb-sekce-hlava').click();
+  await page.waitForTimeout(300);
+  await page.locator('.qkb-sekce[data-sekce="kalhoty"] .qkb-sekce-hlava').click();
+  await page.waitForTimeout(300);
+  const jedenOtevreny = await page.evaluate(() => [...document.querySelectorAll('.qkb-zavoj .qkb-sekce[data-otevrena]')].map(one => one.dataset.sekce));
+  say('  rozbalený je vždy jen jeden řádek', jedenOtevreny.length === 1 && jedenOtevreny[0] === 'kalhoty', jedenOtevreny.join(','));
+  await page.locator('.qkb-sekce[data-sekce="sako"] .qkb-sekce-hlava').click();
+  await page.waitForTimeout(300);
   await page.evaluate(() => {
-    [...document.querySelectorAll('.qkb-zavoj .qkb-odstin')].find(one => one.title === 'Námořnická modrá').click();
+    [...document.querySelectorAll('.qkb-sekce[data-sekce="sako"] .qkb-barva')].find(one => one.title === 'Námořnická modrá').click();
   });
   await page.waitForTimeout(600);
+  const poOblek = await page.evaluate(() => ({
+    sako: document.querySelector('.qkb-sekce[data-sekce="sako"] .qkb-sekce-text')?.textContent || '',
+    kalhoty: document.querySelector('.qkb-sekce[data-sekce="kalhoty"] .qkb-sekce-text')?.textContent || '',
+    spojeno: document.querySelector('.qkb-sekce[data-sekce="sako"] .qkb-spojit')?.getAttribute('aria-pressed')
+  }));
+  say('  barva saka obleče i kalhoty, dokud je vypínač zapnutý',
+    /Námořnická/.test(poOblek.sako) && /Námořnická/.test(poOblek.kalhoty) && poOblek.spojeno === 'true', JSON.stringify(poOblek));
   const barvaNaPlatne = await page.evaluate(() => {
     const c = document.querySelector('.qkb-platno canvas');
     /* Uprostřed levého dílu saka, kde má mapa světla polotón — přepočteno do výřezu */
@@ -4119,7 +4149,7 @@ for (const okno of OKNA) {
    * přepnutí; tlačítko pohledu říká, co udělá; sdílení nahoře vedle
    * zavření; kamarád uvidí náhled, nic se mu neuloží, Upravit ho přidá.
    */
-  const stitkyVedle = await siroka.evaluate(() => [...document.querySelectorAll('.qkb-vedle-stitek')].map(one => one.querySelectorAll('.qkb-vedle-ikona').length));
+  const stitkyVedle = await siroka.evaluate(() => [...document.querySelectorAll('.qkb-vedle-stitek')].map(one => [...one.querySelectorAll('.qkb-vedle-ikona')].filter(b => b.offsetWidth > 0).length));
   const kdePred = await siroka.evaluate(() => JSON.parse(localStorage.getItem('quentino-kabina-stav') || '{}').kde);
   await siroka.locator('.qkb-vedle-stitek:not([data-aktivni]) .qkb-vedle-ikona').first().click();
   await siroka.waitForTimeout(300);
@@ -4132,7 +4162,7 @@ for (const okno of OKNA) {
   }));
   const tlPohled = await siroka.evaluate(() => (document.querySelector('.qkb-pohled')?.textContent || '').trim());
   say('  u každého modelu tužka a koš, přejmenovat jde i nevybraný bez přepnutí, tlačítko pohledu říká, co udělá',
-    stitkyVedle.length === 2 && stitkyVedle.every(n => n === 2) && bezPrepnuti.kde === kdePred && bezPrepnuti.jmena.includes('Syn Honza') && /Jeden/.test(tlPohled),
+    stitkyVedle.length === 2 && stitkyVedle.every(n => n >= 2) && bezPrepnuti.kde === kdePred && bezPrepnuti.jmena.includes('Syn Honza') && /Jeden/.test(tlPohled),
     `${JSON.stringify(stitkyVedle)} · ${JSON.stringify(bezPrepnuti)} · ${tlPohled}`);
   await siroka.evaluate(() => { navigator.share = d => { window.__sdileno = d.url; return Promise.resolve(); }; });
   await siroka.locator('.qkb-hlava .qkb-sdilet').click();

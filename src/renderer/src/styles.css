@@ -12460,3 +12460,10 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .tk-postup > b { min-width: 74px; }
 .tk-postup .tk-check { align-items: center; }
 .tk-postup .tk-check input { margin-top: 0; }
+
+/* Set pro tátu a syna ve schvalování: oba modely vedle sebe s tím, z čeho se kreslí */
+.zk-dvojice-modely { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; height: 100%; align-items: center; }
+.zk-dvojice-modely > div { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 0; height: 100%; justify-content: center; }
+.zk-dvojice-modely img { max-width: 100%; max-height: calc(100% - 28px); object-fit: contain; }
+.zk-dvojice-modely figcaption { font-size: 12.5px; color: var(--muted, #71717a); text-align: center; }
+.zk-dvojice-modely figcaption b { color: var(--text, inherit); }

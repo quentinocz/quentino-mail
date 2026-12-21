@@ -3330,6 +3330,36 @@ console.log('\nskript pro e-shop');
         !!dv && dv.dospely.varianta === 'motylek' && dv.dite.varianta === 'motylek-detsky' && dv.dospely.casti[0].varianta === 'uzke',
         JSON.stringify(dv && { d: dv.dospely.varianta, c: dv.dite.varianta, k: dv.dospely.casti.map(c => c.varianta) }));
     }
+    {
+      /*
+       * Protějšky podle složení ve feedu (21. 12.): TASKMBA05 (starorůžový)
+       * má PST120BA05R, ne šedý PST120BA05 se stejným číslem; kravaty pro
+       * tátu a syna (TASVL01) jsou dvojice pánské a dětské kravaty.
+       */
+      db.exec('CREATE TABLE IF NOT EXISTS ptrans_products (code TEXT PRIMARY KEY, raw_xml TEXT)');
+      const bezProducts = !db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'products'").get();
+      if (bezProducts) db.exec('CREATE TABLE products (code TEXT PRIMARY KEY, title_cz TEXT)');
+      const sady = { TASKMBA05: ['DMBA05', 'PMBA05', 'DS70SRS', 'PS120SRS'], PST120BA05R: ['PMBA05', 'PS120SRS'], DST70BA05R: ['DS70SRS', 'DMBA05'], PST120BA05: ['PMBA05', 'PS120SVS'], TASVL01: ['PKVL01', 'DKVL01L'] };
+      for (const [k, kusy] of Object.entries(sady)) db.prepare('INSERT OR REPLACE INTO ptrans_products (code, raw_xml) VALUES (?, ?)').run(k, `<CODE>${k}</CODE><SETS>${kusy.map(x => `<CODE quantity="1">${x}</CODE>`).join('')}</SETS>`);
+      const nazvy = { TASKMBA05: 'Starorůžový set s květovaným motýlkem pro tátu a syna', PST120BA05R: 'Starorůžové pánské kšandy s bavlněným květovaným motýlkem', DST70BA05R: 'Starorůžové dětské kšandy s bavlněným květovaným motýlkem', PST120BA05: 'Světle šedé pánské kšandy s bavlněným květovaným motýlkem', DST70BA05: 'Světle šedé dětské kšandy', TASVL01: 'Světle modrá kravata pro tátu a syna s geometrickým vzorem', PKVL01: 'Světle modrá pánská kravata s geometrickým vzorem', DKVL01L: 'Světle modrá dětská kravata s jemným geometrickým vzorem' };
+      for (const [k, n] of Object.entries(nazvy)) db.prepare('INSERT OR REPLACE INTO products (code, title_cz) VALUES (?, ?)').run(k, n);
+      for (const k of ['PST120BA05R', 'PST120BA05']) st.zapisProdukt({ ...zaklad, kod: k, typ: 'ksandy', varianta: 'uzke', casti: [{ typ: 'kravata', varianta: 'motylek', hex: '', vzorek: '' }] });
+      for (const k of ['DST70BA05R', 'DST70BA05']) st.zapisProdukt({ ...zaklad, kod: k, typ: 'ksandy', varianta: 'uzke', casti: [{ typ: 'kravata', varianta: 'motylek-detsky', hex: '', vzorek: '' }] });
+      st.zapisProdukt({ ...zaklad, kod: 'TASKMBA05', typ: 'kravata', varianta: 'motylek' });
+      st.zapisProdukt({ ...zaklad, kod: 'PKVL01', typ: 'kravata', varianta: 'kravata' });
+      st.zapisProdukt({ ...zaklad, kod: 'DKVL01L', typ: 'kravata', varianta: 'kravata-6' });
+      st.zapisProdukt({ ...zaklad, kod: 'TASVL01', typ: 'kravata', varianta: 'kravata' });
+      prod.zapomenRadkySamostatnych();
+      const d5 = prod.dvojiceSady('TASKMBA05');
+      const dk = prod.dvojiceSady('TASVL01');
+      ok('  protějšky podle složení ve feedu: starorůžový PST120BA05R (ne šedý), kravaty pro tátu a syna PKVL01 + DKVL01L',
+        d5 && d5.dospely === 'PST120BA05R' && d5.dite === 'DST70BA05R' && dk && dk.dospely === 'PKVL01' && dk.dite === 'DKVL01L', JSON.stringify([d5, dk]));
+      for (const k of Object.keys(sady)) db.prepare('DELETE FROM ptrans_products WHERE code = ?').run(k);
+      for (const k of Object.keys(nazvy)) db.prepare('DELETE FROM products WHERE code = ?').run(k);
+      if (bezProducts) db.exec('DROP TABLE products');
+      for (const k of ['PST120BA05R', 'PST120BA05', 'DST70BA05R', 'DST70BA05', 'TASKMBA05', 'PKVL01', 'DKVL01L', 'TASVL01']) db.prepare('DELETE FROM zk_produkty WHERE kod = ?').run(k);
+      prod.zapomenRadkySamostatnych();
+    }
     prod.prevezmiDvojice();
     const t1 = st.produktyRows().find(one => one.kod === 'TASKMBA03');
     ok('  převezme zařazení z pánského setu (kšandy + motýlek, ne „motýlek")',

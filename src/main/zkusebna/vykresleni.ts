@@ -2,7 +2,7 @@ import fs from 'fs';
 import { getDb, getSetting, setSetting } from '../db';
 import { konceKsand, kontrolaVzorkuPasku, kovKsand, kuzeZProduktu, kuzeZTextu, pasky, posunSpony, tkaninaPasku, vyhladSvetloPasku, Kuze } from './ksandy';
 import { KoncovkaZFotky, bezLatkyPodKoncovkou, koncovkyZFotky, orizniPruh, polozKoncovky, pruhemVeVyrezu } from './ksandyfoto';
-import { barvaZNazvu, bezKapesnicku, hexNaRgb, hotovaDlazdice, najdiLatku, rozdilBarev } from './latka';
+import { barvaZNazvu, bezKapesnicku, hexNaRgb, hotovaDlazdice, maVzorPodleNazvu, najdiLatku, rozdilBarev, vyrovnejSvetlo } from './latka';
 import { kapesnicekNaKarte, kapesnicekZRohu } from './kapesnicek';
 import { ZK_PODKLAD_HEX, ZkCast, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby, barvaPodMapu, hardLight, sablonaPro } from '../../shared/zkusebna';
 import { Obraz, nacti, novyObraz, uloz } from './png';
@@ -1131,6 +1131,17 @@ async function vykresliKusNaPostave(
   const druh = druhKusu(kus.typ, kus.varianta);
   const sada = (row.casti?.length ?? 0) > 0;
   /*
+   * Lesklý jednobarevný kapesníček (DRM03 se smaragdovým saténem, Patrik
+   * 21. 12.: „udělalo to nějaké pruhy"): vzorek z fotky nese odlesky a
+   * přehyby, v dlaždici se z nich staly pruhy. Kreslí se jen barvou,
+   * světlo a záhyby dá šablona. Uložený vzorek zůstává (jen se nepoužije).
+   */
+  if (druh === 'kapesnicek' && kus.vzorek && !nahraneLatky().has(cast < 0 ? kod : `${kod}~${cast}`)
+    && latkaBezVzoru(kus.vzorek, nazevProduktu(kod))) {
+    const barva = kus.hex || px.barvaProduktu(vzorekZDat(kus.vzorek)!).hex;
+    kus = { ...kus, vzorek: '', hex: barva };
+  }
+  /*
    * Způsob kreslení. Patrik (30. 11.): „zkus projít celý katalog,
    * vytipovat problémové typy produktů a zajistit spolehlivost". Katalog
    * (1225 výrobků): motýlků 325 samostatných a 204 v sadách, kšand 277,
@@ -1384,6 +1395,9 @@ async function vykresliKusNaPostave(
      */
     && !nahraneLatky().has(`${kod}~${cast}`)) {
     zeSady = latkaKapesnickuZeSady(cele, pomerSablony(postavaId, 'kravata', row.varianta), rozmerProduktu(kod).sirkaCm && rozmerProduktu(kod).sirkaCm! < 17 ? rozmerProduktu(kod).sirkaCm : 12);
+    /* Lesklý jednobarevný kapesníček (DRM03, DRM01): jen barvou — odlesky z fotky by se opakovaly jako pruhy */
+    /* Z plochy kapesníčku na fotce sady bývají i stíny přehybů — mez je tu volnější (DRM03: vazba a pásy stínu) */
+    if (zeSady?.vzorek && latkaBezVzoru(zeSady.vzorek, nazevProduktu(kod), 20)) zeSady = { ...zeSady, vzorek: '' };
     /* Kapesníček pod motýlkem: hned. Vějíř nad motýlkem: napřed špička z fotky (skutečný přehyb), tohle až po ní */
     {
       const l = zeSady?.strana === 'nahore' ? zeSady : null;
@@ -3178,6 +3192,37 @@ function pomerSablony(postavaId: string, typ: ZkVrstvaTyp, varianta: string): nu
  * motýlku na fotce (motýlek má ~12 cm). Bez AI — dřív to u sad bez
  * přečtení fotek AI kreslila AI celý kapesníček.
  */
+/**
+ * Je látka ze vzorku ve skutečnosti jednobarevná (satén, mat)? Patrik
+ * (21. 12.): lesklý kapesníček u dřevěného motýlku (DRM03, DRM01) měl na
+ * modelu pruhy — vzorek z fotky nesl přehyby a odlesky a v dlaždici se
+ * opakovaly. Když název vzor neslibuje a po vyrovnání světla a rozmazání
+ * jemné vazby v látce nic nezbude, kreslí se jen barvou; záhyby a světlo
+ * dodá šablona. Jemné vzory (drobné puntíky) mají vzor v názvu.
+ */
+export function latkaBezVzoru(vzorek: string | Obraz, nazev: string, mez = 12): boolean {
+  if (maVzorPodleNazvu(nazev)) return false;
+  const o = typeof vzorek === 'string' ? vzorekZDat(vzorek) : vzorek;
+  if (!o || o.sirka < 8 || o.vyska < 8) return false;
+  const v = vyrovnejSvetlo(o, 1);
+  const w = v.sirka; const h = v.vyska;
+  const L = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = 0.3 * v.body[i * 4] + 0.59 * v.body[i * 4 + 1] + 0.11 * v.body[i * 4 + 2];
+  const r = Math.max(2, Math.round(Math.min(w, h) / 40));
+  let suma = 0; let suma2 = 0; let n = 0;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+    let s = 0; let k = 0;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const yy = y + dy; const xx = x + dx;
+      if (yy < 0 || xx < 0 || yy >= h || xx >= w) continue;
+      s += L[yy * w + xx]; k += 1;
+    }
+    const b = s / k; suma += b; suma2 += b * b; n += 1;
+  }
+  const prumer = suma / n;
+  return Math.sqrt(Math.max(0, suma2 / n - prumer * prumer)) < mez;
+}
+
 export function latkaKapesnickuZeSady(fotky: Obraz[], pomer: number, motylekCm = 12): { vzorek: string; hex: string; cm: number; strana: 'nahore' | 'dole' } | null {
   for (const f of fotky) {
     const r = rozdelSadu(f, pomer);
@@ -3930,6 +3975,8 @@ function prekresleniZdarma(v: store.ZkVykresleniRow): { zpusob?: store.ZkZpusob 
   }
   if (v.typ === 'ksandy' && (v.model === 'vzorek' || v.model === 'uplet')) return { zpusob: 'vzorek' };
   if (v.typ === 'kapesnicek' && v.model === 'fotka') return {};
+  /* Kapesníček sady kreslený látkou z fotky sady (DRM…) — zdarma stejnou cestou */
+  if (v.typ === 'kapesnicek' && v.model === 'vzorek' && v.cast >= 0) return {};
   if (String(v.model).startsWith('samostatny:')) return {};
   return null;
 }
@@ -3944,6 +3991,21 @@ function prekresliNaPozadi(kresby: store.ZkVykresleniRow[]): void {
     if (!klic) { prekresluji = false; return; }
     const [kod, castText, postava] = klic.split('|');
     const cast = Number(castText);
+    if (dvojiceSady(kod)) {
+      /* Set pro tátu a syna: kopie kreseb protějšků na obě postavy (protějšek, který chybí, se nakreslí zdarma) */
+      const ukazujiD = !kresliSe.has(kod);
+      try {
+        if (ukazujiD) kresliSe.set(kod, new Date().toISOString());
+        await vykresliKus(kod, cast, postava, { bezAi: true });
+      } catch (e: any) {
+        console.warn(`[kabina] ${kod}: set pro tátu a syna se nezkopíroval`, e?.message ?? e);
+      } finally {
+        if (ukazujiD) kresliSe.delete(kod);
+      }
+      ulozFrontuPozadi(frontaPozadi().filter(one => one !== klic));
+      setTimeout(() => { void dalsi(); }, 30);
+      return;
+    }
     const v = store.vykresleni(kod).find(one => one.cast === cast && one.postava === postava);
     /* Kresba, která na postavě ještě není (kapesníček nově i na dítě): stejně jako zdroj zdarma */
     const zdroj = v ? null : store.vykresleni(kod).find(one => one.cast === cast && one.postava !== postava && !!one.soubor && kreslenaZdarma(one.model));
@@ -4013,6 +4075,15 @@ export function prekresliPreneseneZdarma(): number {
    * fotce, kde kapesníček přesahuje okraj, a lem se měří na všech
    * fotkách. Jednou po aktualizaci se nakreslí znovu — zdarma.
    */
+  /*
+   * 21. 12.: kšandy z pruhu látky bez pásů po pár centimetrech (TASKM14,
+   * PSSK120PTH2) a lesklé kapesníčky sad jen barvou (DRM03, DRM01) —
+   * jednou po aktualizaci znovu, zdarma, schválení zůstane.
+   */
+  if (getSetting('zkPruhyKsand', '') !== '2026-12-21') {
+    kresby.push(...store.vykresleni().filter(v => !!v.soubor && v.model === 'vzorek' && (v.typ === 'ksandy' || (v.typ === 'kapesnicek' && v.cast >= 0))));
+    setSetting('zkPruhyKsand', '2026-12-21');
+  }
   if (getSetting('zkKapesnickySLemem', '') !== VERZE_KAPESNICKU) {
     kresby.push(...store.vykresleni().filter(v => v.typ === 'kapesnicek' && v.model === 'fotka' && v.cast < 0 && !!v.soubor
       && /\blem(em|y|u)?\b/i.test(nazevProduktu(v.kod))));
@@ -4028,6 +4099,11 @@ export function prekresliPreneseneZdarma(): number {
    */
   const chybi = chybejiciNaPostavach();
   const navic: store.ZkVykresleniRow[] = [];
+  /* Sety pro tátu a syna s kresbou z jiného protějšku nebo bez dítěte — zkopírují se znovu (zdarma) */
+  for (const pl of plan('chybi', undefined, true)) {
+    if (!dvojiceSady(pl.kod)) continue;
+    navic.push({ kod: pl.kod, cast: pl.cast, postava: pl.postava, soubor: '', dvojice: true } as unknown as store.ZkVykresleniRow);
+  }
   /* Na pozadí po jedné — přenos kresby od AI je práce s obrázky a okno nesmí zamrznout */
   for (const { m, postavy } of chybi) for (const pid of postavy) navic.push({ ...m, postava: pid, soubor: '' });
   prekresliNaPozadi([...kresby, ...navic]);
@@ -4089,22 +4165,31 @@ export function plan(rozsah: 'chybi' | 'vse', kody?: string[], bezAi = false): P
     const dvojice = dvojiceSady(p.kod);
     for (const k of kusy) {
       const mam = hotove.get(`${p.kod}|${k.cast}|${hlavni}`);
-      /* Konkrétní produkt (Nakreslit znovu) se kreslí vždy; hromadně se schválené a zamítnuté nechají být */
-      if (!kody && mam && (mam.stav === 'schvaleno' || mam.stav === 'zamitnuto')) continue;
       if (dvojice) {
-        /* Set pro tátu a syna: jen když na některém věku chybí, nebo protějšek má novější kresbu */
+        /*
+         * Set pro tátu a syna: když na některém věku chybí, protějšek má
+         * novější kresbu, nebo je kresba z jiného protějšku (21. 12.: TASKMBA05
+         * měl kresbu šedého PST120BA05 místo starorůžového PST120BA05R) —
+         * to i u schváleného, je to jen kopie.
+         */
         const typ = k.cast < 0 ? p.typ : p.casti![k.cast].typ;
         const aktualni = (pid: string) => {
           const x = hotove.get(`${p.kod}|${k.cast}|${pid}`);
           if (!x || (x.stav !== 'hotovo' && x.stav !== 'schvaleno')) return false;
           const prot = String(x.model).startsWith('dvojice:') ? String(x.model).slice(8) : '';
-          const j = prot ? kusDvojice(prot, typ, k.cast, p.typ) : null;
+          const ma = store.postava(pid)?.vek === 'dospely' ? dvojice.dospely : dvojice.dite;
+          if (prot !== ma) return false;
+          const j = kusDvojice(prot, typ, k.cast, p.typ);
           const y = j == null ? undefined : hotove.get(`${prot}|${j}|${pid}`);
           return !!y && String(y.kdy) <= String(x.kdy);
         };
-        if (kody || !postavyPro(['dospely', 'dite']).every(aktualni)) out.push({ kod: p.kod, cast: k.cast, postava: hlavni, nazev: p.nazev });
+        const vse = postavyPro(['dospely', 'dite']).every(aktualni);
+        if (!kody && vse && mam && mam.stav === 'zamitnuto') continue;
+        if (kody || !vse) out.push({ kod: p.kod, cast: k.cast, postava: hlavni, nazev: p.nazev });
         continue;
       }
+      /* Konkrétní produkt (Nakreslit znovu) se kreslí vždy; hromadně se schválené a zamítnuté nechají být */
+      if (!kody && mam && (mam.stav === 'schvaleno' || mam.stav === 'zamitnuto')) continue;
       if (rows) {
         /*
          * Bez AI: co jde zdarma — a k tomu i to, co dřív (neschválené)
@@ -4517,6 +4602,8 @@ export function nahledProduktu(kod: string, postavaId?: string, vyska = 560): { 
   const row = store.produktyRows().find(one => one.kod === kod);
   if (!row || !row.typ) throw new Error('Produkt nemá zařazení v kabině.');
   const proVek = proKabinu(1000, true, true).find(one => one.kod === kod)?.proVek;
+  /* „vek:dite" — hlavní postava daného věku (set pro tátu a syna v okně ukazuje oba) */
+  if (postavaId && postavaId.startsWith('vek:')) postavaId = hlavniPostava([postavaId.slice(4) as ZkVek]) ?? undefined;
   const postava = postavaId && store.postava(postavaId)?.hotovo ? postavaId
     : postavyPro(proVek)[0] ?? store.postavy().find(one => one.hotovo)?.id;
   const p = postava ? store.postava(postava) : null;

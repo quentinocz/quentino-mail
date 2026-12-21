@@ -609,6 +609,7 @@ export function fronta(): ZkFrontaRadek[] {
   const vykreslene = new Set(vykresleniModul.doKabiny().keys());
   const rozpracovane = new Map(vykresleniModul.rozpracovane().map(one => [one.kod, one.od]));
   try { vykresleniModul.prizpusobPrenesene(); } catch { /* zůstane k ručnímu přizpůsobení */ }
+  try { sablony.obnovSablonyKapesnicku(); } catch { /* zůstane stará šablona */ }
   try { vykresleniModul.prekresliPreneseneZdarma(); } catch { /* zůstane přenesená */ }
   const poSablone = vykresleniModul.poZmeneSablony();
   return store.produktyRows().filter(one => one.typ).map(row => {

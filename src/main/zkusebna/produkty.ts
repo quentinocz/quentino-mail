@@ -506,10 +506,9 @@ function radekVyrobku(kod: string): store.ZkProduktRow | undefined {
 }
 
 /** Po zápisu výrobků (testy, katalog) — ať se nečte stará tabulka. */
-export function zapomenRadkySamostatnych(): void { radkyNaChvili = null; }
+export function zapomenRadkySamostatnych(): void { radkyNaChvili = null; setyNaChvili = null; }
 
 export function samostatnyKus(kod: string, cast: number): { kod: string; cast: number } | null {
-  if (!RADY_SAMOSTATNYCH.test(String(kod).toUpperCase())) return null;
   const row = radekVyrobku(kod);
   if (!row || !row.typ) return null;
   const kus = cast < 0 ? { typ: row.typ, varianta: row.varianta } : row.casti?.[cast];
@@ -517,6 +516,21 @@ export function samostatnyKus(kod: string, cast: number): { kod: string; cast: n
   const motylek = kus.typ === 'kravata' && String(kus.varianta).startsWith('motylek');
   const kapesnicek = kus.typ === 'kapesnicek';
   if (!motylek && !kapesnicek) return null;
+  /*
+   * Nejdřív podle složení sady ve feedu (SETS). Patrik (21. 12.): u setu
+   * starorůžových kšand s motýlkem (PST120M14 → TASKM14) byl motýlek
+   * vyříznutý z fotky sady i s kousky pásků — samostatný PMJL14 má čistou
+   * fotku, jen ho kód (PIOMJ…) nenašel.
+   */
+  if ((row.casti?.length ?? 0) > 0) {
+    for (const k of slozeniSad().mapa.get(kod) ?? []) {
+      const r = radekVyrobku(k);
+      if (!r || !r.typ || k === kod) continue;
+      if (motylek && r.typ === 'kravata' && r.varianta === kus.varianta) return { kod: k, cast: -1 };
+      if (kapesnicek && r.typ === 'kapesnicek') return { kod: k, cast: -1 };
+    }
+  }
+  if (!RADY_SAMOSTATNYCH.test(String(kod).toUpperCase())) return null;
   const K = String(kod).toUpperCase();
   let mot: string[] = [];
   let kap: string[] = [];
@@ -557,8 +571,77 @@ export function samostatnyKus(kod: string, cast: number): { kod: string; cast: n
  * dětském jako dětský — oba se prodávají i samostatně a mají čisté fotky.
  * Null, když protějšky v katalogu nejsou (nebo nejsou zařazené).
  */
+/*
+ * Složení sad z feedu (SETS): kód → kódy kusů. Čte se jen kousek surového
+ * XML a drží se pár vteřin — dvojiceSady se ptá za každý výrobek.
+ */
+let setyNaChvili: { kdy: number; mapa: Map<string, string[]>; dvojice: Map<string, { dospely: string; dite: string } | null> } | null = null;
+function slozeniSad(): NonNullable<typeof setyNaChvili> {
+  if (!setyNaChvili || Date.now() - setyNaChvili.kdy > 10000) {
+    const mapa = new Map<string, string[]>();
+    try {
+      const rows = getDb().prepare(
+        "SELECT code, substr(raw_xml, instr(raw_xml, '<SETS>'), 2000) AS s FROM ptrans_products WHERE instr(raw_xml, '<SETS>') > 0"
+      ).all() as { code: string; s: string }[];
+      for (const r of rows) {
+        const blok = /<SETS>([\s\S]*?)<\/SETS>/.exec(r.s ?? '')?.[1] ?? '';
+        const kody = [...blok.matchAll(/<CODE[^>]*>([^<]+)<\/CODE>/g)].map(one => one[1].trim()).filter(Boolean);
+        if (kody.length) mapa.set(r.code, kody);
+      }
+    } catch { /* bez feedu jen podle kódu */ }
+    setyNaChvili = { kdy: Date.now(), mapa, dvojice: new Map() };
+  }
+  return setyNaChvili;
+}
+
+/**
+ * Protějšky setu pro tátu a syna podle složení ve feedu. Patrik (21. 12.):
+ * TASKMBA05 (starorůžový) se kreslil šedě — podle čísla se vzal PST120BA05
+ * (světle šedé kšandy), ale ten správný je PST120BA05R; TASKMBA06 dětský
+ * protějšek nenašel vůbec (jmenuje se P00589). A sety kravat pro tátu
+ * a syna (TASVL01 = PKVL01 + DKVL01L) se jako dvojice nepoznaly.
+ *
+ * Protějšek je výrobek, který se skládá jen z kusů této sady (pánské kšandy
+ * s motýlkem PS120SRS + PMBA05), nebo kus sám (kravata PKVL01). Pro koho
+ * je, se pozná z názvu; bere se ten, který pokryje nejvíc kusů.
+ */
+function dvojiceZeSlozeni(kod: string): { dospely: string; dite: string } | null {
+  const sady = slozeniSad().mapa;
+  const moje = sady.get(kod);
+  if (!moje || moje.length < 2) return null;
+  const kusy = new Set(moje);
+  const kandidati: { kod: string; pokryva: number }[] = [];
+  for (const [k, slozeni] of sady) {
+    if (k === kod || !slozeni.length || !slozeni.every(one => kusy.has(one))) continue;
+    kandidati.push({ kod: k, pokryva: slozeni.length });
+  }
+  for (const k of moje) kandidati.push({ kod: k, pokryva: 1 });
+  let dospely: { kod: string; pokryva: number } | null = null;
+  let dite: { kod: string; pokryva: number } | null = null;
+  for (const c of kandidati) {
+    if (!radekVyrobku(c.kod)?.typ) continue;
+    const veky = proVek(nazevProduktu(c.kod), '') ?? [];
+    const proDite = veky.includes('dite') && !veky.includes('dospely');
+    const proDospeleho = veky.includes('dospely') && !veky.includes('dite');
+    if (proDospeleho && (!dospely || c.pokryva > dospely.pokryva)) dospely = c;
+    if (proDite && (!dite || c.pokryva > dite.pokryva)) dite = c;
+  }
+  return dospely && dite ? { dospely: dospely.kod, dite: dite.kod } : null;
+}
+
 export function dvojiceSady(kod: string): { dospely: string; dite: string } | null {
   const K = String(kod || '').toUpperCase();
+  const cache = slozeniSad();
+  if (cache.dvojice.has(K)) return cache.dvojice.get(K)!;
+  let out: { dospely: string; dite: string } | null = null;
+  /* Set pro tátu a syna (kód TAS…, nebo název) podle složení ve feedu, jinak postaru podle kódu */
+  if (/^TAS/.test(K) || /pro tatu a syna|pre otca a syna|father (and|&) son/.test(bezDiakritiky(nazevProduktu(kod)))) out = dvojiceZeSlozeni(kod);
+  if (!out) out = dvojiceZKodu(K);
+  cache.dvojice.set(K, out);
+  return out;
+}
+
+function dvojiceZKodu(K: string): { dospely: string; dite: string } | null {
   const m = /^TASKM(BA|L|Q|)(\d+)(R?)$/.exec(K);
   if (!m) return null;
   const rada = m[1] || 'M';

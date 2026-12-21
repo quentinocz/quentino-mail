@@ -598,6 +598,40 @@ export function pruhemVeVyrezu(tvar: Obraz, pasy: { top: number; bot: number; x0
     napric += Math.abs(pruh.body[i] - pruh.body[i + 4]) + Math.abs(pruh.body[i + 1] - pruh.body[i + 5]);
   }
   const zrcadlit = napric > 0 && podel < napric * 0.45;
+  /*
+   * Proužky podél pásku narovnat (PSSK120PTH2, 21. 12.: „kšandy s jemnými
+   * proužky to nějak zkresluje"): na fotce proužky kousek ujíždějí do
+   * strany a po zrcadlení z nich byla klikatice. Každý řádek se posune
+   * tak, aby proužky ležely jako v prostředním řádku.
+   */
+  if (zrcadlit && pruh.vyska > 4 && pruh.sirka > 8) pruh = narovnejProuzky(pruh);
+  /*
+   * Světlo podél pruhu vyrovnat (Patrik, 21. 12.: starorůžové kšandy
+   * TASKM14 „kostrbaté", jemné proužky PSSK120PTH2 „zkresluje"): pruh
+   * z fotky je na jednom konci světlejší než na druhém a při opakování
+   * z toho byly vodorovné pásy po každých pár centimetrech. Jas řádků
+   * (rozmazaný, ať zůstanou proužky i vazba) se srovná na průměr.
+   */
+  const jasRadku = new Float32Array(pruh.vyska);
+  let jasCelkem = 0;
+  for (let y = 0; y < pruh.vyska; y++) {
+    let s = 0;
+    for (let x = 0; x < pruh.sirka; x++) { const i = (y * pruh.sirka + x) * 4; s += 0.3 * pruh.body[i] + 0.59 * pruh.body[i + 1] + 0.11 * pruh.body[i + 2]; }
+    jasRadku[y] = s / Math.max(1, pruh.sirka) + 1;
+    jasCelkem += jasRadku[y];
+  }
+  const jasPrumer = jasCelkem / Math.max(1, pruh.vyska);
+  const okno = Math.max(2, Math.round(pruh.vyska / 6));
+  const opravaRadku = new Float32Array(pruh.vyska);
+  for (let y = 0; y < pruh.vyska; y++) {
+    let s = 0; let k = 0;
+    for (let d = -okno; d <= okno; d++) {
+      const yy = y + d;
+      if (yy < 0 || yy >= pruh.vyska) continue;
+      s += jasRadku[yy]; k += 1;
+    }
+    opravaRadku[y] = Math.max(0.75, Math.min(1.33, jasPrumer / (s / k)));
+  }
   const radekPruhu = (d: number) => {
     const n = Math.floor(d);
     if (!zrcadlit) return n % pruh.vyska;
@@ -614,18 +648,66 @@ export function pruhemVeVyrezu(tvar: Obraz, pasy: { top: number; bot: number; x0
       delka += predchozi < 0 ? 0 : Math.hypot(1, stred - predchozi);
       predchozi = stred;
       const sy = radekPruhu((delka / naCm) * naCmPruhu);
-      for (let x = p.x0[y]; x <= p.x1[y]; x++) {
+      /*
+       * I vyhlazený okraj šablony (pár bodů za hranicí pásku) — dřív zůstal
+       * průhledný a hrana pásku byla schodovitá (TASKM14: „kostrbaté").
+       */
+      for (let x = Math.max(0, p.x0[y] - 3); x <= Math.min(W - 1, p.x1[y] + 3); x++) {
         const i = (y * W + x) * 4;
         const a = body[i + 3];
-        if (!a) continue;
-        const u = (x - p.x0[y] + 0.5) / Math.max(1, p.x1[y] - p.x0[y] + 1);
+        if (!a || out.body[i + 3]) continue;
+        const u = Math.max(0, Math.min(0.999, (x - p.x0[y] + 0.5) / Math.max(1, p.x1[y] - p.x0[y] + 1)));
         const sx = Math.max(0, Math.min(pruh.sirka - 1, Math.floor(u * pruh.sirka)));
         const zi = (sy * pruh.sirka + sx) * 4;
-        const sv = Math.max(0.55, Math.min(1.4, 1 + (body[i] / prumer - 1) * 1.2));
+        const sv = Math.max(0.55, Math.min(1.4, 1 + (body[i] / prumer - 1) * 1.2)) * opravaRadku[sy];
         for (let c = 0; c < 3; c++) out.body[i + c] = Math.max(0, Math.min(255, Math.round(pruh.body[zi + c] * sv)));
         out.body[i + 3] = a;
       }
     }
+  }
+  return out;
+}
+
+/** Řádky pruhu posunuté do strany tak, aby proužky šly rovně (podle prostředního řádku). */
+export function narovnejProuzky(p: Obraz): Obraz {
+  const { sirka: W, vyska: H, body } = p;
+  const jas = (y: number) => {
+    const r = new Float32Array(W);
+    for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; r[x] = 0.3 * body[i] + 0.59 * body[i + 1] + 0.11 * body[i + 2]; }
+    return r;
+  };
+  /* Vzor: průměr pár prostředních řádků (jeden řádek je zrnitý) */
+  const stred = Math.floor(H / 2);
+  const vzor = new Float32Array(W);
+  let k = 0;
+  for (let y = Math.max(0, stred - 2); y <= Math.min(H - 1, stred + 2); y++) { const r = jas(y); for (let x = 0; x < W; x++) vzor[x] += r[x]; k += 1; }
+  for (let x = 0; x < W; x++) vzor[x] /= k;
+  const max = Math.max(1, Math.round(W * 0.12));
+  const posuny = new Int32Array(H);
+  for (let y = 0; y < H; y++) {
+    const r = jas(y);
+    let nej = 0; let nejChyba = Infinity;
+    for (let d = -max; d <= max; d++) {
+      let chyba = 0; let n = 0;
+      for (let x = max; x < W - max; x++) { const e = r[x + d] - vzor[x]; chyba += e * e; n += 1; }
+      chyba /= Math.max(1, n);
+      if (chyba < nejChyba - 1e-6 || (Math.abs(chyba - nejChyba) < 1e-6 && Math.abs(d) < Math.abs(nej))) { nejChyba = chyba; nej = d; }
+    }
+    posuny[y] = nej;
+  }
+  /* Posuny vyhladit — šum v jednom řádku by udělal zub */
+  const hladke = new Int32Array(H);
+  for (let y = 0; y < H; y++) {
+    const okno: number[] = [];
+    for (let d = -2; d <= 2; d++) if (y + d >= 0 && y + d < H) okno.push(posuny[y + d]);
+    okno.sort((a, b) => a - b);
+    hladke[y] = okno[okno.length >> 1];
+  }
+  const out = novyObraz(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const sx = Math.max(0, Math.min(W - 1, x + hladke[y]));
+    const i = (y * W + x) * 4; const j = (y * W + sx) * 4;
+    out.body[i] = body[j]; out.body[i + 1] = body[j + 1]; out.body[i + 2] = body[j + 2]; out.body[i + 3] = body[j + 3];
   }
   return out;
 }
