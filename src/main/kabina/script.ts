@@ -1919,6 +1919,9 @@ const TEMPLATE = String.raw`
     + ".qkb-kus-pryc{flex:0 0 auto;width:30px;height:30px;margin:-4px -4px 0 0;border:0;border-radius:999px;background:transparent;"
     + "color:#71717a;cursor:pointer;font-size:18px;line-height:1}"
     + ".qkb-kus-pryc:hover{background:#f4f4f5;color:#18181b}"
+    + ".qkb-kus-pryc{display:inline-flex;align-items:center;justify-content:center;color:#dc2626}"
+    + ".qkb-kus-pryc:hover{background:#fef2f2;color:#b91c1c}"
+    + ".qkb-kus-pryc:focus-visible{outline:2px solid #dc2626;outline-offset:1px}"
     + ".qkb-kusy-hlava{display:flex;align-items:center;gap:8px;margin-bottom:8px}"
     + ".qkb-kusy-hlava h3{flex:1 1 auto;margin:0}"
     + ".qkb-tichy{flex:0 0 auto;padding:4px 2px;border:0;background:transparent;color:#71717a;cursor:pointer;font:inherit;font-size:12.5px;"
@@ -3119,6 +3122,9 @@ const TEMPLATE = String.raw`
     return kus.pocet == null ? 1 : Math.max(0, Math.round(kus.pocet));
   }
 
+  var IKONA_KOS = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.2A2 2 0 0 0 9 21h6a2 2 0 0 0 2-1.8L18 7M9 7V4.8A.8.8 0 0 1 9.8 4h4.4a.8.8 0 0 1 .8.8V7"/></svg>';
+
   function radekKusu(typ, kus) {
     var p = produkt(kus.produkt);
     var radek = el("div", "qkb-kus");
@@ -3139,7 +3145,12 @@ const TEMPLATE = String.raw`
     var telo = el("div", "qkb-kus-telo");
     var prvni = el("div", "qkb-kus-hlava");
     prvni.appendChild(el("div", "qkb-kus-nazev", (p && p.nazev) || nazevVrstvy(typ)));
-    var pryc = tlac("qkb-kus-pryc", "×", function () {
+    /*
+     * Červený koš, ne křížek (Patrik, 21. 12.: „křížek je matoucí, myslel
+     * jsem, že tím jen schovám detail produktu"). Detail se zavře
+     * klepnutím na dlaždici.
+     */
+    var pryc = tlac("qkb-kus-pryc", null, function () {
       var vz = vzhled();
       delete vz.kusy[typ];
       odeberSadu(vz, kus.produkt);
@@ -3150,6 +3161,7 @@ const TEMPLATE = String.raw`
       vykresliScenu();
       prekresli();
     });
+    pryc.innerHTML = IKONA_KOS;
     pryc.setAttribute("aria-label", t("odebrat"));
     pryc.setAttribute("title", t("odebrat"));
     prvni.appendChild(pryc);
@@ -3418,12 +3430,13 @@ const TEMPLATE = String.raw`
           var tl = el("div", "qkb-kus-telo");
           var hl = el("div", "qkb-kus-hlava");
           hl.appendChild(el("div", "qkb-kus-nazev", nazevKusu(h, typS)));
-          var x = tlac("qkb-kus-pryc", "×", function () {
+          var x = tlac("qkb-kus-pryc", null, function () {
             var vz = vzhled();
             delete vz.skryte[typS];
             if (!jeDilSady(h)) odeberSadu(vz, h.produkt);
             vykresliScenu(); prekresli();
           });
+          x.innerHTML = IKONA_KOS;
           x.setAttribute("aria-label", t("odebrat"));
           x.setAttribute("title", t("odebrat"));
           hl.appendChild(x);
