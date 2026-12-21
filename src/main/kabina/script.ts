@@ -977,6 +977,8 @@ const TEMPLATE = String.raw`
       var vestaImg = null;
       for (var vi = 0; vi < mam.length; vi++) if (mam[vi].kus.typ === "vesta" && nactene[vi]) vestaImg = nactene[vi];
       var cilCtx = ctx;
+      var iPostavy = -1;
+      for (var ip = 0; ip < mam.length; ip++) if (mam[ip].kus.typ === "postava") iPostavy = ip;
       for (var j = 0; j < mam.length; j++) {
         var img = nactene[j];
         if (!img) continue;
@@ -1010,6 +1012,18 @@ const TEMPLATE = String.raw`
           ctx.shadowBlur = Math.max(2, naCm * 0.5) * PLNE;
           ctx.shadowOffsetX = 0;
           ctx.shadowOffsetY = Math.max(1, naCm * 0.18) * PLNE;
+        }
+        if (mam[j].kus.typ === "sako" && iPostavy >= 0 && nactene[iPostavy]) {
+          var stredX = postava.kotvy && postava.kotvy.kravata ? postava.kotvy.kravata[0] : sirka / 2;
+          var podpaziM = podpaziSaka(img, nactene[iPostavy], sirka, vyska, stredX);
+          if (podpaziM) {
+            var stinPred = ctx.shadowColor;
+            ctx.shadowColor = "rgba(0,0,0,0)";
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.drawImage(podpaziM, 0, 0, sirka, vyska);
+            ctx.globalCompositeOperation = "source-over";
+            ctx.shadowColor = stinPred;
+          }
         }
         if (mam[j].kus.typ === "postava" && klasickaImg && iKosile >= 0 && nactene[iKosile]) {
           var opraveny = bezLimce(img, klasickaImg, nactene[iKosile], sirka, vyska);
@@ -1176,6 +1190,141 @@ const TEMPLATE = String.raw`
       out = m;
     } catch (e) { out = null; }
     maskyVesty[klic] = out;
+    return out;
+  }
+
+  /*
+   * Podpaží pod sakem. Patrik (21. 12.): „nějak špatně to ořezává tu díru
+   * mezi rukama a tělem" — u dvouřadého saka vykukovala v podpaží a podél
+   * rukávu bílá košile z fotky postavy. Sako je nakreslené jako další
+   * krok oblékání a model mu ruce nepatrně posunul: rukáv je o pár bodů
+   * vedle ruky z fotky, takže co z ruky přečnívá, zůstalo vidět.
+   *
+   * Pod sakem se proto vymaže (než se sako nakreslí):
+   *  1. **díra mezi rukávem a tělem** — uzavřená mezera v saku, kde je
+   *     na fotce postavy pozadí (ne výstřih uprostřed, ne malá dírka);
+   *  2. **proužek ruky podél rukávu** — kde rukáv kryje ruku aspoň ze
+   *     70 %, zbytek ruky na kraji (nejvýš 15 % její šířky) je košile,
+   *     která pod sakem být nemá. Manžeta a ruka pod rukávem zůstanou:
+   *     tam rukáv ruku nekryje.
+   * Kraj saka je poloprůhledný, tak se maže i o dva body pod něj.
+   */
+  var podpazi = {};
+  function podpaziSaka(sakoImg, postImg, sirka, vyska, stredX) {
+    var klic = (sakoImg.src || "") + "|" + (postImg.src || "") + "|" + sirka + "x" + vyska;
+    if (podpazi[klic] !== undefined) return podpazi[klic];
+    var out = null;
+    try {
+      var c = document.createElement("canvas");
+      c.width = sirka;
+      c.height = vyska;
+      var g = c.getContext("2d");
+      g.drawImage(sakoImg, 0, 0, sirka, vyska);
+      var A = g.getImageData(0, 0, sirka, vyska).data;
+      g.clearRect(0, 0, sirka, vyska);
+      g.drawImage(postImg, 0, 0, sirka, vyska);
+      var P = g.getImageData(0, 0, sirka, vyska).data;
+      g.clearRect(0, 0, sirka, vyska);
+      var n = sirka * vyska;
+      var smaz = new Uint8Array(n);
+      var pocet = 0;
+      var fronta = new Int32Array(n);
+      var hlava = 0;
+      var konec = 0;
+      /* 1. Mimo sako, kam se dá dojít od kraje obrázku */
+      var venku = new Uint8Array(n);
+      var ven = function (i) { if (!venku[i] && A[i * 4 + 3] < 128) { venku[i] = 1; fronta[konec++] = i; } };
+      var x, y, i;
+      for (x = 0; x < sirka; x++) { ven(x); ven((vyska - 1) * sirka + x); }
+      for (y = 0; y < vyska; y++) { ven(y * sirka); ven(y * sirka + sirka - 1); }
+      while (hlava < konec) {
+        i = fronta[hlava++];
+        x = i % sirka;
+        if (x > 0) ven(i - 1);
+        if (x < sirka - 1) ven(i + 1);
+        if (i >= sirka) ven(i - sirka);
+        if (i < n - sirka) ven(i + sirka);
+      }
+      /* Uzavřené díry v saku: v podpaží je na fotce postavy pozadí */
+      var videno = new Uint8Array(n);
+      var okoli = sirka * 0.04;
+      for (var start = 0; start < n; start++) {
+        if (venku[start] || videno[start] || A[start * 4 + 3] >= 128) continue;
+        hlava = 0;
+        konec = 0;
+        fronta[konec++] = start;
+        videno[start] = 1;
+        var minX = sirka;
+        var maxX = 0;
+        var prazdne = 0;
+        while (hlava < konec) {
+          i = fronta[hlava++];
+          x = i % sirka;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (P[i * 4 + 3] < 128) prazdne++;
+          var sousede = [x > 0 ? i - 1 : -1, x < sirka - 1 ? i + 1 : -1, i >= sirka ? i - sirka : -1, i < n - sirka ? i + sirka : -1];
+          for (var si = 0; si < 4; si++) {
+            var j = sousede[si];
+            if (j < 0 || venku[j] || videno[j] || A[j * 4 + 3] >= 128) continue;
+            videno[j] = 1;
+            fronta[konec++] = j;
+          }
+        }
+        var uprostred = minX <= stredX + okoli && maxX >= stredX - okoli;
+        if (uprostred || prazdne < 12) continue;
+        for (var q = 0; q < konec; q++) { smaz[fronta[q]] = 1; pocet++; }
+      }
+      /* 2. Proužek ruky z fotky podél rukávu */
+      var useky = [];
+      for (y = 0; y < vyska; y++) {
+        useky.length = 0;
+        var r = y * sirka;
+        for (x = 0; x < sirka; x++) {
+          if (P[(r + x) * 4 + 3] < 128) continue;
+          var od = x;
+          while (x < sirka && P[(r + x) * 4 + 3] >= 128) x++;
+          useky.push([od, x - 1]);
+        }
+        if (useky.length < 3) continue;
+        var ruce = [useky[0], useky[useky.length - 1]];
+        for (var ir = 0; ir < 2; ir++) {
+          var a = ruce[ir][0];
+          var b = ruce[ir][1];
+          var w = b - a + 1;
+          var kryto = 0;
+          for (x = a; x <= b; x++) if (A[(r + x) * 4 + 3] >= 128) kryto++;
+          if (kryto < w * 0.7) continue;
+          var mez = Math.max(2, Math.round(w * 0.15));
+          x = a;
+          while (x <= b && A[(r + x) * 4 + 3] < 128) x++;
+          if (x - a <= mez) for (var xl = a; xl < x; xl++) if (!smaz[r + xl]) { smaz[r + xl] = 1; pocet++; }
+          x = b;
+          while (x >= a && A[(r + x) * 4 + 3] < 128) x--;
+          if (b - x <= mez) for (var xp = x + 1; xp <= b; xp++) if (!smaz[r + xp]) { smaz[r + xp] = 1; pocet++; }
+        }
+      }
+      if (pocet) {
+        /* Dva body pod poloprůhledný kraj saka */
+        for (var kolo = 0; kolo < 2; kolo++) {
+          var dalsi = Uint8Array.from(smaz);
+          for (i = 0; i < n; i++) {
+            if (smaz[i]) continue;
+            var al = A[i * 4 + 3];
+            if (al >= 250 || al === 0) continue;
+            x = i % sirka;
+            if ((x > 0 && smaz[i - 1]) || (x < sirka - 1 && smaz[i + 1]) || (i >= sirka && smaz[i - sirka]) || (i < n - sirka && smaz[i + sirka])) dalsi[i] = 1;
+          }
+          smaz = dalsi;
+        }
+        var obr = g.createImageData(sirka, vyska);
+        var d = obr.data;
+        for (i = 0; i < n; i++) if (smaz[i]) d[i * 4 + 3] = 255;
+        g.putImageData(obr, 0, 0);
+        out = c;
+      }
+    } catch (e) { out = null; }
+    podpazi[klic] = out;
     return out;
   }
 
@@ -6930,6 +7079,15 @@ const TEMPLATE = String.raw`
         var kusy = [];
         for (var typ in v.kusy) if (Object.prototype.hasOwnProperty.call(v.kusy, typ) && v.kusy[typ] && v.kusy[typ].produkt) kusy.push(String(v.kusy[typ].produkt));
         return { vek: v.vek, kusy: kusy };
+      });
+    },
+    /* Pro zkoušky: co se pod sakem vymaže (podpaží a proužky ruky) v bodech [x, y] */
+    podpazi: function (sakoUrl, postavaUrl, sirka, vyska, stredX, body) {
+      return Promise.all([obrazek(sakoUrl), obrazek(postavaUrl)]).then(function (o) {
+        var m = podpaziSaka(o[0], o[1], sirka, vyska, stredX);
+        if (!m) return body.map(function () { return false; });
+        var d = m.getContext("2d").getImageData(0, 0, sirka, vyska).data;
+        return body.map(function (b) { return d[(b[1] * sirka + b[0]) * 4 + 3] > 128; });
       });
     }
   };

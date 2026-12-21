@@ -3468,6 +3468,35 @@ for (const okno of OKNA) {
   say('zvolená barva obleku vyjde na plátně přesně',
     barvaNaPlatne[0] === 0x1f && barvaNaPlatne[1] === 0x2d && barvaNaPlatne[2] === 0x4d,
     `rgb(${barvaNaPlatne.join(', ')}) místo rgb(31, 45, 77)`);
+  /*
+   * Podpaží pod sakem (Patrik, 21. 12.: „špatně to ořezává tu díru mezi
+   * rukama a tělem"). Rukáv saka je o pár bodů vedle ruky z fotky: co
+   * z ruky přečnívá a co je v uzavřené díře mezi rukávem a tělem, se
+   * pod sakem vymaže. Výstřih uprostřed a ruka pod rukávem zůstanou.
+   */
+  const podpazi = await page.evaluate(() => {
+    const kresli = (fn) => { const c = document.createElement('canvas'); c.width = 200; c.height = 300; const g = c.getContext('2d'); g.fillStyle = '#fff'; fn(g); return c.toDataURL('image/png'); };
+    const postava = kresli(g => {
+      g.fillRect(40, 40, 120, 20);   /* ramena */
+      g.fillRect(70, 60, 60, 220);   /* trup */
+      g.fillRect(40, 60, 23, 160);   /* levá ruka i s dlaní */
+      g.fillRect(138, 60, 23, 160);  /* pravá ruka */
+    });
+    const sako = kresli(g => {
+      g.fillRect(36, 40, 128, 20);   /* ramena */
+      g.fillRect(68, 60, 28, 180);   /* levý díl */
+      g.fillRect(104, 60, 28, 180);  /* pravý díl (mezi nimi výstřih) */
+      g.fillRect(36, 60, 25, 130);   /* levý rukáv: ruka o 2 body přečnívá dovnitř */
+      g.fillRect(140, 60, 19, 130);  /* pravý rukáv: ruka přečnívá z obou stran */
+      g.fillRect(36, 180, 60, 10);   /* rukáv u pasu přiléhá — podpaží je uzavřené */
+      g.fillRect(104, 180, 55, 10);
+    });
+    return window.quentinoKabina.podpazi(sako, postava, 200, 300, 100,
+      [[61, 120], [65, 120], [135, 120], [138, 120], [160, 120], [100, 120], [50, 210], [150, 120], [80, 120]]);
+  });
+  say('  pod sakem se vymaže podpaží a proužek ruky vedle rukávu, výstřih a dlaň zůstanou',
+    JSON.stringify(podpazi) === JSON.stringify([true, true, true, true, true, false, false, false, false]),
+    JSON.stringify(podpazi));
   /* Zpět v telefonu zavře úpravu modelu, ne celou kabinu */
   await page.goBack();
   await page.waitForTimeout(300);
