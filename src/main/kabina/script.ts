@@ -1447,6 +1447,11 @@ const TEMPLATE = String.raw`
    * aplikace (vekyVyrobku) — tady je to znovu kvůli starším datům.
    */
   function vekyKusu(typ, varianta, zNazvu) {
+    /* Kapesníček nosí i větší dítě (Patrik, 21. 12.) */
+    if (typ === "kapesnicek") {
+      var z = zNazvu || ["dospely"];
+      return z.indexOf("dospely") >= 0 && z.indexOf("dite") < 0 ? z.concat(["dite"]) : z;
+    }
     if (typ !== "kravata") return zNazvu;
     if (varianta === "motylek-mini") return ["kojenec"];
     if (varianta === "motylek-detsky") return ["dite"];
@@ -4185,6 +4190,18 @@ const TEMPLATE = String.raw`
     }
     if (volba === "vymenit" && !hlasky.length) hlasky.push(t("vymenenoZa", { m: novyNazev }));
     nasadKusy(v, p);
+    /*
+     * Kapesníček je v kapse saka. S kšandami se sako samo schová a nový
+     * kapesníček nebyl vidět (Patrik, 21. 12.: kapesníček na dítěti
+     * s kšandami) — sako se proto oblékne, vypnout se dá vypínačem.
+     */
+    if (v.kusy.kapesnicek && (p.typ === "kapesnicek" || (p.casti || []).some(function (c) { return c.typ === "kapesnicek"; })) && !sakoVidi(v)) {
+      if (!v.kusy.sako) {
+        var vychoziSako = (vychozi().kusy || {}).sako || { varianta: "jednoradove", hex: "#1f2d4d" };
+        v.kusy.sako = { varianta: vychoziSako.varianta, hex: vychoziSako.hex };
+      }
+      v.sako = "vidi";
+    }
     if (p.dvojice) {
       var oDvojici = pridejDvojici(p, v);
       /* Vysvětlení dvou modelů je důležitější než „vyměněno za…" */

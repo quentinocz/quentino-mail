@@ -716,6 +716,11 @@ export interface ZkVzhled {
  * Stejná pravidla má kabina na e-shopu (vekyProduktu ve skriptu).
  */
 export function vekyKusu(typ: string, varianta: string, zNazvu: ZkVek[] | undefined): ZkVek[] | undefined {
+  /* Patrik (21. 12.): „kapesníčky můžou být i pro větší dítě" — pánský kapesníček i na dítě (ne na kojence) */
+  if (typ === 'kapesnicek') {
+    const z = zNazvu ?? ['dospely'];
+    return z.includes('dospely') && !z.includes('dite') ? [...z, 'dite'] : z;
+  }
   if (typ !== 'kravata') return zNazvu;
   if (varianta === 'motylek-mini') return ['kojenec'];
   if (varianta === 'motylek-detsky') return ['dite'];

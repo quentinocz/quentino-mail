@@ -3996,7 +3996,9 @@ for (const okno of OKNA) {
   const [nabTata, nabSyn] = /^Táta/.test(nabA.aktivni) ? [nabA, nabB] : [nabB, nabA];
   say('  nabídka doplňků podle vybraného modelu: tátovi bez dětských, synovi dětské a bez pánských',
     !nabTata.karty.includes('Dětské kšandy modré') && nabSyn.karty.includes('Dětské kšandy modré') && !nabSyn.karty.includes('Motýlek kostkovaný')
-      && nabTata.karty.includes('Motýlek kostkovaný'),
+      && nabTata.karty.includes('Motýlek kostkovaný')
+      /* Patrik (21. 12.): „kapesníčky můžou být i pro větší dítě" */
+      && nabSyn.karty.includes('Kapesníček bílý'),
     `táta: ${nabTata.karty.join(', ')} · syn: ${nabSyn.karty.join(', ')}`);
   say('  štítek „Na modelu" jen u toho, co na vybraném modelu je',
     [nabA, nabB].every(n => n.stitky.every(one => n.kusy.some(k => k === one || /set/.test(k)))), JSON.stringify([nabA.stitky, nabB.stitky]));

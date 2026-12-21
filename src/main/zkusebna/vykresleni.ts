@@ -3945,13 +3945,21 @@ function prekresliNaPozadi(kresby: store.ZkVykresleniRow[]): void {
     const [kod, castText, postava] = klic.split('|');
     const cast = Number(castText);
     const v = store.vykresleni(kod).find(one => one.cast === cast && one.postava === postava);
-    const jak = v && v.soubor ? prekresleniZdarma(v) : null;
+    /* Kresba, která na postavě ještě není (kapesníček nově i na dítě): stejně jako zdroj zdarma */
+    const zdroj = v ? null : store.vykresleni(kod).find(one => one.cast === cast && one.postava !== postava && !!one.soubor && kreslenaZdarma(one.model));
+    const jak = v && v.soubor ? prekresleniZdarma(v) : zdroj ? { zpusob: zdroj.model === 'vzorek' ? 'vzorek' as store.ZkZpusob : undefined } : null;
     const ukazuji = !kresliSe.has(kod);
     try {
-      if (v && jak) {
+      if (jak) {
         if (ukazuji) kresliSe.set(kod, new Date().toISOString());
         const r = await vykresliKusNaPostave(kod, cast, postava, { bezAi: true, bezPrenosu: true, nahradit: true, ...jak });
-        if (r.stav === 'hotovo' && v.stav === 'schvaleno') store.nastavStavVykresleni(kod, cast, postava, 'schvaleno');
+        /* Schválený výrobek zůstane schválený — kresba zdarma je na každé postavě stejná cesta */
+        if (r.stav === 'hotovo' && (v ?? zdroj)?.stav === 'schvaleno') store.nastavStavVykresleni(kod, cast, postava, 'schvaleno');
+      } else if (!v) {
+        /* Chybí a zdroj je od AI: přenést (přetvarovat) — zdarma, stav po zdroji */
+        const odAi = store.vykresleni(kod).find(one => one.cast === cast && one.postava !== postava && !!one.soubor
+          && one.model !== 'přenos' && (one.stav === 'hotovo' || one.stav === 'schvaleno'));
+        if (odAi) prenesNaDalsi(kod, cast, odAi.postava);
       }
     } catch (e: any) {
       console.warn(`[kabina] ${kod} na ${postava}: znovu se nenakreslilo`, e?.message ?? e);
@@ -4010,8 +4018,39 @@ export function prekresliPreneseneZdarma(): number {
       && /\blem(em|y|u)?\b/i.test(nazevProduktu(v.kod))));
     setSetting('zkKapesnickySLemem', VERZE_KAPESNICKU);
   }
-  prekresliNaPozadi(kresby);
-  return kresby.length;
+  /*
+   * Postavy, na kterých kresba výrobku chybí, i když se na ně výrobek
+   * hodí. Patrik (21. 12.): „kapesníčky můžou být i pro větší dítě… šlo by
+   * automaticky přizpůsobit už vygenerovanou dospělou variantu?" Kresba
+   * zdarma (z fotky, s lemem, vzorkem) se na chybějící postavě nakreslí
+   * znovu její šablonou; kresba od AI se na ni přenese (přetvaruje) —
+   * obojí bez AI a bez peněz.
+   */
+  const chybi = chybejiciNaPostavach();
+  const navic: store.ZkVykresleniRow[] = [];
+  /* Na pozadí po jedné — přenos kresby od AI je práce s obrázky a okno nesmí zamrznout */
+  for (const { m, postavy } of chybi) for (const pid of postavy) navic.push({ ...m, postava: pid, soubor: '' });
+  prekresliNaPozadi([...kresby, ...navic]);
+  return kresby.length + navic.length;
+}
+
+/** Hotová kresba na hlavní postavě a postavy výrobku, na kterých ještě není. */
+function chybejiciNaPostavach(): { m: store.ZkVykresleniRow; postavy: string[] }[] {
+  const out: { m: store.ZkVykresleniRow; postavy: string[] }[] = [];
+  const hotove = new Map(store.vykresleni().map(one => [`${one.kod}|${one.cast}|${one.postava}`, one]));
+  for (const p of proKabinu(5000, true, true)) {
+    if (dvojiceSady(p.kod)) continue;
+    const hlavni = hlavniPostava(p.proVek);
+    if (!hlavni) continue;
+    const vsechny = postavyPro(p.proVek);
+    for (const cast of [-1, ...(p.casti ?? []).map((_, i) => i)]) {
+      const m = hotove.get(`${p.kod}|${cast}|${hlavni}`);
+      if (!m || !m.soubor || (m.stav !== 'hotovo' && m.stav !== 'schvaleno')) continue;
+      const postavy = vsechny.filter(pid => pid !== hlavni && !hotove.has(`${p.kod}|${cast}|${pid}`));
+      if (postavy.length) out.push({ m, postavy });
+    }
+  }
+  return out;
 }
 
 /** Nová kresba výrobku = už není ze staré šablony. */

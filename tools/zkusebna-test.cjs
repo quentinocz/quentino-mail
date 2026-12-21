@@ -590,6 +590,9 @@ console.log('\nřetěz oblékání');
     check('pro koho: dětské kšandy dítě i kojenec', vv('ksandy', 'uzke', [], ['dite', 'kojenec']), ['dite', 'kojenec']);
     check('pro koho: dětské kšandy s dětským motýlkem jen dítě', vv('ksandy', 'uzke', [{ typ: 'kravata', varianta: 'motylek-detsky' }], ['dite', 'kojenec']), ['dite']);
     check('pro koho: pánský motýlek dospělý', vv('kravata', 'motylek', [], ['dospely']), ['dospely']);
+    /* Patrik (21. 12.): „kapesníčky můžou být i pro větší dítě" */
+    check('pro koho: kapesníček dospělý i větší dítě (ne kojenec)', vv('kapesnicek', 'spicka', [], ['dospely']), ['dospely', 'dite']);
+    check('pro koho: sada pánská kravata s kapesníčkem jen dospělý', vv('kravata', 'kravata', [{ typ: 'kapesnicek', varianta: 'spicka' }], ['dospely']), ['dospely']);
     /* Jednorázově: uložený „vzorek" u regaty se zapomene, jiný způsob zůstává */
     const st = require(path.join(DIST, 'zkusebna/store.js'));
     const dbm = require(path.join(DIST, 'db.js'));
