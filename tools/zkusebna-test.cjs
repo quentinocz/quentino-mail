@@ -593,6 +593,22 @@ console.log('\nřetěz oblékání');
     /* Patrik (21. 12.): „kapesníčky můžou být i pro větší dítě" */
     check('pro koho: kapesníček dospělý i větší dítě (ne kojenec)', vv('kapesnicek', 'spicka', [], ['dospely']), ['dospely', 'dite']);
     check('pro koho: sada pánská kravata s kapesníčkem jen dospělý', vv('kravata', 'kravata', [{ typ: 'kapesnicek', varianta: 'spicka' }], ['dospely']), ['dospely']);
+    /* Doplňky mimo model (Patrik, 21. 12.): druh z názvu a kategorie, sady ne; svatební kolekce; fotky se společným začátkem */
+    {
+      const pr = require(path.join(DIST, 'zkusebna/produkty.js'));
+      check('doplňky mimo model: knoflíčky, stuha, do klopy, ponožky; sada a kravata ne',
+        [pr.druhExtra('Barevné manžetové knoflíčky s květy', ['Doplňky', 'Manžetové knoflíčky']),
+          pr.druhExtra('Barevná dámská stuha s květy', ['Doplňky', 'Stuhy']),
+          pr.druhExtra('Tmavě modrá květinka do klopy', ['Doplňky']),
+          pr.druhExtra('Tmavě modré pánské ponožky', ['Ponožky', 'Jednobarevné ponožky']),
+          pr.druhExtra('Pánská dárková sada – kravata, kapesníček a manžetové knoflíčky', ['Dárkové Sety']),
+          pr.druhExtra('Vínová pánská kravata', ['Kravaty'])],
+        ['manzetove', 'stuha', 'klopa', 'ponozky', null, null]);
+      check('svatební kolekce z kategorií', pr.kolekceZKategorii(['Doplňky', 'Kolekce', 'Noční modrá svatba', 'Smaragdová elegance svatby']), ['Noční modrá svatba', 'Smaragdová elegance svatby']);
+      const vs = require(path.join(DIST, 'kabina/vystav.js'));
+      const sf = vs.seznamFotek(['A', 'B', 'C'], k => (k === 'C' ? [] : [`https://cdn.example.cz/a/${k}1.png`, `https://cdn.example.cz/b/${k}2.png`, 'vlastni:A/x.png']));
+      check('fotky pro náhled: společný začátek jednou, vlastní fotky ne', sf, { p: 'https://cdn.example.cz/', f: { A: ['a/A1.png', 'b/A2.png'], B: ['a/B1.png', 'b/B2.png'] } });
+    }
     /* Jednorázově: uložený „vzorek" u regaty se zapomene, jiný způsob zůstává */
     const st = require(path.join(DIST, 'zkusebna/store.js'));
     const dbm = require(path.join(DIST, 'db.js'));
@@ -741,6 +757,45 @@ console.log('\nšablony zboží');
     ok('posunutý bod límce posune kravatu', Math.abs(po - pred - 4 * kotvy.naCm) < 2, `${pred} → ${po}`);
     sablony.ulozRucneKotvy('dospely-bezny', null);
     sablony.vygenerujSablony('dospely-bezny');
+  }
+
+  /* Živý náhled bodů (21. 12.): doplňky zvlášť, s body z tahu, nic se neuloží */
+  {
+    const p0 = store.postava('dospely-bezny');
+    const n0 = sablony.nahledSablon('dospely-bezny', 2);
+    const n1 = sablony.nahledSablon('dospely-bezny', 2, undefined, { limec: [(kotvy.limec.x + 3 * kotvy.naCm) / p0.sirka, kotvy.limec.y / p0.vyska] }, true);
+    const v = (n, co) => n.vrstvy.find(one => one.co === co);
+    ok('živý náhled: kulisa a čtyři doplňky zvlášť, každý jen ve svém obdélníku',
+      !!n0.pozadiBez && !!n0.pozadiSe && ['ksandy', 'kravata', 'motylek', 'kapesnicek'].every(co => !!v(n0, co))
+        && v(n0, 'motylek').w < 0.2 && v(n0, 'motylek').obr === 1 && v(n0, 'kravata').obr === 0,
+      n0.vrstvy.map(one => `${one.co} ${one.w.toFixed(3)}×${one.h.toFixed(3)}`).join(', '));
+    const posun = (v(n1, 'motylek').l - v(n0, 'motylek').l) * p0.sirka;
+    ok('  s límcem z tahu je motýlek o 3 cm vedle, kulisa se nekreslí a body se neuloží',
+      Math.abs(posun - 3 * kotvy.naCm) < 2 && !n1.pozadiBez && Object.keys(sablony.rucneKotvy('dospely-bezny')).length === 0,
+      `${posun.toFixed(1)} bodů (3 cm = ${(3 * kotvy.naCm).toFixed(1)})`);
+  }
+
+  /* Čára ořezu kapesníčku: otočí se tak, že střed hrudi je na ořezané straně */
+  {
+    const p0 = store.postava('dospely-bezny');
+    const navrh = sablony.navrhOrezu(kotvy, p0.sirka, p0.vyska);
+    const ulozena = sablony.ulozOrezKapesnicku('dospely-bezny', [navrh[2], navrh[3], navrh[0], navrh[1]]);
+    const str = sablony.__test.strana;
+    const hrud = str(ulozena, kotvy.limec.x, kotvy.kapsa.y, p0.sirka, p0.vyska);
+    const venku = str(ulozena, kotvy.kapsa.x + 3 * kotvy.naCm, kotvy.kapsa.y, p0.sirka, p0.vyska);
+    ok('čára ořezu: střed hrudi na ořezané straně, vnější kraj kapsy zůstává', hrud < 0 && venku > 0, `${hrud.toFixed(1)} / ${venku.toFixed(1)}`);
+    const o = png.novyObraz(40, 40);
+    for (let i = 0; i < o.body.length; i += 4) o.body[i + 3] = 255;
+    /* Svislá čára x = 20 (díly 0,5 na plátně 40 × 40), shora dolů: zůstane levá půlka obrázku */
+    sablony.orizniKapesnicek(o, [0.5, 0, 0.5, 1], 40, 40, 0, 0, 1);
+    ok('  ořez kapesníčku: jedna strana čáry zmizí, druhá zůstane, okraj vyhlazený',
+      o.body[(10 * 40 + 5) * 4 + 3] === 255 && o.body[(10 * 40 + 35) * 4 + 3] === 0,
+      `${o.body[(10 * 40 + 5) * 4 + 3]} / ${o.body[(10 * 40 + 35) * 4 + 3]}`);
+    const manifest = require(path.join(DIST, 'zkusebna/manifest.js'));
+    const sKotvami = manifest.kabina(() => 'x', 5).postavy.find(one => one.id === 'dospely-bezny');
+    ok('  kabina dostane čáru v bodech postavy', !!sKotvami?.kotvy?.orez && sKotvami.kotvy.orez.length === 4, JSON.stringify(sKotvami?.kotvy?.orez));
+    sablony.ulozOrezKapesnicku('dospely-bezny', null);
+    ok('  bez čáry bez ořezu', sablony.orezKapesnicku('dospely-bezny') === null);
   }
 
   /* Zařazení podle katalogu: šířka z parametru, rozměr motýlka z popisu */
@@ -3257,6 +3312,14 @@ console.log('\nskript pro e-shop');
     ok('set pro tátu a syna: protějšky PST120/DST70 (i bez nuly v čísle), cizí kód nic',
       d1 && d1.dospely === 'PST120BA03' && d1.dite === 'DST70BA03' && d2 && d2.dospely === 'PST120M2' && d2.dite === 'DST70M2'
         && prod.dvojiceSady('TASKMBA77') === null && prod.dvojiceSady('PST120BA03') === null, JSON.stringify([d1, d2]));
+    {
+      /* Set, který ještě nepřevzal zařazení (hlavní motýlek, kšandy jako kus): motýlek musí dostat variantu motýlku */
+      const row = st.produktyRows().find(one => one.kod === 'TASKMBA03');
+      const dv = prod.__test.dvojiceProKabinu('TASKMBA03', { ...row, casti: [{ typ: 'ksandy', varianta: 'siroke', hex: '#3b1d2a', vzorek: '' }] });
+      ok('  motýlek setu s hlavním motýlkem: varianta motýlku na obou modelech, kšandy kšand (21. 12. „jen kšandy bez motýlka")',
+        !!dv && dv.dospely.varianta === 'motylek' && dv.dite.varianta === 'motylek-detsky' && dv.dospely.casti[0].varianta === 'uzke',
+        JSON.stringify(dv && { d: dv.dospely.varianta, c: dv.dite.varianta, k: dv.dospely.casti.map(c => c.varianta) }));
+    }
     prod.prevezmiDvojice();
     const t1 = st.produktyRows().find(one => one.kod === 'TASKMBA03');
     ok('  převezme zařazení z pánského setu (kšandy + motýlek, ne „motýlek")',

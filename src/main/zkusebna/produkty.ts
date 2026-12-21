@@ -10,7 +10,7 @@ import { listProducts } from '../products';
 import { getDb } from '../db';
 import {
   ZkProdukt, ZkVek, ZkVrstvaTyp, ZK_VRSTVY, sablonaPro, variantaPodleRozmeru, vrstvaDef, vekyVyrobku,
-  type ZkDvojiceVek,
+  type ZkDvojiceVek, type ZkExtra, type ZkDruhExtra,
 } from '../../shared/zkusebna';
 import { getField, productParameters } from '../ptrans/xml';
 import { Obraz, nacti, novyObraz, uloz } from './png';
@@ -1390,7 +1390,64 @@ export function proKabinu(limit = 400, vcetneKontroly = false, iVyprodane = fals
         ...(rucne[produkt.code] && VOLBY_VEKU[rucne[produkt.code]] ? { vekRucne: true } : {}),
         ...(dvojice ? { dvojice } : {}),
         ...(vyprodano ? { vyprodano: true } : {}),
+        ...(kolekceZKategorii(produkt.categories).length ? { kolekce: kolekceZKategorii(produkt.categories) } : {}),
         trhy: Object.keys(trhy).length > 0 ? trhy : undefined
+      });
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
+
+/** Svatební kolekce z kategorií e-shopu („Noční modrá svatba", „Smaragdová elegance svatby"). */
+export function kolekceZKategorii(kategorie: string[] | undefined): string[] {
+  return [...new Set((kategorie ?? []).map(one => one.trim()).filter(one => /svatb/i.test(one)))];
+}
+
+/** Druh doplňku mimo model podle kategorie a názvu; null = do kabiny nepatří. */
+export function druhExtra(nazev: string, kategorie: string[]): ZkDruhExtra | null {
+  const k = kategorie.join('\n');
+  /* Sady (kravata, kapesníček a knoflíčky) jsou celý outfit, ne doplněk k němu */
+  if (/\bsad[ay]\b|\bset\b|dárkov/i.test(nazev) || /Dárkové Sety/i.test(k)) return null;
+  if (/manžetov/i.test(nazev) || /Manžetové knoflíčky/i.test(k)) return 'manzetove';
+  if (/\bstuh/i.test(nazev) || /^Stuhy$/im.test(k)) return 'stuha';
+  if (/klop|brož|jehlic/i.test(nazev)) return 'klopa';
+  if (/ponož/i.test(nazev) || /^Ponožky$/im.test(k)) return 'ponozky';
+  return null;
+}
+
+/**
+ * Doplňky mimo model pro kabinu: manžetové knoflíčky, stuhy, ozdoby do
+ * klopy, ponožky — skladem, bez sad a bez zboží, které se kreslí na model.
+ */
+export function extraProKabinu(limit = 400): ZkExtra[] {
+  const naModelu = new Set(store.produktyRows().filter(one => one.typ).map(one => one.kod));
+  const out: ZkExtra[] = [];
+  const krok = 200;
+  const celkem = listProducts({ limit: 1 }).total;
+  for (let offset = 0; offset < celkem && out.length < limit; offset += krok) {
+    const strana = listProducts({ limit: krok, offset });
+    if (strana.items.length === 0) break;
+    for (const produkt of strana.items) {
+      if (naModelu.has(produkt.code)) continue;
+      const nazev = produkt.title?.cz ?? '';
+      const druh = druhExtra(nazev, produkt.categories ?? []);
+      if (!druh || !produkt.url?.cz) continue;
+      if (produkt.stock != null && produkt.stock <= 0) continue;
+      const trhy: ZkExtra['trhy'] = {};
+      for (const trh of ['sk', 'en'] as const) {
+        const url = produkt.url?.[trh] ?? '';
+        if (!url || url === (produkt.url?.cz ?? '')) continue;
+        trhy[trh] = { nazev: produkt.title?.[trh] ?? '', url, cena: produkt.price?.[trh] ?? '', cenaCislo: cenaNaCislo(produkt.price?.[trh] ?? '') };
+      }
+      const barva = barvaZNazvu(nazev);
+      const kolekce = kolekceZKategorii(produkt.categories);
+      out.push({
+        kod: produkt.code, nazev, url: produkt.url.cz, cena: produkt.price?.cz ?? '', cenaCislo: cenaNaCislo(produkt.price?.cz ?? ''),
+        obrazek: produkt.image ?? '', druh, skladem: true,
+        ...(barva ? { hex: rgbNaHex(barva) } : {}),
+        ...(kolekce.length ? { kolekce } : {}),
+        ...(Object.keys(trhy).length ? { trhy } : {})
       });
       if (out.length >= limit) break;
     }
@@ -1410,9 +1467,19 @@ function dvojiceProKabinu(kod: string, row: store.ZkProduktRow): ZkProdukt['dvoj
     const r = radekVyrobku(k);
     if (!r?.typ) return null;
     const cm = (v: string, c?: number) => (v && (c ?? 0) >= 0 ? (c || 2.8) * (r.meritko || 1) : undefined);
+    /*
+     * Hlavní kus podle druhu, ne podle pořadí: set „motýlek + kšandy"
+     * má hlavní motýlek, kdežto pánský set hlavní kšandy. Dřív motýlek
+     * dostal variantu kšand („úzké"), na modelu se nenakreslil a v
+     * seznamu se jmenoval Kravata (Patrik, 21. 12.: „dalo jim to jen
+     * kšandy bez motýlka").
+     */
+    const jh = kusDvojice(k, row.typ as ZkVrstvaTyp, -1, row.typ as ZkVrstvaTyp);
+    const h = jh == null ? null : jh < 0 ? r : r.casti?.[jh];
+    if (!h) return null;
     return {
       kod: k,
-      varianta: sjednotVariantu(r.typ as ZkVrstvaTyp, r.varianta), hex: r.hex, vzorek: r.vzorek, vzorekCm: cm(r.vzorek, r.vzorekCm),
+      varianta: sjednotVariantu(row.typ as ZkVrstvaTyp, h.varianta || row.varianta), hex: h.hex, vzorek: h.vzorek, vzorekCm: cm(h.vzorek, h.vzorekCm),
       casti: (row.casti ?? []).map((c, i) => {
         const j = kusDvojice(k, c.typ, i, row.typ);
         const z = j == null ? null : j < 0 ? r : r.casti?.[j];
@@ -1425,4 +1492,4 @@ function dvojiceProKabinu(kod: string, row: store.ZkProduktRow): ZkProdukt['dvoj
   return a && b ? { dospely: a, dite: b } : undefined;
 }
 
-export const __test = { zarad, bezDiakritiky, cenaNaCislo, rozmerZTextu, variantaZbozi, vzorekZFotky, zrcadli, rohVyrobku };
+export const __test = { zarad, bezDiakritiky, cenaNaCislo, rozmerZTextu, variantaZbozi, vzorekZFotky, zrcadli, rohVyrobku, dvojiceProKabinu };

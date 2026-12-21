@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ZkFrontaRadek, ZkKrokProOkno, ZkNahled, ZkNastaveni, ZkPrehled, ZkProduktRadek,
-  ZkVrstvaProOkno, ZkVrstvaTyp, ZkZkouskaModelu, ZkKotvy, ZkVykresleniProOkno
+  ZkVrstvaProOkno, ZkVrstvaTyp, ZkZkouskaModelu, ZkKotvy, ZkVykresleniProOkno, ZkZivaVrstva, ZkOrezCara
 } from '@shared/zkusebna';
 import {
   ZK_BARVY, ZK_DRUHY_FOTEK, ZK_KVALITY, ZK_VRSTVY, dilKvality, dilPlochy, doZakladu, vrstvaDef
@@ -1983,6 +1983,49 @@ function BodyNaPostave({ postava, obnova, onZmena }: {
   );
 }
 
+/** Body, se kterými jsou doplňky na obrazovce nakreslené (díly celé postavy). */
+interface StavBodu { limec: [number, number]; pas: number; kapsa: [number, number]; ramena: number; spony: number }
+const bodyZ = (k: ZkKotvy): StavBodu => ({ limec: k.limec, pas: k.pas, kapsa: k.kapsa, ramena: k.ramena, spony: k.spony });
+const sBody = (b: StavBodu, z: KotvyRucneOkno | null): StavBodu => ({
+  limec: z?.limec ?? b.limec, pas: z?.pas ?? b.pas, kapsa: z?.kapsa ?? b.kapsa, ramena: z?.ramena ?? b.ramena, spony: z?.spony ?? b.spony
+});
+type Vyrez = { x: number; y: number; w: number; h: number };
+const PORADI_VRSTEV: Record<ZkZivaVrstva['co'], number> = { ksandy: 1, kravata: 2, motylek: 3, kapesnicek: 4 };
+
+/**
+ * Kam doplněk posunout hned, než přijde přesně nakreslený: kravata visí
+ * z límce a končí v pase, motýlek jde s límcem, kapesníček s kapsou,
+ * kšandy se roztáhnou s ramenem a sponou a prodlouží s pasem.
+ */
+function odhadVrstvy(v: ZkZivaVrstva, z: StavBodu, ted: StavBodu, vr: Vyrez): { l: number; t: number; w: number; h: number } {
+  const dx = (ted.limec[0] - z.limec[0]) / vr.w; const dy = (ted.limec[1] - z.limec[1]) / vr.h;
+  const dp = (ted.pas - z.pas) / vr.h;
+  let { l, t, w, h } = v;
+  if (v.co === 'kravata') { l += dx; t += dy; h = Math.max(0.005, h + dp - dy); }
+  else if (v.co === 'motylek') { l += dx; t += dy; }
+  else if (v.co === 'kapesnicek') { l += (ted.kapsa[0] - z.kapsa[0]) / vr.w; t += (ted.kapsa[1] - z.kapsa[1]) / vr.h; }
+  else {
+    const dr = ((ted.ramena - z.ramena) + (ted.spony - z.spony)) / 2 / vr.w;
+    l += dx - dr; w = Math.max(0.005, w + 2 * dr); h = Math.max(0.005, h + dp);
+  }
+  return { l, t, w, h };
+}
+
+/**
+ * Polorovina u čáry ořezu (v bodech celé postavy). `zustava` = strana
+ * kapesníčku, jinak strana pod klopou (ke středu hrudi). Stejně jako
+ * v aplikaci a v kabině: střed hrudi je vždy na ořezané straně.
+ */
+function polorovina(c: ZkOrezCara, k: ZkKotvy, zustava: boolean): [number, number][] {
+  let ax = c[0] * k.sirka; let ay = c[1] * k.vyska; let bx = c[2] * k.sirka; let by = c[3] * k.vyska;
+  const cx = k.limec[0] * k.sirka; const cy = k.kapsa[1] * k.vyska;
+  if ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 0) [ax, ay, bx, by] = [bx, by, ax, ay];
+  const d = Math.hypot(bx - ax, by - ay) || 1; const ux = (bx - ax) / d; const uy = (by - ay) / d;
+  const L = 4 * (k.sirka + k.vyska);
+  const nx = (zustava ? -uy : uy) * L; const ny = (zustava ? ux : -ux) * L;
+  return [[ax - ux * L, ay - uy * L], [bx + ux * L, by + uy * L], [bx + ux * L + nx, by + uy * L + ny], [ax - ux * L + nx, ay - uy * L + ny]];
+}
+
 /**
  * Body, ze kterých se kreslí šablony — malý náhled ve Vizuálech a velký
  * editor přes celé okno.
@@ -1995,6 +2038,12 @@ function BodyNaPostave({ postava, obnova, onZmena }: {
  * (Shift po pěti) a poslední změna jde vrátit. Ukládá se jen bod, se
  * kterým se hýbalo — ostatní se dál měří z obrázku (dřív se s každým
  * posunem „zamkly" všechny a kapesníček ztratil sklon kapsy).
+ *
+ * Patrik (21. 12.): „posouvá se stále trochu naslepo… potřebuji +/- živý
+ * náhled, co kam posouvám". Doplňky leží přes kulisu zvlášť: při tahu se
+ * hned posunou odhadem a aplikace je hned dokreslí přesně s body z tahu
+ * (nic se neukládá, dokud se bod nepustí). Místo barevných šablon jde
+ * ukázat skutečný výrobek, a kapesníček jde oříznout čarou pod klopou.
  */
 function EditorBodu({ postava, obnova, onZmena, velky, onVelky, onZavrit }: {
   postava: string;
@@ -2011,12 +2060,31 @@ function EditorBodu({ postava, obnova, onZmena, velky, onVelky, onZavrit }: {
   const [vybrany, setVybrany] = useState<BodKotvy | null>(null);
   const [historie, setHistorie] = useState<(KotvyRucneOkno | null)[]>([]);
   const [posun, setPosun] = useState<{ co: BodKotvy; dx: number; dy: number } | null>(null);
+  /* Přesně nakreslené doplňky k bodům z tahu — a body, ke kterým patří */
+  const [zive, setZive] = useState<{ vrstvy: ZkZivaVrstva[]; body: StavBodu } | null>(null);
+  /* Puštěný bod, který se ukládá — do té doby zůstává, kde je (žádný skok zpět) */
+  const [odlozeno, setOdlozeno] = useState<KotvyRucneOkno | null>(null);
+  const [vyrobek, setVyrobek] = useState('');
+  const [vyrobekVrstvy, setVyrobekVrstvy] = useState<{ vrstvy: ZkZivaVrstva[]; body: StavBodu } | null>(null);
+  const [orez, setOrez] = useState<ZkOrezCara | null>(null);
+  const [tahOrezu, setTahOrezu] = useState<0 | 1 | null>(null);
+  const zadost = useRef<{ bezi: boolean; dalsi: KotvyRucneOkno | null }>({ bezi: false, dalsi: null });
 
   useEffect(() => {
     let platne = true;
-    api.zk.kotvy(postava, velky).then(one => { if (platne) setK(one); }).catch(() => { if (platne) setK(null); });
+    api.zk.kotvy(postava, velky).then(one => { if (platne) { setK(one); setZive(null); setOdlozeno(null); } }).catch(() => { if (platne) setK(null); });
     return () => { platne = false; };
   }, [postava, obnova, velky]);
+  useEffect(() => { setOrez(k?.orezKapesnicku ?? null); }, [k]);
+  /* Výrobek místo šablony — po uložení bodů znovu (kresby se přizpůsobí nové šabloně) */
+  useEffect(() => {
+    if (!vyrobek || !k) { setVyrobekVrstvy(null); return; }
+    let platne = true;
+    api.zk.kotvyVyrobek(postava, vyrobek, velky)
+      .then(vrstvy => { if (platne) setVyrobekVrstvy({ vrstvy, body: bodyZ(k) }); })
+      .catch(() => { if (platne) setVyrobekVrstvy(null); });
+    return () => { platne = false; };
+  }, [vyrobek, k, postava, velky]);
 
   const uloz = useCallback(async (zmena: KotvyRucneOkno | null) => {
     if (!k) return;
@@ -2025,8 +2093,10 @@ function EditorBodu({ postava, obnova, onZmena, velky, onVelky, onZavrit }: {
       setHistorie(prev => [...prev.slice(-19), Object.keys(k.rucneBody ?? {}).length ? { ...k.rucneBody } : null]);
       const nove = await api.zk.kotvyUloz(postava, zmena === null ? null : { ...(k.rucneBody ?? {}), ...zmena }, velky);
       setK(nove);
+      setZive(null);
+      setOdlozeno(null);
       await onZmena();
-    } catch (e: any) { toast(e.message, 'error'); }
+    } catch (e: any) { toast(e.message, 'error'); setOdlozeno(null); }
     setUkladam(false);
   }, [k, postava, velky, onZmena, toast]);
 
@@ -2037,6 +2107,7 @@ function EditorBodu({ postava, obnova, onZmena, velky, onVelky, onZavrit }: {
     setUkladam(true);
     try {
       setK(await api.zk.kotvyUloz(postava, predtim, velky));
+      setZive(null);
       await onZmena();
     } catch (e: any) { toast(e.message, 'error'); }
     setUkladam(false);
@@ -2060,38 +2131,79 @@ function EditorBodu({ postava, obnova, onZmena, velky, onVelky, onZavrit }: {
   useEffect(() => {
     if (!posun || !k) return;
     const t = setTimeout(() => {
-      const dx = posun.dx / k.sirka; const dy = posun.dy / k.vyska;
+      const zmena = zmenaZPosunu(posun);
       setPosun(null);
-      const b = polohy(k).find(one => one.co === posun.co)!;
-      void ulozBod(posun.co, b.x + dx, b.y + dy);
+      if (!zmena) return;
+      setOdlozeno(zmena);
+      void uloz(zmena);
     }, 650);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [posun]);
 
+  /* Ruční bod tak, jak se ukládá */
+  function zmenaBodu(co: BodKotvy, x: number, y: number): KotvyRucneOkno {
+    if (co === 'limec') return { limec: [x, y] };
+    if (co === 'pas') return { pas: y };
+    if (co === 'kapsa') return { kapsa: [x, y] };
+    if (co === 'ramena') return { ramena: x - k!.limec[0] };
+    return { spony: x - k!.limec[0] };
+  }
+  function zmenaZPosunu(p: { co: BodKotvy; dx: number; dy: number }): KotvyRucneOkno | null {
+    if (!k) return null;
+    const b = polohy(bodyZ(k)).find(one => one.co === p.co)!;
+    return zmenaBodu(p.co, b.x + p.dx / k.sirka, b.y + p.dy / k.vyska);
+  }
+  function polohy(b: StavBodu): { co: BodKotvy; x: number; y: number; obr: 0 | 1 }[] {
+    return [
+      { co: 'limec', x: b.limec[0], y: b.limec[1], obr: 0 },
+      { co: 'pas', x: b.limec[0], y: b.pas, obr: 0 },
+      { co: 'ramena', x: b.limec[0] + b.ramena, y: k!.ramenoY, obr: 0 },
+      { co: 'spony', x: b.limec[0] + b.spony, y: b.pas, obr: 0 },
+      { co: 'kapsa', x: b.kapsa[0], y: b.kapsa[1], obr: 1 }
+    ];
+  }
+
+  /* Co se právě mění: tah myší, šipky, nebo puštěný bod, který se ukládá */
+  const zmenaTed: KotvyRucneOkno | null = !k ? null
+    : tah ? zmenaBodu(tah.co, tah.x, tah.y)
+      : posun ? zmenaZPosunu(posun)
+        : odlozeno;
+  const klicZmeny = JSON.stringify(zmenaTed);
+
+  /* Přesné doplňky k bodům z tahu: vždy jen jedna žádost, poslední poloha vyhrává */
+  const pozadej = useCallback((z: KotvyRucneOkno) => {
+    if (!k) return;
+    const r = zadost.current;
+    if (r.bezi) { r.dalsi = z; return; }
+    r.bezi = true;
+    api.zk.kotvyZive(postava, { ...(k.rucneBody ?? {}), ...z }, velky)
+      .then(vrstvy => setZive({ vrstvy, body: sBody(bodyZ(k), z) }))
+      .catch(() => { /* zůstane odhad */ })
+      .finally(() => {
+        r.bezi = false;
+        const dalsi = r.dalsi;
+        r.dalsi = null;
+        if (dalsi) pozadej(dalsi);
+      });
+  }, [k, postava, velky]);
+  useEffect(() => {
+    if (zmenaTed && (tah || posun)) pozadej(zmenaTed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [klicZmeny]);
+
   if (!k) return null;
   const vr = k.vyrez ?? { x: 0, y: 0, w: 1, h: 1 };
+  const bodyTed = sBody(bodyZ(k), zmenaTed);
   /* Z dílů celé postavy do dílů výřezu a zpátky */
   const naObr = (x: number, y: number) => ({ l: (x - vr.x) / vr.w, t: (y - vr.y) / vr.h });
   const zObr = (l: number, t: number) => ({ x: vr.x + l * vr.w, y: vr.y + t * vr.h });
 
-  function polohy(kk: ZkKotvy): { co: BodKotvy; x: number; y: number; obr: 0 | 1 }[] {
-    return [
-      { co: 'limec', x: kk.limec[0], y: kk.limec[1], obr: 0 },
-      { co: 'pas', x: kk.limec[0], y: kk.pas, obr: 0 },
-      { co: 'ramena', x: kk.limec[0] + kk.ramena, y: kk.ramenoY, obr: 0 },
-      { co: 'spony', x: kk.limec[0] + kk.spony, y: kk.pas, obr: 0 },
-      { co: 'kapsa', x: kk.kapsa[0], y: kk.kapsa[1], obr: 1 }
-    ];
-  }
-
-  function ulozBod(co: BodKotvy, x: number, y: number) {
-    if (co === 'limec') return uloz({ limec: [x, y] });
-    if (co === 'pas') return uloz({ pas: y });
-    if (co === 'kapsa') return uloz({ kapsa: [x, y] });
-    if (co === 'ramena') return uloz({ ramena: x - k!.limec[0] });
-    return uloz({ spony: x - k!.limec[0] });
-  }
+  const ulozBod = (co: BodKotvy, x: number, y: number) => {
+    const zmena = zmenaBodu(co, x, y);
+    setOdlozeno(zmena);
+    return uloz(zmena);
+  };
 
   const dil = (e: React.PointerEvent, prvek: HTMLElement) => {
     const r = prvek.getBoundingClientRect();
@@ -2100,7 +2212,23 @@ function EditorBodu({ postava, obnova, onZmena, velky, onVelky, onZavrit }: {
     return zObr(l, t);
   };
 
+  const ulozOrez = async (cara: ZkOrezCara | null) => {
+    setOrez(cara);
+    try {
+      const ulozena = await api.zk.orezKapesnicku(postava, cara);
+      setOrez(ulozena);
+      setK(prev => prev ? { ...prev, orezKapesnicku: ulozena } : prev);
+    } catch (e: any) { toast(e.message, 'error'); }
+  };
+
   const pohyb = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (tahOrezu !== null && orez) {
+      const p = dil(e, e.currentTarget);
+      const nova = [...orez] as ZkOrezCara;
+      nova[tahOrezu * 2] = p.x; nova[tahOrezu * 2 + 1] = p.y;
+      setOrez(nova);
+      return;
+    }
     if (!tah) return;
     const p = dil(e, e.currentTarget);
     /* Pas jen svisle, rameno a spona jen vodorovně */
@@ -2110,23 +2238,69 @@ function EditorBodu({ postava, obnova, onZmena, velky, onVelky, onZavrit }: {
   };
 
   const pust = () => {
+    if (tahOrezu !== null) {
+      setTahOrezu(null);
+      if (orez) void ulozOrez(orez);
+      return;
+    }
     if (!tah) return;
     const t = tah;
     setTah(null);
     void ulozBod(t.co, t.x, t.y);
   };
 
+  /* Doplňky na obrazovce: šablony (nebo vybraný výrobek místo nich), posunuté k bodům z tahu */
+  const sablonove = zive ?? { vrstvy: k.vrstvy, body: bodyZ(k) };
+  const vyrobekCo = new Set((vyrobekVrstvy?.vrstvy ?? []).map(one => one.co));
+  const doplnky = [
+    ...sablonove.vrstvy.filter(one => !vyrobekCo.has(one.co)).map(v => ({ v, body: sablonove.body })),
+    ...(vyrobekVrstvy?.vrstvy ?? []).map(v => ({ v, body: vyrobekVrstvy!.body }))
+  ].sort((a, b) => PORADI_VRSTEV[a.v.co] - PORADI_VRSTEV[b.v.co]);
+
+  /* Čára ořezu v dílech výřezu a ořez kapesníčku v jeho vlastním obdélníku */
+  const doVyrezu = (pts: [number, number][]) => pts.map(([x, y]) => naObr(x / k.sirka, y / k.vyska));
+  const clipKapesnicku = (box: { l: number; t: number; w: number; h: number }) => {
+    if (!orez) return undefined;
+    const pts = doVyrezu(polorovina(orez, k, true))
+      .map(p => `${(((p.l - box.l) / box.w) * 100).toFixed(2)}% ${(((p.t - box.t) / box.h) * 100).toFixed(2)}%`);
+    return `polygon(${pts.join(', ')})`;
+  };
+
   const obrazek = (index: 0 | 1, src: string, alt: string) => {
-    const body = polohy(k).filter(one => one.obr === index);
+    const body = polohy(bodyTed).filter(one => one.obr === index);
+    const cara = index === 1 && orez ? [naObr(orez[0], orez[1]), naObr(orez[2], orez[3])] : null;
     return (
       <div className={`zk-body-obr ${velky ? 'velky' : ''}`} style={{ aspectRatio: `${k.sirka * vr.w} / ${k.vyska * vr.h}` }}
-        onPointerMove={pohyb} onPointerUp={pust} onPointerCancel={() => setTah(null)}>
+        onPointerMove={pohyb} onPointerUp={pust} onPointerCancel={() => { setTah(null); setTahOrezu(null); }}>
         <img src={src} alt={alt} draggable={false} />
-        {index === 0 && <i className="zk-pas" style={{ top: `${naObr(0, tah?.co === 'pas' ? tah.y : k.pas).t * 100}%` }} />}
+        {doplnky.filter(one => one.v.obr === index).map(({ v, body: z }, i) => {
+          const box = odhadVrstvy(v, z, bodyTed, vr);
+          return (
+            <img key={`${v.co}-${i}`} className={`zk-body-vrstva ${v.co}`} src={v.src} alt="" draggable={false}
+              style={{
+                left: `${box.l * 100}%`, top: `${box.t * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%`,
+                clipPath: v.co === 'kapesnicek' ? clipKapesnicku(box) : undefined
+              }} />
+          );
+        })}
+        {index === 0 && <i className="zk-pas" style={{ top: `${naObr(0, bodyTed.pas).t * 100}%` }} />}
+        {cara && (
+          <svg className="zk-orez" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <polygon className="zk-orez-plocha" points={doVyrezu(polorovina(orez!, k, false)).map(p => `${p.l * 100},${p.t * 100}`).join(' ')} />
+            <line x1={cara[0].l * 100} y1={cara[0].t * 100} x2={cara[1].l * 100} y2={cara[1].t * 100} vectorEffect="non-scaling-stroke" />
+          </svg>
+        )}
+        {cara && cara.map((c, i) => (
+          <span key={`orez-${i}`} className={`zk-orez-bod ${tahOrezu === i ? 'tahne' : ''}`} data-tip="Konec čáry ořezu — chyť a posuň"
+            style={{ left: `${c.l * 100}%`, top: `${c.t * 100}%` }}
+            onPointerDown={e => {
+              e.preventDefault();
+              (e.target as HTMLElement).setPointerCapture(e.pointerId);
+              setTahOrezu(i as 0 | 1);
+            }} />
+        ))}
         {body.map(b => {
-          const ted = tah?.co === b.co ? tah
-            : posun?.co === b.co ? { x: b.x + posun.dx / k.sirka, y: b.y + posun.dy / k.vyska } : b;
-          const o = naObr(ted.x, ted.y);
+          const o = naObr(b.x, b.y);
           return (
             <span key={b.co} className={`zk-bod ${tah?.co === b.co ? 'tahne' : ''} ${vybrany === b.co ? 'vybrany' : ''}`}
               data-tip={POPISY_BODU[b.co]} style={{ left: `${o.l * 100}%`, top: `${o.t * 100}%` }}
@@ -2150,27 +2324,52 @@ function EditorBodu({ postava, obnova, onZmena, velky, onVelky, onZavrit }: {
             </>
           );
         })()}
-        {ukladam && <span className="zk-body-uklada"><span className="spin" /> Překresluji…</span>}
+        {ukladam && <span className="zk-body-uklada"><span className="spin" /> Překresluji šablony…</span>}
       </div>
     );
   };
 
+  const druhy = [...new Set(k.vyrobky.map(one => one.druh))];
   return (
     <div className={`zk-body ${velky ? 'velky' : ''}`}>
       <div className="zk-body-text">
         <h4>Body pro šablony</h4>
         <p className="desc">
-          Odsud se kreslí kravata, motýlek, kšandy a kapesníček. Když něco sedí o kus vedle,
-          chyť bod a posuň ho — šablony se hned překreslí. Realistické šablony od AI se tím vrátí
-          na kreslené (seděly by vedle), takže body dolaď <b>před</b> dokreslením AI.
+          Odsud se kreslí kravata, motýlek, kšandy a kapesníček. Chyť bod a posuň ho — doplněk se posouvá
+          s ním hned při tahu, a jakmile ho pustíš, šablony se překreslí. Realistické šablony od AI se tím
+          vrátí na kreslené (seděly by vedle), takže body dolaď <b>před</b> dokreslením AI.
         </p>
         <ul className="desc">
-          <li><b>Límec</b> — horní střed límce, odtud visí kravata.</li>
+          <li><b>Límec</b> — horní střed límce, odtud visí kravata (uzel) a sedí motýlek.</li>
           <li><b>Pas</b> — horní hrana kalhot, tam končí špička kravaty a chytají se kšandy.</li>
           <li><b>Rameno</b> a <b>spona</b> — kudy vedou kšandy.</li>
           <li><b>Kapsa</b> — horní hrana náprsní kapsy saka.</li>
         </ul>
         {velky && <p className="desc">Klikni na bod a dolaď ho <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> (se Shiftem po pěti bodech).</p>}
+        {k.vyrobky.length > 0 && (
+          <label className="zk-body-vyrobek">
+            <span>Ukázat</span>
+            <select value={vyrobek} onChange={e => setVyrobek(e.target.value)}>
+              <option value="">šablony (barevné tvary)</option>
+              {druhy.map(d => (
+                <optgroup key={d} label={d}>
+                  {k.vyrobky.filter(one => one.druh === d).map(one => <option key={one.kod} value={one.kod}>{one.nazev}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="zk-body-orez">
+          <b>Ořez kapesníčku</b>
+          <p className="desc">
+            Velký kapesníček (třeba na kartonku) může kus zajet pod klopu: co je od čáry ke středu hrudi,
+            se schová. Nic se nepřekresluje — ořízne se až při skládání, tady, v náhledu výrobku i v kabině
+            (na e-shopu po <b>Vystavit</b>).
+          </p>
+          {orez
+            ? <button className="btn ghost" onClick={() => void ulozOrez(null)}>Bez ořezu</button>
+            : <button className="btn" onClick={() => void ulozOrez(k.orezNavrh)}>Přidat čáru ořezu</button>}
+        </div>
         <div className="zk-akce">
           {!velky && onVelky && (
             <button className="btn primary" onClick={onVelky}><Icon name="expand" size={13} /> Upravit ve velkém</button>
@@ -2186,8 +2385,8 @@ function EditorBodu({ postava, obnova, onZmena, velky, onVelky, onZavrit }: {
           {velky && onZavrit && <button className="btn ghost" onClick={onZavrit}>Hotovo</button>}
         </div>
       </div>
-      {obrazek(0, k.bezSaka, 'Kravata a kšandy na postavě')}
-      {obrazek(1, k.seSakem, 'Motýlek a kapesníček na postavě se sakem')}
+      {obrazek(0, k.pozadiBez, 'Kravata a kšandy na postavě')}
+      {obrazek(1, k.pozadiSe, 'Motýlek a kapesníček na postavě se sakem')}
     </div>
   );
 }

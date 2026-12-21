@@ -2,10 +2,10 @@ import {
   ZkVrstva, ZK_BARVY, ZK_KSANDY_DIL, ZK_PORADI, ZK_TELA, ZK_VEKY, ZK_VLASY, ZK_VRSTVY,
   vychoziVzhled
 } from '../../shared/zkusebna';
-import { ZkProdukt } from '../../shared/zkusebna';
+import { ZkExtra, ZkProdukt } from '../../shared/zkusebna';
 import * as store from './store';
-import { proKabinu } from './produkty';
-import { kotvyPostavy } from './sablony';
+import { extraProKabinu, proKabinu } from './produkty';
+import { kotvyPostavy, orezKapesnickuBody } from './sablony';
 import { doKabiny } from './vykresleni';
 
 /** Body pro kabinu — zaokrouhlené, ať seznam zbytečně nebobtná. */
@@ -24,7 +24,9 @@ function kotvyProKabinu(postavaId: string) {
       ] as [number, number],
       /* Kapsa mimo hrudník (nad límcem, pod pasem) je chyba měření — kabina si ji pak odhadne */
       ...(k.kapsa.y > k.limec.y && k.kapsa.y < k.pas
-        ? { kapesnicek: [r(k.kapsa.x), r(k.kapsa.y - 1.2 * k.naCm)] as [number, number] } : {})
+        ? { kapesnicek: [r(k.kapsa.x), r(k.kapsa.y - 1.2 * k.naCm)] as [number, number] } : {}),
+      /* Čára ořezu kapesníčku (pod klopou): kapesníček zůstává vlevo od směru čáry */
+      ...(() => { const o = orezKapesnickuBody(postavaId, mereni.postava.sirka, mereni.postava.vyska); return o ? { orez: o } : {}; })()
     };
   } catch {
     return undefined;
@@ -58,7 +60,7 @@ export interface Kabina {
      * u každého doplňku a kde je pas. Podle pasu se model ořízne — ukazuje
      * se po stehna, ne celý (boty neprodáváme).
      */
-    kotvy?: { pas: number; kravata: [number, number]; ksandy: [number, number]; kapesnicek?: [number, number] };
+    kotvy?: { pas: number; kravata: [number, number]; ksandy: [number, number]; kapesnicek?: [number, number]; orez?: [number, number, number, number] };
   }[];
   vrstvy: {
     postava: string; typ: string; varianta: string; url: string;
@@ -71,6 +73,12 @@ export interface Kabina {
     okraje?: [number, number, number, number];
   }[];
   produkty: ReturnType<typeof proKabinu>;
+  /** Doplňky mimo model (manžetové knoflíčky, stuhy, ozdoby do klopy, ponožky) */
+  extra?: ZkExtra[];
+  /** Svatební kolekce e-shopu — produkty a doplňky na ně ukazují indexem (`ko`) */
+  kolekce?: string[];
+  /** Adresa seznamu fotek produktů (kód → adresy) — kabina si ho stáhne, až zákazník otevře detail */
+  fotky?: string;
   katalog: {
     poradi: string[];
     vrstvy: {
@@ -169,7 +177,7 @@ export function kabina(
     hotove.filter(one => one.typ === 'postava').map(one => one.postava)
   );
   const vykreslene = nastaveni.vykresleni ? doKabiny() : new Map();
-  return {
+  const data: Kabina = {
     verze: 1,
     kdy: new Date().toISOString(),
     postavy: store.postavy()
@@ -264,6 +272,31 @@ export function kabina(
       ...(nastaveni.prodej ? { prodej: nastaveni.prodej } : {})
     }
   };
+  /*
+   * Doplňky mimo model a svatební kolekce. Kolekce jdou do seznamu jednou
+   * jako názvy a produkty na ně ukazují číslem — „Smaragdová elegance
+   * svatby" u čtyř set produktů by jinak byla desítky kilobajtů navíc.
+   */
+  let extra: ZkExtra[] = [];
+  try { extra = extraProKabinu(); } catch { extra = []; }
+  if (nastaveni.url) extra = extra.map(e => ({ ...e, url: nastaveni.url!({ url: e.url } as ZkProdukt), trhy: undefined }));
+  const kolekce: string[] = [];
+  const index = (nazvy?: string[]) => {
+    if (!nazvy?.length) return undefined;
+    return nazvy.map(n => { let i = kolekce.indexOf(n); if (i < 0) { kolekce.push(n); i = kolekce.length - 1; } return i; });
+  };
+  data.produkty = data.produkty.map(p => {
+    const { kolekce: k, ...zbytek } = p;
+    const ko = index(k);
+    return ko ? { ...zbytek, ko } : zbytek;
+  });
+  data.extra = extra.map(e => {
+    const { kolekce: k, ...zbytek } = e;
+    const ko = index(k);
+    return ko ? { ...zbytek, ko } : zbytek;
+  });
+  if (kolekce.length) data.kolekce = kolekce;
+  return data;
 }
 
 /** Kolik toho kabina zákazníkovi stáhne — rozhoduje o tom, jak je svižná. */

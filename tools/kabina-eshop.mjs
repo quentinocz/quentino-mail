@@ -18,7 +18,7 @@ if (!SLOZKA || !VYSTUP) { console.log('použití: node tools/kabina-eshop.mjs <s
 fs.mkdirSync(VYSTUP, { recursive: true });
 const CDN = 'https://quentino.s19.cdn-upgates.com/';
 const DATA = JSON.parse(fs.readFileSync(path.join(SLOZKA, 'kabina-data.json'), 'utf8'));
-for (const p of DATA.produkty) if (p.obrazek) p.obrazek = p.obrazek.replace(CDN, '/cdn/');
+for (const p of [...DATA.produkty, ...(DATA.extra || [])]) if (p.obrazek) p.obrazek = p.obrazek.replace(CDN, '/cdn/');
 const DATA_TEXT = JSON.stringify(DATA);
 const ZAVADEC = fs.readFileSync(path.join(SLOZKA, 'zavadec.html'), 'utf8');
 const KOSIK = [];
@@ -85,6 +85,11 @@ const server = http.createServer((req, res) => {
     return req.on('end', () => { ZAPSANO.push({ tabulka: rel, telo }); res.writeHead(201, { 'Access-Control-Allow-Origin': '*' }); res.end(); });
   }
   if (rel === '/kabina-data.json') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); return res.end(DATA_TEXT); }
+  if (rel === '/fotky.json' && fs.existsSync(path.join(SLOZKA, 'fotky.json'))) {
+    const f = JSON.parse(fs.readFileSync(path.join(SLOZKA, 'fotky.json'), 'utf8'));
+    if (f.p === CDN) f.p = '/cdn/';
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify(f));
+  }
   if (rel === '/kabina.js') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(SLOZKA, 'kabina.js'))); }
   if (rel.startsWith('/f/')) {
     const f = path.join(SLOZKA, 'f', path.basename(rel));

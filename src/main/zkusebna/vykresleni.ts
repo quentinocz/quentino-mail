@@ -8,7 +8,7 @@ import { ZK_PODKLAD_HEX, ZkCast, ZkDruhFotky, ZkVrstvaTyp, ZkVek, ZkZdrojKresby,
 import { Obraz, nacti, novyObraz, uloz } from './png';
 import * as px from './pixely';
 import * as store from './store';
-import { naZmenuSablony } from './sablony';
+import { naZmenuSablony, orezKapesnicku, orizniKapesnicek } from './sablony';
 import { maskaVyrobku } from './meritko';
 import * as obrazky from './obrazky';
 import { dvojiceSady, fotkyProduktu, kusDvojice, nahraneLatky, nazevProduktu, popisKusuSady, proKabinu, rozmerProduktu, samostatnyKus, stahniFotku } from './produkty';
@@ -4597,6 +4597,9 @@ export function nahledProduktu(kod: string, postavaId?: string, vyska = 560): { 
       const kov = nactKovBezpecne(postava, k.typ, k.varianta);
       if (kov) obrazy.push(doVyrezu(kov));
     }
+    /* Čára ořezu (kapesníček zastrčený pod klopou) — jako v kabině, kresba se nemění */
+    const cara = k.typ === 'kapesnicek' ? orezKapesnicku(postava) : null;
+    if (cara) for (const o of obrazy) orizniKapesnicek(o, cara, p.sirka, p.vyska, r0.x, r0.y, M);
     vrstvyKusu.push({ typ: k.typ, motylek: k.typ === 'kravata' && k.varianta.startsWith('motylek'), obrazy });
   }
   const sKapesnickem = vrstvyKusu.some(one => one.typ === 'kapesnicek');

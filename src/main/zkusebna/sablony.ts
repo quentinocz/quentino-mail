@@ -1,7 +1,8 @@
 import fs from 'fs';
 import { getSetting, setSetting } from '../db';
 import {
-  ZkPostava, ZkSablona, ZkVrstva, ZkVrstvaTyp, ZK_PODKLAD_HEX, ZK_VRSTVY, sablonaPro
+  ZkPostava, ZkSablona, ZkVrstva, ZkVrstvaTyp, ZK_PODKLAD_HEX, ZK_VRSTVY, sablonaPro,
+  type ZkZivaVrstva, type ZkOrezCara
 } from '../../shared/zkusebna';
 import { Obraz, nacti, novyObraz, uloz } from './png';
 import * as px from './pixely';
@@ -81,11 +82,29 @@ export interface KotvyRucne {
 
 /* ------------------------------------------------------------- měření */
 
-export function maskaVrstvy(postavaId: string, typ: ZkVrstvaTyp, varianta: string): Uint8Array | null {
+/*
+ * Obrázky pro živý náhled bodů — při tahu se měří desetkrát za vteřinu
+ * a čtení postavy, košile, kalhot a saka z disku by trvalo déle než
+ * všechno ostatní. Drží se jen pár posledních, podle souboru a změny.
+ */
+const ZIVE_OBRAZY = new Map<string, Obraz>();
+function nactiObraz(soubor: string, sCache: boolean): Obraz {
+  if (!sCache) return nacti(fs.readFileSync(soubor));
+  const st = fs.statSync(soubor);
+  const klic = `${soubor}|${st.mtimeMs}|${st.size}`;
+  const mam = ZIVE_OBRAZY.get(klic);
+  if (mam) return mam;
+  const obraz = nacti(fs.readFileSync(soubor));
+  ZIVE_OBRAZY.set(klic, obraz);
+  while (ZIVE_OBRAZY.size > 8) ZIVE_OBRAZY.delete(ZIVE_OBRAZY.keys().next().value as string);
+  return obraz;
+}
+
+export function maskaVrstvy(postavaId: string, typ: ZkVrstvaTyp, varianta: string, sCache = false): Uint8Array | null {
   const vrstva = store.vrstvy(postavaId).find(one => one.typ === typ && one.varianta === varianta
     && one.stav !== 'nesedi' && one.soubor && fs.existsSync(one.soubor));
   if (!vrstva) return null;
-  const obraz = nacti(fs.readFileSync(vrstva.soubor));
+  const obraz = nactiObraz(vrstva.soubor, sCache);
   const out = new Uint8Array(obraz.sirka * obraz.vyska);
   for (let i = 0; i < out.length; i++) out[i] = obraz.body[i * 4 + 3] > 128 ? 255 : 0;
   return out;
@@ -306,14 +325,20 @@ export function najdiKapsu(sako: Obraz, odhad: Bod, naCm: number): { kapsa: Bod;
   return { kapsa: { x: nej.x + stred, y: nej.y + nej.s * stred }, sklon: nej.s, sirka };
 }
 
-export function kotvyPostavy(postavaId: string): { kotvy: Kotvy; postava: Obraz; orez: Uint8Array } | null {
+/**
+ * `docasne` — body z tahu v okně, které se ještě neuložily (živý náhled):
+ * přidají se k uloženým a obrázky se berou z mezipaměti. Výsledek se pak
+ * nesmí měnit — postava je sdílená.
+ */
+export function kotvyPostavy(postavaId: string, docasne?: KotvyRucne): { kotvy: Kotvy; postava: Obraz; orez: Uint8Array } | null {
   const p = store.postava(postavaId);
   const zaklad = store.vrstvy(postavaId).find(one => one.typ === 'postava' && one.soubor && fs.existsSync(one.soubor));
   if (!p || !zaklad) return null;
-  const postava = nacti(fs.readFileSync(zaklad.soubor));
-  const kosile = maskaVrstvy(postavaId, 'kosile', 'klasicka');
-  const kalhoty = maskaVrstvy(postavaId, 'kalhoty', 'oblekove');
-  const rucne = rucneKotvy(postavaId);
+  const cache = !!docasne;
+  const postava = nactiObraz(zaklad.soubor, cache);
+  const kosile = maskaVrstvy(postavaId, 'kosile', 'klasicka', cache);
+  const kalhoty = maskaVrstvy(postavaId, 'kalhoty', 'oblekove', cache);
+  const rucne = { ...rucneKotvy(postavaId), ...(docasne ?? {}) };
   const kotvy = zmerKotvy(p, postava, kosile, kalhoty, rucne);
   /*
    * Kapsa podle saka. Když ji člověk posunul ručně, platí jeho poloha,
@@ -326,7 +351,7 @@ export function kotvyPostavy(postavaId: string): { kotvy: Kotvy; postava: Obraz;
       && one.soubor && fs.existsSync(one.soubor) && (one.stav === 'hotovo' || one.stav === 'schvaleno'));
     if (sako) {
       try {
-        const obraz = nacti(fs.readFileSync(sako.soubor));
+        const obraz = nactiObraz(sako.soubor, cache);
         const nalez = obraz.sirka === postava.sirka ? najdiKapsu(obraz, kotvy.kapsa, kotvy.naCm) : null;
         if (nalez && Math.hypot(nalez.kapsa.x - kotvy.kapsa.x, nalez.kapsa.y - kotvy.kapsa.y) < 3 * kotvy.naCm) {
           kotvy.kapsaSklon = nalez.sklon; kotvy.kapsaSirka = nalez.sirka;
@@ -338,7 +363,7 @@ export function kotvyPostavy(postavaId: string): { kotvy: Kotvy; postava: Obraz;
       && one.soubor && fs.existsSync(one.soubor) && (one.stav === 'hotovo' || one.stav === 'schvaleno'));
     if (sako) {
       try {
-        const obraz = nacti(fs.readFileSync(sako.soubor));
+        const obraz = nactiObraz(sako.soubor, cache);
         const nalez = obraz.sirka === postava.sirka ? najdiKapsu(obraz, kotvy.kapsa, kotvy.naCm) : null;
         if (nalez) { kotvy.kapsa = nalez.kapsa; kotvy.kapsaSklon = nalez.sklon; kotvy.kapsaSirka = nalez.sirka; }
       } catch { /* bez saka zůstane odhad */ }
@@ -1106,14 +1131,24 @@ export function vygenerujSablony(
  * Náhled pro okno: postava s kulisou a doplňky, aby se dalo posoudit,
  * jestli body sedí. Dvě podoby — bez saka (kravata a kšandy, ty jsou
  * pod sakem schované) a se sakem (motýlek a kapesníček v klopě).
+ *
+ * Kulisa a doplňky jdou zvlášť (Patrik, 21. 12.: „posouvá se stále
+ * trochu naslepo… potřebuji +/- živý náhled, co kam posouvám"). Okno
+ * položí doplňky přes kulisu; při tahu bodu je hned posune odhadem
+ * a vymění za přesné, které se tu nakreslí s body z tahu (`docasne`)
+ * — bez ukládání a bez kulisy (`jenVrstvy`), jen pár malých obrázků.
  */
-export function nahledSablon(postavaId: string, zmenseni = 2, vyrez?: { x: number; y: number; w: number; h: number }): {
-  bezSaka: string; seSakem: string; sirka: number; vyska: number; kotvy: Kotvy;
+export function nahledSablon(
+  postavaId: string, zmenseni = 2, vyrez?: { x: number; y: number; w: number; h: number },
+  docasne?: KotvyRucne, jenVrstvy = false
+): {
+  pozadiBez: string; pozadiSe: string; vrstvy: ZkZivaVrstva[]; sirka: number; vyska: number; kotvy: Kotvy;
 } | null {
-  const mereni = kotvyPostavy(postavaId);
+  const mereni = kotvyPostavy(postavaId, docasne);
   if (!mereni) return null;
   const { kotvy, postava, orez } = mereni;
   const { sirka, vyska } = postava;
+  const vr = vyrez ?? { x: 0, y: 0, w: sirka, h: vyska };
   const vrstvy = store.vrstvy(postavaId);
   const nactiVrstvu = (typ: ZkVrstvaTyp, varianta: string): Obraz | null => {
     const v = vrstvy.find(one => one.typ === typ && one.varianta === varianta && one.soubor && fs.existsSync(one.soubor));
@@ -1133,12 +1168,6 @@ export function nahledSablon(postavaId: string, zmenseni = 2, vyrez?: { x: numbe
     }
     return kusy;
   };
-  const kus = (typ: ZkVrstvaTyp, varianta: string) => nakresliSablonu(typ, varianta, kotvy, sirka, vyska, orez)!;
-  const kusSKovem = (typ: ZkVrstvaTyp, varianta: string, hex: string) => {
-    const kovy = novyObraz(sirka, vyska);
-    const obraz = nakresliSablonu(typ, varianta, kotvy, sirka, vyska, orez, kovy)!;
-    return [{ obraz, hex }, { obraz: kovy }];
-  };
 
   /*
    * Doplňky v náhledu podle věku: na dítě dětská kravata (6 cm), úzké
@@ -1150,12 +1179,35 @@ export function nahledSablon(postavaId: string, zmenseni = 2, vyrez?: { x: numbe
   const kravataV = vek === 'dospely' ? 'kravata' : 'kravata-6';
   const ksandyV = vek === 'dospely' ? 'siroke' : 'uzke';
   const motylekV = vek === 'dospely' ? 'motylek' : vek === 'dite' ? 'motylek-detsky' : 'motylek-mini';
-  const bez = kulisa(false);
-  bez.push(...kusSKovem('ksandy', ksandyV, '#2d4a7c'));
-  bez.push({ obraz: kus('kravata', kravataV), hex: '#7a1f2b' });
-  const se = kulisa(true);
-  se.push({ obraz: kus('kravata', motylekV), hex: '#7a1f2b' });
-  se.push({ obraz: kus('kapesnicek', 'spicka'), hex: '#efe7d8' });
+
+  /* Jeden doplněk: jen jeho obdélník (ve výřezu), obarvený jako v kabině */
+  const doplnek = (obr: 0 | 1, co: ZkZivaVrstva['co'], typ: ZkVrstvaTyp, varianta: string, hex: string) => {
+    const kovy = typ === 'ksandy' ? novyObraz(sirka, vyska) : undefined;
+    const obraz = nakresliSablonu(typ, varianta, kotvy, sirka, vyska, orez, kovy);
+    if (!obraz) return;
+    const maska = new Uint8Array(sirka * vyska);
+    for (let i = 0; i < maska.length; i++) maska[i] = obraz.body[i * 4 + 3] > 4 || (kovy && kovy.body[i * 4 + 3] > 4) ? 255 : 0;
+    const o = px.okraje(maska, sirka, vyska);
+    const x0 = Math.max(o.x, vr.x); const y0 = Math.max(o.y, vr.y);
+    const x1 = Math.min(o.x + o.w, vr.x + vr.w); const y1 = Math.min(o.y + o.h, vr.y + vr.h);
+    if (!o.w || x1 <= x0 || y1 <= y0) return;
+    /* Na násobek zmenšení, ať zmenšený obrázek sedí přesně na obdélník */
+    const k = Math.max(1, Math.round(zmenseni));
+    const box = { x: x0, y: y0, w: Math.ceil((x1 - x0) / k) * k, h: Math.ceil((y1 - y0) / k) * k };
+    const kusy: { obraz: Obraz; hex?: string }[] = [{ obraz: px.vyrizniObdelnik(obraz, box), hex }];
+    if (kovy) kusy.push({ obraz: px.vyrizniObdelnik(kovy, box) });
+    const slozene = px.zmensi(px.slozeni(kusy, box.w, box.h), k);
+    out.push({
+      obr, co, src: `data:image/png;base64,${uloz(slozene).toString('base64')}`,
+      l: (box.x - vr.x) / vr.w, t: (box.y - vr.y) / vr.h, w: box.w / vr.w, h: box.h / vr.h
+    });
+  };
+  const out: ZkZivaVrstva[] = [];
+  doplnek(0, 'ksandy', 'ksandy', ksandyV, '#2d4a7c');
+  doplnek(0, 'kravata', 'kravata', kravataV, '#7a1f2b');
+  doplnek(1, 'motylek', 'kravata', motylekV, '#7a1f2b');
+  doplnek(1, 'kapesnicek', 'kapesnicek', 'spicka', '#efe7d8');
+  if (jenVrstvy) return { pozadiBez: '', pozadiSe: '', vrstvy: out, sirka, vyska, kotvy };
 
   const naData = (kusy: { obraz: Obraz; hex?: string }[]) => {
     const cele = px.slozeni(kusy, sirka, vyska);
@@ -1169,7 +1221,86 @@ export function nahledSablon(postavaId: string, zmenseni = 2, vyrez?: { x: numbe
     }
     return `data:image/png;base64,${uloz(slozene).toString('base64')}`;
   };
-  return { bezSaka: naData(bez), seSakem: naData(se), sirka, vyska, kotvy };
+  return { pozadiBez: naData(kulisa(false)), pozadiSe: naData(kulisa(true)), vrstvy: out, sirka, vyska, kotvy };
 }
 
-export const __test = { zmerKotvy, nakresliSablonu, uvnitr };
+/* ------------------------------------------------- ořez kapesníčku pod klopou */
+
+/*
+ * Patrik (21. 12.): „možnost přidat čáru ořezu, že se dá tím třeba kus
+ * kapesníčku ořezat, aby byl jakoby trochu pod klopou, obzvlášť ty velké
+ * na kartonku… ale nechci kvůli tomu vše překreslovat". Čára patří
+ * postavě (klopa je u každé jinde) a uplatní se až při skládání — v kabině
+ * i v náhledu v aplikaci. Kresby výrobků zůstávají, jak jsou.
+ *
+ * Ukládá se otočená tak, aby kapesníček zůstával **vlevo od směru čáry**
+ * (vektorový součin ≥ 0) a ořízl se kus směrem ke středu hrudi — pod
+ * klopou. Kdo čáru používá, nemusí znát body postavy.
+ */
+const OREZ = (postavaId: string) => `zkOrezKapesnicku:${postavaId}`;
+
+export function orezKapesnicku(postavaId: string): ZkOrezCara | null {
+  try {
+    const o = JSON.parse(getSetting(OREZ(postavaId), '') || 'null');
+    return Array.isArray(o) && o.length === 4 && o.every(n => typeof n === 'number' && Number.isFinite(n)) ? o as ZkOrezCara : null;
+  } catch { return null; }
+}
+
+/** Uloží čáru (díly postavy); null = bez ořezu. Otočí ji podle strany hrudi. */
+export function ulozOrezKapesnicku(postavaId: string, cara: ZkOrezCara | null): ZkOrezCara | null {
+  if (!cara) { setSetting(OREZ(postavaId), ''); return null; }
+  let c = cara.map(n => Math.max(-0.5, Math.min(1.5, Number(n) || 0))) as ZkOrezCara;
+  const mereni = kotvyPostavy(postavaId);
+  if (mereni) {
+    const { kotvy, postava } = mereni;
+    const stred = { x: kotvy.limec.x / postava.sirka, y: kotvy.kapsa.y / postava.vyska };
+    if (strana(c, stred.x * postava.sirka, stred.y * postava.vyska, postava.sirka, postava.vyska) > 0) c = [c[2], c[3], c[0], c[1]];
+  }
+  setSetting(OREZ(postavaId), JSON.stringify(c.map(n => Math.round(n * 10000) / 10000)));
+  return orezKapesnicku(postavaId);
+}
+
+/** Na které straně čáry bod (v bodech postavy) leží: kladně = zůstává, záporně = ořízne se. */
+function strana(c: ZkOrezCara, x: number, y: number, sirka: number, vyska: number): number {
+  const ax = c[0] * sirka; const ay = c[1] * vyska; const bx = c[2] * sirka; const by = c[3] * vyska;
+  const d = Math.hypot(bx - ax, by - ay) || 1;
+  return ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / d;
+}
+
+/** Čára v bodech postavy — pro kabinu na e-shopu. */
+export function orezKapesnickuBody(postavaId: string, sirka: number, vyska: number): [number, number, number, number] | null {
+  const c = orezKapesnicku(postavaId);
+  if (!c) return null;
+  return [c[0] * sirka, c[1] * vyska, c[2] * sirka, c[3] * vyska].map(n => Math.round(n * 10) / 10) as [number, number, number, number];
+}
+
+/**
+ * Návrh čáry, když se přidává: vnitřní kraj kapsy, nahoru ven jako klopa
+ * (asi 22° od svislice). Ořízne vnitřní horní roh velkého kapesníčku.
+ */
+export function navrhOrezu(kotvy: Kotvy, sirka: number, vyska: number): ZkOrezCara {
+  const s = kotvy.kapsa.x >= kotvy.limec.x ? 1 : -1;
+  const c = kotvy.naCm;
+  const pul = (kotvy.kapsaSirka ?? 10 * c) / 2;
+  const dole = { x: kotvy.kapsa.x - s * pul * 0.7, y: kotvy.kapsa.y + 1.2 * c };
+  const nahore = { x: dole.x + s * 3 * c, y: dole.y - 7.5 * c };
+  return [nahore.x / sirka, nahore.y / vyska, dole.x / sirka, dole.y / vyska];
+}
+
+/**
+ * Ořízne obrázek kapesníčku čarou. Obrázek leží v postavě od (x0, y0)
+ * a je `m`× zvětšený; okraj se vyhladí přes jeden bod postavy.
+ */
+export function orizniKapesnicek(obraz: Obraz, cara: ZkOrezCara, sirka: number, vyska: number, x0: number, y0: number, m: number): void {
+  for (let y = 0; y < obraz.vyska; y++) {
+    for (let x = 0; x < obraz.sirka; x++) {
+      const i = (y * obraz.sirka + x) * 4;
+      if (!obraz.body[i + 3]) continue;
+      const s = strana(cara, x0 + (x + 0.5) / m, y0 + (y + 0.5) / m, sirka, vyska);
+      if (s >= 0.5) continue;
+      obraz.body[i + 3] = s <= -0.5 ? 0 : Math.round(obraz.body[i + 3] * (s + 0.5));
+    }
+  }
+}
+
+export const __test = { zmerKotvy, nakresliSablonu, uvnitr, strana };

@@ -820,8 +820,36 @@ export function vestaKRegate(v: ZkVzhled): { varianta: string; hex: string } | u
 /* ------------------------------------------------------------ doporučení */
 
 /** Produkt, jak ho kabina potřebuje. Z katalogu se bere jen tohle. */
+/*
+ * Doplněk, který na modelu není vidět, ale k outfitu se prodává
+ * (Patrik, 21. 12.: „manžetové knoflíčky, stuhy pro ženy, ozdoby do
+ * klopy… promysli, kde je nejlépe nabídnout a jak rozeznat, které by se
+ * hodily"). Kabina ho nabízí podle stejné látky, svatební kolekce
+ * e-shopu a barvy toho, co je na modelu.
+ */
+export type ZkDruhExtra = 'manzetove' | 'stuha' | 'klopa' | 'ponozky';
+export interface ZkExtra {
+  kod: string;
+  nazev: string;
+  url: string;
+  cena: string;
+  cenaCislo: number;
+  obrazek: string;
+  druh: ZkDruhExtra;
+  /** Barva z názvu (bez fotky) — k porovnání s tím, co je na modelu */
+  hex?: string;
+  /** Svatební kolekce e-shopu (indexy do `kolekce` v datech kabiny; v aplikaci názvy) */
+  ko?: number[];
+  kolekce?: string[];
+  skladem: boolean;
+  trhy?: Partial<Record<'sk' | 'en', { nazev: string; url: string; cena: string; cenaCislo: number }>>;
+}
+
 export interface ZkProdukt {
   kod: string;
+  /** Svatební kolekce e-shopu („Smaragdová elegance svatby") — kabina podle nich páruje doplňky mimo model */
+  kolekce?: string[];
+  ko?: number[];
   /** Jen v okně aplikace (proKabinu s iVyprodane): zrovna není skladem */
   vyprodano?: boolean;
   nazev: string;
@@ -1738,9 +1766,31 @@ export interface ZkPrehled {
 }
 
 /** Body pro šablony v dílech plátna a náhled, na kterém se posouvají. */
+/**
+ * Doplněk v editoru bodů zvlášť (živý náhled): obrázek jen v obdélníku
+ * kusu, poloha v dílech zobrazeného výřezu. `obr` 0 = bez saka, 1 = se sakem.
+ */
+export interface ZkZivaVrstva {
+  obr: 0 | 1;
+  co: 'kravata' | 'motylek' | 'ksandy' | 'kapesnicek';
+  src: string;
+  l: number; t: number; w: number; h: number;
+}
+
+/** Čára ořezu kapesníčku (pod klopou) v dílech celé postavy: x1, y1, x2, y2. */
+export type ZkOrezCara = [number, number, number, number];
+
 export interface ZkKotvy {
-  bezSaka: string;
-  seSakem: string;
+  /** Kulisa bez doplňků — doplňky leží zvlášť ve `vrstvy`, ať se při tahu dají hned posunout. */
+  pozadiBez: string;
+  pozadiSe: string;
+  vrstvy: ZkZivaVrstva[];
+  /** Uložená čára ořezu kapesníčku, null = bez ořezu. */
+  orezKapesnicku: ZkOrezCara | null;
+  /** Kam čáru položit, když se přidává poprvé (vnitřní kraj kapsy, sklon klopy). */
+  orezNavrh: ZkOrezCara;
+  /** Výrobky nakreslené na téhle postavě — dají se ukázat místo šablony. */
+  vyrobky: { kod: string; nazev: string; druh: string }[];
   sirka: number;
   vyska: number;
   limec: [number, number];

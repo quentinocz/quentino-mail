@@ -50,7 +50,7 @@ import type { ToolWindowId } from '@shared/windows';
 import type { VidProjekt, VidZnelka } from '@shared/videoedit';
 import type {
   ZkFrontaRadek, ZkKrokProOkno, ZkNahled, ZkNastaveni, ZkPrehled, ZkProduktRadek,
-  ZkVrstvaProOkno, ZkVrstvaTyp, ZkZkouskaModelu, ZkKotvy, ZkVykresleniProOkno,
+  ZkVrstvaProOkno, ZkVrstvaTyp, ZkZkouskaModelu, ZkKotvy, ZkVykresleniProOkno, ZkZivaVrstva, ZkOrezCara,
   KabinaProdej, KabinaProdejStav
 } from '@shared/zkusebna';
 
@@ -1178,7 +1178,15 @@ export const api = {
     kotvy: (postava: string, velky = false) => call<ZkKotvy | null>('zk:kotvy', postava, velky),
     kotvyUloz: (postava: string, rucne: {
       limec?: [number, number]; pas?: number; kapsa?: [number, number]; ramena?: number; spony?: number;
-    } | null, velky = false) => call<ZkKotvy | null>('zk:kotvy-uloz', postava, rucne, velky)
+    } | null, velky = false) => call<ZkKotvy | null>('zk:kotvy-uloz', postava, rucne, velky),
+    /** Doplňky nakreslené s body z tahu (nic se neukládá) — živý náhled v editoru bodů. */
+    kotvyZive: (postava: string, docasne: {
+      limec?: [number, number]; pas?: number; kapsa?: [number, number]; ramena?: number; spony?: number;
+    }, velky = false) => call<ZkZivaVrstva[]>('zk:kotvy-zive', postava, docasne, velky),
+    /** Výrobek, jak je nakreslený na postavě — v editoru bodů místo šablony. */
+    kotvyVyrobek: (postava: string, kod: string, velky = false) => call<ZkZivaVrstva[]>('zk:kotvy-vyrobek', postava, kod, velky),
+    /** Čára ořezu kapesníčku pod klopou (díly postavy), null = bez ořezu. */
+    orezKapesnicku: (postava: string, cara: ZkOrezCara | null) => call<ZkOrezCara | null>('zk:orez-kapesnicku', postava, cara)
   },
 
   /**

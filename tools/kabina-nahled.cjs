@@ -74,8 +74,13 @@ const data = manifest.kabina(
     prodej
   }
 );
+/* Fotky produktů pro detail v kabině — jako při vystavení (seznamFotek), stáhne se až s detailem */
+const produktyModul = require(path.join(DIST, 'zkusebna/produkty.js'));
+const fotky = require(path.join(DIST, 'kabina/vystav.js')).seznamFotek([...data.produkty, ...(data.extra || [])].map(p => p.kod), kod => produktyModul.fotkyProduktu(kod, 8));
+if (fotky) { fs.writeFileSync(path.join(OUT, 'fotky.json'), JSON.stringify(fotky)); data.fotky = '/fotky.json'; }
 /* Obrázky produktů zůstávají na CDN e-shopu (v sandboxu se nestáhnou — kabina musí vydržet i to) */
 fs.writeFileSync(path.join(OUT, 'kabina-data.json'), JSON.stringify(data));
+console.log(`doplňky mimo model: ${(data.extra || []).length}, kolekcí: ${(data.kolekce || []).length}, fotky: ${fotky ? Object.keys(fotky.f).length : 0} produktů`);
 const vykreslenych = data.produkty.filter(p => p.vykresleni || (p.casti || []).some(c => c.vykresleni)).length;
 console.log(`seznam: ${data.produkty.length} produktů (${vykreslenych} s kresbou), ${data.vrstvy.length} vrstev, ${data.postavy.length} postav, ${soubory.size} souborů`);
 fs.writeFileSync(path.join(OUT, 'kabina.js'), require(path.join(DIST, 'kabina/script.js')).kabinaScript({ zdroj: '/kabina-data.json', ttl: 30 }));

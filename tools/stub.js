@@ -293,15 +293,27 @@
         + '<ellipse cx="256" cy="70" rx="34" ry="46" fill="#e2b89a"/>'
         + '<rect x="176" y="115" width="160" height="200" fill="#f2f2ee"/>'
         + '<rect x="180" y="310" width="152" height="400" fill="#2f3540"/>'
-        + (sako ? '<path d="M170 115h70l16 160 16-160h70v290H170z" fill="#232a3a"/>' : '')
-        + '<path d="M248 120h16l-4 18 10 160-14 14-14-14 10-160z" fill="#7a1f2b"/></svg>');
+        + (sako ? '<path d="M170 115h70l16 160 16-160h70v290H170z" fill="#232a3a"/>' : '') + '</svg>');
+    };
+    /* Doplňky zvlášť (živý náhled): kravata, motýlek a kapesníček jako malé obrázky ve svém obdélníku */
+    var kus = function (w, h, telo) {
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '">' + telo + '</svg>');
     };
     return {
-      bezSaka: svg(false), seSakem: svg(true), sirka: 512, vyska: 768,
+      pozadiBez: svg(false), pozadiSe: svg(true), sirka: 512, vyska: 768,
+      vrstvy: [
+        { obr: 0, co: 'kravata', src: kus(30, 200, '<path d="M8 0h14l-4 18 10 160-14 14-14-14 10-160z" fill="#7a1f2b"/>'), l: 240 / 512, t: 118 / 768, w: 30 / 512, h: 200 / 768 },
+        { obr: 1, co: 'motylek', src: kus(60, 30, '<path d="M0 0l30 12L60 0v30L30 18 0 30z" fill="#7a1f2b"/>'), l: 226 / 512, t: 112 / 768, w: 60 / 512, h: 30 / 768 },
+        { obr: 1, co: 'kapesnicek', src: kus(40, 26, '<path d="M0 26L24 0l16 26z" fill="#efe7d8"/>'), l: 280 / 512, t: 156 / 768, w: 40 / 512, h: 26 / 768 }
+      ],
+      orezKapesnicku: null, orezNavrh: [0.57, 0.17, 0.555, 0.25],
+      vyrobky: [{ kod: 'KAPK1', nazev: 'Kapesníček na kartonku', druh: 'Kapesníčky' }],
       limec: [0.5, 0.152], pas: 0.404, kapsa: [0.585, 0.235], ramena: 0.085, ramenoY: 0.154, spony: 0.075, rucne: false,
       vyrez: { x: 0, y: 0, w: 1, h: 1 }, rucneBody: { pas: 0.404 }
     };
   })(),
+  'zk:kotvy-vyrobek': [],
+  'zk:orez-kapesnicku': [0.57, 0.17, 0.555, 0.25],
   'zk:zkouska': { ok: true, model: 'gpt-image-2.5-sunburst', pruhledne: false, bez: ['background'], sekund: 14, chyba: '' },
   'events:list': [
     { id: 1, kind: 'dovolena', title: 'Dovolená — zavřeno', from: '2026-08-04', to: '2026-08-10',
@@ -3008,6 +3020,18 @@
        * neotevírá — takže se jen zaznamená, že si o ně rozhraní řeklo.
        */
       if (channel === 'tool:list') return Promise.resolve({ ok: true, data: [] });
+      /* Živý náhled bodů: doplňky posunuté o tah, s malým zpožděním jako z aplikace */
+      if (channel === 'zk:kotvy-zive') {
+        var kk = answers['zk:kotvy']; var dd = args[1] || {};
+        var lx = dd.limec ? dd.limec[0] - kk.limec[0] : 0; var ly = dd.limec ? dd.limec[1] - kk.limec[1] : 0;
+        var px = dd.kapsa ? dd.kapsa[0] - kk.kapsa[0] : 0; var py = dd.kapsa ? dd.kapsa[1] - kk.kapsa[1] : 0;
+        var zive = kk.vrstvy.map(function (v) {
+          var o = Object.assign({}, v);
+          if (v.co === 'kapesnicek') { o.l += px; o.t += py; } else { o.l += lx; o.t += ly; }
+          return o;
+        });
+        return new Promise(function (hotovo) { setTimeout(function () { hotovo({ ok: true, data: zive }); }, 120); });
+      }
       /*
        * Události v přehledu. Náhled potřebuje aspoň jednu změřenou (dovolená
        * v mínusu) a jednu budoucí — na nich je vidět, že se řádek chová

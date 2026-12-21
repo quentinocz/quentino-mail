@@ -4,7 +4,7 @@ import { getSetting, setSetting } from '../db';
 import { encrypt } from '../secure';
 import {
   ZkFrontaRadek, ZkNahled, ZkPrehled, ZkProduktRadek, ZkVrstva, ZkVrstvaProOkno, ZkVrstvaTyp, ZK_KSANDY_DIL, ZK_VRSTVY,
-  vrstvaDef, vekyVyrobku, vzhledDoTextu, vzhledZTextu
+  vrstvaDef, vekyVyrobku, vzhledDoTextu, vzhledZTextu, type ZkKotvy, type ZkZivaVrstva, type ZkOrezCara
 } from '../../shared/zkusebna';
 import { nacti, uloz } from './png';
 import { prevzorkuj, zalepDiryVrstvy, zmensi } from './pixely';
@@ -330,35 +330,50 @@ export function schval(postavaId: string, typ: ZkVrstvaTyp, varianta: string, an
 
 /* --------------------------------------------------- body pro šablony */
 
+/**
+ * Výřez velkého editoru bodů (Patrik, 25. 11.: „obrázek je moc malý na
+ * přesun myší, nemůžu se trefit, nevidím, co dělám"): jen hlava až boky
+ * v plném rozlišení místo celé postavy zmenšené na polovinu. Počítá se
+ * z uložených bodů — při tahu se nesmí hýbat.
+ */
+function vyrezEditoru(postavaId: string, velky: boolean): { x: number; y: number; w: number; h: number } | undefined {
+  if (!velky) return undefined;
+  const mereni = sablony.kotvyPostavy(postavaId);
+  const p = store.postava(postavaId);
+  if (!mereni || !p) return undefined;
+  const { kotvy: k0, postava } = mereni;
+  const h0 = Math.max(1, (p.podrazka || postava.vyska) - (p.temeno || 0));
+  const y = Math.max(0, Math.round((p.temeno || 0) + h0 * 0.06));
+  const y2 = Math.min(postava.vyska, Math.round(k0.pas + h0 * 0.1));
+  const h = Math.max(50, y2 - y);
+  const w = Math.min(postava.sirka, Math.round(h * 0.78));
+  const x = Math.max(0, Math.min(postava.sirka - w, Math.round(k0.limec.x - w / 2)));
+  return { x, y, w, h };
+}
+
 /** Náhled šablon na postavě a body, ze kterých se kreslí. */
-export function kotvy(postavaId: string, velky = false) {
-  /*
-   * Velký editor bodů (Patrik, 25. 11.: „obrázek je moc malý na přesun
-   * myší, nemůžu se trefit, nevidím, co dělám"): jen výřez od hlavy po
-   * boky v plném rozlišení místo celé postavy zmenšené na polovinu.
-   */
-  let vyrez: { x: number; y: number; w: number; h: number } | undefined;
-  if (velky) {
-    const mereni = sablony.kotvyPostavy(postavaId);
-    const p = store.postava(postavaId);
-    if (mereni && p) {
-      const { kotvy: k0, postava } = mereni;
-      const h0 = Math.max(1, (p.podrazka || postava.vyska) - (p.temeno || 0));
-      const y = Math.max(0, Math.round((p.temeno || 0) + h0 * 0.06));
-      const y2 = Math.min(postava.vyska, Math.round(k0.pas + h0 * 0.1));
-      const h = Math.max(50, y2 - y);
-      const w = Math.min(postava.sirka, Math.round(h * 0.78));
-      const x = Math.max(0, Math.min(postava.sirka - w, Math.round(k0.limec.x - w / 2)));
-      vyrez = { x, y, w, h };
-    }
-  }
+export function kotvy(postavaId: string, velky = false): ZkKotvy | null {
+  const vyrez = vyrezEditoru(postavaId, velky);
   const nahled = sablony.nahledSablon(postavaId, velky ? 1 : 2, vyrez);
   if (!nahled) return null;
   const { kotvy: k, sirka, vyska } = nahled;
   const dil = (b: { x: number; y: number }) => [b.x / sirka, b.y / vyska] as [number, number];
+  /* Výrobky nakreslené na téhle postavě — dají se v editoru ukázat místo šablony */
+  const druh = (typ: string, varianta: string) => typ === 'kapesnicek' ? 'Kapesníčky'
+    : typ === 'ksandy' ? 'Kšandy' : varianta.startsWith('motylek') ? 'Motýlky' : 'Kravaty';
+  const vyrobky = new Map<string, { kod: string; nazev: string; druh: string }>();
+  for (const v of store.vykresleni()) {
+    if (v.postava !== postavaId || (v.stav !== 'hotovo' && v.stav !== 'schvaleno') || !v.soubor) continue;
+    if (vyrobky.has(v.kod) && v.typ !== 'kapesnicek') continue;
+    vyrobky.set(v.kod, { kod: v.kod, nazev: produkty.nazevProduktu(v.kod) || v.kod, druh: druh(v.typ, v.varianta) });
+  }
   return {
-    bezSaka: nahled.bezSaka,
-    seSakem: nahled.seSakem,
+    pozadiBez: nahled.pozadiBez,
+    pozadiSe: nahled.pozadiSe,
+    vrstvy: nahled.vrstvy,
+    orezKapesnicku: sablony.orezKapesnicku(postavaId),
+    orezNavrh: sablony.navrhOrezu(k, sirka, vyska),
+    vyrobky: [...vyrobky.values()].sort((a, b) => a.druh.localeCompare(b.druh, 'cs') || a.nazev.localeCompare(b.nazev, 'cs')),
     sirka, vyska,
     vyrez: vyrez ? { x: vyrez.x / sirka, y: vyrez.y / vyska, w: vyrez.w / sirka, h: vyrez.h / vyska } : { x: 0, y: 0, w: 1, h: 1 },
     rucneBody: sablony.rucneKotvy(postavaId),
@@ -370,6 +385,43 @@ export function kotvy(postavaId: string, velky = false) {
     spony: (k.sponaR.x - k.limec.x) / sirka,
     rucne: Object.keys(sablony.rucneKotvy(postavaId)).length > 0
   };
+}
+
+/**
+ * Živý náhled při tahu bodu: doplňky nakreslené s body, které ještě
+ * nejsou uložené. Nic se neukládá a šablony se nepřepisují.
+ */
+export function kotvyZive(postavaId: string, docasne: sablony.KotvyRucne, velky = false): ZkZivaVrstva[] {
+  const vyrez = vyrezEditoru(postavaId, velky);
+  const nahled = sablony.nahledSablon(postavaId, velky ? 1 : 2, vyrez, docasne ?? {}, true);
+  return nahled?.vrstvy ?? [];
+}
+
+/**
+ * Výrobek na postavě místo šablony — jak ho opravdu nakreslil. Hlavně
+ * velké kapesníčky na kartonku, u kterých se ladí čára ořezu.
+ */
+export function vyrobekVEditoru(postavaId: string, kod: string, velky = false): ZkZivaVrstva[] {
+  const p = store.postava(postavaId);
+  if (!p) return [];
+  const vyrez = vyrezEditoru(postavaId, velky) ?? { x: 0, y: 0, w: p.sirka, h: p.vyska };
+  const out: ZkZivaVrstva[] = [];
+  for (const v of store.vykresleni(kod)) {
+    if (v.postava !== postavaId || (v.stav !== 'hotovo' && v.stav !== 'schvaleno') || !v.soubor || !fs.existsSync(v.soubor)) continue;
+    const motylek = v.typ === 'kravata' && String(v.varianta).startsWith('motylek');
+    const co: ZkZivaVrstva['co'] = v.typ === 'kapesnicek' ? 'kapesnicek' : v.typ === 'ksandy' ? 'ksandy' : motylek ? 'motylek' : 'kravata';
+    out.push({
+      obr: co === 'kapesnicek' || co === 'motylek' ? 1 : 0, co,
+      src: `data:image/png;base64,${fs.readFileSync(v.soubor).toString('base64')}`,
+      l: (v.x - vyrez.x) / vyrez.w, t: (v.y - vyrez.y) / vyrez.h, w: v.w / vyrez.w, h: v.h / vyrez.h
+    });
+  }
+  return out;
+}
+
+/** Čára ořezu kapesníčku pro postavu (null = bez ořezu). */
+export function ulozOrezKapesnicku(postavaId: string, cara: ZkOrezCara | null): ZkOrezCara | null {
+  return sablony.ulozOrezKapesnicku(postavaId, cara);
 }
 
 /**

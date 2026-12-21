@@ -1066,6 +1066,12 @@ export function registerIpc() {
   handle('zk:kotvy', (postava: string, velky?: boolean) => zkusebna.kotvy(String(postava ?? ''), !!velky));
   handle('zk:kotvy-uloz', (postava: string, rucne: any, velky?: boolean) =>
     zkusebna.ulozKotvy(String(postava ?? ''), rucne ?? null, !!velky));
+  handle('zk:kotvy-zive', (postava: string, docasne: any, velky?: boolean) =>
+    zkusebna.kotvyZive(String(postava ?? ''), docasne && typeof docasne === 'object' ? docasne : {}, !!velky));
+  handle('zk:kotvy-vyrobek', (postava: string, kod: string, velky?: boolean) =>
+    zkusebna.vyrobekVEditoru(String(postava ?? ''), String(kod ?? ''), !!velky));
+  handle('zk:orez-kapesnicku', (postava: string, cara: any) =>
+    zkusebna.ulozOrezKapesnicku(String(postava ?? ''), Array.isArray(cara) && cara.length === 4 ? cara.map(Number) as [number, number, number, number] : null));
 
   /* ---------- bannery na úvodní stránce ---------- */
   handle('banners:state', () => banners.bannersState());

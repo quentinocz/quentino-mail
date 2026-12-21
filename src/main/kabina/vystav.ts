@@ -6,6 +6,7 @@ import { ZkVrstva } from '../../shared/zkusebna';
 import { kabinaScript } from './script';
 import { kabinaLoader, KabinaVyber } from './loader';
 import { Kabina } from '../zkusebna/manifest';
+import { fotkyProduktu } from '../zkusebna/produkty';
 import { naWebp, webpDostupne, jeWebp, jmenoVMezipameti, uklidMezipameti } from './webp';
 
 /**
@@ -338,6 +339,17 @@ export async function vystavKabinu(
    * by chvíli na vrstvy, které tam ještě nejsou — a zákazník, který by
    * kabinu zrovna otevřel, by viděl model po kouscích.
    */
+  /*
+   * Fotky produktů pro detail v kabině (Patrik, 21. 12.: „lupa, která
+   * otevře náhled produktu — všechny jeho fotografie"). Zvlášť, ať je
+   * zákazník stahuje, až když detail otevře, ne s každým otevřením kabiny.
+   */
+  try {
+    const fotky = seznamFotek([...data.produkty, ...(data.extra ?? [])].map(p => p.kod), kod => fotkyProduktu(kod, 8));
+    if (fotky) data.fotky = await nahraj(`${CESTA}/fotky.json`, JSON.stringify(fotky), 'application/json; charset=utf-8', 'max-age=300');
+  } catch (e: any) {
+    console.warn('[kabina] fotky produktů se nevystavily', e?.message ?? e);
+  }
   hlas({ hotovo: celkem - 2, celkem, co: 'Vystavuji seznam' });
   const seznam = JSON.stringify(data);
   const zdroj = await nahraj(`${CESTA}/data.json`, seznam, 'application/json; charset=utf-8', 'max-age=300');
@@ -391,4 +403,25 @@ export function zavadecTed(vyber?: Partial<KabinaVyber>): { kod: string; skript:
     skript,
     kdy: getSetting('zkVystavenoKdy', '')!
   };
+}
+
+/**
+ * Seznam fotek produktů: kód → adresy (jen e-shopové, ne vlastní fotky
+ * pro kabinu). Společný začátek adres je jednou v `p` — u tisícovky
+ * produktů je to polovina velikosti.
+ */
+export function seznamFotek(kody: string[], fotky: (kod: string) => string[]): { p: string; f: Record<string, string[]> } | null {
+  const vse: Record<string, string[]> = {};
+  const pocty = new Map<string, number>();
+  for (const kod of kody) {
+    const f = [...new Set(fotky(kod).filter(u => /^https:\/\//.test(u)))];
+    if (!f.length) continue;
+    vse[kod] = f;
+    for (const u of f) { const m = /^https:\/\/[^/]+\//.exec(u); if (m) pocty.set(m[0], (pocty.get(m[0]) ?? 0) + 1); }
+  }
+  if (!Object.keys(vse).length) return null;
+  const p = [...pocty.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+  const f: Record<string, string[]> = {};
+  for (const [kod, adresy] of Object.entries(vse)) f[kod] = adresy.map(u => (p && u.startsWith(p) ? u.slice(p.length) : u));
+  return { p, f };
 }

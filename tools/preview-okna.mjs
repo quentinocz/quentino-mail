@@ -182,6 +182,12 @@ try {
           dite: { kod: 'DST9', varianta: 'uzke', hex: '#5b1d26', vzorek: '', casti: [{ varianta: 'motylek-detsky', hex: '#5b1d26', vzorek: '' }] }
         } }
     ],
+    /* Doplňky mimo model (Patrik, 21. 12.): manžetové knoflíčky k vínové, stuha k šalvějové, ponožky k ničemu */
+    extra: [
+      { kod: 'MZK1', nazev: 'Burgundské manžetové knoflíčky', url: '/p/manzetove-burgundske', cena: '349 Kč', cenaCislo: 349, obrazek: '', druh: 'manzetove', hex: '#5d1e28', skladem: true },
+      { kod: 'STH1', nazev: 'Šalvějová dámská stuha', url: '/p/stuha-salvejova', cena: '279 Kč', cenaCislo: 279, obrazek: '', druh: 'stuha', hex: '#abc1aa', skladem: true },
+      { kod: 'PON1', nazev: 'Žluté ponožky', url: '/p/ponozky-zlute', cena: '129 Kč', cenaCislo: 129, obrazek: '', druh: 'ponozky', hex: '#e8d000', skladem: true }
+    ],
     katalog: {
       poradi: katalogVrstvy.ZK_PORADI,
       vrstvy: katalogVrstvy.ZK_VRSTVY.map(one => ({
@@ -2887,18 +2893,31 @@ for (const okno of OKNA) {
    */
   const body = await page.evaluate(() => ({
     bodu: document.querySelectorAll('.zk-body .zk-bod').length,
-    obrazku: document.querySelectorAll('.zk-body .zk-body-obr img').length,
+    obrazku: document.querySelectorAll('.zk-body .zk-body-obr > img:not(.zk-body-vrstva)').length,
+    doplnku: document.querySelectorAll('.zk-body .zk-body-obr > img.zk-body-vrstva').length,
     pretika: (() => { const el = document.querySelector('.zk-body'); return !el || el.scrollWidth > el.clientWidth + 1; })()
   }));
   say('body pro šablony jsou nad vrstvami a dají se chytit',
-    body.bodu === 5 && body.obrazku === 2 && !body.pretika, `${body.bodu} bodů, ${body.obrazku} náhledy`);
+    body.bodu === 5 && body.obrazku === 2 && body.doplnku === 3 && !body.pretika, `${body.bodu} bodů, ${body.obrazku} náhledy, ${body.doplnku} doplňky`);
   {
     const limec = page.locator('.zk-body .zk-bod').first();
     const box = await limec.boundingBox();
     if (box) {
+      const motylek = () => page.evaluate(() => {
+        const m = document.querySelector('.zk-body .zk-body-vrstva.motylek');
+        return m ? m.getBoundingClientRect().left : null;
+      });
+      const pred = await motylek();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 2 + 12, box.y + box.height / 2 + 6, { steps: 4 });
+      await page.waitForTimeout(150);
+      /* Živý náhled: motýlek jde s límcem už při tahu a aplikace ho dokreslí přesně, nic se neukládá */
+      const behem = await motylek();
+      const zive = await page.evaluate(() => (window.__calls || []).filter(one => one[0] === 'zk:kotvy-zive').length);
+      const ulozeno = await page.evaluate(() => (window.__calls || []).filter(one => one[0] === 'zk:kotvy-uloz').length);
+      say('  při tahu jde motýlek s límcem hned (živý náhled), uloží se až po puštění',
+        pred != null && behem != null && behem - pred > 4 && zive > 0 && ulozeno === 0, `${pred} → ${behem}, živě ${zive}×, uloženo ${ulozeno}×`);
       await page.mouse.up();
       await page.waitForTimeout(300);
     }
@@ -2906,6 +2925,21 @@ for (const okno of OKNA) {
     say('  posunutý límec se uloží a šablony se překreslí',
       !!posun && posun[2] && posun[2].limec && posun[2].limec[0] > 0.5,
       posun ? JSON.stringify(posun[2].limec) : 'nic se neposlalo');
+  }
+  /* Čára ořezu kapesníčku: přidá se, uloží, ukáže se a kapesníček se ořízne (bez překreslení) */
+  await page.locator('.zk-body .btn', { hasText: 'Přidat čáru ořezu' }).first().click();
+  await page.waitForTimeout(300);
+  {
+    const orez = await page.evaluate(() => ({
+      ulozeno: !!(window.__calls || []).find(one => one[0] === 'zk:orez-kapesnicku' && Array.isArray(one[2])),
+      cara: !!document.querySelector('.zk-body .zk-orez line'),
+      uchyty: document.querySelectorAll('.zk-body .zk-orez-bod').length,
+      clip: (document.querySelector('.zk-body .zk-body-vrstva.kapesnicek')?.style.clipPath || '').slice(0, 12),
+      bez: [...document.querySelectorAll('.zk-body .btn')].some(b => /Bez ořezu/.test(b.textContent || '')),
+      prekresleno: (window.__calls || []).filter(one => one[0] === 'zk:kotvy-uloz').length
+    }));
+    say('čára ořezu kapesníčku: uloží se, je vidět i s úchyty a kapesníček se ořízne bez překreslení',
+      orez.ulozeno && orez.cara && orez.uchyty === 2 && /^polygon/.test(orez.clip) && orez.bez, JSON.stringify(orez));
   }
   /* Šablona se kreslí bez modelu — u ní není „Přegenerovat", ale „Překreslit" */
   const sablonaTlacitko = await page.evaluate(() => [...document.querySelectorAll('.zk-karta')]
@@ -3619,6 +3653,15 @@ for (const okno of OKNA) {
    * nepůjde. Kdyby se přidal, byla by to ta nejhorší chyba, jakou může
    * kabina udělat.
    */
+  /* Patrik (21. 12.): „pokud bude člověk scrollovat níže v nabídce, mohl by se obraz s modelem posunout a zmenšit" */
+  await page.locator('.qkb-telo').evaluate(e => { e.scrollTop = 160; });
+  await page.waitForTimeout(250);
+  const sbaleni = await page.evaluate(() => { const sc = document.querySelector('.qkb-scena'); return { orez: sc.style.clipPath, sbaluje: sc.hasAttribute('data-sbaluje'), mira: document.querySelector('.qkb-platno').style.transform }; });
+  await page.locator('.qkb-telo').evaluate(e => { e.scrollTop = 0; });
+  await page.waitForTimeout(250);
+  const rozbaleni = await page.evaluate(() => { const sc = document.querySelector('.qkb-scena'); return { orez: sc.style.clipPath, sbaluje: sc.hasAttribute('data-sbaluje') }; });
+  say('na telefonu se model při posouvání nabídky zmenší a nahoře zase zvětší',
+    sbaleni.sbaluje && /inset/.test(sbaleni.orez) && /scale\(0\./.test(sbaleni.mira) && !rozbaleni.sbaluje && !rozbaleni.orez, JSON.stringify({ sbaleni, rozbaleni }));
   /* Patrik (21. 12.): úspornější zobrazení — na telefonu od tří kusů dlaždice, seznam jde zapnout (a pamatuje se) */
   const autoDlazdice = await page.evaluate(() => ({
     dlazdic: document.querySelectorAll('.qkb-dlazdice-kus:not(.qkb-dlazdice-pridat)').length,
@@ -3955,7 +3998,7 @@ for (const okno of OKNA) {
     const stav = JSON.parse(localStorage.getItem('quentino-kabina-stav') || 'null') || {};
     return {
       jmena: [...document.querySelectorAll('.qkb-vedle-jmeno')].map(one => one.textContent.trim() + (one.getAttribute('aria-pressed') === 'true' ? '*' : '')),
-      prepinac: document.querySelectorAll('.qkb-pohled-volba')[1]?.getAttribute('aria-pressed'),
+      prepinac: /Jeden/.test(document.querySelector('.qkb-pohled')?.textContent || '') ? 'true' : 'false',
       pata: (document.querySelector('.qkb-pata .qkb-suma')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
       vzhledy: (stav.varianty || []).filter(one => /TASKM9/.test(one)).map(one => one.split('|')[0]),
       motylekDitete: (stav.varianty || []).some(one => /^dite:/.test(one) && /kravata:motylek-detsky:/.test(one)),
@@ -4013,10 +4056,49 @@ for (const okno of OKNA) {
   await siroka.locator('.qkb-zobrazeni-volba').nth(0).click();
   await siroka.waitForTimeout(300);
   say('  co je na modelu jde přepnout na dlaždice (miniatury) a klepnutím upravit kus', dlazd.dlazdic >= 1 && dlazd.karet === 0 && detail, JSON.stringify({ ...dlazd, detail }));
+  /*
+   * Patrik (21. 12.): doplňky mimo model — „manžetové knoflíčky, stuhy pro
+   * ženy, ozdoby do klopy… jak rozeznat, které by se hodily". K vínovému
+   * setu tátovi knoflíčky (barva), žluté ponožky ne; přidat je jde jedním
+   * klepnutím a jsou v ceně. Lupa otevře náhled produktu.
+   */
+  /* Táta */
+  if (await siroka.locator('.qkb-vedle-jmeno[aria-pressed="false"]', { hasText: 'Táta' }).count()) {
+    await siroka.locator('.qkb-vedle-jmeno[aria-pressed="false"]', { hasText: 'Táta' }).click();
+    await siroka.waitForTimeout(700);
+  }
+  const extraNabidka = await siroka.evaluate(() => [...document.querySelectorAll('.qkb-extra .qkb-karta b')].map(one => one.textContent.trim()));
+  const sumaPred = await siroka.evaluate(() => (document.querySelector('.qkb-suma b')?.textContent ?? '').replace(/\D/g, ''));
+  await siroka.locator('.qkb-extra .qkb-karta-plus').first().click();
+  await siroka.waitForTimeout(500);
+  const extraPo = await siroka.evaluate(() => ({
+    navic: [...document.querySelectorAll('.qkb-navic .qkb-kus-nazev')].map(one => one.textContent.trim()),
+    suma: (document.querySelector('.qkb-suma b')?.textContent ?? '').replace(/\D/g, ''),
+    stav: (JSON.parse(localStorage.getItem('quentino-kabina-stav') || '{}').varianty || []).some(one => /\|\+MZK1:1/.test(one))
+  }));
+  say('  doplňky mimo model: k vínovému setu knoflíčky (ne žluté ponožky), přidané jsou ve vzhledu i v ceně',
+    extraNabidka.includes('Burgundské manžetové knoflíčky') && !extraNabidka.includes('Žluté ponožky')
+      && extraPo.navic.includes('Burgundské manžetové knoflíčky') && Number(extraPo.suma) === Number(sumaPred) + 349 && extraPo.stav,
+    `${extraNabidka.join(', ')} · ${JSON.stringify(extraPo)} (před ${sumaPred})`);
+  await siroka.locator('.qkb-hledani-blok .qkb-karta-lupa').first().click();
+  await siroka.waitForTimeout(500);
+  const nahled = await siroka.evaluate(() => ({
+    nazev: document.querySelector('.qkb-detail h3')?.textContent ?? '',
+    cena: document.querySelector('.qkb-detail-cena b')?.textContent ?? '',
+    volby: [...document.querySelectorAll('.qkb-detail-volby > *')].map(one => one.textContent.trim())
+  }));
+  await siroka.keyboard.press('Escape');
+  await siroka.waitForTimeout(300);
+  const nahledPryc = await siroka.evaluate(() => !document.querySelector('.qkb-detail'));
+  say('  lupa u produktu otevře náhled (cena, počet, vyzkoušet, e-shop) a Esc ho zavře',
+    !!nahled.nazev && /Kč/.test(nahled.cena) && nahled.volby.some(one => /Vyzkoušet na modelu|Hotovo/.test(one)) && nahled.volby.some(one => /e-shopu/.test(one)) && nahledPryc,
+    JSON.stringify(nahled));
+  await siroka.locator('.qkb-navic .qkb-kus-pryc').first().click();
+  await siroka.waitForTimeout(400);
 
   await siroka.screenshot({ path: path.join(SHOTS, 'kabina-vedle-sebe.png') });
-  /* Pojmenování: klepnutí na vybrané jméno pod modelem otevře okénko se jménem */
-  await siroka.locator('.qkb-vedle-jmeno[aria-pressed="true"]').click();
+  /* Pojmenování: tužka u jména pod modelem otevře okénko se jménem */
+  await siroka.locator('.qkb-vedle-stitek[data-aktivni="1"] .qkb-vedle-ikona').first().click();
   await siroka.waitForTimeout(300);
   await siroka.locator('.qkb-jmeno-pole').fill('Svědek: Petr');
   await siroka.locator('.qkb-dotaz-hlavni').click();
@@ -4031,12 +4113,72 @@ for (const okno of OKNA) {
   });
   say('  vzhled jde pojmenovat — jméno je pod modelem, v hlavičce i v uloženém vzhledu',
     pojmenovano.jmeno === 'Svědek: Petr' && pojmenovano.menu === 'Svědek: Petr' && /:Sv%C4%9Bdek%3A%20Petr:/.test(pojmenovano.hlava), JSON.stringify(pojmenovano));
+  /*
+   * Patrik (21. 12.): přejmenovat a smazat i jiný model než vybraný, bez
+   * přepnutí; tlačítko pohledu říká, co udělá; sdílení nahoře vedle
+   * zavření; kamarád uvidí náhled, nic se mu neuloží, Upravit ho přidá.
+   */
+  const stitkyVedle = await siroka.evaluate(() => [...document.querySelectorAll('.qkb-vedle-stitek')].map(one => one.querySelectorAll('.qkb-vedle-ikona').length));
+  const kdePred = await siroka.evaluate(() => JSON.parse(localStorage.getItem('quentino-kabina-stav') || '{}').kde);
+  await siroka.locator('.qkb-vedle-stitek:not([data-aktivni]) .qkb-vedle-ikona').first().click();
+  await siroka.waitForTimeout(300);
+  await siroka.locator('.qkb-jmeno-pole').fill('Syn Honza');
+  await siroka.locator('.qkb-dotaz-hlavni').click();
+  await siroka.waitForTimeout(500);
+  const bezPrepnuti = await siroka.evaluate(() => ({
+    kde: JSON.parse(localStorage.getItem('quentino-kabina-stav') || '{}').kde,
+    jmena: [...document.querySelectorAll('.qkb-vedle-text')].map(one => one.textContent)
+  }));
+  const tlPohled = await siroka.evaluate(() => (document.querySelector('.qkb-pohled')?.textContent || '').trim());
+  say('  u každého modelu tužka a koš, přejmenovat jde i nevybraný bez přepnutí, tlačítko pohledu říká, co udělá',
+    stitkyVedle.length === 2 && stitkyVedle.every(n => n === 2) && bezPrepnuti.kde === kdePred && bezPrepnuti.jmena.includes('Syn Honza') && /Jeden/.test(tlPohled),
+    `${JSON.stringify(stitkyVedle)} · ${JSON.stringify(bezPrepnuti)} · ${tlPohled}`);
+  await siroka.evaluate(() => { navigator.share = d => { window.__sdileno = d.url; return Promise.resolve(); }; });
+  await siroka.locator('.qkb-hlava .qkb-sdilet').click();
+  await siroka.waitForTimeout(300);
+  const sdileno = await siroka.evaluate(() => window.__sdileno || '');
+  say('  sdílení je v hlavičce vedle zavření a pošle odkaz na náhled', /[?&]kabina=/.test(sdileno) && /kabina_nahled=1/.test(sdileno), sdileno.slice(0, 90));
   /* Přepínač zpět na jeden model */
-  await siroka.locator('.qkb-pohled-volba').first().click();
+  await siroka.locator('.qkb-pohled').click();
   await siroka.waitForTimeout(700);
-  const jeden = await siroka.evaluate(() => ({ jmena: document.querySelectorAll('.qkb-vedle-jmeno').length, plus: getComputedStyle(document.querySelector('.qkb-lupa-plus')).display }));
-  say('  přepínač vrátí jeden model i s lupou', jeden.jmena === 0 && jeden.plus !== 'none', JSON.stringify(jeden));
+  const jeden = await siroka.evaluate(() => ({ jmena: document.querySelectorAll('.qkb-vedle-jmeno').length, plus: getComputedStyle(document.querySelector('.qkb-lupa-plus')).display, tl: (document.querySelector('.qkb-pohled')?.textContent || '').trim() }));
+  say('  přepínač vrátí jeden model i s lupou (a teď nabízí Vedle sebe)', jeden.jmena === 0 && jeden.plus !== 'none' && /Vedle sebe/.test(jeden.tl), JSON.stringify(jeden));
+  /* Koš v nabídce vzhledů: smaže i jiný vzhled, s doplňky až po potvrzení */
+  const pocetPred = await siroka.evaluate(() => (JSON.parse(localStorage.getItem('quentino-kabina-stav') || '{}').varianty || []).length);
+  await siroka.locator('.qkb-vzhled-tlac').click();
+  await siroka.waitForTimeout(200);
+  const kose = await siroka.locator('.qkb-vzhled-menu .qkb-vzhled-kos').count();
+  await siroka.locator('.qkb-vzhled-menu .qkb-vzhled-kos').last().click();
+  await siroka.waitForTimeout(300);
+  const potvrzeni = await siroka.evaluate(() => document.querySelector('.qkb-dotaz h3')?.textContent || '');
+  await siroka.locator('.qkb-dotaz-hlavni').click();
+  await siroka.waitForTimeout(600);
+  const pocetPo = await siroka.evaluate(() => (JSON.parse(localStorage.getItem('quentino-kabina-stav') || '{}').varianty || []).length);
+  say('  v nabídce vzhledů má každý koš, smazání se potvrdí', kose === pocetPred && /Smazat vzhled/.test(potvrzeni) && pocetPo === pocetPred - 1,
+    `${kose} košů z ${pocetPred} · ${potvrzeni} · zbývá ${pocetPo}`);
   await siroka.close();
+
+  /* Kamarád otevře sdílený odkaz: náhled se dvěma tlačítky, do jeho vzhledů nic, dokud neklikne Upravit */
+  if (sdileno) {
+    const kamarad = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await kamarad.goto('http://localhost:4324/kabina.html' + sdileno.slice(sdileno.indexOf('?')), { waitUntil: 'load' });
+    await kamarad.evaluate(() => { try { localStorage.clear(); } catch (e) { /* nic */ } });
+    await kamarad.reload({ waitUntil: 'load' });
+    await kamarad.waitForTimeout(2500);
+    const nahledK = await kamarad.evaluate(() => ({
+      je: !!document.querySelector('.qkb-sdileny'),
+      tlacitka: [...document.querySelectorAll('.qkb-sdileny-volby button')].map(one => one.textContent.trim()),
+      ulozeno: (JSON.parse(localStorage.getItem('quentino-kabina-stav') || '{}').varianty || []).filter(one => /TASKM9/.test(one)).length
+    }));
+    await kamarad.screenshot({ path: path.join(SHOTS, 'kabina-sdileny.png') });
+    await kamarad.locator('.qkb-sdileny-upravit').click();
+    await kamarad.waitForTimeout(900);
+    const poUprav = await kamarad.evaluate(() => (JSON.parse(localStorage.getItem('quentino-kabina-stav') || '{}').varianty || []).filter(one => /TASKM9/.test(one)).length);
+    say('kabina: sdílený vzhled se kamarádovi ukáže jako náhled (košík / upravit), uloží se až po Upravit',
+      nahledK.je && nahledK.tlacitka.length === 2 && /košíku/.test(nahledK.tlacitka[0]) && /Upravit/.test(nahledK.tlacitka[1]) && nahledK.ulozeno === 0 && poUprav >= 1,
+      `${JSON.stringify(nahledK)} · po Upravit ${poUprav}`);
+    await kamarad.close();
+  }
 
   /*
    * Prodej v kabině (Patrik, 5. 12.): sleva za víc kusů s kódem, doprava
@@ -4074,7 +4216,7 @@ for (const okno of OKNA) {
       && /Ještě 220 Kč a máte slevu 15 %/.test(pob2.pobidka) && pob2.pata <= 140, JSON.stringify(pob2));
 
   /* Zavírání s vybranými kusy: jednou nabídne, kolik chybí k další slevě, košík a uložení e-mailem */
-  await prodejStr.locator('.qkb-hlava .qkb-ikona').click();
+  await prodejStr.locator('.qkb-hlava .qkb-ikona:not(.qkb-sdilet)').click();
   await prodejStr.waitForTimeout(400);
   const ulozit = await prodejStr.evaluate(() => ({
     nadpis: document.querySelector('.qkb-email h3')?.textContent ?? '',
