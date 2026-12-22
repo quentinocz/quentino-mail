@@ -158,7 +158,8 @@ const TEMPLATE = String.raw`
   function otevri(produkt, tlacitko) {
     sCekanim(tlacitko, nactiKabinu).then(function (k) {
       if (produkt) k.pridej(produkt);
-      else k.otevri(null);
+      /* Z bubliny: kabina se z ní rozvine (vidět, odkud přišla) */
+      else k.otevri(null, tlacitko && String(tlacitko.className || "").indexOf("qkbz-bublina") >= 0 ? tlacitko : null);
     }).catch(function () {
       /* Když se kabina nestáhne, zákazník nemá zůstat u ničeho:
          u produktu je pořád jeho stránka a ta funguje bez nás */

@@ -7606,6 +7606,45 @@ const TEMPLATE = String.raw`
     try { history.pushState({ qkb: uroven }, ""); } catch (e) { /* bez historie to jde taky */ }
   }
 
+  /*
+   * Minimalizace do bubliny a zpátky. Patrik (22. 12.): „kabina by se
+   * mohla jak na mobilu, tak na PC plynule minimalizovat do té ikony,
+   * aby šlo vidět, kam se schovala". Okno se zmenší a odletí do bubliny
+   * (na mobilu jazýček u levého okraje), pozadí zesvětlá a bublina se
+   * pak krátce „nadechne". Z bubliny se kabina zase rozvine. Kdo má
+   * v systému omezené animace, nic se nehýbe.
+   */
+  var animaceOkna = null;
+  var klikNaBublinu = 0;
+  document.addEventListener("click", function (e) {
+    var cil = e.target;
+    if (cil && cil.closest && cil.closest(".qkbz-bublina")) klikNaBublinu = Date.now();
+  }, true);
+  function bezPohybu() {
+    return !(okno && okno.animate) || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+  function bublinaNaStrance() {
+    var b = document.querySelector(".qkbz-bublina");
+    if (!b) return null;
+    var r = b.getBoundingClientRect();
+    return r.width && r.height ? { el: b, r: r } : null;
+  }
+  /* Posun a zmenšení okna tak, aby jeho střed seděl na bublině */
+  function doBubliny(r, cil) {
+    var m = Math.max(cil.width / r.width, cil.height / r.height);
+    var dx = (cil.left + cil.width / 2) - (r.left + r.width / 2);
+    var dy = (cil.top + cil.height / 2) - (r.top + r.height / 2);
+    return "translate(" + Math.round(dx) + "px," + Math.round(dy) + "px) scale(" + m.toFixed(4) + ")";
+  }
+  function zrusAnimaci() {
+    if (!animaceOkna) return;
+    var a = animaceOkna;
+    animaceOkna = null;
+    try { a.okno.cancel(); a.pozadi.cancel(); } catch (e) { /* nic */ }
+    if (a.bublina) a.bublina.style.opacity = "";
+    pozadi.style.pointerEvents = "";
+  }
+
   function schovej() {
     if (!pozadi) return;
     zavriNapovedu();
@@ -7613,11 +7652,60 @@ const TEMPLATE = String.raw`
     zavriPanelHned();
     zavriVyberHned();
     zavriDotaz();
+    zrusAnimaci();
     ulozStav();
-    pozadi.style.display = "none";
+    var otevrena = pozadi.style.display !== "none" && pozadi.offsetWidth > 0;
+    var odkud = otevrena && okno ? okno.getBoundingClientRect() : null;
     document.documentElement.removeAttribute("data-qkb-otevreno");
     /* Zámek posouvání se musí pustit, jinak zůstane stránka ztuhlá */
     document.documentElement.style.overflow = "";
+    var b = odkud && !bezPohybu() ? bublinaNaStrance() : null;
+    if (!b) { pozadi.style.display = "none"; return; }
+    b.el.style.opacity = "0";
+    pozadi.style.pointerEvents = "none";
+    var a = {
+      bublina: b.el,
+      okno: okno.animate([
+        { transform: "none", opacity: 1, borderRadius: getComputedStyle(okno).borderRadius },
+        { opacity: 1, offset: 0.55 },
+        { transform: doBubliny(odkud, b.r), opacity: 0, borderRadius: "48px" }
+      ], { duration: 420, easing: "cubic-bezier(.55,0,.25,1)", fill: "forwards" }),
+      pozadi: pozadi.animate([{ backgroundColor: "rgba(18,18,20,.55)" }, { backgroundColor: "rgba(18,18,20,0)" }],
+        { duration: 380, easing: "ease-out", fill: "forwards" })
+    };
+    animaceOkna = a;
+    a.okno.onfinish = function () {
+      if (animaceOkna !== a) return;
+      animaceOkna = null;
+      pozadi.style.display = "none";
+      pozadi.style.pointerEvents = "";
+      try { a.okno.cancel(); a.pozadi.cancel(); } catch (e) { /* nic */ }
+      b.el.style.opacity = "";
+      /* Bublina se „nadechne" — tady se kabina schovala */
+      try {
+        b.el.animate([
+          { transform: "scale(.6)", opacity: 0 },
+          { transform: "scale(1.12)", opacity: 1, offset: 0.6 },
+          { transform: "scale(1)", opacity: 1 }
+        ], { duration: 360, easing: "ease-out" });
+      } catch (e) { /* nic */ }
+    };
+  }
+
+  /* Rozvinutí z bubliny: okno vyroste z místa, kam se schovalo */
+  function rozvinZBubliny(r) {
+    if (!r || bezPohybu() || !okno) return;
+    var kam = okno.getBoundingClientRect();
+    if (!kam.width || !kam.height) return;
+    try {
+      okno.animate([
+        { transform: doBubliny(kam, r), opacity: 0, borderRadius: "48px" },
+        { opacity: 1, offset: 0.35 },
+        { transform: "none", opacity: 1, borderRadius: getComputedStyle(okno).borderRadius }
+      ], { duration: 380, easing: "cubic-bezier(.2,.8,.2,1)" });
+      pozadi.animate([{ backgroundColor: "rgba(18,18,20,0)" }, { backgroundColor: "rgba(18,18,20,.55)" }],
+        { duration: 300, easing: "ease-out" });
+    } catch (e) { /* nic */ }
   }
 
   /** Zavře kabinu. Vzhled zůstane — bublina ho vrátí. */
@@ -7634,13 +7722,22 @@ const TEMPLATE = String.raw`
   /* Starší jméno — zavaděč a odkazy v šabloně ho můžou volat */
   function minimalizuj() { zavrit(); }
 
-  function otevri(predvolba) {
+  function otevri(predvolba, odkud) {
     if (!pozadi) postav();
+    /* Otevírá se z bubliny (zavaděč ji předá, nebo na ni zákazník právě klepl)? */
+    var zBubliny = null;
+    if (pozadi.style.display !== "flex" || animaceOkna) {
+      var b = odkud && odkud.getBoundingClientRect ? { r: odkud.getBoundingClientRect() } : (Date.now() - klikNaBublinu < 4000 ? bublinaNaStrance() : null);
+      if (b && b.r && b.r.width) zBubliny = b.r;
+    }
+    var bylaZavrena = pozadi.style.display !== "flex" || !!animaceOkna;
+    zrusAnimaci();
     if (pozadi.style.display !== "flex" && !(history.state && history.state.qkb)) doHistorie(1);
     pozadi.style.display = "flex";
     document.documentElement.style.overflow = "hidden";
     /* Bublina patří k zavřené kabině. Přes otevřenou by jen překážela */
     document.documentElement.setAttribute("data-qkb-otevreno", "1");
+    if (bylaZavrena && zBubliny) rozvinZBubliny(zBubliny);
     if (!DATA) {
       okno.querySelector(".qkb-scena").appendChild(el("div", "qkb-sub", t("nactitam")));
     }

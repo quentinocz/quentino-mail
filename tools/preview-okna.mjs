@@ -4426,7 +4426,8 @@ for (const okno of OKNA) {
       && zapsano.every(one => one.klic === 'anon-zkouska'),
     `${vzhledMail.email} · ${vzhledMail.produkty?.length} ks · ${vzhledMail.suma} · obrázek ${(vzhledMail.obrazek ?? '').length} znaků`);
   await prodejStr.locator('.qkb-email .qkb-dotaz-hlavni').click();
-  await prodejStr.waitForTimeout(400);
+  /* Kabina se plynule schová do bubliny (asi 0,4 s) */
+  await prodejStr.waitForTimeout(900);
   say('  po uložení se kabina zavře', await prodejStr.evaluate(() => getComputedStyle(document.querySelector('.qkb-pozadi')).display === 'none'));
 
   /* Sdílený odkaz na vzhled a odkaz na odhlášení otevřou kabinu i bez kliknutí */
