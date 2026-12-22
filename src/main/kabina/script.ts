@@ -1230,6 +1230,7 @@ const TEMPLATE = String.raw`
       var P = g.getImageData(0, 0, sirka, vyska).data;
       g.clearRect(0, 0, sirka, vyska);
       var n = sirka * vyska;
+
       var smaz = new Uint8Array(n);
       var pocet = 0;
       var fronta = new Int32Array(n);
@@ -1291,6 +1292,47 @@ const TEMPLATE = String.raw`
           while (x < sirka && P[(r + x) * 4 + 3] >= 128) x++;
           useky.push([od, x - 1]);
         }
+        /*
+         * 2a. Okraj postavy z fotky vně saka — i nad podpažím a u
+         * kojence (Patrik, 22. 12.: obrys ruky vedle rukávu). Kde sako
+         * začíná kousek od okraje postavy a dál pokračuje, je to, co
+         * z fotky vykukuje, košile (nebo obrys), a pryč s tím i se dvěma
+         * body poloprůhledného kraje. Kůže (ruka pod rukávem) zůstane.
+         */
+        if (useky.length) {
+          for (var okr = 0; okr < 2; okr++) {
+            var krajP = okr === 0 ? useky[0][0] : useky[useky.length - 1][1];
+            var dovnitr = okr === 0 ? 1 : -1;
+            var xs0 = krajP;
+            var kroku = 0;
+            var mezOkraje = Math.max(4, Math.round(sirka * 0.025));
+            while (kroku <= mezOkraje && xs0 >= 0 && xs0 < sirka && A[(r + xs0) * 4 + 3] < 128) { xs0 += dovnitr; kroku++; }
+            if (kroku > mezOkraje || xs0 < 0 || xs0 >= sirka) continue;
+            var pevne = true;
+            for (var kp = 0; kp < 8 && pevne; kp++) {
+              var xpv = xs0 + dovnitr * kp;
+              if (xpv < 0 || xpv >= sirka || A[(r + xpv) * 4 + 3] < 128) pevne = false;
+            }
+            if (!pevne) continue;
+            if (kroku > 2) {
+              /* Jen bezbarvé (košile, obrys) — ruka má barvu kůže */
+              var syt = 0;
+              for (var kq = 0; kq < kroku; kq++) {
+                var iq = (r + krajP + dovnitr * kq) * 4;
+                var mxq = Math.max(P[iq], P[iq + 1], P[iq + 2]);
+                var mnq = Math.min(P[iq], P[iq + 1], P[iq + 2]);
+                syt += mxq ? (mxq - mnq) / mxq : 0;
+              }
+              if (syt / kroku > 0.2) continue;
+            }
+            for (var kz2 = -2; kz2 < kroku; kz2++) {
+              var xz = krajP + dovnitr * kz2;
+              if (xz < 0 || xz >= sirka || smaz[r + xz] || A[(r + xz) * 4 + 3] >= 250) continue;
+              smaz[r + xz] = 1;
+              pocet++;
+            }
+          }
+        }
         if (useky.length < 3) continue;
         var ruce = [useky[0], useky[useky.length - 1]];
         for (var ir = 0; ir < 2; ir++) {
@@ -1340,6 +1382,7 @@ const TEMPLATE = String.raw`
        * zúží do špičky. Kraje jsou vyhlazené (částečné krytí bodu).
        */
       var rez = null;
+      var zalepit = [];
       var Lv = null;
       var bx0 = 0;
       var by0 = 0;
@@ -1454,8 +1497,13 @@ const TEMPLATE = String.raw`
               var tmave = function (xx) { return xx >= bx0 && xx < bx0 + bw && sv3(xx, yy3) < mezT; };
               while (l3 - 1 >= lo3 - 3 && (tmave(l3 - 1) || tmave(l3 - 2))) l3--;
               while (r3 + 1 <= hi3 + 3 && (tmave(r3 + 1) || tmave(r3 + 2))) r3++;
-              var sirka3 = tmave(xc) ? Math.max(2.5, r3 - l3 + 1) : 0;
-              sirka3 = Math.min(sirka3, 0.7 * hr[k][3] + 4, 0.35 * w3);
+              /*
+               * Šířka mezery podle mezery na fotce (hladká, protože je to
+               * obrys postavy), ne podle šířky tmavého pruhu — ta skáče
+               * a mezera pak měla tvar plamínku (kojenec). Pruh jen říká,
+               * jestli tu mezera je.
+               */
+              var sirka3 = tmave(xc) ? Math.max(2.5, Math.min(0.55 * hr[k][3] + 1.5, 0.3 * w3)) : 0;
               sirky.push(sirka3);
               stredy.push(sirka3 > 0 ? (l3 + r3 + 1) / 2 : xc + 0.5);
             }
@@ -1489,34 +1537,191 @@ const TEMPLATE = String.raw`
             var posledni = -1;
             for (var k6 = 0; k6 < delka; k6++) if (sirky[k6] >= 1.2) { if (prvni < 0) prvni = k6; posledni = k6; }
             for (var k7 = prvni; k7 >= 0 && k7 <= posledni; k7++) if (sirky[k7] < 2.5) sirky[k7] = 2.5;
+            /*
+             * Jeden hladký tvar mezery. Patrik (22. 12.): „dítě i kojenec
+             * jsou nějací kostrbatí" — díra v podpaží z vrstvy (vystřižená
+             * podle barvy) má zubaté a zvlněné kraje a vedle hladkého
+             * výstřihu to dělalo schody. Kraje mezery v každém řádku jsou
+             * teď výstřih i díra dohromady; levý a pravý kraj se vyhladí
+             * (medián, pak průměr přes řádky). Co je uvnitř, se vystřihne;
+             * co z díry trčí ven, se zalepí látkou ze sousedství (krok 4).
+             */
+            var Lk = [];
+            var Rk = [];
             for (var k5 = 0; k5 < delka; k5++) {
               /* Nahoře i dole do špičky */
               var spicka = Math.min(1, (k5 + 1) / 16, (delka - k5) / 14);
               var ws = sirky[k5] * spicka;
-              if (ws < 1.2) continue;
-              var s5 = stredy[k5] - ws / 2;
-              var e5 = stredy[k5] + ws / 2;
-              var rr5 = hr[zac + k5][0] * sirka;
-              for (x = Math.max(0, Math.floor(s5)); x <= Math.min(sirka - 1, Math.ceil(e5)); x++) {
+              var yk = hr[zac + k5][0];
+              var lk = ws >= 1.2 ? stredy[k5] - ws / 2 : NaN;
+              var rk = ws >= 1.2 ? stredy[k5] + ws / 2 : NaN;
+              /* Díra kolem čáry (průhledná místa saka, přes jeden bod) */
+              var xc5 = Math.round(stredy[k5] - 0.5);
+              var hl = -1;
+              var hrX = -1;
+              /* Díra, která výstřih těsně míjí (do 6 bodů), se k němu připojí — jinak by vedle sebe zůstaly dvě */
+              var odX5 = isNaN(lk) ? xc5 - 3 : Math.floor(lk) - 6;
+              var doX5 = isNaN(rk) ? xc5 + 3 : Math.ceil(rk) + 6;
+              for (var xd5 = odX5; xd5 <= doX5; xd5++) {
+                if (xd5 >= 0 && xd5 < sirka && A[(yk * sirka + xd5) * 4 + 3] < 128) { hl = xd5; hrX = xd5; break; }
+              }
+              if (hl >= 0) {
+                while (hl - 1 >= 0 && (A[(yk * sirka + hl - 1) * 4 + 3] < 128 || (hl - 2 >= 0 && A[(yk * sirka + hl - 2) * 4 + 3] < 128))) hl--;
+                while (hrX + 1 < sirka && (A[(yk * sirka + hrX + 1) * 4 + 3] < 128 || (hrX + 2 < sirka && A[(yk * sirka + hrX + 2) * 4 + 3] < 128))) hrX++;
+                /* Díra spojená s pozadím venku (kolem rukávu) se nepočítá */
+                if (hrX - hl > hr[zac + k5][4]) hl = -1;
+              }
+              if (hl >= 0) {
+                lk = isNaN(lk) ? hl : Math.min(lk, hl);
+                rk = isNaN(rk) ? hrX + 1 : Math.max(rk, hrX + 1);
+              }
+              Lk.push(lk);
+              Rk.push(rk);
+            }
+            var hladky = function (pole, rMed, rPrum) {
+              var vysl = [];
+              for (var i4 = 0; i4 < pole.length; i4++) {
+                if (isNaN(pole[i4])) { vysl.push(NaN); continue; }
+                var okno4 = [];
+                for (var j4 = Math.max(0, i4 - rMed); j4 <= Math.min(pole.length - 1, i4 + rMed); j4++) if (!isNaN(pole[j4])) okno4.push(pole[j4]);
+                okno4.sort(function (p1, p2) { return p1 - p2; });
+                vysl.push(okno4[okno4.length >> 1]);
+              }
+              var vysl2 = [];
+              for (var i5 = 0; i5 < vysl.length; i5++) {
+                if (isNaN(vysl[i5])) { vysl2.push(NaN); continue; }
+                var su = 0;
+                var po = 0;
+                for (var j5 = Math.max(0, i5 - rPrum); j5 <= Math.min(vysl.length - 1, i5 + rPrum); j5++) if (!isNaN(vysl[j5])) { su += vysl[j5]; po++; }
+                vysl2.push(su / po);
+              }
+              return vysl2;
+            };
+            /*
+             * Hladí se osa a šířka zvlášť: osa víc (zvlněná díra u kojence
+             * dělala „plamínek"), šířka méně, ať mezera drží tvar.
+             */
+            var osa = [];
+            var sir = [];
+            for (var k11 = 0; k11 < delka; k11++) {
+              osa.push(isNaN(Lk[k11]) ? NaN : (Lk[k11] + Rk[k11]) / 2);
+              sir.push(isNaN(Lk[k11]) ? NaN : Rk[k11] - Lk[k11]);
+            }
+            var osaH = hladky(osa, 8, 14);
+            var sirH = hladky(sir, 6, 8);
+            var Lh = [];
+            var Rh = [];
+            for (var k12 = 0; k12 < delka; k12++) {
+              Lh.push(isNaN(osaH[k12]) ? NaN : osaH[k12] - sirH[k12] / 2);
+              Rh.push(isNaN(osaH[k12]) ? NaN : osaH[k12] + sirH[k12] / 2);
+            }
+            /* Konce každého kusu mezery do oblé špičky (ne rovně useknuté) */
+            var kus0 = -1;
+            for (var k9 = 0; k9 <= delka; k9++) {
+              var plny = k9 < delka && !isNaN(Lh[k9]);
+              if (plny && kus0 < 0) kus0 = k9;
+              if (!plny && kus0 >= 0) {
+                var kus1 = k9 - 1;
+                for (var k10 = kus0; k10 <= kus1; k10++) {
+                  var t10 = Math.min(1, (k10 - kus0 + 1) / 9, (kus1 - k10 + 1) / 9);
+                  var zuz = Math.sqrt(t10);
+                  var c10 = (Lh[k10] + Rh[k10]) / 2;
+                  var w10 = (Rh[k10] - Lh[k10]) * zuz;
+                  Lh[k10] = c10 - w10 / 2;
+                  Rh[k10] = c10 + w10 / 2;
+                }
+                kus0 = -1;
+              }
+            }
+            for (var k8 = 0; k8 < delka; k8++) {
+              if (isNaN(Lh[k8]) || Rh[k8] - Lh[k8] < 1.2) continue;
+              var yk8 = hr[zac + k8][0];
+              var rr5 = yk8 * sirka;
+              var s5 = Lh[k8];
+              var e5 = Rh[k8];
+              for (x = Math.max(0, Math.floor(s5) - 16); x <= Math.min(sirka - 1, Math.ceil(e5) + 16); x++) {
                 var kryti = Math.max(0, Math.min(x + 1, e5) - Math.max(x, s5));
-                if (kryti <= 0) continue;
-                if (!rez) rez = new Float32Array(n);
-                if (kryti > rez[rr5 + x]) rez[rr5 + x] = kryti;
+                if (kryti > 0) {
+                  if (!rez) rez = new Float32Array(n);
+                  if (kryti > rez[rr5 + x]) rez[rr5 + x] = kryti;
+                } else if (A[(rr5 + x) * 4 + 3] < 250 && x > s5 - 16 && x < e5 + 16) {
+                  /*
+                   * Kousek díry (nebo poloprůhledný roztřepený kraj) mimo
+                   * hladký tvar — zalepit. Jen když sousedí s mezerou a za
+                   * ním je zase látka (výběžek díry), ne pozadí pod lemem.
+                   */
+                  var spojeno2 = true;
+                  var krokX = x < s5 ? 1 : -1;
+                  for (var xq2 = x + krokX; (krokX > 0 ? xq2 < s5 : xq2 >= e5); xq2 += krokX) if (A[(rr5 + xq2) * 4 + 3] >= 250) { spojeno2 = false; break; }
+                  var zaNim = false;
+                  for (var dq = 1; dq <= 14 && !zaNim; dq++) {
+                    var xq5 = x - krokX * dq;
+                    if (xq5 >= 0 && xq5 < sirka && A[(rr5 + xq5) * 4 + 3] >= 250) zaNim = true;
+                  }
+                  if (spojeno2 && zaNim) zalepit.push(rr5 + x);
+                }
               }
             }
           }
           zac = kon + 1;
         }
       }
-      if (rez) {
+      if (rez || zalepit.length) {
         /* Vystřižené ze saka (mapa světla) … */
         var cs = document.createElement("canvas");
         cs.width = sirka;
         cs.height = vyska;
         var gs = cs.getContext("2d");
         var obrS = gs.createImageData(sirka, vyska);
-        obrS.data.set(A);
-        for (i = 0; i < n; i++) if (rez[i] > 0) obrS.data[i * 4 + 3] = Math.round(A[i * 4 + 3] * (1 - rez[i]));
+        var D2 = obrS.data;
+        D2.set(A);
+        /*
+         * 4. Zalepit, co z díry trčí ven: světlo se rozlije ze sousedních
+         * bodů látky (několik kol, vždy z těch, které už světlo mají).
+         */
+        if (zalepit.length) {
+          /*
+           * Světlo do zalepeného místa: medián látky okolo (11 × 11), bez
+           * bodů u kraje díry — ty bývají tmavý obrys a zalepené místo by
+           * pak byla tmavá skvrna.
+           */
+          var uKraje = function (pk) {
+            var xk2 = pk % sirka;
+            for (var dyk = -2; dyk <= 2; dyk++) {
+              for (var dxk = -2; dxk <= 2; dxk++) {
+                var xx2 = xk2 + dxk;
+                var qk = pk + dyk * sirka + dxk;
+                if (xx2 < 0 || xx2 >= sirka || qk < 0 || qk >= n) continue;
+                if (A[qk * 4 + 3] < 128) return true;
+              }
+            }
+            return false;
+          };
+          for (var iz = 0; iz < zalepit.length; iz++) {
+            var pz = zalepit[iz];
+            if (rez && rez[pz] > 0) continue;
+            var xz3 = pz % sirka;
+            var hodn = [];
+            for (var dyz = -5; dyz <= 5; dyz++) {
+              for (var dxz = -5; dxz <= 5; dxz++) {
+                var xz4 = xz3 + dxz;
+                var qz = pz + dyz * sirka + dxz;
+                if (xz4 < 0 || xz4 >= sirka || qz < 0 || qz >= n) continue;
+                if (A[qz * 4 + 3] < 250 || (rez && rez[qz] > 0) || uKraje(qz)) continue;
+                hodn.push(A[qz * 4]);
+              }
+            }
+            if (hodn.length < 6) continue;
+            hodn.sort(function (p1, p2) { return p1 - p2; });
+            var lvz = hodn[hodn.length >> 1];
+            /* Poloprůhledný kraj má vlastní světlo — jen se zpevní, smíchané s okolím */
+            var vlastni2 = A[pz * 4 + 3] / 255;
+            var lv6 = vlastni2 >= 0.5 ? A[pz * 4] * vlastni2 + lvz * (1 - vlastni2) : lvz;
+            D2[pz * 4] = D2[pz * 4 + 1] = D2[pz * 4 + 2] = lv6;
+            D2[pz * 4 + 3] = 255;
+          }
+        }
+        if (rez) for (i = 0; i < n; i++) if (rez[i] > 0) D2[i * 4 + 3] = Math.round(D2[i * 4 + 3] * (1 - rez[i]));
         gs.putImageData(obrS, 0, 0);
         out.sako = cs;
       }
