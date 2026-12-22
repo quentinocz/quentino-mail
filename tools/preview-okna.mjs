@@ -1830,6 +1830,49 @@ for (const okno of OKNA) {
   await page.close();
 }
 
+/* ---------- Nastavení: heslo trezoru jde zobrazit ---------- */
+
+{
+  /*
+   * Patrik (22. 12.): „zapomněl jsem heslo od trezoru". Na Macu, kde je
+   * trezor odemčený, se heslo dá ukázat a opsat na další Mac.
+   */
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.on('pageerror', e => problems.push('trezor: chyba stránky: ' + e.message));
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; });
+  });
+  await page.goto('http://localhost:4324/index.html', { waitUntil: 'load' });
+  await page.waitForTimeout(1000);
+  await page.locator('.side-item', { hasText: 'Nastavení' }).first().click();
+  await page.waitForTimeout(400);
+  await page.locator('.tabs .tab', { hasText: 'Sync' }).first().click();
+  await page.waitForTimeout(400);
+  const pred = await page.evaluate(() => ({
+    tlacitko: !!document.querySelector('.vault-card .vault-ukaz'),
+    pole: !!document.querySelector('.vault-card .vault-heslo')
+  }));
+  say('trezor: heslo je schované, u odemčeného trezoru je „Zobrazit heslo"',
+    pred.tlacitko && !pred.pole, JSON.stringify(pred));
+  await page.locator('.vault-card .vault-ukaz').click();
+  await page.waitForTimeout(300);
+  const ukazane = await page.evaluate(() => ({
+    hodnota: document.querySelector('.vault-card .vault-heslo')?.value ?? '',
+    volani: (window.__calls || []).some(one => one[0] === 'vault:reveal')
+  }));
+  say('  po klepnutí se ukáže heslo uložené na tomhle Macu',
+    ukazane.volani && ukazane.hodnota === 'ukazkove-heslo-trezoru', ukazane.hodnota || 'nic');
+  await page.screenshot({ path: path.join(SHOTS, 'nastaveni-trezor-heslo.png') });
+  await page.locator('.vault-card .vault-skryj').click();
+  await page.waitForTimeout(200);
+  const skryte = await page.evaluate(() => ({
+    pole: !!document.querySelector('.vault-card .vault-heslo'),
+    tlacitko: !!document.querySelector('.vault-card .vault-ukaz')
+  }));
+  say('  a „Skrýt" ho zase schová', !skryte.pole && skryte.tlacitko, JSON.stringify(skryte));
+  await page.close();
+}
+
 /* ---------- nástroj z nabídky Funkcí se otevře oknem ---------- */
 
 {

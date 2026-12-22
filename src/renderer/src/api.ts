@@ -1609,7 +1609,9 @@ export const api = {
     status: () => call<{ unlocked: boolean; exists: boolean; mismatch: boolean; lastAt: string; lastResult: string;
       counts: { plain: number; secret: number } }>('vault:status'),
     set: (pass: string) => call<any>('vault:set', pass),
-    forget: () => call<any>('vault:forget')
+    forget: () => call<any>('vault:forget'),
+    /** Heslo trezoru uložené na tomhle Macu (prázdné, když tu není) */
+    reveal: () => call<string>('vault:reveal')
   },
 
   /**

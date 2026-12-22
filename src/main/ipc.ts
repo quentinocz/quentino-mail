@@ -76,7 +76,7 @@ import * as adsAdvisor from './ads/advisor';
 import * as adsChats from './ads/chats';
 import * as adsMergado from './ads/mergado';
 import { reportToPdf as adsReportPdf } from './ads/reportpdf';
-import { vaultStatus, setVaultPassphrase, forgetVaultPassphrase } from './vault';
+import { vaultStatus, setVaultPassphrase, forgetVaultPassphrase, revealVaultPassphrase } from './vault';
 import * as banners from './banners';
 import * as zkusebna from './zkusebna';
 import { iconIdeas } from './bannericon';
@@ -841,6 +841,7 @@ export function registerIpc() {
   handle('vault:status', () => vaultStatus());
   handle('vault:set', (pass: string) => setVaultPassphrase(String(pass ?? '')));
   handle('vault:forget', () => forgetVaultPassphrase());
+  handle('vault:reveal', () => revealVaultPassphrase());
 
   // Zdroj objednávek: odkud přišel zákazník (GA4 + měřicí skript na e-shopu)
   handle('zdroje:prehled', (days: number, market: string) => zdroje.prehled(Number(days) || 30, String(market || 'all')));

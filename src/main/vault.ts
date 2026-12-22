@@ -379,6 +379,16 @@ export function setVaultPassphrase(pass: string): VaultStatus {
   return vaultStatus();
 }
 
+/**
+ * Heslo trezoru uložené na tomhle Macu, čitelně. Patrik (22. 12.):
+ * „zapomněl jsem heslo od trezoru" — na Macu, kde je trezor odemčený,
+ * se dá ukázat a opsat na další Mac. Bez dalšího ověření (Patrik: „nemusí
+ * být schované pod Touch ID"); jde jen do okna aplikace, nikam jinam.
+ */
+export function revealVaultPassphrase(): string {
+  return passphrase();
+}
+
 export function forgetVaultPassphrase(): VaultStatus {
   setSetting(PASS_KEY, '');
   return vaultStatus();

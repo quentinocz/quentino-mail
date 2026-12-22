@@ -122,7 +122,7 @@ const ALLOWED_INVOKE = [
   'balikovna:setup', 'balikovna:saveSetup', 'balikovna:fields', 'balikovna:rows',
   'balikovna:export', 'balikovna:open', 'balikovna:import',
   // Trezor sdíleného nastavení (heslo, stav)
-  'vault:status', 'vault:set', 'vault:forget',
+  'vault:status', 'vault:set', 'vault:forget', 'vault:reveal',
   // Reklamy: přehled, kampaně, produkty, nastavení a připojení Google Ads
   'zdroje:prehled', 'zdroje:objednavka', 'zdroje:obnov', 'zdroje:nastaveni', 'zdroje:uloz', 'zdroje:over',
   'ads:status', 'ads:overview', 'ads:campaigns', 'ads:products', 'ads:ship', 'ads:config',

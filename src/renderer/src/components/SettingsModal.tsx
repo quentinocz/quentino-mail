@@ -2163,7 +2163,18 @@ function VaultCard() {
   const [st, setSt] = useState<Awaited<ReturnType<typeof api.vault.status>> | null>(null);
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);
+  /* Ukázané heslo trezoru — jen dokud je nastavení otevřené */
+  const [heslo, setHeslo] = useState<string | null>(null);
   useEffect(() => { api.vault.status().then(setSt).catch(() => setSt(null)); }, []);
+  const ukazHeslo = async () => {
+    try {
+      const h = await api.vault.reveal();
+      if (h) setHeslo(h);
+      else toast('Heslo trezoru se na tomhle Macu nedá přečíst — zadej ho znovu, nebo ho zobraz na jiném Macu.', 'error');
+    } catch (e: any) {
+      toast(e.message, 'error');
+    }
+  };
   if (!st) return null;
   const save = async () => {
     setBusy(true);
@@ -2210,10 +2221,27 @@ function VaultCard() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span className="desc">{st.lastAt ? `Naposledy ${new Date(st.lastAt).toLocaleString('cs-CZ')} · ${st.lastResult}` : 'Proběhne při další synchronizaci.'}</span>
           <span style={{ flex: 1 }} />
-          <button className="btn ghost" onClick={async () => setSt(await api.vault.forget())}
+          {heslo === null && (
+            <button className="btn ghost vault-ukaz" onClick={ukazHeslo}
+              data-tip="Ukáže heslo trezoru uložené na tomhle Macu — třeba k opsání na další Mac.">
+              Zobrazit heslo
+            </button>
+          )}
+          <button className="btn ghost" onClick={async () => { setHeslo(null); setSt(await api.vault.forget()); }}
             data-tip="Tenhle Mac přestane hesla a klíče přenášet. Na ostatních Macích ani ve složce se nic nesmaže.">
             Zapomenout heslo na tomhle Macu
           </button>
+        </div>
+      )}
+      {st.unlocked && heslo !== null && (
+        <div className="vault-heslo-radek" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span className="desc">Heslo trezoru:</span>
+          <input className="vault-heslo" readOnly value={heslo} onFocus={e => e.currentTarget.select()}
+            spellCheck={false} style={{ flex: 1, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }} />
+          <button className="btn ghost" onClick={() => { void navigator.clipboard?.writeText(heslo); toast('Heslo trezoru zkopírováno.'); }}>
+            Zkopírovat
+          </button>
+          <button className="btn ghost vault-skryj" onClick={() => setHeslo(null)}>Skrýt</button>
         </div>
       )}
     </div>
