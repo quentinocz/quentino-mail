@@ -115,7 +115,7 @@ export const api = {
     categorize: (accountId: number, folder: string) => call<void>('messages:categorize', accountId, folder),
     bulkFlag: (ids: number[], flag: 'seen' | 'flagged', value: boolean) => call<void>('messages:bulkFlag', ids, flag, value),
     bulkDelete: (ids: number[]) => call<void>('messages:bulkDelete', ids),
-    bulkArchive: (ids: number[], deleteAfter: boolean) => call<void>('messages:bulkArchive', ids, deleteAfter)
+    bulkArchive: (ids: number[], deleteAfter: boolean) => call<{ archivovano: number; smazano: number; nesmazano: number; duvod: string | null }>('messages:bulkArchive', ids, deleteAfter)
   },
   trash: {
     empty: (accountId: number) => call<number>('trash:empty', accountId)

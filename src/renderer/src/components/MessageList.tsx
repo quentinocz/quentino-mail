@@ -143,11 +143,11 @@ export default function MessageList(p: Props) {
       p.onChanged();
     }),
     archive: (deleteAfter: boolean) => run(deleteAfter ? 'archdel' : 'arch', async () => {
-      if (deleteAfter && !confirm(`Archivovat ${ids.length} zpráv lokálně a poté je SMAZAT ze serveru?`)) return;
-      await api.messages.bulkArchive(ids, deleteAfter);
-      toast(deleteAfter
-        ? `${ids.length} zpráv archivováno a smazáno ze serveru.`
-        : `${ids.length} zpráv archivováno lokálně.`);
+      if (deleteAfter && !confirm(`Archivovat ${ids.length} zpráv a poté je natrvalo SMAZAT ze serveru (ne do koše)? Zůstanou v Archivu v aplikaci.`)) return;
+      const v = await api.messages.bulkArchive(ids, deleteAfter);
+      if (!deleteAfter) toast(`${ids.length} zpráv archivováno lokálně.`);
+      else if (v.nesmazano) toast(`Archivováno. Ze serveru smazáno ${v.smazano}, ${v.nesmazano} zůstalo na serveru: ${v.duvod ?? 'nepodařilo se je zálohovat'}.`, 'error');
+      else toast(`${v.smazano} zpráv archivováno a natrvalo smazáno ze serveru.`);
       setChecked(new Set());
       p.onCloseDetail();
       p.onChanged();

@@ -7,7 +7,7 @@ import { getDb, getSetting, setSetting } from './db';
 import { getSettings, saveSettings, listKnowledge, listPersons } from './settings';
 import { mergeStockin, stockinExport } from './stockin';
 import { listAccounts } from './accounts';
-import { storeParsedMessage } from './imap';
+import { storeParsedMessage, nastavPojistkuArchivu } from './imap';
 import { deviceId, deviceLabel } from './device';
 import { claimAll } from './vouchers';
 import { digestShare, applyDigestShare } from './digest';
@@ -806,11 +806,115 @@ function syncContacts(dir: string): void {
 
 /* ---------- Archiv (.eml, pouze přidávání) ---------- */
 
+/*
+ * Patrik (22. 12.): „zkontroluj, jak se synchronizuje, může to být pomaleji
+ * přes složku iCloud, ale musí to být spolehlivé". Archivované zprávy se
+ * ze serveru mažou natrvalo, takže kopie ve sdílené složce je jejich jediná
+ * záloha mimo tenhle disk. Proto:
+ *  - zápis je atomický (dočasný soubor a přejmenování) a meta.json se píše
+ *    poslední, s velikostí a otiskem (sha256) zprávy — položka bez meta je
+ *    rozepsaná a nikdo ji nečte,
+ *  - při čtení se velikost a otisk ověří; neshoda nebo soubor, který iCloud
+ *    ještě nestáhl (zástupný „.raw.eml.icloud"), se nepřijme a zkusí se příště
+ *    (u zástupného souboru se stažení rovnou vyžádá přes brctl),
+ *  - chyba u jedné zprávy nezastaví ostatní a ve výsledku je vidět.
+ */
+
 function archiveKey(row: any, accountEmail: string): string {
   return row.message_id ? hash(row.message_id) : hash(`${accountEmail}|${row.folder}|${row.uid}`);
 }
 
-async function syncArchive(dir: string): Promise<{ exported: number; imported: number }> {
+const otisk = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
+
+/** Atomický zápis souboru (dočasný soubor a přejmenování). */
+function zapisAtomicky(file: string, data: Buffer | string): void {
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, data);
+  fs.renameSync(tmp, file);
+}
+
+/** iCloud ještě soubor nestáhl (zástupný soubor) — požádat o stažení. */
+function vyzadejZICloudu(file: string): boolean {
+  const zastupny = path.join(path.dirname(file), `.${path.basename(file)}.icloud`);
+  if (!fs.existsSync(zastupny)) return false;
+  try { execFile('brctl', ['download', file], () => { /* stáhne se na pozadí */ }); } catch { /* jen pokus */ }
+  return true;
+}
+
+/** Je položka ve sdílené složce celá (meta i zpráva, sedí velikost a otisk)? */
+function polozkaSedi(itemDir: string): boolean {
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(itemDir, 'meta.json'), 'utf8'));
+    const eml = fs.readFileSync(path.join(itemDir, 'raw.eml'));
+    if (typeof meta.size === 'number' && meta.size !== eml.length) return false;
+    if (meta.sha256 && meta.sha256 !== otisk(eml)) return false;
+    return eml.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Uloží jednu archivovanou zprávu do sdílené složky (a ověří ji). */
+function exportujPolozku(archDir: string, row: any, accountEmail: string): string {
+  const key = archiveKey(row, accountEmail);
+  const itemDir = path.join(archDir, key);
+  if (fs.existsSync(path.join(itemDir, 'meta.json')) && polozkaSedi(itemDir)) return key;
+  const eml = fs.readFileSync(row.raw_path);
+  if (!eml.length) throw new Error('prázdný soubor archivu');
+  fs.mkdirSync(itemDir, { recursive: true });
+  zapisAtomicky(path.join(itemDir, 'raw.eml'), eml);
+  zapisAtomicky(path.join(itemDir, 'meta.json'), JSON.stringify({
+    key,
+    messageId: row.message_id,
+    accountEmail,
+    subject: row.subject,
+    fromAddr: row.from_addr,
+    fromName: row.from_name,
+    toAddr: row.to_addr,
+    date: row.date,
+    category: row.category,
+    summary: row.summary,
+    size: eml.length,
+    sha256: otisk(eml)
+  }));
+  if (!polozkaSedi(itemDir)) throw new Error('kopie ve sdílené složce nesedí');
+  return key;
+}
+
+/**
+ * Pojistka před smazáním ze serveru (volá ji imap.ts): zprávy se uloží do
+ * sdílené složky hned, ne až při příští synchronizaci. Bez zapnuté
+ * synchronizace není kam — pak je jedinou kopií archiv na disku.
+ */
+async function pojistkaArchivu(ids: number[]): Promise<{ ok: Set<number>; duvod: string | null }> {
+  const ok = new Set<number>();
+  const cfg = getSyncConfig();
+  if (!cfg.enabled || !cfg.folder) {
+    for (const id of ids) ok.add(id);
+    return { ok, duvod: null };
+  }
+  if (!fs.existsSync(cfg.folder)) return { ok, duvod: 'synchronizační složka (iCloud) není dostupná' };
+  const d = getDb();
+  const archDir = path.join(cfg.folder, 'archive');
+  const emailById = new Map(listAccounts().map(a => [a.id, a.email]));
+  const markKnown = d.prepare('INSERT OR IGNORE INTO sync_archive (key) VALUES (?)');
+  let chyba: string | null = null;
+  try { fs.mkdirSync(archDir, { recursive: true }); } catch (e: any) { return { ok, duvod: `sdílená složka: ${e?.message ?? e}` }; }
+  for (const id of ids) {
+    const row = d.prepare('SELECT * FROM messages WHERE id = ? AND archived = 1').get(id) as any;
+    if (!row?.raw_path || !fs.existsSync(row.raw_path)) continue;
+    try {
+      markKnown.run(exportujPolozku(archDir, row, emailById.get(row.account_id) ?? ''));
+      ok.add(id);
+    } catch (e: any) {
+      chyba = chyba ?? `sdílená složka: ${e?.message ?? e}`;
+    }
+  }
+  return { ok, duvod: chyba };
+}
+nastavPojistkuArchivu(pojistkaArchivu);
+
+async function syncArchive(dir: string): Promise<{ exported: number; imported: number; ceka: number; chyby: number }> {
   const d = getDb();
   const archDir = path.join(dir, 'archive');
   fs.mkdirSync(archDir, { recursive: true });
@@ -820,6 +924,8 @@ async function syncArchive(dir: string): Promise<{ exported: number; imported: n
   const emailById = new Map(accounts.map(a => [a.id, a.email]));
   let exported = 0;
   let imported = 0;
+  let ceka = 0;
+  let chyby = 0;
 
   // Export: lokálně archivované zprávy, které ještě ve sdílené složce nejsou
   const rows = d.prepare('SELECT * FROM messages WHERE archived = 1 AND raw_path IS NOT NULL').all() as any[];
@@ -827,24 +933,14 @@ async function syncArchive(dir: string): Promise<{ exported: number; imported: n
     if (!row.raw_path || !fs.existsSync(row.raw_path)) continue;
     const key = archiveKey(row, emailById.get(row.account_id) ?? '');
     if (known.has(key)) continue;
-    const itemDir = path.join(archDir, key);
-    fs.mkdirSync(itemDir, { recursive: true });
-    fs.copyFileSync(row.raw_path, path.join(itemDir, 'raw.eml'));
-    fs.writeFileSync(path.join(itemDir, 'meta.json'), JSON.stringify({
-      key,
-      messageId: row.message_id,
-      accountEmail: emailById.get(row.account_id) ?? '',
-      subject: row.subject,
-      fromAddr: row.from_addr,
-      fromName: row.from_name,
-      toAddr: row.to_addr,
-      date: row.date,
-      category: row.category,
-      summary: row.summary
-    }), 'utf8');
-    markKnown.run(key);
-    known.add(key);
-    exported++;
+    try {
+      exportujPolozku(archDir, row, emailById.get(row.account_id) ?? '');
+      markKnown.run(key);
+      known.add(key);
+      exported++;
+    } catch {
+      chyby++;
+    }
   }
 
   // Import: položky od druhého zařízení, které lokálně nemáme
@@ -854,9 +950,19 @@ async function syncArchive(dir: string): Promise<{ exported: number; imported: n
     for (const entry of fs.readdirSync(archDir, { withFileTypes: true })) {
       if (!entry.isDirectory() || known.has(entry.name)) continue;
       const itemDir = path.join(archDir, entry.name);
+      const metaFile = path.join(itemDir, 'meta.json');
+      const emlFile = path.join(itemDir, 'raw.eml');
       try {
-        const meta = JSON.parse(fs.readFileSync(path.join(itemDir, 'meta.json'), 'utf8'));
-        const eml = fs.readFileSync(path.join(itemDir, 'raw.eml'));
+        /* Rozepsaná položka (meta se píše poslední), nebo ji iCloud ještě nestáhl */
+        if (!fs.existsSync(metaFile)) { if (vyzadejZICloudu(metaFile)) ceka++; continue; }
+        if (!fs.existsSync(emlFile)) { if (vyzadejZICloudu(emlFile)) ceka++; continue; }
+        const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+        const eml = fs.readFileSync(emlFile);
+        /* Neúplná nebo jiná zpráva, než jakou meta popisuje — počkat na celou */
+        if (!eml.length || (typeof meta.size === 'number' && meta.size !== eml.length) || (meta.sha256 && meta.sha256 !== otisk(eml))) {
+          ceka++;
+          continue;
+        }
         const account = accounts.find(a => a.email === meta.accountEmail) ?? accounts[0];
         // Duplicitní pojistka podle Message-ID
         if (meta.messageId && d.prepare('SELECT 1 FROM messages WHERE message_id = ? AND archived = 1').get(meta.messageId)) {
@@ -875,16 +981,19 @@ async function syncArchive(dir: string): Promise<{ exported: number; imported: n
         );
         const dbId = Number(info.lastInsertRowid);
         const localEml = path.join(localArchiveDir, `${dbId}.eml`);
-        fs.writeFileSync(localEml, eml);
+        zapisAtomicky(localEml, eml);
         d.prepare('UPDATE messages SET raw_path = ? WHERE id = ?').run(localEml, dbId);
         await storeParsedMessage(dbId, eml);
         markKnown.run(entry.name);
         known.add(entry.name);
         imported++;
-      } catch { /* poškozená položka — přeskočit */ }
+      } catch {
+        /* poškozená nebo rozepsaná položka — zkusí se příště */
+        chyby++;
+      }
     }
   }
-  return { exported, imported };
+  return { exported, imported, ceka, chyby };
 }
 
 /* ---------- Hlavní běh ---------- */
@@ -995,6 +1104,8 @@ export async function runSync(): Promise<string> {
       parts.push(`${arch.imported}× archiv přijat`);
       emit('messages:changed', {});
     }
+    if (arch.ceka) parts.push(`${arch.ceka}× archiv čeká na iCloud`);
+    if (arch.chyby) parts.push(`${arch.chyby}× archiv s chybou (zkusí se znovu)`);
 
     const summary = parts.length ? parts.join(', ') : 'vše aktuální';
     setSetting('syncLastRun', new Date().toISOString());
@@ -1007,3 +1118,6 @@ export async function runSync(): Promise<string> {
     running = false;
   }
 }
+
+/** Pro zkoušky (tools/archiv-test.cjs): archiv sdílené složky bez zbytku synchronizace */
+export const __test = { syncArchive };

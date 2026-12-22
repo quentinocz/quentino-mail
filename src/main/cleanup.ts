@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { app, BrowserWindow } from 'electron';
 import { getDb } from './db';
-import { withClient, storeParsedMessage } from './imap';
+import { withClient, storeParsedMessage, zalohovanoVeSdilene } from './imap';
 
 /**
  * Úklid schránky na serveru.
@@ -182,6 +182,7 @@ export async function freeUp(accountId: number, items: CleanupItem[]): Promise<C
       try {
         const safe = folder.replace(/[^A-Za-z0-9._-]+/g, '_');
         const saved: number[] = [];
+        const ulozeneId = new Map<number, number>();
         for (const item of list) {
           seen++;
           emit('cleanup:progress', {
@@ -214,6 +215,7 @@ export async function freeUp(accountId: number, items: CleanupItem[]): Promise<C
               try { await storeParsedMessage(row.id, msg.source as Buffer); } catch { /* text se dočte z .eml */ }
             }
             saved.push(item.uid);
+            if (row) ulozeneId.set(item.uid, row.id);
             result.freed += item.size;
             result.done++;
           } catch (e: any) {
@@ -224,11 +226,30 @@ export async function freeUp(accountId: number, items: CleanupItem[]): Promise<C
           }
         }
 
-        // Maže se až nakonec a jen to, co je opravdu uložené na disku
+        /*
+         * Maže se až nakonec a jen to, co je opravdu uložené na disku a
+         * (je-li zapnutá synchronizace) i ve sdílené složce — po smazání ze
+         * serveru je to jediná kopie mimo tenhle disk (Patrik, 22. 12.:
+         * „musí to být spolehlivé").
+         */
+        let smazat = saved;
         if (saved.length) {
+          const z = await zalohovanoVeSdilene([...ulozeneId.values()]);
+          smazat = saved.filter(uid => { const id = ulozeneId.get(uid); return id !== undefined && z.ok.has(id); });
+          const zbylo = saved.length - smazat.length;
+          if (zbylo) {
+            for (const uid of saved) {
+              if (smazat.includes(uid)) continue;
+              const it = list.find(x => x.uid === uid);
+              if (it) { result.freed -= it.size; result.done--; result.failed++; }
+            }
+            if (result.errors.length < 10) result.errors.push(`${zbylo}× zůstalo na serveru: ${z.duvod ?? 'nepodařilo se zálohovat do sdílené složky'}`);
+          }
+        }
+        if (smazat.length) {
           emit('cleanup:progress', { phase: 'delete', folder, done: seen, total: items.length });
-          await client.messageFlagsAdd(saved, ['\\Deleted'], { uid: true });
-          await client.messageDelete(saved, { uid: true });
+          await client.messageFlagsAdd(smazat, ['\\Deleted'], { uid: true });
+          await client.messageDelete(smazat, { uid: true });
         }
       } finally {
         lock.release();

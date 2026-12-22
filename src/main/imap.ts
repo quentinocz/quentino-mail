@@ -3,7 +3,7 @@ import { simpleParser } from 'mailparser';
 import path from 'path';
 import fs from 'fs';
 import { app, BrowserWindow } from 'electron';
-import { getDb } from './db';
+import { getDb, getSetting, setSetting } from './db';
 import { getAccountWithPassword, listAccounts } from './accounts';
 import { FolderInfo, MessageFull, MessageHeader, AttachmentInfo } from '../shared/types';
 import { autoProcessNewMessages } from './ai';
@@ -19,6 +19,51 @@ const folderCache = new Map<number, FolderInfo[]>();
 function emit(channel: string, payload: unknown) {
   for (const w of BrowserWindow.getAllWindows()) {
     w.webContents.send(channel, payload);
+  }
+}
+
+/**
+ * Pojistka archivu: než se archivovaná zpráva smaže ze serveru, musí být
+ * i ve sdílené (synchronizační) složce — jinak by po smazání ze serveru
+ * existovala jen na jednom disku. Registruje ji appsync.ts (tady by to byl
+ * kruhový import). Vrací id zpráv, které jsou bezpečně uložené.
+ */
+type PojistkaArchivu = (ids: number[]) => Promise<{ ok: Set<number>; duvod: string | null }>;
+let pojistkaArchivu: PojistkaArchivu | null = null;
+export function nastavPojistkuArchivu(fn: PojistkaArchivu): void { pojistkaArchivu = fn; }
+/** Pro úklid schránky: které archivované zprávy jsou bezpečně i ve sdílené složce. */
+export async function zalohovanoVeSdilene(ids: number[]): Promise<{ ok: Set<number>; duvod: string | null }> {
+  if (!pojistkaArchivu) return { ok: new Set(ids), duvod: null };
+  return pojistkaArchivu(ids);
+}
+
+/** Opravdu uložený soubor archivu: existuje a má přesně velikost zprávy ze serveru. */
+function archivSedi(file: string | null | undefined, velikost?: number): boolean {
+  try {
+    if (!file || !fs.existsSync(file)) return false;
+    const st = fs.statSync(file);
+    return st.size > 0 && (velikost === undefined || st.size === velikost);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Archivovaná zpráva, která už na serveru není, se přesune mezi archiv
+ * (složka „@archiv", záporné UID mimo server). Zůstane v Archivu, jen už
+ * nevisí ve složce serveru pod UID, které tam nic neznamená — a nové
+ * zprávy s tím UID (po přestavbě schránky na serveru) ji nepřepíšou.
+ * Zprávy bez Message-ID zůstanou, kde jsou: podle složky a UID se
+ * poznají v synchronizaci archivu mezi zařízeními.
+ */
+export function doArchivu(dbIds: number[]): void {
+  const d = getDb();
+  const get = d.prepare('SELECT id, message_id FROM messages WHERE id = ? AND archived = 1');
+  const posun = d.prepare("UPDATE messages SET folder = '@archiv', uid = ? WHERE id = ?");
+  for (const id of dbIds) {
+    const row = get.get(id) as { id: number; message_id: string } | undefined;
+    if (!row || !row.message_id) continue;
+    posun.run(-(1_000_000_000 + row.id), row.id);
   }
 }
 
@@ -198,6 +243,11 @@ export async function syncFolder(accountId: number, folder: string): Promise<voi
           d.prepare(
             `DELETE FROM messages WHERE account_id = ? AND folder = ? AND uid >= ? AND uid NOT IN (${placeholders}) AND archived = 0`
           ).run(accountId, folder, minUid, ...seenUids);
+          /* Archivované, které už na serveru nejsou: zůstanou v Archivu (nikdy se nemažou) */
+          const pryc = d.prepare(
+            `SELECT id FROM messages WHERE account_id = ? AND folder = ? AND uid >= ? AND uid NOT IN (${placeholders}) AND archived = 1`
+          ).all(accountId, folder, minUid, ...seenUids) as { id: number }[];
+          if (pryc.length) doArchivu(pryc.map(r => r.id));
         }
       } finally {
         lock.release();
@@ -230,6 +280,21 @@ export async function syncAllAccounts(): Promise<void> {
       await syncFolder(acc.id, 'INBOX');
     } catch {
       /* chyba už byla nahlášena přes sync:state */
+    }
+    /*
+     * Jednou po aktualizaci: archivované zprávy, které dřív skončily jen
+     * v koši na serveru, se odtud smažou natrvalo (s ověřením, viz níž).
+     * Když se to nepovede (offline, iCloud nedostupný), zkusí se to příště.
+     */
+    const klic = `archivKosUklizen:${acc.id}`;
+    if (getSetting(klic, '') !== '1') {
+      try {
+        const v = await uklidArchivovanychZKose(acc.id);
+        if (!v.ceka) setSetting(klic, '1');
+        if (v.smazano || v.ponechano) {
+          setSetting(`archivKosVysledek:${acc.id}`, JSON.stringify({ ...v, kdy: new Date().toISOString() }));
+        }
+      } catch { /* příště */ }
     }
   }
 }
@@ -513,7 +578,9 @@ export async function moveMessage(dbId: number, targetFolder: string): Promise<v
       lock.release();
     }
   });
-  d.prepare('DELETE FROM messages WHERE id = ?').run(dbId);
+  /* Archivovaná zpráva z archivu nezmizí — jen už nevisí ve složce, odkud odešla */
+  if (row.archived) doArchivu([dbId]);
+  else d.prepare('DELETE FROM messages WHERE id = ?').run(dbId);
   emit('messages:changed', { accountId: row.account_id, folder: row.folder });
 }
 
@@ -614,39 +681,151 @@ export async function bulkDelete(ids: number[]): Promise<void> {
   }
 }
 
-/** Hromadná lokální archivace (.eml + přílohy); volitelně poté smaže zprávy ze serveru. */
-export async function bulkArchive(ids: number[], deleteAfter: boolean): Promise<void> {
+export interface ArchivVysledek {
+  archivovano: number;
+  smazano: number;
+  /** Archivované, ale ze serveru nesmazané (a proč) */
+  nesmazano: number;
+  duvod: string | null;
+}
+
+/**
+ * Hromadná lokální archivace (.eml + přílohy); volitelně poté smaže zprávy
+ * ze serveru.
+ *
+ * Patrik (22. 12.): „mail se tváří, že se archivoval, ale na serveru se
+ * neuvolnilo místo… asi se daly jen do koše". Ano — „smazat" přesouvalo
+ * do koše na serveru, kde zprávy zabíraly místo dál. Teď se archivované
+ * zprávy ze serveru mažou natrvalo (jako v úklidu schránky). Pořadí je
+ * opatrné:
+ *  1. zpráva se stáhne a uloží jako .eml a ověří se, že soubor má přesně
+ *     velikost zprávy,
+ *  2. uloží se i do synchronizační složky (iCloud), pokud je zapnutá —
+ *     jinak by po smazání ze serveru existovala jen na jednom disku,
+ *  3. teprve pak se smaže ze serveru, a jen to, co prošlo body 1 a 2.
+ * Co neprošlo, zůstane na serveru a výsledek řekne proč.
+ */
+export async function bulkArchive(ids: number[], deleteAfter: boolean): Promise<ArchivVysledek> {
   const d = getDb();
   const dir = path.join(app.getPath('userData'), 'archive');
   fs.mkdirSync(dir, { recursive: true });
+  const vysledek: ArchivVysledek = { archivovano: 0, smazano: 0, nesmazano: 0, duvod: null };
   for (const g of groupByFolder(ids).values()) {
-    const trash = deleteAfter ? getSpecialFolder(g.accountId, '\\Trash') : null;
+    const ulozene: any[] = [];
     await withClient(g.accountId, async client => {
       const lock = await client.getMailboxLock(g.folder);
       try {
         for (const r of g.rows) {
+          if (r.archived && archivSedi(r.raw_path)) { ulozene.push(r); continue; }
           const msg = await client.fetchOne(String(r.uid), { uid: true, source: true }, { uid: true });
           if (!msg || !msg.source) continue;
           const emlPath = path.join(dir, `${r.id}.eml`);
-          fs.writeFileSync(emlPath, msg.source);
+          const tmp = `${emlPath}.tmp`;
+          fs.writeFileSync(tmp, msg.source);
+          fs.renameSync(tmp, emlPath);
+          if (!archivSedi(emlPath, msg.source.length)) continue;
           if (!r.fetched_full) await storeParsedMessage(r.id, msg.source);
           d.prepare('UPDATE messages SET archived = 1, raw_path = ? WHERE id = ?').run(emlPath, r.id);
-        }
-        if (deleteAfter) {
-          const uids = g.rows.map(r => r.uid);
-          if (trash && trash !== g.folder) {
-            await client.messageMove(uids, trash, { uid: true });
-          } else {
-            await client.messageFlagsAdd(uids, ['\\Deleted'], { uid: true });
-            await client.messageDelete(uids, { uid: true });
-          }
+          ulozene.push(r);
+          vysledek.archivovano++;
         }
       } finally {
         lock.release();
       }
     });
+    if (deleteAfter && ulozene.length) {
+      let bezpecne = ulozene;
+      if (pojistkaArchivu) {
+        const p = await pojistkaArchivu(ulozene.map(r => r.id));
+        bezpecne = ulozene.filter(r => p.ok.has(r.id));
+        if (bezpecne.length < ulozene.length) {
+          vysledek.nesmazano += ulozene.length - bezpecne.length;
+          vysledek.duvod = p.duvod ?? 'nepodařilo se uložit do synchronizační složky';
+        }
+      }
+      if (bezpecne.length) {
+        await withClient(g.accountId, async client => {
+          const lock = await client.getMailboxLock(g.folder);
+          try {
+            /* Natrvalo, ne do koše — tam by místo zabíraly dál */
+            const uids = bezpecne.map(r => r.uid);
+            await client.messageFlagsAdd(uids, ['\\Deleted'], { uid: true });
+            await client.messageDelete(uids, { uid: true });
+          } finally {
+            lock.release();
+          }
+        });
+        vysledek.smazano += bezpecne.length;
+        doArchivu(bezpecne.map(r => r.id));
+      }
+    }
     emit('messages:changed', { accountId: g.accountId, folder: g.folder });
   }
+  return vysledek;
+}
+
+/**
+ * Archivované zprávy, které dřívější „archivovat a smazat" poslalo jen do
+ * koše na serveru (Patrik, 22. 12.: „na serveru se neuvolnilo místo").
+ * V koši se najdou podle Message-ID a smažou natrvalo — ale jen ty, jejichž
+ * kopie v archivu má **přesně** velikost zprávy v koši (tatáž zpráva, celá)
+ * a je uložená i v synchronizační složce. Ostatní v koši zůstanou.
+ */
+export async function uklidArchivovanychZKose(accountId: number): Promise<{ smazano: number; uvolneno: number; ponechano: number; ceka: number }> {
+  /* ponechano: kopie v koši se liší od archivu; ceka: ještě nejsou v synchronizační složce */
+  const out = { smazano: 0, uvolneno: 0, ponechano: 0, ceka: 0 };
+  const trash = getSpecialFolder(accountId, '\\Trash');
+  if (!trash) return out;
+  const d = getDb();
+  const archiv = new Map<string, { id: number; velikost: number }>();
+  for (const r of d.prepare("SELECT id, message_id, raw_path FROM messages WHERE account_id = ? AND archived = 1 AND message_id != ''").all(accountId) as any[]) {
+    try {
+      if (!r.raw_path || !fs.existsSync(r.raw_path)) continue;
+      archiv.set(r.message_id, { id: r.id, velikost: fs.statSync(r.raw_path).size });
+    } catch { /* nečitelný soubor — nemazat */ }
+  }
+  if (!archiv.size) return out;
+  const kandidati: { uid: number; id: number; velikost: number }[] = [];
+  await withClient(accountId, async client => {
+    const lock = await client.getMailboxLock(trash);
+    try {
+      for await (const msg of client.fetch('1:*', { uid: true, envelope: true, size: true })) {
+        const mid = (msg.envelope?.messageId ?? '').replace(/[<>]/g, '');
+        const a = mid ? archiv.get(mid) : undefined;
+        if (!a) continue;
+        if (a.velikost === msg.size) kandidati.push({ uid: msg.uid, id: a.id, velikost: msg.size ?? 0 });
+        else out.ponechano++;
+      }
+    } finally {
+      lock.release();
+    }
+  });
+  if (!kandidati.length) return out;
+  let bezpecne = kandidati;
+  if (pojistkaArchivu) {
+    const p = await pojistkaArchivu(kandidati.map(k => k.id));
+    bezpecne = kandidati.filter(k => p.ok.has(k.id));
+    out.ceka += kandidati.length - bezpecne.length;
+  }
+  if (!bezpecne.length) return out;
+  await withClient(accountId, async client => {
+    const lock = await client.getMailboxLock(trash);
+    try {
+      const uids = bezpecne.map(k => k.uid);
+      await client.messageFlagsAdd(uids, ['\\Deleted'], { uid: true });
+      await client.messageDelete(uids, { uid: true });
+    } finally {
+      lock.release();
+    }
+  });
+  out.smazano = bezpecne.length;
+  out.uvolneno = bezpecne.reduce((s2, k) => s2 + k.velikost, 0);
+  /* Kopie v koši zmizí i z místní složky koše (archivované se nemažou nikdy) */
+  const smaz = d.prepare('DELETE FROM messages WHERE account_id = ? AND folder = ? AND uid = ? AND archived = 0');
+  for (const k of bezpecne) smaz.run(accountId, trash, k.uid);
+  emit('messages:changed', { accountId, folder: trash });
+  emit('folders:changed', { accountId });
+  return out;
 }
 
 /** Trvale smaže všechny zprávy v koši (na serveru i lokálně). */
