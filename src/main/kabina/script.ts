@@ -1209,8 +1209,8 @@ const TEMPLATE = String.raw`
    *     která pod sakem být nemá. Manžeta a ruka pod rukávem zůstanou:
    *     tam rukáv ruku nekryje.
    * Kraj saka je poloprůhledný, tak se maže i o dva body pod něj.
-   *  3. **stín pod rukávem**, kde ho model nakreslil přes bok saka
-   *     (viz níž u kroku 3).
+   *  3. **mezera mezi rukávem a bokem**, kde ji model zaplnil tmavým
+   *     pruhem látky (viz níž u kroku 3).
    */
   var podpazi = {};
   function podpaziSaka(sakoImg, postImg, sirka, vyska, stredX) {
@@ -1308,69 +1308,102 @@ const TEMPLATE = String.raw`
           while (x >= a && A[(r + x) * 4 + 3] < 128) x--;
           if (b - x <= mez) for (var xp = x + 1; xp <= b; xp++) if (!smaz[r + xp]) { smaz[r + xp] = 1; pocet++; }
           /*
-           * Rukáv, který na fotce visí volně, ale model ho nakreslil
-           * přes bok saka: mezera mezi rukou a tělem je celá zakrytá.
-           * Kraj rukávu se zapamatuje — dostane stín (krok 3).
+           * Ruka, která na fotce visí volně (mezi rukou a tělem je
+           * pozadí). Kde ji rukáv saka kryje, zapamatuje se pruh, ve
+           * kterém se hledá mezera mezi rukávem a bokem (krok 3): od
+           * vnitřní třetiny ruky z fotky po kousek za mezeru — model
+           * rukáv často posune.
            */
           var tel = ir === 0 ? useky[1] : useky[useky.length - 2];
           var g0 = ir === 0 ? b + 1 : tel[1] + 1;
           var g1 = ir === 0 ? tel[0] - 1 : a - 1;
-          if (g1 - g0 < 2) continue;
-          var zakryta = true;
-          for (x = g0; x <= g1 && zakryta; x++) if (A[(r + x) * 4 + 3] < 128) zakryta = false;
-          if (!zakryta) continue;
-          /*
-           * Kde hledat šev mezi rukávem a bokem: od vnitřní třetiny ruky
-           * z fotky po kousek za mezeru (model rukáv často posune).
-           */
+          if (g1 - g0 < 1) continue;
           var wr = b - a + 1;
           var lo = ir === 0 ? Math.round(b - wr * 0.4) : g0 - 6;
           var hi = ir === 0 ? g1 + 6 : Math.round(a + wr * 0.4);
-          hrany[ir].push([y, Math.max(6, lo), Math.min(sirka - 7, hi)]);
+          hrany[ir].push([y, Math.max(8, lo), Math.min(sirka - 9, hi), g1 - g0 + 1, wr]);
         }
       }
       /*
-       * 3. Stín pod rukávem. Patrik (22. 12.): „stále to tam nějak
-       * splývá" — kde model nakreslil rukáv přes bok saka, dělí je jen
-       * tenký šev, a v tmavé barvě obleku zmizí. Na bok vedle kraje
-       * rukávu se proto položí měkký stín (rukáv ho vrhá) a samotný kraj
-       * rukávu se jemně zesvětlí. Mapa světla se upraví, barva látky
-       * zůstává; na začátku a konci se stín pozvolna ztratí.
+       * 3. Mezera mezi rukávem a bokem. Patrik (22. 12.): „stále to tam
+       * nějak splývá… vypadá to, jako by mezi rukávem a tělem bylo nějaké
+       * modré pozadí". Na fotce postavy visí ruka volně, model ale rukáv
+       * nakreslil přes bok saka a mezeru vyplnil tmavým pruhem látky,
+       * který v barvě obleku vypadá jako modré pozadí. (Malovaný stín
+       * podél švu to nespravil — šev byl schodovitý a pruh zůstal.)
+       *
+       * Teď se ten pruh vystřihne a je vidět pozadí, jako v podpaží nad
+       * ním: v každém úseku řádků, kde rukáv kryje ruku z fotky, se najde
+       * souvislá čára nejtmavšího údolí mapy světla (o nejvýš bod na
+       * řádek), v každém řádku se změří, jak široké tmavé údolí kolem ní
+       * je, střed i šířka se vyhladí přes řádky a nahoře i dole se mezera
+       * zúží do špičky. Kraje jsou vyhlazené (částečné krytí bodu).
        */
-      var L = null;
-      var SIRKA_STINU = Math.max(5, Math.round(sirka * 0.018));
+      var rez = null;
+      var Lv = null;
+      var bx0 = 0;
+      var by0 = 0;
+      var bw = 0;
+      var sv3 = function (xx, yy) { return Lv[(yy - by0) * bw + xx - bx0]; };
       for (var strana = 0; strana < 2; strana++) {
         var hr = hrany[strana];
-        var smer = strana === 0 ? 1 : -1;
+        if (hr.length < 12) continue;
+        /*
+         * Mapa světla rozmazaná 3 × 3 (průhledné = tma) — jen v obdélníku
+         * kolem pruhů téhle strany, celé plátno by se počítalo zbytečně.
+         */
+        var mx0 = sirka;
+        var mx1 = 0;
+        var my0 = vyska;
+        var my1 = 0;
+        var mw = 0;
+        for (var ih = 0; ih < hr.length; ih++) {
+          if (hr[ih][1] < mx0) mx0 = hr[ih][1];
+          if (hr[ih][2] > mx1) mx1 = hr[ih][2];
+          if (hr[ih][0] < my0) my0 = hr[ih][0];
+          if (hr[ih][0] > my1) my1 = hr[ih][0];
+          if (hr[ih][4] > mw) mw = hr[ih][4];
+        }
+        bx0 = Math.max(0, Math.floor(mx0 - mw * 0.3 - 12));
+        var bx1 = Math.min(sirka - 1, Math.ceil(mx1 + mw * 0.3 + 12));
+        by0 = Math.max(0, my0 - 1);
+        var by1 = Math.min(vyska - 1, my1 + 1);
+        bw = bx1 - bx0 + 1;
+        var bh = by1 - by0 + 1;
+        var radky = new Float32Array(bw * bh);
+        Lv = new Float32Array(bw * bh);
+        for (y = by0; y <= by1; y++) {
+          for (x = bx0; x <= bx1; x++) {
+            var sum = 0;
+            for (var ox = -1; ox <= 1; ox++) {
+              var ii = y * sirka + Math.max(0, Math.min(sirka - 1, x + ox));
+              sum += A[ii * 4 + 3] >= 128 ? A[ii * 4] : 0;
+            }
+            radky[(y - by0) * bw + x - bx0] = sum / 3;
+          }
+        }
+        for (y = by0; y <= by1; y++) {
+          var ya = Math.max(by0, y - 1) - by0;
+          var yb = Math.min(by1, y + 1) - by0;
+          for (x = 0; x < bw; x++) Lv[(y - by0) * bw + x] = (radky[ya * bw + x] + radky[(y - by0) * bw + x] + radky[yb * bw + x]) / 3;
+        }
         var zac = 0;
         while (zac < hr.length) {
           var kon = zac;
           while (kon + 1 < hr.length && hr[kon + 1][0] === hr[kon][0] + 1) kon++;
           var delka = kon - zac + 1;
-          if (delka >= 6) {
-            if (!L) L = new Uint8ClampedArray(A);
-            /*
-             * Šev, který model nakreslil: nejtmavší údolí mapy světla,
-             * sledované přes řádky jako souvislá čára (o nejvýš bod na
-             * řádek). Rukáv model často posune vedle ruky z fotky (u
-             * jednořadého o centimetr i víc), tak se stín klade tam, kde
-             * je šev opravdu, ne podle fotky. Údolí = o kolik je bod
-             * tmavší než okolí v řádku.
-             */
+          if (delka >= 12) {
+            /* Souvislá čára nejtmavšího údolí (údolí = o kolik je bod tmavší než okolí v řádku) */
             var udoli = function (xx, yy) {
-              var st = 0;
-              for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) st += A[((yy + oy) * sirka + xx + ox) * 4];
-              st /= 9;
               var ok = 0;
-              for (var o2 = -6; o2 <= 6; o2++) ok += A[(yy * sirka + xx + o2) * 4];
-              return ok / 13 - st;
+              for (var o2 = -6; o2 <= 6; o2++) ok += sv3(xx + o2, yy);
+              return ok / 13 - sv3(xx, yy);
             };
             var predchozi = null;
             var zpet = [];
             for (var kd = zac; kd <= kon; kd++) {
               var lo2 = hr[kd][1];
               var hi2 = hr[kd][2];
-              var yy2 = Math.min(vyska - 2, Math.max(1, hr[kd][0]));
               var radekDP = { lo: lo2, hi: hi2, v: [] };
               var odkud = [];
               for (var xd = lo2; xd <= hi2; xd++) {
@@ -1384,8 +1417,9 @@ const TEMPLATE = String.raw`
                     var hod = predchozi.v[xp2 - predchozi.lo];
                     if (hod > nejlepsi) { nejlepsi = hod; od2 = xp2; }
                   }
+                  if (od2 < 0) nejlepsi = 0;
                 }
-                radekDP.v.push(nejlepsi + udoli(xd, yy2));
+                radekDP.v.push(nejlepsi + udoli(xd, hr[kd][0]));
                 odkud.push(od2);
               }
               zpet.push({ lo: lo2, odkud: odkud });
@@ -1401,49 +1435,92 @@ const TEMPLATE = String.raw`
               if (dalsiX < 0) dalsiX = konecX;
               konecX = dalsiX;
             }
+            /* Šířka tmavého údolí kolem čáry v každém řádku */
+            var stredy = [];
+            var sirky = [];
             for (var k = zac; k <= kon; k++) {
-              /* Čára vyhlazená průměrem přes třináct řádků — na bod přesná by byla schodovitá */
-              var soucet = 0;
-              var kusu = 0;
-              for (var m = Math.max(zac, k - 6); m <= Math.min(kon, k + 6); m++) { soucet += cesta[m - zac]; kusu++; }
-              var xe = soucet / kusu + 0.5;
-              var sila = Math.min(1, (k - zac + 1) / 16, (kon - k + 1) / 16);
-              var rr = hr[k][0] * sirka;
-              var x0 = Math.floor(xe - SIRKA_STINU - 8);
-              var x1 = Math.ceil(xe + SIRKA_STINU + 8);
-              for (var xs = Math.max(0, x0); xs <= Math.min(sirka - 1, x1); xs++) {
-                var is = (rr + xs) * 4;
-                if (A[is + 3] < 128) continue;
-                /* Vzdálenost od kraje rukávu: kladná na boku saka, záporná na rukávu */
-                var dist = (xs + 0.5 - xe) * smer;
-                var kk = 1;
-                if (dist > 0 && dist <= SIRKA_STINU) {
-                  kk = 1 - sila * 0.6 * Math.pow(1 - dist / SIRKA_STINU, 1.3);
-                  /* Ostrá linka hned u kraje — rukáv leží přes bok */
-                  if (dist < 2) kk *= 1 - sila * 0.45 * (1 - dist / 2);
-                  L[is] = A[is] * kk; L[is + 1] = A[is + 1] * kk; L[is + 2] = A[is + 2] * kk;
-                } else if (dist <= 0 && dist > -6) {
-                  /* Kraj rukávu se zakulacuje ke světlu */
-                  var plus = sila * 30 * Math.sin(Math.PI * (1 + dist / 6) / 2);
-                  L[is] = A[is] + plus; L[is + 1] = A[is + 1] + plus; L[is + 2] = A[is + 2] + plus;
-                }
+              var yy3 = hr[k][0];
+              var lo3 = hr[k][1];
+              var hi3 = hr[k][2];
+              var w3 = hr[k][4];
+              var okoli2 = [];
+              for (x = Math.max(bx0, Math.round(lo3 - 0.2 * w3)); x <= Math.min(bx0 + bw - 1, Math.round(hi3 + 0.2 * w3)); x++) okoli2.push(sv3(x, yy3));
+              okoli2.sort(function (p1, p2) { return p1 - p2; });
+              var F = okoli2[Math.floor(okoli2.length * 0.7)] || 0;
+              var mezT = F * 0.85;
+              var xc = cesta[k - zac];
+              var l3 = xc;
+              var r3 = xc;
+              var tmave = function (xx) { return xx >= bx0 && xx < bx0 + bw && sv3(xx, yy3) < mezT; };
+              while (l3 - 1 >= lo3 - 3 && (tmave(l3 - 1) || tmave(l3 - 2))) l3--;
+              while (r3 + 1 <= hi3 + 3 && (tmave(r3 + 1) || tmave(r3 + 2))) r3++;
+              var sirka3 = tmave(xc) ? Math.max(2.5, r3 - l3 + 1) : 0;
+              sirka3 = Math.min(sirka3, 0.7 * hr[k][3] + 4, 0.35 * w3);
+              sirky.push(sirka3);
+              stredy.push(sirka3 > 0 ? (l3 + r3 + 1) / 2 : xc + 0.5);
+            }
+            var median = function (pole, r4) {
+              var vysl = [];
+              for (var i4 = 0; i4 < pole.length; i4++) {
+                var okno4 = pole.slice(Math.max(0, i4 - r4), Math.min(pole.length, i4 + r4 + 1)).sort(function (p1, p2) { return p1 - p2; });
+                vysl.push(okno4[okno4.length >> 1]);
+              }
+              return vysl;
+            };
+            var prumer = function (pole, r4) {
+              var vysl = [];
+              for (var i4 = 0; i4 < pole.length; i4++) {
+                var su = 0;
+                var po = 0;
+                for (var j4 = Math.max(0, i4 - r4); j4 <= Math.min(pole.length - 1, i4 + r4); j4++) { su += pole[j4]; po++; }
+                vysl.push(su / po);
+              }
+              return vysl;
+            };
+            stredy = prumer(median(stredy, 8), 8);
+            sirky = prumer(median(sirky, 9), 8);
+            /*
+             * Mezi prvním a posledním vystřiženým řádkem mezera nepřeruší:
+             * ruka na fotce visí volně celou cestu, tak tam, kde model
+             * nakreslil rukáv až na bok, zůstane aspoň úzká škvíra (dítě:
+             * mezera v podpaží, pak rukáv na boku, pak zase mezera).
+             */
+            var prvni = -1;
+            var posledni = -1;
+            for (var k6 = 0; k6 < delka; k6++) if (sirky[k6] >= 1.2) { if (prvni < 0) prvni = k6; posledni = k6; }
+            for (var k7 = prvni; k7 >= 0 && k7 <= posledni; k7++) if (sirky[k7] < 2.5) sirky[k7] = 2.5;
+            for (var k5 = 0; k5 < delka; k5++) {
+              /* Nahoře i dole do špičky */
+              var spicka = Math.min(1, (k5 + 1) / 16, (delka - k5) / 14);
+              var ws = sirky[k5] * spicka;
+              if (ws < 1.2) continue;
+              var s5 = stredy[k5] - ws / 2;
+              var e5 = stredy[k5] + ws / 2;
+              var rr5 = hr[zac + k5][0] * sirka;
+              for (x = Math.max(0, Math.floor(s5)); x <= Math.min(sirka - 1, Math.ceil(e5)); x++) {
+                var kryti = Math.max(0, Math.min(x + 1, e5) - Math.max(x, s5));
+                if (kryti <= 0) continue;
+                if (!rez) rez = new Float32Array(n);
+                if (kryti > rez[rr5 + x]) rez[rr5 + x] = kryti;
               }
             }
           }
           zac = kon + 1;
         }
       }
-      if (L) {
+      if (rez) {
+        /* Vystřižené ze saka (mapa světla) … */
         var cs = document.createElement("canvas");
         cs.width = sirka;
         cs.height = vyska;
         var gs = cs.getContext("2d");
         var obrS = gs.createImageData(sirka, vyska);
-        obrS.data.set(L);
+        obrS.data.set(A);
+        for (i = 0; i < n; i++) if (rez[i] > 0) obrS.data[i * 4 + 3] = Math.round(A[i * 4 + 3] * (1 - rez[i]));
         gs.putImageData(obrS, 0, 0);
         out.sako = cs;
       }
-      if (pocet) {
+      if (pocet || rez) {
         /* Dva body pod poloprůhledný kraj saka */
         for (var kolo = 0; kolo < 2; kolo++) {
           var dalsi = Uint8Array.from(smaz);
@@ -1458,7 +1535,11 @@ const TEMPLATE = String.raw`
         }
         var obr = g.createImageData(sirka, vyska);
         var d = obr.data;
-        for (i = 0; i < n; i++) if (smaz[i]) d[i * 4 + 3] = 255;
+        for (i = 0; i < n; i++) {
+          if (smaz[i]) d[i * 4 + 3] = 255;
+          /* … i z vrstev pod ním, ať je v mezeře pozadí */
+          else if (rez && rez[i] > 0) d[i * 4 + 3] = Math.round(255 * rez[i]);
+        }
         g.putImageData(obr, 0, 0);
         out.mazat = c;
       }
@@ -7490,13 +7571,13 @@ const TEMPLATE = String.raw`
         return body.map(function (b) { return d[(b[1] * sirka + b[0]) * 4 + 3] > 128; });
       });
     },
-    /* Pro zkoušky: mapa světla saka po stínu pod rukávem v bodech [x, y] (null = beze změny) */
-    stinRukavu: function (sakoUrl, postavaUrl, sirka, vyska, stredX, body) {
+    /* Pro zkoušky: krytí saka po vystřižení mezery mezi rukávem a bokem v bodech [x, y] (null = beze změny) */
+    mezeraRukavu: function (sakoUrl, postavaUrl, sirka, vyska, stredX, body) {
       return Promise.all([obrazek(sakoUrl), obrazek(postavaUrl)]).then(function (o) {
         var m = podpaziSaka(o[0], o[1], sirka, vyska, stredX).sako;
         if (!m) return null;
         var d = m.getContext("2d").getImageData(0, 0, sirka, vyska).data;
-        return body.map(function (b) { return d[(b[1] * sirka + b[0]) * 4]; });
+        return body.map(function (b) { return d[(b[1] * sirka + b[0]) * 4 + 3]; });
       });
     }
   };

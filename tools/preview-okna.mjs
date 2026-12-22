@@ -3498,12 +3498,13 @@ for (const okno of OKNA) {
     JSON.stringify(podpazi) === JSON.stringify([true, true, true, true, true, false, false, false, false]),
     JSON.stringify(podpazi));
   /*
-   * Stín pod rukávem (Patrik, 22. 12.: „stále to tam nějak splývá").
-   * Rukáv nakreslený přes bok saka dělí jen tenký šev — na bok vedle
-   * něj padne stín, kraj rukávu se zesvětlí. Šev se hledá v mapě světla,
-   * ne podle fotky.
+   * Mezera mezi rukávem a bokem (Patrik, 22. 12.: „stále to tam nějak
+   * splývá… jako by mezi rukávem a tělem bylo nějaké modré pozadí").
+   * Ruka na fotce visí volně, model ale rukáv nakreslil přes bok a
+   * mezeru vyplnil tmavým pruhem — ten se vystřihne. Kde tmavý pruh
+   * není, sako zůstane celé.
    */
-  const stinRukavu = await page.evaluate(() => {
+  const mezeraRukavu = await page.evaluate(() => {
     const kresli = (fn) => { const c = document.createElement('canvas'); c.width = 200; c.height = 300; const g = c.getContext('2d'); fn(g); return c.toDataURL('image/png'); };
     const postava = kresli(g => {
       g.fillStyle = '#fff';
@@ -3511,13 +3512,14 @@ for (const okno of OKNA) {
     });
     const sako = kresli(g => {
       g.fillStyle = '#808080'; g.fillRect(36, 40, 128, 200);
-      g.fillStyle = '#3c3c3c'; g.fillRect(64, 60, 2, 130); g.fillRect(134, 60, 2, 130);
+      g.fillStyle = '#3c3c3c'; g.fillRect(63, 60, 5, 130); g.fillRect(132, 60, 5, 130);
     });
-    return window.quentinoKabina.stinRukavu(sako, postava, 200, 300, 100, [[66, 120], [61, 120], [100, 120], [133, 120], [137, 120]]);
+    return window.quentinoKabina.mezeraRukavu(sako, postava, 200, 300, 100,
+      [[65, 120], [134, 120], [52, 120], [100, 120], [80, 120], [150, 120], [65, 230]]);
   });
-  say('  rukáv přes bok saka: vedle švu stín, kraj rukávu světlejší, jinde beze změny',
-    !!stinRukavu && stinRukavu[0] < 110 && stinRukavu[1] > 135 && stinRukavu[2] === 128 && stinRukavu[3] < 110 && stinRukavu[4] > 135,
-    JSON.stringify(stinRukavu));
+  say('  rukáv přes bok saka: tmavý pruh mezi rukávem a bokem se vystřihne, jinde sako zůstane',
+    !!mezeraRukavu && mezeraRukavu[0] < 40 && mezeraRukavu[1] < 40 && mezeraRukavu.slice(2).every(a => a === 255),
+    JSON.stringify(mezeraRukavu));
   /*
    * Vlastní barva pro puntičkáře (Patrik, 22. 12.): pod paletou tlačítko
    * „Vlastní barva", plocha sytosti a jasu, odstín a kód. Zadaný kód
