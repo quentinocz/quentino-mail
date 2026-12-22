@@ -3982,6 +3982,7 @@ for (const okno of OKNA) {
   await page.waitForSelector('.qkbz-bublina', { timeout: 4000 });
   const naDetailu = await page.evaluate(() => ({
     bublina: (document.querySelector('.qkbz-bublina')?.textContent ?? '').trim(),
+    nahled: /^url\("?data:image\/jpeg;base64,/.test(document.querySelector('.qkbz-bublina .qkbz-tvar')?.style.backgroundImage ?? ''),
     tlacitko: (document.querySelector('.qkbz-vlozit')?.textContent ?? '').trim(),
     kdeJe: document.querySelector('.qkbz-vlozit')?.closest('.AddToCart') ? 'u košíku' : 'jinde'
   }));
@@ -3990,6 +3991,7 @@ for (const okno of OKNA) {
     `${naDetailu.tlacitko} (${naDetailu.kdeJe})`);
   say('  a kabina zůstala k otevření i na jiné stránce',
     /Zkušební kabina/.test(naDetailu.bublina), naDetailu.bublina);
+  say('  a v bublině je náhled vzhledu (varianta F)', naDetailu.nahled, naDetailu.nahled ? 'obrázek' : 'bez obrázku');
 
   /*
    * E-shop si při přepnutí velikosti překreslí celý blok s košíkem.

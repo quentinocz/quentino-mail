@@ -109,9 +109,12 @@ const TEMPLATE = String.raw`
      * zboží (zaslání na zkoušku); „Zobrazit na modelu" říká přesně, co se
      * stane — kus se ukáže na postavě a jde k němu přidat další.
      */
-    cz: { zkusit: "Zobrazit na modelu", karta: "Zobrazit na modelu", kartaKratce: "Na modelu", kabina: "Zkušební kabina" },
-    sk: { zkusit: "Zobraziť na modeli", karta: "Zobraziť na modeli", kartaKratce: "Na modeli", kabina: "Skúšobná kabína" },
-    en: { zkusit: "See it on a model", karta: "See it on a model", kartaKratce: "On a model", kabina: "Fitting room" }
+    cz: { zkusit: "Zobrazit na modelu", karta: "Zobrazit na modelu", kartaKratce: "Na modelu", kabina: "Zkušební kabina",
+      kusy: ["kus", "kusy", "kusů", "na modelu"] },
+    sk: { zkusit: "Zobraziť na modeli", karta: "Zobraziť na modeli", kartaKratce: "Na modeli", kabina: "Skúšobná kabína",
+      kusy: ["kus", "kusy", "kusov", "na modeli"] },
+    en: { zkusit: "See it on a model", karta: "See it on a model", kartaKratce: "On a model", kabina: "Fitting room",
+      kusy: ["item", "items", "items", "on the model"] }
   };
   var JAZYK = jazyk();
   function slovo(klic) { return (SLOVA[JAZYK] || SLOVA.cz)[klic] || SLOVA.cz[klic]; }
@@ -265,25 +268,31 @@ const TEMPLATE = String.raw`
     + "@media (hover:none){.qkbz-karta{opacity:1;transform:none;right:6px;bottom:6px;padding:6px 9px 6px 7px;"
     + "font-size:11.5px;font-weight:600;gap:4px;box-shadow:0 1px 4px rgba(0,0,0,.2)}"
     + ".qkbz-karta svg{width:13px;height:13px}}"
-    + ".qkbz-bublina{position:fixed;left:14px;bottom:14px;z-index:99998;display:inline-flex;"
-    + "align-items:center;gap:8px;padding:10px 14px;border:0;border-radius:999px;"
-    + "background:#18181b;color:#fff;cursor:pointer;font:inherit;font-size:14px;"
-    + "box-shadow:0 6px 20px rgba(0,0,0,.28)}"
-    + "html[data-qkb-otevreno] .qkbz-bublina{display:none}"
     /*
-     * Minimalizovaná kabina na mobilu (Patrik, 5. 12.: „na mobilu je už
-     * víc plovoucích tlačítek, aby to nebylo přeplácané"): ne další
-     * kulatý knoflík v rohu vedle chatu a košíku, ale úzký jazýček
-     * u levého okraje — je vidět, nic nepřekrývá a palcem se na něj
-     * dosáhne.
+     * Minimalizovaná kabina (Patrik, 22. 12., varianta F): v bublině je
+     * zákazníkův vzhled — kulatý výřez hlavy a krku s doplňkem, který si
+     * kabina uložila při zavření. Na PC tmavý oválek s náhledem, „Zkušební
+     * kabina" a počtem kusů; bez náhledu (starší stav) je v kolečku panáček.
      */
-    + "@media (max-width:719px){.qkbz-bublina{left:0;bottom:118px;gap:4px;padding:9px 9px 9px 8px;border-radius:0 14px 14px 0;"
-    + "flex-direction:column;font-size:0;box-shadow:0 4px 14px rgba(0,0,0,.25)}"
-    + ".qkbz-bublina svg{width:18px;height:18px}"
-    + ".qkbz-bublina b{font-size:11px;min-width:18px;height:18px}}"
-    + ".qkbz-bublina b{display:inline-flex;align-items:center;justify-content:center;"
-    + "min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#fff;"
-    + "color:#18181b;font-size:12px}"
+    + ".qkbz-bublina{position:fixed;left:14px;bottom:14px;z-index:99998;display:flex;align-items:center;gap:10px;"
+    + "padding:5px 18px 5px 5px;border:0;border-radius:99px;background:#18181b;color:#fff;cursor:pointer;"
+    + "font:inherit;font-size:14px;line-height:1.2;text-align:left;box-shadow:0 6px 20px rgba(0,0,0,.28)}"
+    + "html[data-qkb-otevreno] .qkbz-bublina{display:none}"
+    + ".qkbz-tvar{position:relative;display:grid;place-items:center;width:42px;height:42px;"
+    + "border-radius:50%;background:#f1f1f3 center/cover;color:#3f3f46;box-shadow:0 0 0 2px #fff}"
+    + ".qkbz-bublina small{display:block;font-size:12.5px;color:#a1a1aa}"
+    + ".qkbz-bublina b{display:none;position:absolute;top:-6px;right:-8px;min-width:9px;height:17px;padding:0 4px;"
+    + "border-radius:99px;background:#fff;color:#18181b;font-size:10.5px;line-height:17px;"
+    + "text-align:center;box-shadow:0 0 0 2px #18181b}"
+    /*
+     * Na mobilu (Patrik, 5. 12.: „na mobilu je už víc plovoucích
+     * tlačítek, aby to nebylo přeplácané"; 22. 12.: „bojím se, že na
+     * mobilu bude zabírat moc místa") je to malý jazýček u levého okraje:
+     * jen kulatý náhled s počtem kusů, bez textu. Je nižší než dřívější
+     * jazýček s panáčkem a zabírá méně plochy.
+     */
+    + "@media (max-width:719px){.qkbz-bublina{left:0;bottom:118px;padding:5px 8px 5px 6px;border-radius:0 99px 99px 0}"
+    + ".qkbz-tvar{width:34px;height:34px}.qkbz-bublina span+span{display:none}.qkbz-bublina b{display:block}}"
     + "@media print{.qkbz-vlozit,.qkbz-karta,.qkbz-bublina{display:none}}";
 
   var stylVlozen = false;
@@ -384,21 +393,28 @@ const TEMPLATE = String.raw`
       bublinaEl = null;
       return;
     }
-    if (bublinaEl) {
-      bublinaEl.querySelector("b").textContent = String(s.kusu);
-      return;
+    if (!bublinaEl) {
+      styl();
+      bublinaEl = document.createElement("button");
+      bublinaEl.type = "button";
+      bublinaEl.className = "qkbz-bublina";
+      bublinaEl.setAttribute("data-qkb", "1");
+      bublinaEl.innerHTML = "<span class='qkbz-tvar'></span><span><strong></strong><small></small></span>";
+      bublinaEl.querySelector("strong").textContent = slovo("kabina");
+      bublinaEl.__qkbAkce = function () { otevri(null, bublinaEl); };
+      document.body.appendChild(bublinaEl);
     }
-    styl();
-    bublinaEl = document.createElement("button");
-    bublinaEl.type = "button";
-    bublinaEl.className = "qkbz-bublina";
-    bublinaEl.setAttribute("data-qkb", "1");
-    bublinaEl.setAttribute("aria-label", slovo("kabina"));
-    bublinaEl.innerHTML = IKONA + "<span></span><b></b>";
-    bublinaEl.querySelector("span").textContent = slovo("kabina");
-    bublinaEl.querySelector("b").textContent = String(s.kusu);
-    bublinaEl.__qkbAkce = function () { otevri(null, bublinaEl); };
-    document.body.appendChild(bublinaEl);
+    /* „1 kus na modelu", „3 kusy…", „5 kusů…" */
+    var n = Math.max(1, s.kusu | 0);
+    var t = slovo("kusy");
+    var popis = n + " " + t[n < 2 ? 0 : n < 5 && JAZYK != "en" ? 1 : 2] + " " + t[3];
+    /* Náhled vzhledu uložila kabina; do stylu jde jen malý obrázek v data: adrese, nic jiného */
+    var nahled = /^data:image\/jpeg;base64,[\w+\/=]+$/.test(s.nahled) ? s.nahled : "";
+    var tvar = bublinaEl.firstChild;
+    tvar.style.backgroundImage = nahled ? "url(" + nahled + ")" : "";
+    tvar.innerHTML = (nahled ? "" : IKONA) + "<b>" + n + "</b>";
+    bublinaEl.querySelector("small").textContent = popis;
+    bublinaEl.setAttribute("aria-label", slovo("kabina") + ", " + popis);
   }
 
   /*
@@ -537,6 +553,99 @@ export function bezKomentaru(text: string): string {
   return out.join('\n');
 }
 
+/*
+ * Zavaděč nese každá stránka e-shopu, a proto se po odstranění
+ * komentářů ještě zhustí (pod 12 000 znaků, viz preview-okna):
+ *   1. sousední řetězce spojené „+" na začátku řádku se slijí do jednoho
+ *      (styl a ikona jsou ve zdroji rozepsané po řádcích) — řetězce ani
+ *      regulární výrazy v zavaděči přes řádek nepřecházejí;
+ *   2. `bezMezer` projde kód po znacích a řetězce, regulární výrazy
+ *      a jejich obsah nechá být. Zahodí poznámky a mezery, které nedělí
+ *      dvě slova (`return x`, `else if`) ani dva stejné znaménka
+ *      (`a - -b`, `/ /`). Konec řádku zahodí jen za „;", „{", „,"
+ *      nebo před „}", „)", „]" — tam nerozhoduje o konci příkazu.
+ * Že se kód nezměnil, hlídá zkusebna-test: strom programu před a po
+ * zhuštění musí vyjít stejně.
+ */
+export function slijRetezce(text: string): string {
+  return text.replace(/"\n\+ "/g, '');
+}
+
+function jeSlovo(c: string): boolean {
+  return /[A-Za-z0-9_$]/.test(c) || c > '\u007f';
+}
+
+export function bezMezer(js: string): string {
+  let out = '';
+  let i = 0;
+  const n = js.length;
+  /* Lomítko je regulární výraz po operátoru nebo závorce, ne po hodnotě */
+  const regexMuze = (): boolean => {
+    const t = out.replace(/\s+$/, '');
+    const p = t.slice(-1);
+    if (!p) return true;
+    if (/[(,=:[!&|?{};+\-*%<>~^]/.test(p)) return true;
+    return /(^|[^A-Za-z0-9_$])(return|typeof|case|do|else|in|of|void|delete|instanceof|new|throw)$/.test(t);
+  };
+  while (i < n) {
+    const c = js[i];
+    const d = js[i + 1] || '';
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < n && js[j] !== c && js[j] !== '\n') j += js[j] === '\\' ? 2 : 1;
+      out += js.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    if (c === '/' && d === '*') {
+      const konec = js.indexOf('*/', i + 2);
+      i = konec < 0 ? n : konec + 2;
+      continue;
+    }
+    if (c === '/' && d === '/') {
+      while (i < n && js[i] !== '\n') i++;
+      continue;
+    }
+    if (c === '/' && regexMuze()) {
+      let j = i + 1;
+      let trida = false;
+      while (j < n && js[j] !== '\n') {
+        const z = js[j];
+        if (z === '\\') { j += 2; continue; }
+        if (z === '[') trida = true;
+        else if (z === ']') trida = false;
+        else if (z === '/' && !trida) break;
+        j++;
+      }
+      j++;
+      while (j < n && /[a-z]/i.test(js[j])) j++;
+      out += js.slice(i, j);
+      i = j;
+      continue;
+    }
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
+      let j = i;
+      let radek = false;
+      while (j < n && /\s/.test(js[j])) { if (js[j] === '\n') radek = true; j++; }
+      const a = out.slice(-1);
+      const b = js[j] || '';
+      if (radek && !/[;{,]/.test(a) && !/[})\]]/.test(b)) out += '\n';
+      else if ((jeSlovo(a) && jeSlovo(b)) || (a === b && /[+\-/]/.test(a))) out += ' ';
+      i = j;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
+export function zhustit(text: string): string {
+  /* Jen kód mezi <script> a </script>; značky kolem zůstanou */
+  return text.replace(/(<script>)([\s\S]*)(<\/script>)/, (_c, a: string, js: string, b: string) =>
+    a + '\n' + bezMezer(slijRetezce(js)).trim() + '\n' + b);
+}
+
 export function kabinaLoader(vstup: KabinaLoaderVstup): string {
   const vyber: KabinaVyber = {
     detail: vstup.vyber?.detail?.length ? vstup.vyber.detail : VYCHOZI_VYBER.detail,
@@ -544,10 +653,10 @@ export function kabinaLoader(vstup: KabinaLoaderVstup): string {
     kartaObrazek: vstup.vyber?.kartaObrazek?.length ? vstup.vyber.kartaObrazek : VYCHOZI_VYBER.kartaObrazek,
     souvisejici: vstup.vyber?.souvisejici?.length ? vstup.vyber.souvisejici : VYCHOZI_VYBER.souvisejici
   };
-  return bezKomentaru(TEMPLATE)
+  return zhustit(bezKomentaru(TEMPLATE))
     .split(VYBER_MARK).join(JSON.stringify(vyber))
     .split(SKRIPT_MARK).join(String(vstup.skript ?? '').trim())
     .trim();
 }
 
-export const __test = { SKRIPT_MARK, VYBER_MARK, bezKomentaru };
+export const __test = { SKRIPT_MARK, VYBER_MARK, TEMPLATE, bezKomentaru, slijRetezce, bezMezer, zhustit };

@@ -3169,6 +3169,40 @@ console.log('\nskript pro e-shop');
   ok('  a dá se přepsat, když se šablona změní',
     vlastni.includes('.moje-karta') && vlastni.includes('p-i-media'));
 
+  /*
+   * Zhuštění zavaděče (mezery, konce řádků, poznámky) nesmí změnit kód.
+   * Strom programu před a po zhuštění (TypeScript ho rozebere i s
+   * regulárními výrazy) se projde a zapíše druh každého uzlu a text
+   * každého lístku — musí vyjít stejně a bez chyb rozboru.
+   */
+  {
+    const ts = require('typescript');
+    const T = zavadec.__test;
+    const strom = js => {
+      const sf = ts.createSourceFile('z.js', js, ts.ScriptTarget.ES2017, true, ts.ScriptKind.JS);
+      const out = [];
+      const projdi = uzel => {
+        const deti = uzel.getChildren(sf);
+        out.push(ts.SyntaxKind[uzel.kind] + (deti.length ? '' : ':' + uzel.getText(sf)));
+        deti.forEach(projdi);
+      };
+      projdi(sf);
+      return { chyby: sf.parseDiagnostics.length, text: out.join('\n') };
+    };
+    const vnitrek = h => h.replace(/^[\s\S]*?<script>/, '').replace(/<\/script>[\s\S]*$/, '');
+    const pred = strom(vnitrek(T.slijRetezce(T.bezKomentaru(T.TEMPLATE))));
+    const po = strom(vnitrek(T.zhustit(T.bezKomentaru(T.TEMPLATE))));
+    ok('  zhuštěný zavaděč je tentýž program', pred.chyby === 0 && po.chyby === 0 && pred.text === po.text,
+      `chyby ${pred.chyby}/${po.chyby}, ${pred.text.split('\n').length} / ${po.text.split('\n').length} uzlů`);
+    /* Pasti zhuštění: dvě znaménka, regulární výraz s mezerou a lomítkem, return a řetězec */
+    const pasti = 'var a = 1, b = 2;\nvar c = a - -b + +a;\nvar r = / x\\/ [/ ]/g.test(" a / b ");\n'
+      + 'function f() { return /a b/.source + " " + typeof a; }\nvar o = { x: 1 }\nvar d = a / b / c;\n';
+    const pp = strom(pasti);
+    const zp = T.bezMezer(pasti);
+    const pz = strom(zp);
+    ok('  a zhuštění si poradí s pastmi', pp.chyby === 0 && pz.chyby === 0 && pp.text === pz.text, zp.replace(/\n/g, '⏎'));
+  }
+
   const telo = skript.kabinaScript({ zdroj: 'https://ulozi.ste/kabina/data.json', ttl: 900 });
   ok('kabina se stahuje jako soubor, ne jako kus stránky',
     !/<script/.test(telo) && telo.includes('https://ulozi.ste/kabina/data.json'),

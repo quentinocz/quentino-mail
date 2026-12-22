@@ -900,8 +900,10 @@ const TEMPLATE = String.raw`
     return slozModel(v, plne, vyrezPostavy).then(function (vyrez) {
       if (!vyrez || (platny && !platny())) return;
       vyrezTed = vyrez;
+      plneKlic = klicKresby(v);
       prolni(platno);
       zmensiNa(platno, plne, vyrez);
+      if (plneKlic !== nahledKlic) naplanujNahled(false);
     });
   }
 
@@ -3319,10 +3321,12 @@ const TEMPLATE = String.raw`
     }
     try {
       if (kusu > 0) {
-        localStorage.setItem(STAV_KLIC, JSON.stringify({
+        var zaznam = {
           kusu: kusu, kdy: Date.now(),
           varianty: varianty.map(doTextu), kde: kde, vedle: vedleSebe ? 1 : 0
-        }));
+        };
+        if (nahledBubliny) zaznam.nahled = nahledBubliny;
+        localStorage.setItem(STAV_KLIC, JSON.stringify(zaznam));
       } else {
         localStorage.removeItem(STAV_KLIC);
       }
@@ -3330,6 +3334,99 @@ const TEMPLATE = String.raw`
     if (window.__quentinoKabinaStav) {
       try { window.__quentinoKabinaStav(); } catch (e) { /* nic */ }
     }
+    if (kusu > 0) naplanujNahled(false);
+  }
+
+  /*
+   * Náhled do bubliny (Patrik, 22. 12., varianta F): minimalizovaná
+   * kabina ukazuje zákazníkovi jeho vzhled — kulatý výřez hlavy a krku
+   * s doplňkem. Malý obrázek (JPEG asi 6 kB) jde do stavu a zavaděč ho
+   * ukáže v bublině na každé stránce. Bere se z už složeného modelu,
+   * takže nic nestojí; jen vedle sebe (kde jeden model složený není) se
+   * výřez složí zvlášť.
+   */
+  var nahledBubliny = "";
+  var nahledKlic = "";
+  var plneKlic = "";
+  var nahledCas = null;
+  var nahledTah = 0;
+  var NAHLED_PX = 112;
+
+  /* Čtverec kolem krku: temeno nahoře, uzel kravaty asi ve třech čtvrtinách */
+  function oblastNahledu(postava) {
+    var k = postava.kotvy || null;
+    var temeno = postava.temeno || 0;
+    var dole = postava.podrazka || postava.vyska;
+    var kx = k && k.kravata ? k.kravata[0] : postava.sirka / 2;
+    var ky = k && k.kravata ? k.kravata[1] : temeno + (dole - temeno) * 0.17;
+    var strana = Math.max(16, Math.min(postava.sirka, postava.vyska, Math.round((ky - temeno) * 1.5)));
+    var x = Math.max(0, Math.min(postava.sirka - strana, Math.round(kx - strana / 2)));
+    var y = Math.max(0, Math.min(postava.vyska - strana, Math.round(temeno - strana * 0.05)));
+    return { x: x, y: y, w: strana, h: strana, sirka: postava.sirka, vyska: postava.vyska };
+  }
+
+  /** Výřez náhledu z plátna „c", na kterém je složená oblast „vyrez" postavy. */
+  function vyrizniNahled(c, vyrez, postava) {
+    if (!c || !c.width || !c.height || !vyrez || !vyrez.w) return "";
+    var o = oblastNahledu(postava);
+    var m = c.width / vyrez.w;
+    var sx = (o.x - vyrez.x) * m;
+    var sy = (o.y - vyrez.y) * m;
+    var sw = o.w * m;
+    var strana = Math.max(1, Math.round(sw));
+    var mezi = document.createElement("canvas");
+    mezi.width = strana;
+    mezi.height = strana;
+    var g = mezi.getContext("2d");
+    g.fillStyle = "#f1f1f3";
+    g.fillRect(0, 0, strana, strana);
+    /* Jen průnik se zdrojem — Safari s výřezem přes okraj nekreslí nic */
+    var x0 = Math.max(0, sx), y0 = Math.max(0, sy);
+    var x1 = Math.min(c.width, sx + sw), y1 = Math.min(c.height, sy + sw);
+    if (x1 - x0 < 1 || y1 - y0 < 1) return "";
+    var k = strana / sw;
+    g.drawImage(c, x0, y0, x1 - x0, y1 - y0, (x0 - sx) * k, (y0 - sy) * k, (x1 - x0) * k, (y1 - y0) * k);
+    var n = document.createElement("canvas");
+    n.width = NAHLED_PX;
+    n.height = NAHLED_PX;
+    zmensenyDo(n.getContext("2d"), mezi, 0, 0, NAHLED_PX, NAHLED_PX);
+    mezi.width = 0;
+    try { return n.toDataURL("image/jpeg", 0.82); } catch (e) { return ""; }
+  }
+
+  function naplanujNahled(hned) {
+    if (nahledCas) clearTimeout(nahledCas);
+    nahledCas = null;
+    if (hned) { obnovNahled(); return; }
+    nahledCas = setTimeout(function () { nahledCas = null; obnovNahled(); }, 600);
+  }
+
+  function obnovNahled() {
+    /* Prázdná kabina bublinu nemá — není pro koho skládat */
+    try { if (!localStorage.getItem(STAV_KLIC)) return; } catch (e) { return; }
+    var v = vzhled();
+    var klic = klicKresby(v);
+    if (klic === nahledKlic) return;
+    var postava = postavaPro(v);
+    if (!postava) return;
+    var hotovo = function (url) {
+      if (!url || klicKresby(vzhled()) !== klic) return;
+      nahledBubliny = url;
+      nahledKlic = klic;
+      ulozStav();
+    };
+    if (plne && vyrezTed && plneKlic === klic) {
+      try { hotovo(vyrizniNahled(plne, vyrezTed, postava)); } catch (e) { /* bez náhledu je v bublině panáček */ }
+      return;
+    }
+    /* Jeden model se ještě skládá — náhled přijde, až doběhne */
+    if (!zobrazene() && platno) return;
+    var tah = ++nahledTah;
+    var c = document.createElement("canvas");
+    slozModel(v, c, oblastNahledu).then(function (vyrez) {
+      if (tah === nahledTah && vyrez) hotovo(vyrizniNahled(c, vyrez, postava));
+      c.width = 0;
+    }).catch(function () { c.width = 0; });
   }
 
   function zeStavu() {
@@ -3345,6 +3442,7 @@ const TEMPLATE = String.raw`
       varianty = nove;
       kde = Math.min(Math.max(0, s.kde || 0), varianty.length - 1);
       vedleSebe = !!s.vedle && varianty.length > 1;
+      if (typeof s.nahled === "string" && s.nahled.indexOf("data:image/") === 0) nahledBubliny = s.nahled;
       return true;
     } catch (e) { return false; }
   }
@@ -7654,6 +7752,7 @@ const TEMPLATE = String.raw`
     zavriDotaz();
     zrusAnimaci();
     ulozStav();
+    naplanujNahled(true);
     var otevrena = pozadi.style.display !== "none" && pozadi.offsetWidth > 0;
     var odkud = otevrena && okno ? okno.getBoundingClientRect() : null;
     document.documentElement.removeAttribute("data-qkb-otevreno");
