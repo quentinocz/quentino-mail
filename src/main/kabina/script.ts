@@ -137,7 +137,7 @@ const TEMPLATE = String.raw`
       proJinyModel: "Pro jiný model — dá se na nový vzhled", nicProModel: "Pro tenhle model tu nic takového není.", zobrSeznam: "Seznam", zobrDlazdice: "Dlaždice",
       kosikNadpis: "Co vložit do košíku?", kosikText: "Máte víc vzhledů (%n). Vložit jen ten otevřený, nebo všechny najednou?", kosikVse: "Všechny vzhledy (%n)", kosikTento: "Jen tento vzhled", upravitKus: "Upravit",
       oblekPostava: "Oblek a postava", oblekPostavaSub: "Nastavte oblek, jaký máte doma — doplňky pak uvidíte tak, jak budou vypadat.",
-      oblek: "Oblek", kalhotyStejne: "Kalhoty ve stejné barvě", skryte: "skryté", skupinaPostava: "Postava", oblekRada: "Sako i kalhoty jednou barvou", zvlast: "Sako a kalhoty zvlášť", stredVyska: "Výška",
+      oblek: "Oblek", kalhotyStejne: "Kalhoty ve stejné barvě", vlastniBarva: "Vlastní barva", svPopis: "Sytost a jas", odstinBarvy: "Odstín", kodBarvy: "Kód barvy", skryte: "skryté", skupinaPostava: "Postava", oblekRada: "Sako i kalhoty jednou barvou", zvlast: "Sako a kalhoty zvlášť", stredVyska: "Výška",
       napovedaPridat: "Klepnutím na ＋ vyzkoušíte další doplněk.", napovedaOblek: "Máte doma jiný oblek? Tady nastavíte jeho barvu i postavu.",
       odchodNadpis: "Než odejdete", odchodSleva: "Váš vzhled je za %v. Ještě %c a máte %s.", odchodKosik: "Vložit do košíku · %v", odchodUlozit: "Nebo si vzhled uložte na později:",
       odchodZavrit: "Zavřít — vzhled si pamatujeme", lupaPlus: "Přiblížit", lupaMinus: "Oddálit"
@@ -206,7 +206,7 @@ const TEMPLATE = String.raw`
       proJinyModel: "Pre iný model — dá sa na nový vzhľad", nicProModel: "Pre tento model tu nič také nie je.", zobrSeznam: "Zoznam", zobrDlazdice: "Dlaždice",
       kosikNadpis: "Čo vložiť do košíka?", kosikText: "Máte viac vzhľadov (%n). Vložiť len ten otvorený, alebo všetky naraz?", kosikVse: "Všetky vzhľady (%n)", kosikTento: "Len tento vzhľad", upravitKus: "Upraviť",
       oblekPostava: "Oblek a postava", oblekPostavaSub: "Nastavte oblek, aký máte doma — doplnky potom uvidíte tak, ako budú vyzerať.",
-      oblek: "Oblek", kalhotyStejne: "Nohavice v rovnakej farbe", skryte: "skryté", skupinaPostava: "Postava", oblekRada: "Sako aj nohavice jednou farbou", zvlast: "Sako a nohavice zvlášť", stredVyska: "Výška",
+      oblek: "Oblek", kalhotyStejne: "Nohavice v rovnakej farbe", vlastniBarva: "Vlastná farba", svPopis: "Sýtosť a jas", odstinBarvy: "Odtieň", kodBarvy: "Kód farby", skryte: "skryté", skupinaPostava: "Postava", oblekRada: "Sako aj nohavice jednou farbou", zvlast: "Sako a nohavice zvlášť", stredVyska: "Výška",
       napovedaPridat: "Ťuknutím na ＋ vyskúšate ďalší doplnok.", napovedaOblek: "Máte doma iný oblek? Tu nastavíte jeho farbu aj postavu.",
       odchodNadpis: "Kým odídete", odchodSleva: "Váš vzhľad je za %v. Ešte %c a máte %s.", odchodKosik: "Vložiť do košíka · %v", odchodUlozit: "Alebo si vzhľad uložte na neskôr:",
       odchodZavrit: "Zavrieť — vzhľad si pamätáme", lupaPlus: "Priblížiť", lupaMinus: "Oddialiť"
@@ -275,7 +275,7 @@ const TEMPLATE = String.raw`
       proJinyModel: "For another model — goes on a new look", nicProModel: "Nothing like that for this model.", zobrSeznam: "List", zobrDlazdice: "Tiles",
       kosikNadpis: "What goes in the cart?", kosikText: "You have %n looks. Add just the open one, or all of them at once?", kosikVse: "All looks (%n)", kosikTento: "Just this look", upravitKus: "Edit",
       oblekPostava: "Suit & model", oblekPostavaSub: "Set the suit you have at home — you will see the accessories as they will really look.",
-      oblek: "Suit", kalhotyStejne: "Trousers in the same colour", skryte: "hidden", skupinaPostava: "Model", oblekRada: "Jacket and trousers in one colour", zvlast: "Jacket and trousers separately", stredVyska: "Height",
+      oblek: "Suit", kalhotyStejne: "Trousers in the same colour", vlastniBarva: "Custom colour", svPopis: "Saturation and brightness", odstinBarvy: "Hue", kodBarvy: "Colour code", skryte: "hidden", skupinaPostava: "Model", oblekRada: "Jacket and trousers in one colour", zvlast: "Jacket and trousers separately", stredVyska: "Height",
       napovedaPridat: "Tap ＋ to try another accessory.", napovedaOblek: "Different suit at home? Set its colour and the model here.",
       odchodNadpis: "Before you go", odchodSleva: "Your look comes to %v. %c more and you get %s.", odchodKosik: "Add to cart · %v", odchodUlozit: "Or save the look for later:",
       odchodZavrit: "Close — we keep your look", lupaPlus: "Zoom in", lupaMinus: "Zoom out"
@@ -1016,14 +1016,15 @@ const TEMPLATE = String.raw`
         if (mam[j].kus.typ === "sako" && iPostavy >= 0 && nactene[iPostavy]) {
           var stredX = postava.kotvy && postava.kotvy.kravata ? postava.kotvy.kravata[0] : sirka / 2;
           var podpaziM = podpaziSaka(img, nactene[iPostavy], sirka, vyska, stredX);
-          if (podpaziM) {
+          if (podpaziM.mazat) {
             var stinPred = ctx.shadowColor;
             ctx.shadowColor = "rgba(0,0,0,0)";
             ctx.globalCompositeOperation = "destination-out";
-            ctx.drawImage(podpaziM, 0, 0, sirka, vyska);
+            ctx.drawImage(podpaziM.mazat, 0, 0, sirka, vyska);
             ctx.globalCompositeOperation = "source-over";
             ctx.shadowColor = stinPred;
           }
+          if (podpaziM.sako) img = podpaziM.sako;
         }
         if (mam[j].kus.typ === "postava" && klasickaImg && iKosile >= 0 && nactene[iKosile]) {
           var opraveny = bezLimce(img, klasickaImg, nactene[iKosile], sirka, vyska);
@@ -1208,12 +1209,15 @@ const TEMPLATE = String.raw`
    *     která pod sakem být nemá. Manžeta a ruka pod rukávem zůstanou:
    *     tam rukáv ruku nekryje.
    * Kraj saka je poloprůhledný, tak se maže i o dva body pod něj.
+   *  3. **stín pod rukávem**, kde ho model nakreslil přes bok saka
+   *     (viz níž u kroku 3).
    */
   var podpazi = {};
   function podpaziSaka(sakoImg, postImg, sirka, vyska, stredX) {
     var klic = (sakoImg.src || "") + "|" + (postImg.src || "") + "|" + sirka + "x" + vyska;
     if (podpazi[klic] !== undefined) return podpazi[klic];
-    var out = null;
+    /* mazat: co se pod sakem vymaže; sako: mapa světla se stínem pod rukávem */
+    var out = { mazat: null, sako: null };
     try {
       var c = document.createElement("canvas");
       c.width = sirka;
@@ -1277,6 +1281,7 @@ const TEMPLATE = String.raw`
       }
       /* 2. Proužek ruky z fotky podél rukávu */
       var useky = [];
+      var hrany = [[], []];
       for (y = 0; y < vyska; y++) {
         useky.length = 0;
         var r = y * sirka;
@@ -1302,7 +1307,141 @@ const TEMPLATE = String.raw`
           x = b;
           while (x >= a && A[(r + x) * 4 + 3] < 128) x--;
           if (b - x <= mez) for (var xp = x + 1; xp <= b; xp++) if (!smaz[r + xp]) { smaz[r + xp] = 1; pocet++; }
+          /*
+           * Rukáv, který na fotce visí volně, ale model ho nakreslil
+           * přes bok saka: mezera mezi rukou a tělem je celá zakrytá.
+           * Kraj rukávu se zapamatuje — dostane stín (krok 3).
+           */
+          var tel = ir === 0 ? useky[1] : useky[useky.length - 2];
+          var g0 = ir === 0 ? b + 1 : tel[1] + 1;
+          var g1 = ir === 0 ? tel[0] - 1 : a - 1;
+          if (g1 - g0 < 2) continue;
+          var zakryta = true;
+          for (x = g0; x <= g1 && zakryta; x++) if (A[(r + x) * 4 + 3] < 128) zakryta = false;
+          if (!zakryta) continue;
+          /*
+           * Kde hledat šev mezi rukávem a bokem: od vnitřní třetiny ruky
+           * z fotky po kousek za mezeru (model rukáv často posune).
+           */
+          var wr = b - a + 1;
+          var lo = ir === 0 ? Math.round(b - wr * 0.4) : g0 - 6;
+          var hi = ir === 0 ? g1 + 6 : Math.round(a + wr * 0.4);
+          hrany[ir].push([y, Math.max(6, lo), Math.min(sirka - 7, hi)]);
         }
+      }
+      /*
+       * 3. Stín pod rukávem. Patrik (22. 12.): „stále to tam nějak
+       * splývá" — kde model nakreslil rukáv přes bok saka, dělí je jen
+       * tenký šev, a v tmavé barvě obleku zmizí. Na bok vedle kraje
+       * rukávu se proto položí měkký stín (rukáv ho vrhá) a samotný kraj
+       * rukávu se jemně zesvětlí. Mapa světla se upraví, barva látky
+       * zůstává; na začátku a konci se stín pozvolna ztratí.
+       */
+      var L = null;
+      var SIRKA_STINU = Math.max(5, Math.round(sirka * 0.018));
+      for (var strana = 0; strana < 2; strana++) {
+        var hr = hrany[strana];
+        var smer = strana === 0 ? 1 : -1;
+        var zac = 0;
+        while (zac < hr.length) {
+          var kon = zac;
+          while (kon + 1 < hr.length && hr[kon + 1][0] === hr[kon][0] + 1) kon++;
+          var delka = kon - zac + 1;
+          if (delka >= 6) {
+            if (!L) L = new Uint8ClampedArray(A);
+            /*
+             * Šev, který model nakreslil: nejtmavší údolí mapy světla,
+             * sledované přes řádky jako souvislá čára (o nejvýš bod na
+             * řádek). Rukáv model často posune vedle ruky z fotky (u
+             * jednořadého o centimetr i víc), tak se stín klade tam, kde
+             * je šev opravdu, ne podle fotky. Údolí = o kolik je bod
+             * tmavší než okolí v řádku.
+             */
+            var udoli = function (xx, yy) {
+              var st = 0;
+              for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) st += A[((yy + oy) * sirka + xx + ox) * 4];
+              st /= 9;
+              var ok = 0;
+              for (var o2 = -6; o2 <= 6; o2++) ok += A[(yy * sirka + xx + o2) * 4];
+              return ok / 13 - st;
+            };
+            var predchozi = null;
+            var zpet = [];
+            for (var kd = zac; kd <= kon; kd++) {
+              var lo2 = hr[kd][1];
+              var hi2 = hr[kd][2];
+              var yy2 = Math.min(vyska - 2, Math.max(1, hr[kd][0]));
+              var radekDP = { lo: lo2, hi: hi2, v: [] };
+              var odkud = [];
+              for (var xd = lo2; xd <= hi2; xd++) {
+                var nejlepsi = 0;
+                var od2 = -1;
+                if (predchozi) {
+                  nejlepsi = -1e9;
+                  for (var dx2 = -1; dx2 <= 1; dx2++) {
+                    var xp2 = xd + dx2;
+                    if (xp2 < predchozi.lo || xp2 > predchozi.hi) continue;
+                    var hod = predchozi.v[xp2 - predchozi.lo];
+                    if (hod > nejlepsi) { nejlepsi = hod; od2 = xp2; }
+                  }
+                }
+                radekDP.v.push(nejlepsi + udoli(xd, yy2));
+                odkud.push(od2);
+              }
+              zpet.push({ lo: lo2, odkud: odkud });
+              predchozi = radekDP;
+            }
+            var cesta = new Array(delka);
+            var konecX = predchozi.lo;
+            var maxV = -1e9;
+            for (var xk = 0; xk < predchozi.v.length; xk++) if (predchozi.v[xk] > maxV) { maxV = predchozi.v[xk]; konecX = predchozi.lo + xk; }
+            for (var kz = delka - 1; kz >= 0; kz--) {
+              cesta[kz] = konecX;
+              var dalsiX = zpet[kz].odkud[konecX - zpet[kz].lo];
+              if (dalsiX < 0) dalsiX = konecX;
+              konecX = dalsiX;
+            }
+            for (var k = zac; k <= kon; k++) {
+              /* Čára vyhlazená průměrem přes třináct řádků — na bod přesná by byla schodovitá */
+              var soucet = 0;
+              var kusu = 0;
+              for (var m = Math.max(zac, k - 6); m <= Math.min(kon, k + 6); m++) { soucet += cesta[m - zac]; kusu++; }
+              var xe = soucet / kusu + 0.5;
+              var sila = Math.min(1, (k - zac + 1) / 16, (kon - k + 1) / 16);
+              var rr = hr[k][0] * sirka;
+              var x0 = Math.floor(xe - SIRKA_STINU - 8);
+              var x1 = Math.ceil(xe + SIRKA_STINU + 8);
+              for (var xs = Math.max(0, x0); xs <= Math.min(sirka - 1, x1); xs++) {
+                var is = (rr + xs) * 4;
+                if (A[is + 3] < 128) continue;
+                /* Vzdálenost od kraje rukávu: kladná na boku saka, záporná na rukávu */
+                var dist = (xs + 0.5 - xe) * smer;
+                var kk = 1;
+                if (dist > 0 && dist <= SIRKA_STINU) {
+                  kk = 1 - sila * 0.6 * Math.pow(1 - dist / SIRKA_STINU, 1.3);
+                  /* Ostrá linka hned u kraje — rukáv leží přes bok */
+                  if (dist < 2) kk *= 1 - sila * 0.45 * (1 - dist / 2);
+                  L[is] = A[is] * kk; L[is + 1] = A[is + 1] * kk; L[is + 2] = A[is + 2] * kk;
+                } else if (dist <= 0 && dist > -6) {
+                  /* Kraj rukávu se zakulacuje ke světlu */
+                  var plus = sila * 30 * Math.sin(Math.PI * (1 + dist / 6) / 2);
+                  L[is] = A[is] + plus; L[is + 1] = A[is + 1] + plus; L[is + 2] = A[is + 2] + plus;
+                }
+              }
+            }
+          }
+          zac = kon + 1;
+        }
+      }
+      if (L) {
+        var cs = document.createElement("canvas");
+        cs.width = sirka;
+        cs.height = vyska;
+        var gs = cs.getContext("2d");
+        var obrS = gs.createImageData(sirka, vyska);
+        obrS.data.set(L);
+        gs.putImageData(obrS, 0, 0);
+        out.sako = cs;
       }
       if (pocet) {
         /* Dva body pod poloprůhledný kraj saka */
@@ -1321,9 +1460,9 @@ const TEMPLATE = String.raw`
         var d = obr.data;
         for (i = 0; i < n; i++) if (smaz[i]) d[i * 4 + 3] = 255;
         g.putImageData(obr, 0, 0);
-        out = c;
+        out.mazat = c;
       }
-    } catch (e) { out = null; }
+    } catch (e) { out = { mazat: null, sako: null }; }
     podpazi[klic] = out;
     return out;
   }
@@ -2389,6 +2528,8 @@ const TEMPLATE = String.raw`
     + ".qkb-vzhled-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:220px;max-width:80vw;padding:6px;"
     + "border:1px solid #e4e4e7;border-radius:14px;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.16);display:flex;flex-direction:column}"
     + ".qkb-vzhled-menu-nadpis{padding:6px 10px 8px;font-size:11.5px;color:#71717a}"
+    + ".qkb-vzhled-seznam{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}"
+    + ".qkb-vzhled-menu .qkb-vzhled-novy{flex:0 0 auto}"
     + ".qkb-vzhled-polozka{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:9px;"
     + "background:transparent;color:#18181b;cursor:pointer;font:inherit;font-size:14px;text-align:left}"
     + ".qkb-vzhled-polozka:hover{background:#f4f4f5}"
@@ -2667,6 +2808,39 @@ const TEMPLATE = String.raw`
     + ".qkb-vyska-hlava b{color:#18181b;font-weight:600}"
     + ".qkb-vyska input[type='range']{margin:4px 0;accent-color:#18181b}"
     + ".qkb-sekce-rada{margin:0;font-size:12px;line-height:1.4;color:#71717a}"
+    /* Vlastní barva: duhové kolečko, plocha sytosti a jasu, odstín a kód */
+    + ".qkb-vlastni-tlac{display:inline-flex;align-self:flex-start;align-items:center;gap:8px;height:36px;padding:0 10px 0 6px;border:1px solid #d4d4d8;"
+    + "border-radius:999px;background:#fff;color:#18181b;font:inherit;font-size:13px;cursor:pointer;-webkit-tap-highlight-color:transparent}"
+    + ".qkb-vlastni-tlac:hover{border-color:#a1a1aa}"
+    + ".qkb-vlastni-tlac[aria-expanded='true']{border-color:#18181b;box-shadow:0 0 0 1px #18181b}"
+    + ".qkb-vlastni-tlac[aria-pressed='true']{font-weight:600}"
+    + ".qkb-duha{flex:0 0 auto;width:24px;height:24px;border-radius:999px;"
+    + "background:conic-gradient(from 0deg,#f43f5e,#f59e0b,#eab308,#22c55e,#06b6d4,#3b82f6,#8b5cf6,#ec4899,#f43f5e)}"
+    + ".qkb-duha[data-ma='1']{background:radial-gradient(circle,var(--qkb-vlastni) 0 50%,#fff 52% 62%,transparent 64%),"
+    + "conic-gradient(from 0deg,#f43f5e,#f59e0b,#eab308,#22c55e,#06b6d4,#3b82f6,#8b5cf6,#ec4899,#f43f5e)}"
+    + ".qkb-vlastni-sipka{display:inline-flex;color:#71717a;transition:transform .2s}"
+    + ".qkb-vlastni-tlac[aria-expanded='true'] .qkb-vlastni-sipka{transform:rotate(180deg)}"
+    + ".qkb-vlastni{display:flex;flex-direction:column;gap:14px;padding:12px;border:1px solid #ececef;border-radius:14px;background:#fafafa}"
+    + ".qkb-sv{position:relative;height:136px;border-radius:10px;cursor:crosshair;touch-action:none;outline:none;"
+    + "background-image:linear-gradient(to top,#000,rgba(0,0,0,0)),linear-gradient(to right,#fff,rgba(255,255,255,0));box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}"
+    + ".qkb-sv:focus-visible{box-shadow:0 0 0 2px #18181b}"
+    + "@media (max-width:719px){.qkb-sv{height:112px}}"
+    + ".qkb-sv-bod{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border:3px solid #fff;border-radius:999px;box-sizing:border-box;"
+    + "box-shadow:0 0 0 1px rgba(0,0,0,.25),0 2px 6px rgba(0,0,0,.3);pointer-events:none}"
+    + ".qkb .qkb-odstin-posuv{-webkit-appearance:none;appearance:none;width:100%;height:14px;margin:0;border-radius:999px;outline:none;cursor:pointer;"
+    + "background:linear-gradient(to right,#f00,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00)}"
+    + ".qkb-odstin-posuv::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:999px;background:#fff;border:0;"
+    + "box-shadow:0 0 0 1px rgba(0,0,0,.2),0 2px 6px rgba(0,0,0,.3)}"
+    + ".qkb-odstin-posuv::-moz-range-thumb{width:22px;height:22px;border-radius:999px;background:#fff;border:0;box-shadow:0 0 0 1px rgba(0,0,0,.2),0 2px 6px rgba(0,0,0,.3)}"
+    + ".qkb-odstin-posuv:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px #18181b}"
+    + ".qkb-vlastni-radek{display:flex;align-items:center;gap:10px}"
+    + ".qkb-vlastni-nahled{flex:0 0 auto;width:34px;height:34px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}"
+    + ".qkb-hex{display:flex;align-items:center;flex:0 1 150px;min-width:0;height:38px;padding:0 12px;border:1px solid #d4d4d8;border-radius:10px;background:#fff;"
+    + "font-size:15px;cursor:text}"
+    + ".qkb-hex:focus-within{border-color:#18181b;box-shadow:0 0 0 1px #18181b}"
+    + ".qkb-hex span{color:#a1a1aa;margin-right:2px}"
+    + ".qkb-hex input{flex:1 1 auto;min-width:0;width:100%;padding:0;border:0;outline:0;background:transparent;color:#18181b;"
+    + "font:inherit;font-size:16px;letter-spacing:.05em;text-transform:uppercase;font-variant-numeric:tabular-nums}"
     + ".qkb-zavoj>.qkb-karta-voleb:nth-last-child(2){margin-bottom:16px}"
     + ".qkb-odchod{margin:0 0 12px;padding:12px;border:1px solid #bbf7d0;border-radius:12px;background:#f0fdf4}"
     + ".qkb-odchod p{margin:0 0 8px;color:#166534;font-weight:600}"
@@ -3671,6 +3845,13 @@ const TEMPLATE = String.raw`
       var menu = el("div", "qkb-vzhled-menu");
       menu.setAttribute("role", "menu");
       menu.appendChild(el("div", "qkb-vzhled-menu-nadpis", t("vzhledMenu")));
+      /*
+       * Seznam se posouvá, nadpis a „Nový vzhled" zůstanou. Patrik
+       * (22. 12.): „když jich je moc, nejde scrollovat a ty spodní jsou
+       * schované" — nabídka přetekla z okna kabiny.
+       */
+      var seznamM = el("div", "qkb-vzhled-seznam");
+      menu.appendChild(seznamM);
       for (var i = 0; i < varianty.length; i++) {
         var radekM = el("div", "qkb-vzhled-radek");
         var polozka = tlac("qkb-vzhled-polozka", jmeno(i), (function (index) {
@@ -3696,7 +3877,7 @@ const TEMPLATE = String.raw`
           pryc.setAttribute("title", t("smazatTl"));
           radekM.appendChild(pryc);
         }
-        menu.appendChild(radekM);
+        seznamM.appendChild(radekM);
       }
       menu.appendChild(tlac("qkb-vzhled-polozka qkb-vzhled-novy", "+ " + t("novyVzhled"), function () {
         var kopie = JSON.parse(JSON.stringify(vzhled()));
@@ -3710,6 +3891,16 @@ const TEMPLATE = String.raw`
       }));
       misto.appendChild(menu);
       tlacitko.setAttribute("aria-expanded", "true");
+      /* Nabídka se vejde do okna kabiny (i do obrazovky); vybraný vzhled je vidět */
+      var dno = Math.min(okno.getBoundingClientRect().bottom, window.innerHeight || 1e9);
+      var vrch = menu.getBoundingClientRect().top;
+      menu.style.maxHeight = Math.max(170, Math.round(dno - vrch - 12)) + "px";
+      var vybrany = seznamM.children[kde];
+      if (vybrany && seznamM.scrollHeight > seznamM.clientHeight) {
+        var rs = seznamM.getBoundingClientRect();
+        var rv = vybrany.getBoundingClientRect();
+        seznamM.scrollTop += rv.top - rs.top - (rs.height - rv.height) / 2;
+      }
     }
     if (bylOtevren) ukazMenu();
   }
@@ -5324,6 +5515,7 @@ const TEMPLATE = String.raw`
     if (!panelOtevren()) {
       panelSekce = "";
       panelSpojit = null;
+      panelVlastni = "";
       okno.className += " qkb-upravuji";
       var pravy = okno.querySelector(".qkb-pravy");
       var zavoj = el("div", "qkb-zavoj");
@@ -5377,6 +5569,176 @@ const TEMPLATE = String.raw`
   var panelSekce = "";
   var panelNove = "";
   var panelSpojit = null;
+  /* Otevřený výběr vlastní barvy (typ kusu) a poslední odstín, ať šedá neztratí tón */
+  var panelVlastni = "";
+  var vlastniNove = false;
+  var vlastniHsv = null;
+
+  function hexNaHsv(hex) {
+    var c = String(hex || "").replace("#", "");
+    var r = parseInt(c.slice(0, 2), 16) / 255;
+    var g = parseInt(c.slice(2, 4), 16) / 255;
+    var b = parseInt(c.slice(4, 6), 16) / 255;
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return { h: 0, s: 0, v: 0.5 };
+    var max = Math.max(r, g, b);
+    var min = Math.min(r, g, b);
+    var d = max - min;
+    var h = 0;
+    if (d) {
+      if (max === r) h = ((g - b) / d) % 6;
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return { h: h, s: max ? d / max : 0, v: max };
+  }
+  function hsvNaHex(h, s, v) {
+    var c = v * s;
+    var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    var m = v - c;
+    var rgb = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return "#" + rgb.map(function (one) {
+      var n = Math.round((one + m) * 255);
+      return (n < 16 ? "0" : "") + n.toString(16);
+    }).join("");
+  }
+
+  /*
+   * Model při tahu ve výběru barvy: jen plátno, ne seznamy pod ním, a
+   * nejvýš jedno skládání naráz (poslední změna se dokreslí po něm).
+   */
+  var modelBezi = false;
+  var modelZnovu = false;
+  function prekresliModelBrzy() {
+    if (!platno) return;
+    if (modelBezi) { modelZnovu = true; return; }
+    modelBezi = true;
+    var hotovo = function () {
+      modelBezi = false;
+      if (modelZnovu) { modelZnovu = false; prekresliModelBrzy(); }
+    };
+    var seznam = zobrazene();
+    if (seznam) { nakresliVedle(seznam); setTimeout(hotovo, 80); return; }
+    vedleTah++;
+    var tah = ++kresliTah;
+    nakresli(platno, vzhled(), function () { return tah === kresliTah; }).then(hotovo, hotovo);
+  }
+
+  /*
+   * Vlastní barva pro puntičkáře (Patrik, 22. 12.: „ten základní výběr je
+   * super, ale budou zákazníci, co budou chtít být puntičkáři"). Pod
+   * paletou: plocha sytosti a jasu, posuvník odstínu a kód barvy. Model
+   * se mění už při tahu; po puštění se barva uloží.
+   * nastav(hex, behem) — behem = ještě se táhne.
+   */
+  function vyberBarvy(hex, nastav) {
+    var vychozi = String(hex || "#808080").toLowerCase();
+    var hsv = vlastniHsv && vlastniHsv.hex === vychozi ? vlastniHsv : hexNaHsv(vychozi);
+    var stav = { h: hsv.h, s: hsv.s, v: hsv.v };
+    var omez = function (n) { return Math.max(0, Math.min(1, n)); };
+    var box = el("div", "qkb-vlastni");
+    var sv = el("div", "qkb-sv");
+    sv.tabIndex = 0;
+    sv.setAttribute("role", "slider");
+    sv.setAttribute("aria-label", t("svPopis"));
+    var bod = el("i", "qkb-sv-bod");
+    sv.appendChild(bod);
+    var posuv = document.createElement("input");
+    posuv.type = "range";
+    posuv.min = "0";
+    posuv.max = "359";
+    posuv.step = "1";
+    posuv.className = "qkb-odstin-posuv";
+    posuv.setAttribute("aria-label", t("odstinBarvy"));
+    var radek = el("div", "qkb-vlastni-radek");
+    var nahled = el("i", "qkb-vlastni-nahled");
+    var pole = el("label", "qkb-hex");
+    pole.appendChild(el("span", null, "#"));
+    var vstup = document.createElement("input");
+    vstup.type = "text";
+    vstup.maxLength = 7;
+    vstup.spellcheck = false;
+    vstup.setAttribute("autocomplete", "off");
+    vstup.setAttribute("autocapitalize", "characters");
+    vstup.setAttribute("aria-label", t("kodBarvy"));
+    pole.appendChild(vstup);
+    radek.appendChild(nahled);
+    radek.appendChild(pole);
+    var hexTed = function () { return hsvNaHex(stav.h, stav.s, stav.v); };
+    var obnov = function (bezPole) {
+      var hx = hexTed();
+      sv.style.backgroundColor = "hsl(" + Math.round(stav.h) + ",100%,50%)";
+      bod.style.left = (stav.s * 100) + "%";
+      bod.style.top = ((1 - stav.v) * 100) + "%";
+      bod.style.background = hx;
+      posuv.value = String(Math.round(stav.h));
+      nahled.style.background = hx;
+      if (!bezPole) vstup.value = hx.slice(1).toUpperCase();
+      sv.setAttribute("aria-valuetext", hx.toUpperCase());
+    };
+    var zmena = function (behem) {
+      vlastniHsv = { hex: hexTed(), h: stav.h, s: stav.s, v: stav.v };
+      obnov();
+      nastav(hexTed(), behem);
+    };
+    var tahne = false;
+    var zUdalosti = function (e) {
+      var r = sv.getBoundingClientRect();
+      stav.s = omez((e.clientX - r.left) / Math.max(1, r.width));
+      stav.v = omez(1 - (e.clientY - r.top) / Math.max(1, r.height));
+    };
+    sv.addEventListener("pointerdown", function (e) {
+      tahne = true;
+      try { sv.setPointerCapture(e.pointerId); } catch (x) { /* nic */ }
+      zUdalosti(e);
+      zmena(true);
+      e.preventDefault();
+    });
+    sv.addEventListener("pointermove", function (e) { if (tahne) { zUdalosti(e); zmena(true); } });
+    var pust = function () { if (tahne) { tahne = false; zmena(false); } };
+    sv.addEventListener("pointerup", pust);
+    sv.addEventListener("pointercancel", pust);
+    sv.addEventListener("keydown", function (e) {
+      var d = e.shiftKey ? 0.1 : 0.02;
+      if (e.key === "ArrowLeft") stav.s = omez(stav.s - d);
+      else if (e.key === "ArrowRight") stav.s = omez(stav.s + d);
+      else if (e.key === "ArrowUp") stav.v = omez(stav.v + d);
+      else if (e.key === "ArrowDown") stav.v = omez(stav.v - d);
+      else return;
+      e.preventDefault();
+      zmena(true);
+    });
+    sv.addEventListener("keyup", function (e) { if (/^Arrow/.test(e.key)) zmena(false); });
+    posuv.addEventListener("input", function () { stav.h = Number(this.value); zmena(true); });
+    posuv.addEventListener("change", function () { stav.h = Number(this.value); zmena(false); });
+    var zKodu = function (text, celou) {
+      var c = String(text).replace(/[^0-9a-f]/gi, "").slice(0, 6);
+      if (celou && c.length === 3) c = c.charAt(0) + c.charAt(0) + c.charAt(1) + c.charAt(1) + c.charAt(2) + c.charAt(2);
+      if (c.length !== 6) return false;
+      var n = hexNaHsv("#" + c);
+      if (n.s > 0) stav.h = n.h;
+      stav.s = n.s;
+      stav.v = n.v;
+      return true;
+    };
+    vstup.addEventListener("input", function () {
+      if (!zKodu(this.value, false)) return;
+      vlastniHsv = { hex: hexTed(), h: stav.h, s: stav.s, v: stav.v };
+      obnov(true);
+      nastav(hexTed(), true);
+    });
+    vstup.addEventListener("change", function () {
+      if (zKodu(this.value, true)) zmena(false);
+      else obnov();
+    });
+    vstup.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); this.blur(); } });
+    obnov();
+    box.appendChild(sv);
+    box.appendChild(posuv);
+    box.appendChild(radek);
+    return box;
+  }
   var SIPKA_DOLU = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 
   function vykresliPanel() {
@@ -5446,8 +5808,9 @@ const TEMPLATE = String.raw`
       h.setAttribute("aria-expanded", otevrena ? "true" : "false");
       h.appendChild(el("span", "qkb-sekce-nazev", nadpis));
       var hodnota = el("span", "qkb-sekce-hodnota");
+      var tecka = null;
       if (hex !== null) {
-        var tecka = el("i", hex ? "qkb-tecka" : "qkb-tecka qkb-tecka-bez");
+        tecka = el("i", hex ? "qkb-tecka" : "qkb-tecka qkb-tecka-bez");
         if (hex) tecka.style.background = hex;
         hodnota.appendChild(tecka);
       }
@@ -5460,7 +5823,7 @@ const TEMPLATE = String.raw`
       s.appendChild(h);
       if (otevrena) {
         var o = el("div", "qkb-sekce-obsah" + (panelNove === id ? " qkb-nove" : ""));
-        obsah(o, popis);
+        obsah(o, popis, tecka);
         s.appendChild(o);
         if (panelNove === id) nova = s;
       }
@@ -5482,17 +5845,21 @@ const TEMPLATE = String.raw`
       });
       if (!varianty2.length) return;
       var kus = v.kusy[typ];
-      var souhrn = [];
-      if (kus) {
-        var b = barvaPodleHex(kus.hex);
-        if (b) souhrn.push(nazevBarvy(b));
+      var souhrnKusu = function () {
+        var k2 = v.kusy[typ];
+        var c = [];
+        if (!k2) return t("bez");
+        var b = barvaPodleHex(k2.hex);
+        c.push(b ? nazevBarvy(b) : t("vlastniBarva"));
         if (varianty2.length > 1) {
-          for (var iv = 0; iv < varianty2.length; iv++) if (varianty2[iv].id === kus.varianta) souhrn.push(varianty2[iv].nazev);
+          for (var iv = 0; iv < varianty2.length; iv++) if (varianty2[iv].id === k2.varianta) c.push(varianty2[iv].nazev);
         }
-        if (typ === "sako" && !sakoVidi(v)) souhrn.push(t("skryte"));
-      } else souhrn.push(t("bez"));
-      sekce(kam, typ, nazevVrstvy(typ), kus ? kus.hex : "", souhrn.join(" · "), function (o) {
-        var radek = barvyRadek(kus ? kus.hex : "", function (hex) {
+        if (typ === "sako" && !sakoVidi(v)) c.push(t("skryte"));
+        return c.join(" · ");
+      };
+      sekce(kam, typ, nazevVrstvy(typ), kus ? kus.hex : "", souhrnKusu(), function (o, popis, tecka) {
+        /* Barva kusu — z palety, nebo vlastní (behem = ještě se táhne, panel se nepřekresluje) */
+        var nastavBarvu = function (hex, behem) {
           var stary = v.kusy[typ];
           var staryHex = stary ? stary.hex : "";
           var platna = stary && varianty2.some(function (one) { return one.id === stary.varianta; });
@@ -5508,8 +5875,13 @@ const TEMPLATE = String.raw`
             }
           }
           if (typ === "kalhoty") panelSpojit = null;
-          znovu();
-        }, barvy);
+          if (behem) {
+            if (tecka) { tecka.className = "qkb-tecka"; tecka.style.background = hex; }
+            if (popis) popis.textContent = souhrnKusu();
+            prekresliModelBrzy();
+          } else znovu();
+        };
+        var radek = barvyRadek(kus ? kus.hex : "", function (hex) { nastavBarvu(hex, false); }, barvy);
         if (def.nepovinna) {
           var bez = tlac("qkb-barva qkb-barva-bez", null, function () { delete v.kusy[typ]; znovu(); });
           bez.setAttribute("title", t("bez"));
@@ -5518,6 +5890,29 @@ const TEMPLATE = String.raw`
           radek.insertBefore(bez, radek.firstChild);
         }
         o.appendChild(radek);
+        /*
+         * Pod paletou tlačítko „Vlastní barva" s duhovou tečkou — s popisem,
+         * ať je jasné, co dělá (samotné duhové kolečko v paletě bylo
+         * hádankou). Když je barva vlastní, ukazuje ji i s kódem.
+         */
+        var vlastni = kus && !barvaPodleHex(kus.hex) ? kus.hex : "";
+        var otevreny = panelVlastni === typ;
+        var duha = tlac("qkb-vlastni-tlac", null, function () {
+          panelVlastni = otevreny ? "" : typ;
+          vlastniNove = !otevreny;
+          vykresliPanel();
+        });
+        var duhaTecka = el("i", "qkb-duha");
+        if (vlastni) { duhaTecka.style.setProperty("--qkb-vlastni", vlastni); duhaTecka.setAttribute("data-ma", "1"); }
+        duha.appendChild(duhaTecka);
+        duha.appendChild(el("span", null, t("vlastniBarva") + (vlastni ? " · " + vlastni.slice(1).toUpperCase() : "")));
+        var sip = el("span", "qkb-vlastni-sipka");
+        sip.innerHTML = SIPKA_DOLU;
+        duha.appendChild(sip);
+        duha.setAttribute("aria-expanded", otevreny ? "true" : "false");
+        duha.setAttribute("aria-pressed", vlastni ? "true" : "false");
+        o.appendChild(duha);
+        if (otevreny) o.appendChild(vyberBarvy(kus ? kus.hex : (barvy[0] ? barvy[0].hex : "#808080"), nastavBarvu));
         if (varianty2.length > 1 && kus) {
           o.appendChild(segment(varianty2, kus.varianta, function (id) { v.kusy[typ].varianta = id; znovu(); }, nazevVrstvy(typ)));
         }
@@ -5606,6 +6001,11 @@ const TEMPLATE = String.raw`
     zavoj.appendChild(pata);
     panelNove = "";
     if (nova) ukazSekci(nova);
+    if (vlastniNove) {
+      vlastniNove = false;
+      var vyber = zavoj.querySelector(".qkb-vlastni");
+      if (vyber) ukazSekci(vyber);
+    }
   }
 
   /*
@@ -7084,10 +7484,19 @@ const TEMPLATE = String.raw`
     /* Pro zkoušky: co se pod sakem vymaže (podpaží a proužky ruky) v bodech [x, y] */
     podpazi: function (sakoUrl, postavaUrl, sirka, vyska, stredX, body) {
       return Promise.all([obrazek(sakoUrl), obrazek(postavaUrl)]).then(function (o) {
-        var m = podpaziSaka(o[0], o[1], sirka, vyska, stredX);
+        var m = podpaziSaka(o[0], o[1], sirka, vyska, stredX).mazat;
         if (!m) return body.map(function () { return false; });
         var d = m.getContext("2d").getImageData(0, 0, sirka, vyska).data;
         return body.map(function (b) { return d[(b[1] * sirka + b[0]) * 4 + 3] > 128; });
+      });
+    },
+    /* Pro zkoušky: mapa světla saka po stínu pod rukávem v bodech [x, y] (null = beze změny) */
+    stinRukavu: function (sakoUrl, postavaUrl, sirka, vyska, stredX, body) {
+      return Promise.all([obrazek(sakoUrl), obrazek(postavaUrl)]).then(function (o) {
+        var m = podpaziSaka(o[0], o[1], sirka, vyska, stredX).sako;
+        if (!m) return null;
+        var d = m.getContext("2d").getImageData(0, 0, sirka, vyska).data;
+        return body.map(function (b) { return d[(b[1] * sirka + b[0]) * 4]; });
       });
     }
   };

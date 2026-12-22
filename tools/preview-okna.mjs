@@ -3497,6 +3497,62 @@ for (const okno of OKNA) {
   say('  pod sakem se vymaže podpaží a proužek ruky vedle rukávu, výstřih a dlaň zůstanou',
     JSON.stringify(podpazi) === JSON.stringify([true, true, true, true, true, false, false, false, false]),
     JSON.stringify(podpazi));
+  /*
+   * Stín pod rukávem (Patrik, 22. 12.: „stále to tam nějak splývá").
+   * Rukáv nakreslený přes bok saka dělí jen tenký šev — na bok vedle
+   * něj padne stín, kraj rukávu se zesvětlí. Šev se hledá v mapě světla,
+   * ne podle fotky.
+   */
+  const stinRukavu = await page.evaluate(() => {
+    const kresli = (fn) => { const c = document.createElement('canvas'); c.width = 200; c.height = 300; const g = c.getContext('2d'); fn(g); return c.toDataURL('image/png'); };
+    const postava = kresli(g => {
+      g.fillStyle = '#fff';
+      g.fillRect(40, 40, 120, 20); g.fillRect(70, 60, 60, 220); g.fillRect(40, 60, 23, 160); g.fillRect(138, 60, 23, 160);
+    });
+    const sako = kresli(g => {
+      g.fillStyle = '#808080'; g.fillRect(36, 40, 128, 200);
+      g.fillStyle = '#3c3c3c'; g.fillRect(64, 60, 2, 130); g.fillRect(134, 60, 2, 130);
+    });
+    return window.quentinoKabina.stinRukavu(sako, postava, 200, 300, 100, [[66, 120], [61, 120], [100, 120], [133, 120], [137, 120]]);
+  });
+  say('  rukáv přes bok saka: vedle švu stín, kraj rukávu světlejší, jinde beze změny',
+    !!stinRukavu && stinRukavu[0] < 110 && stinRukavu[1] > 135 && stinRukavu[2] === 128 && stinRukavu[3] < 110 && stinRukavu[4] > 135,
+    JSON.stringify(stinRukavu));
+  /*
+   * Vlastní barva pro puntičkáře (Patrik, 22. 12.): pod paletou tlačítko
+   * „Vlastní barva", plocha sytosti a jasu, odstín a kód. Zadaný kód
+   * vyjde na plátně přesně a souhrn řádku ukáže „Vlastní barva".
+   */
+  await page.locator('.qkb-sekce[data-sekce="sako"] .qkb-vlastni-tlac').click();
+  await page.waitForTimeout(300);
+  const vyberVlastni = await page.evaluate(() => ({
+    plocha: !!document.querySelector('.qkb-vlastni .qkb-sv'),
+    odstin: !!document.querySelector('.qkb-vlastni .qkb-odstin-posuv'),
+    kod: (document.querySelector('.qkb-vlastni .qkb-hex input')?.value || '')
+  }));
+  await page.locator('.qkb-vlastni .qkb-hex input').fill('7A1F2B');
+  await page.locator('.qkb-vlastni .qkb-hex input').press('Enter');
+  await page.waitForTimeout(700);
+  const vlastniNaPlatne = await page.evaluate(() => {
+    const c = document.querySelector('.qkb-platno canvas');
+    const x = Number(c.dataset.x); const y = Number(c.dataset.y); const m = Number(c.dataset.m);
+    const bod = c.getContext('2d').getImageData(Math.round((78 - x) * m), Math.round((150 - y) * m), 1, 1).data;
+    return {
+      barva: [bod[0], bod[1], bod[2]],
+      souhrn: document.querySelector('.qkb-sekce[data-sekce="sako"] .qkb-sekce-text')?.textContent || '',
+      tlacitko: (document.querySelector('.qkb-vlastni-tlac')?.textContent || '').trim(),
+      otevreno: !!document.querySelector('.qkb-vlastni')
+    };
+  });
+  say('vlastní barva: plocha, odstín a kód; zadaný kód vyjde na plátně přesně',
+    vyberVlastni.plocha && vyberVlastni.odstin && vyberVlastni.kod === '1F2D4D'
+      && vlastniNaPlatne.barva.join(',') === '122,31,43' && /Vlastní barva/.test(vlastniNaPlatne.souhrn) && /7A1F2B/.test(vlastniNaPlatne.tlacitko) && vlastniNaPlatne.otevreno,
+    JSON.stringify({ ...vyberVlastni, ...vlastniNaPlatne }));
+  /* Zpátky na námořnickou, ať další zkoušky měří jako dřív */
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.qkb-sekce[data-sekce="sako"] .qkb-barva')].find(one => one.title === 'Námořnická modrá').click();
+  });
+  await page.waitForTimeout(500);
   /* Zpět v telefonu zavře úpravu modelu, ne celou kabinu */
   await page.goBack();
   await page.waitForTimeout(300);
@@ -3703,6 +3759,62 @@ for (const okno of OKNA) {
     varianty.vHlavicce && varianty.polozky.length === 2 && varianty.polozky[1].endsWith('*'), varianty.polozky.join(' · '));
   await page.locator('.qkb-vzhled-menu [role="menuitemradio"]').first().click();
   await page.waitForTimeout(500);
+  /*
+   * Hodně vzhledů (Patrik, 22. 12.: „když jich je moc, nejde scrollovat
+   * a ty spodní jsou schované"): nabídka se vejde do okna, seznam se
+   * posouvá a „Nový vzhled" zůstane vidět.
+   */
+  const mnoho = await page.evaluate(() => {
+    const stav = JSON.parse(localStorage.getItem('quentino-kabina-stav') || '{}');
+    return (stav.varianty || []).length;
+  });
+  for (let i = mnoho; i < 14; i++) {
+    await page.locator('.qkb-vzhled-tlac').click();
+    await page.waitForTimeout(80);
+    await page.locator('.qkb-vzhled-novy').click();
+    await page.waitForTimeout(120);
+  }
+  /* Nižší okno (telefon s lištami prohlížeče), ať se čtrnáct vzhledů nevejde */
+  const okno0 = page.viewportSize();
+  await page.setViewportSize({ width: okno0.width, height: 560 });
+  await page.waitForTimeout(300);
+  await page.locator('.qkb-vzhled-tlac').click();
+  await page.waitForTimeout(200);
+  const menuMnoho = await page.evaluate(() => {
+    const m = document.querySelector('.qkb-vzhled-menu');
+    const s = m.querySelector('.qkb-vzhled-seznam');
+    const o = document.querySelector('.qkb').getBoundingClientRect();
+    const novy = m.querySelector('.qkb-vzhled-novy').getBoundingClientRect();
+    s.scrollTop = s.scrollHeight;
+    const posledni = [...s.querySelectorAll('.qkb-vzhled-radek')].pop().getBoundingClientRect();
+    const rs = s.getBoundingClientRect();
+    return {
+      radku: s.querySelectorAll('.qkb-vzhled-radek').length,
+      vOkne: m.getBoundingClientRect().bottom <= Math.min(o.bottom, innerHeight) + 1,
+      posouva: s.scrollHeight > s.clientHeight,
+      novyVidet: novy.bottom <= Math.min(o.bottom, innerHeight) + 1,
+      posledniVidet: posledni.bottom <= rs.bottom + 1 && posledni.top >= rs.top - 1
+    };
+  });
+  say('  hodně vzhledů: nabídka se vejde do okna, seznam se posouvá a Nový vzhled zůstane vidět',
+    menuMnoho.radku >= 14 && menuMnoho.vOkne && menuMnoho.posouva && menuMnoho.novyVidet && menuMnoho.posledniVidet, JSON.stringify(menuMnoho));
+  await page.locator('.qkb-vzhled-tlac').click();
+  await page.setViewportSize(okno0);
+  await page.waitForTimeout(300);
+  /* Zpátky na dva vzhledy, ať další zkoušky počítají jako dřív */
+  for (let i = 0; i < 14; i++) {
+    const n = await page.evaluate(() => (JSON.parse(localStorage.getItem('quentino-kabina-stav') || '{}').varianty || []).length);
+    if (n <= mnoho) break;
+    await page.locator('.qkb-vzhled-tlac').click();
+    await page.waitForTimeout(80);
+    await page.locator('.qkb-vzhled-menu .qkb-vzhled-kos').last().click();
+    await page.waitForTimeout(150);
+    if (await page.locator('.qkb-dotaz-hlavni').count()) { await page.locator('.qkb-dotaz-hlavni').click(); await page.waitForTimeout(150); }
+  }
+  await page.locator('.qkb-vzhled-tlac').click();
+  await page.waitForTimeout(150);
+  await page.locator('.qkb-vzhled-menu [role="menuitemradio"]').first().click();
+  await page.waitForTimeout(400);
 
   await page.screenshot({ path: path.join(SHOTS, 'kabina-mobil.png') });
 
