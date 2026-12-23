@@ -488,11 +488,15 @@ export { articleCategories } from './kategorie';
  * rovnou; PDF vrátí oknu jako data — přečte ho pdf.js a pošle text zpátky.
  */
 export async function pickKnowledgeFiles() {
-  const win = callerWindow();
-  const res = await dialog.showOpenDialog(win!, {
+  // Na Macu samostatně, ne jako list u okna — viz `media.pickMedia`
+  const options: Electron.OpenDialogOptions = {
     properties: ['openFile', 'multiSelections'],
     filters: [{ name: 'Příručky a texty', extensions: ['pdf', 'docx', 'txt', 'md', 'markdown', 'html', 'htm', 'rtf', 'csv'] }]
-  });
+  };
+  const win = callerWindow();
+  const res = process.platform === 'darwin' || !win
+    ? await dialog.showOpenDialog(options)
+    : await dialog.showOpenDialog(win, options);
   if (res.canceled || res.filePaths.length === 0) return { added: [], pdf: [], errors: [] };
   return addKnowledgeFiles(res.filePaths);
 }

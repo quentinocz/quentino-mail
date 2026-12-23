@@ -195,7 +195,7 @@ export default function ReviewsModal({ onClose }: { onClose: () => void }) {
     if (busy) return;
     let files;
     try {
-      files = (await pickForArticle()).filter(one => one.kind === 'image');
+      files = (await pickForArticle('image')).filter(one => one.kind === 'image');
     } catch (e: any) {
       return toast(e.message, 'error');
     }

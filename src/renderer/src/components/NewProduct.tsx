@@ -1376,7 +1376,7 @@ function ImagesCard({ draft, onPatch, toast, work, run }: {
   const [step, setStep] = useState('');
 
   const pick = () => run('images', async () => {
-    const files = await pickForArticle();
+    const files = await pickForArticle('image');
     if (files.length === 0) return;
     const uploaded = await uploadToShop(files, setStep);
     onPatch({

@@ -458,6 +458,23 @@ for (const [index, jmeno] of [[2, '11c-clanky-odkazy-zadani'], [3, '11d-clanky-o
   await page.waitForTimeout(250);
   await overflow(`články — ${jmeno}`); await snap(jmeno);
 }
+/*
+ * Výběr fotky, když systémový dialog neodpoví („reply was never sent"):
+ * okno nabídne výběr samo a vybraný soubor jde dál k převodu.
+ */
+{
+  await page.evaluate(() => { window.__mediaPickNeverSent = true; window.__calls = []; });
+  const chooser = page.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null);
+  await page.locator('.ar-step .ar-sec-head .btn', { hasText: 'Nahrát z počítače' }).first().click();
+  const fc = await chooser;
+  if (fc) await fc.setFiles({ name: 'kravata.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
+  await page.waitForTimeout(600);
+  const volani = await page.evaluate(() => (window.__calls || []).map(c => c[0] + (c[0] === 'media:add' ? ':' + JSON.stringify(c[1]) : '')));
+  const ok = !!fc && fc.isMultiple() && volani.some(v => v.startsWith('media:add:') && v.includes('kravata.jpg'));
+  console.log(`${'výběr fotky bez dialogu'.padEnd(28)} ${ok ? '✓' : '✗'} ${ok ? '' : JSON.stringify({ chooser: !!fc, volani: volani.slice(0, 6) })}`);
+  await page.evaluate(() => { window.__mediaPickNeverSent = false; });
+  await page.waitForTimeout(800);
+}
 await click('.ar-step button', { hasText: 'Kategorie' });
 await page.waitForTimeout(400);
 {

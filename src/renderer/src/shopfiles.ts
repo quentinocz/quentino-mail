@@ -51,9 +51,55 @@ export async function uploadToShop(files: MediaFile[], step: UploadStep): Promis
   return await api.articles.uploadFiles(ready);
 }
 
-/** Výběr souborů z počítače; prázdné pole znamená, že se výběr zrušil. */
-export async function pickForArticle(): Promise<MediaFile[]> {
-  return await api.media.pick();
+const PRIPONY = {
+  image: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'avif', 'heic'],
+  video: ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'webm', 'mpg', 'mpeg', 'wmv']
+};
+
+/**
+ * Výběr přes prohlížeč (`<input type="file">`) — pojistka, když systémový
+ * dialog z hlavního procesu neodpoví. Cesty k souborům dá Electron
+ * (`webUtils.getPathForFile`) a popis souborů pak hlavní proces.
+ */
+function vyberVOkne(kind?: 'image' | 'video'): Promise<File[]> {
+  return new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = (kind ? PRIPONY[kind] : [...PRIPONY.image, ...PRIPONY.video]).map(p => `.${p}`).join(',');
+    input.style.display = 'none';
+    let hotovo = false;
+    const konec = (files: File[]) => {
+      if (hotovo) return;
+      hotovo = true;
+      input.remove();
+      resolve(files);
+    };
+    input.addEventListener('change', () => konec([...(input.files ?? [])]));
+    input.addEventListener('cancel', () => konec([]));
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+/**
+ * Výběr souborů z počítače; prázdné pole znamená, že se výběr zrušil.
+ *
+ * Patrik (23. 12.): „Error invoking remote method 'media:pick': reply was
+ * never sent". Když systémový dialog neodpoví, výběr se otevře znovu
+ * v okně — místo hlášky, se kterou nejde nic dělat.
+ */
+export async function pickForArticle(kind?: 'image' | 'video'): Promise<MediaFile[]> {
+  try {
+    return await api.media.pick(kind);
+  } catch (e: any) {
+    if (!/reply was never sent|never sent|nezareagoval/i.test(String(e?.message ?? e))) throw e;
+  }
+  const files = await vyberVOkne(kind);
+  if (files.length === 0) return [];
+  const paths = api.cestySouboru(files);
+  if (paths.length === 0) throw new Error('Aplikace nedostala cestu k vybranému souboru — zkus ho do okna přetáhnout.');
+  return await api.media.add(paths);
 }
 
 /**

@@ -94,7 +94,7 @@ export function ImageCard({ img, listing, onChange, onListing, onRemove }: {
         <div className="ar-media-top">
           <input className="ar-url" value={img.url} placeholder="Adresa obrázku na e-shopu (https://…cdn-upgates.com/…)"
             onChange={e => onChange({ ...img, url: e.target.value.trim() })} />
-          <button type="button" className="icon-btn" data-tip="Odebrat obrázek" onClick={onRemove}>
+          <button type="button" className="icon-btn ar-del" data-tip="Odebrat obrázek" onClick={onRemove}>
             <Icon name="trash" size={14} />
           </button>
         </div>
@@ -177,7 +177,7 @@ export function VideoCard({ vid, onChange, onRemove, autoFocus }: {
           <input className="ar-url" autoFocus={autoFocus} value={vid.url}
             placeholder="Odkaz na YouTube (https://youtu.be/…) nebo adresa videa na e-shopu"
             onChange={e => onChange({ ...vid, url: e.target.value.trim() })} />
-          <button type="button" className="icon-btn" data-tip="Odebrat video" onClick={onRemove}>
+          <button type="button" className="icon-btn ar-del" data-tip="Odebrat video" onClick={onRemove}>
             <Icon name="trash" size={14} />
           </button>
         </div>

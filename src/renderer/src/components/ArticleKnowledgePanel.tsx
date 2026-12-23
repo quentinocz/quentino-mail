@@ -177,7 +177,7 @@ export default function ArticleKnowledgePanel({ langs }: { langs: { code: string
               <button className="icon-btn" data-tip="Zobrazit text" onClick={() => void otevrit(row)}>
                 <Icon name="eye" size={14} />
               </button>
-              <button className="icon-btn" data-tip="Odebrat ze znalostí" onClick={() => void smazat(row)}>
+              <button className="icon-btn ar-del" data-tip="Odebrat ze znalostí" onClick={() => void smazat(row)}>
                 <Icon name="trash" size={14} />
               </button>
             </div>

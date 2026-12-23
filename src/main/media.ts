@@ -98,19 +98,41 @@ function describe(file: string): MediaFile | null {
 }
 
 /** Výběr souborů. Vrací i ty, které se přetáhnou do okna — proto samostatně. */
-export async function pickMedia(): Promise<MediaFile[]> {
+/**
+ * Výběr fotek a videí z počítače.
+ *
+ * Patrik (23. 12.): „po kliknutí na Nahrát z počítače: Error invoking
+ * remote method 'media:pick': reply was never sent" (v okně Článků, u fotek
+ * i videí). Ta hláška znamená, že výběr souboru nikdy neodpověděl: dialog
+ * přivěšený k oknu jako „list" (sheet) na macOS svůj příslib občas zahodí
+ * a aplikace se nedozví nic. Proto se na Macu dialog otevírá samostatně
+ * (modálně pro celou aplikaci) — ta cesta odpoví vždycky. Okno si navíc
+ * umí poradit samo výběrem v prohlížeči (`shopfiles.pickForArticle`).
+ *
+ * `kind` zúží výběr na fotky, nebo videa — u tlačítka „video" nemá smysl
+ * nabízet fotky.
+ */
+export async function pickMedia(kind?: 'image' | 'video'): Promise<MediaFile[]> {
+  const filters = kind === 'image'
+    ? [{ name: 'Fotky', extensions: IMAGE_EXT }]
+    : kind === 'video'
+      ? [{ name: 'Videa', extensions: VIDEO_EXT }]
+      : [
+        { name: 'Fotky a videa', extensions: [...IMAGE_EXT, ...VIDEO_EXT] },
+        { name: 'Fotky', extensions: IMAGE_EXT },
+        { name: 'Videa', extensions: VIDEO_EXT }
+      ];
+  const options: Electron.OpenDialogOptions = { properties: ['openFile', 'multiSelections'], filters };
   const win = callerWindow();
-  const res = await dialog.showOpenDialog(win!, {
-    properties: ['openFile', 'multiSelections'],
-    filters: [
-      { name: 'Fotky a videa', extensions: [...IMAGE_EXT, ...VIDEO_EXT] },
-      { name: 'Fotky', extensions: IMAGE_EXT },
-      { name: 'Videa', extensions: VIDEO_EXT }
-    ]
-  });
+  const res = process.platform === 'darwin' || !win
+    ? await dialog.showOpenDialog(options)
+    : await dialog.showOpenDialog(win, options);
   if (res.canceled) return [];
   return res.filePaths.map(describe).filter(Boolean) as MediaFile[];
 }
+
+/** Přípony, které výběr nabízí — i pro výběr v okně, ať platí totéž */
+export const MEDIA_EXT = { image: IMAGE_EXT, video: VIDEO_EXT };
 
 /** Soubory přetažené do okna — z prohlížeče přijdou jen cesty. */
 export function addMedia(paths: string[]): MediaFile[] {

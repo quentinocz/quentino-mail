@@ -3056,6 +3056,8 @@
   window.__answers = answers;
 
   window.api = {
+    // Cesta k souboru z výběru v okně (v aplikaci ji dá Electron)
+    pathFor: function (file) { return '/Users/p/Desktop/' + file.name; },
     invoke: function (channel, arg) {
       var args = [].slice.call(arguments, 1);
       // Náhledy si na volání sahají: co se kam poslalo (okna nástrojů)
@@ -3065,6 +3067,19 @@
        * neotevírá — takže se jen zaznamená, že si o ně rozhraní řeklo.
        */
       if (channel === 'tool:list') return Promise.resolve({ ok: true, data: [] });
+      /*
+       * Systémový výběr souboru, který neodpoví (Patrik, 23. 12.: „reply was
+       * never sent"). Náhled si ho zapne a ověří, že okno nabídne výběr samo.
+       */
+      if (channel === 'media:pick' && window.__mediaPickNeverSent) {
+        return Promise.reject(new Error("Error invoking remote method 'media:pick': reply was never sent"));
+      }
+      if (channel === 'media:add') {
+        return Promise.resolve({ ok: true, data: (args[0] || []).map(function (p) {
+          var name = String(p).split('/').pop();
+          return { path: p, name: name, size: 1000, kind: /\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(name) ? 'video' : 'image' };
+        }) });
+      }
       /* Živý náhled bodů: doplňky posunuté o tah, s malým zpožděním jako z aplikace */
       if (channel === 'zk:kotvy-zive') {
         var kk = answers['zk:kotvy']; var dd = args[1] || {};

@@ -964,7 +964,7 @@ export const api = {
   media: {
     setup: () => call<MediaSetup>('media:setup'),
     saveSetup: (patch: Partial<MediaSetup>) => call<MediaSetup>('media:saveSetup', patch),
-    pick: () => call<MediaFile[]>('media:pick'),
+    pick: (kind?: 'image' | 'video') => call<MediaFile[]>('media:pick', kind),
     /** Přetažené soubory — z okna přijdou jen cesty */
     add: (paths: string[]) => call<MediaFile[]>('media:add', paths),
     read: (file: string) => call<Uint8Array>('media:read', file),

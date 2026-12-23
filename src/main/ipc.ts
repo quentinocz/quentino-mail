@@ -656,7 +656,7 @@ export function registerIpc() {
   /* ---------- konvertor médií ---------- */
   handle('media:setup', () => media.mediaSetup());
   handle('media:saveSetup', (patch: any) => media.saveMediaSetup(patch ?? {}));
-  handle('media:pick', () => media.pickMedia());
+  handle('media:pick', (kind?: string) => media.pickMedia(kind === 'image' || kind === 'video' ? kind : undefined));
   // Přetažené soubory: z okna přijdou jen cesty, zbytek se zjistí tady
   handle('media:add', (paths: string[]) => media.addMedia(paths ?? []));
   /*

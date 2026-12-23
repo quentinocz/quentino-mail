@@ -114,7 +114,7 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
     if (upload) return;
     let files;
     try {
-      files = (await pickForArticle()).filter(one => (kind === 'video'
+      files = (await pickForArticle(kind)).filter(one => (kind === 'video'
         ? one.kind === 'video'
         : one.kind === 'image'));
     } catch (e: any) {
@@ -418,9 +418,9 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
                         {p.code} <StockTag stock={p.stock} availability={p.availability} />
                       </small>
                     </div>
-                    <button className="icon-btn" data-tip="Odebrat"
+                    <button className="icon-btn ar-del" data-tip="Odebrat produkt z článku"
                       onClick={() => patchBrief({ products: brief.products.filter(c => c !== p.code) })}>
-                      <Icon name="x" size={14} />
+                      <Icon name="trash" size={14} />
                     </button>
                   </div>
                 ))}
@@ -487,7 +487,7 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
                       disabled={linkBusy === index} onClick={() => void fillLinks(index, true)}>
                       {linkBusy === index ? <span className="spinner-inline" /> : <Icon name="globe" size={14} />}
                     </button>
-                    <button className="icon-btn" data-tip="Odebrat odkaz"
+                    <button className="icon-btn ar-del" data-tip="Odebrat odkaz"
                       onClick={() => patchBrief({ links: brief.links.filter((_, i) => i !== index) })}>
                       <Icon name="trash" size={14} />
                     </button>

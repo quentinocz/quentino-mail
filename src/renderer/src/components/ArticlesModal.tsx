@@ -314,7 +314,7 @@ export default function ArticlesModal({ onClose }: { onClose: () => void }) {
                         Upgates #{article.articleId}
                       </span>
                     )}
-                    <button className="icon-btn" data-tip="Smazat článek z aplikace"
+                    <button className="icon-btn ar-del" data-tip="Smazat článek z aplikace"
                       onClick={() => remove(article.id)}>
                       <Icon name="trash" size={14} />
                     </button>

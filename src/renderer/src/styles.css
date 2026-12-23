@@ -12560,10 +12560,14 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .ar-opt { display: flex; align-items: center; gap: 7px; }
 .ar-opt > span { font-size: 11.5px; color: var(--text-2); }
 
-/* videa: dvě cesty, jak video přidat */
-.ar-video-add { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+/* Mazání je vidět na první pohled (Patrik, 23. 12.: „ten koš by mohl být červený") */
+.icon-btn.ar-del { color: var(--danger); }
+.icon-btn.ar-del:hover { background: #fdecec; color: var(--danger); }
+
+/* videa: dvě cesty, jak video přidat — stejně velké dlaždice */
+.ar-video-add { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; align-items: stretch; }
 .ar-video-src {
-  display: flex; align-items: center; gap: 11px; text-align: left;
+  display: flex; align-items: center; gap: 11px; text-align: left; height: 100%; min-height: 64px; box-sizing: border-box;
   padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; background: var(--bg);
   color: var(--accent-dark);
 }
