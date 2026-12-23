@@ -53,7 +53,7 @@ const MAX_VALUE = 256 * 1024;
 const DEVICE_ONLY = new Set([
   'syncFolder', 'syncEnabled', 'secureMode', 'adsConfig', PASS_KEY, STATE_KEY,
   // Cesty k programům a souborům na tomhle disku — jinde neplatí
-  'mediaFfmpeg', 'shootGphoto', 'shootCurrent', 'voucherLogo',
+  'mediaFfmpeg', 'shootGphoto', 'shootCurrent', 'voucherLogo', 'mediaPickDir',
   /*
    * Konvertor médií hlídá složky na disku tohoto Macu. Kdyby se nastavení
    * přeneslo, hlídaly by tutéž složku v iCloudu dva Macy a každý soubor by

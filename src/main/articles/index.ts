@@ -18,6 +18,7 @@ import { learnUrlMap, listUrlMap, rememberPair, deletePair, extractImages, extra
   translateUrl, alternatesOf } from './urlmap';
 import { callerWindow } from '../caller';
 import { addKnowledgeFiles } from './knowledge';
+import { startDir } from '../media';
 import { zarazeniProImport } from './zarazeni';
 
 /**
@@ -47,7 +48,8 @@ export async function importFromFile() {
   const win = callerWindow();
   const res = await dialog.showOpenDialog(win!, {
     properties: ['openFile'],
-    filters: [{ name: 'XML export článků z Upgates', extensions: ['xml'] }]
+    filters: [{ name: 'XML export článků z Upgates', extensions: ['xml'] }],
+    defaultPath: startDir()
   });
   if (res.canceled || res.filePaths.length === 0) return null;
   const result = importArticlesXml(fs.readFileSync(res.filePaths[0], 'utf8'));
@@ -491,7 +493,9 @@ export async function pickKnowledgeFiles() {
   // Na Macu samostatně, ne jako list u okna — viz `media.pickMedia`
   const options: Electron.OpenDialogOptions = {
     properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Příručky a texty', extensions: ['pdf', 'docx', 'txt', 'md', 'markdown', 'html', 'htm', 'rtf', 'csv'] }]
+    filters: [{ name: 'Příručky a texty', extensions: ['pdf', 'docx', 'txt', 'md', 'markdown', 'html', 'htm', 'rtf', 'csv'] }],
+    // Ne poslední složka (bývá to iCloud se synchronizací) — viz media.startDir
+    defaultPath: startDir()
   };
   const win = callerWindow();
   const res = process.platform === 'darwin' || !win

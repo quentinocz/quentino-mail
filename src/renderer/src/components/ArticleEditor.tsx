@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ArticleDetail, ArticleBrief, PtransProduct, ArticleProduct, ArticleSeo, ArticleCategory } from '@shared/types';
+import type { ArticleDetail, ArticleBrief, PtransProduct, ArticleProduct, ArticleSeo, ArticleCategory, MediaFile } from '@shared/types';
 
 /** Článek vykreslený pro ruční kontrolu odkazů. */
 interface ArticleReview {
@@ -123,7 +123,49 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
     if (files.length === 0) {
       return toast(kind === 'video' ? 'Žádné video nevybráno.' : 'Žádná fotka nevybrána.');
     }
+    await uploadFiles(kind, files);
+  };
 
+  /*
+   * Přetažení z Finderu (Patrik, 23. 12.: výběr souboru se na Macu
+   * zasekl). Přetažení systémový výběr vůbec nepotřebuje — cestu k souboru
+   * dá Electron rovnou z okna.
+   */
+  const [dropKind, setDropKind] = useState<'' | 'image' | 'video'>('');
+  const dropMedia = async (kind: 'image' | 'video', list: FileList) => {
+    if (upload) return;
+    const paths = api.cestySouboru(list);
+    if (paths.length === 0) { toast('Soubor se nepodařilo převzít — přetáhni ho z Finderu.', 'error'); return; }
+    try {
+      const files = (await api.media.add(paths)).filter(one => one.kind === kind);
+      if (files.length === 0) {
+        toast(kind === 'video' ? 'Mezi přetaženými soubory není video (mp4, mov…).' : 'Mezi přetaženými soubory není fotka.', 'error');
+        return;
+      }
+      await uploadFiles(kind, files);
+    } catch (e: any) {
+      toast(e.message, 'error');
+    }
+  };
+  const dropProps = (kind: 'image' | 'video') => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      if (dropKind !== kind) setDropKind(kind);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropKind('');
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!e.dataTransfer?.files?.length) return;
+      e.preventDefault();
+      setDropKind('');
+      void dropMedia(kind, e.dataTransfer.files);
+    }
+  });
+
+  const uploadFiles = async (kind: 'image' | 'video', files: MediaFile[]) => {
     setUnresolved([]);
     setUpload('Připravuju…');
     try {
@@ -514,14 +556,15 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
               ))}
             </section>
 
-            <section className="ar-step">
+            <section className={`ar-step ${dropKind === 'image' ? 'drop' : ''}`} {...dropProps('image')}>
+              {dropKind === 'image' && <div className="ar-drop-hint"><Icon name="upload" size={18} /> Pusť fotky sem</div>}
               <div className="ar-step-head">
                 <span className="ar-step-n">4</span>
                 <div>
                   <h3>Obrázky</h3>
                   <p>
-                    Fotka z počítače se převede do WebP a nahraje na e-shop. První obrázek je náhled článku v seznamu
-                    (do textu se nedává) — hvězdičkou vybereš jiný.
+                    Fotka z počítače se převede do WebP a nahraje na e-shop — dá se sem i přetáhnout z Finderu.
+                    První obrázek je náhled článku v seznamu (do textu se nedává) — hvězdičkou vybereš jiný.
                   </p>
                 </div>
                 <div className="ar-sec-head">
@@ -567,7 +610,8 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
               * v aplikaci, ne v promptu: u videa na přesném zápisu záleží
               * a model by ho pokaždé napsal trochu jinak.
               */}
-            <section className="ar-step">
+            <section className={`ar-step ${dropKind === 'video' ? 'drop' : ''}`} {...dropProps('video')}>
+              {dropKind === 'video' && <div className="ar-drop-hint"><Icon name="upload" size={18} /> Pusť video sem</div>}
               <div className="ar-step-head">
                 <span className="ar-step-n">5</span>
                 <div>
@@ -580,7 +624,7 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
                   <Icon name="upload" size={18} />
                   <span>
                     <b>{upload ? upload : 'Nahrát z počítače'}</b>
-                    <small>MP4 nebo MOV — převede se a nahraje na e-shop</small>
+                    <small>MP4 nebo MOV, nebo ho sem přetáhni — převede se a nahraje na e-shop</small>
                   </span>
                 </button>
                 <button className="ar-video-src" onClick={() => {

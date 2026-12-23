@@ -122,13 +122,49 @@ export async function pickMedia(kind?: 'image' | 'video'): Promise<MediaFile[]> 
         { name: 'Fotky', extensions: IMAGE_EXT },
         { name: 'Videa', extensions: VIDEO_EXT }
       ];
-  const options: Electron.OpenDialogOptions = { properties: ['openFile', 'multiSelections'], filters };
+  const options: Electron.OpenDialogOptions = {
+    properties: ['openFile', 'multiSelections'], filters, defaultPath: startDir()
+  };
   const win = callerWindow();
   const res = process.platform === 'darwin' || !win
     ? await dialog.showOpenDialog(options)
     : await dialog.showOpenDialog(win, options);
   if (res.canceled) return [];
+  if (res.filePaths[0]) {
+    try { setSetting(PICK_DIR_KEY, path.dirname(res.filePaths[0])); } catch { /* jen pohodlí */ }
+  }
   return res.filePaths.map(describe).filter(Boolean) as MediaFile[];
+}
+
+/**
+ * Kde výběr souboru začne.
+ *
+ * Patrik (23. 12.): „při kliknutí na Nahrát z počítače se neotevře okno
+ * k výběru, zasekne se to, je beachball a pak nic". Systémový výběr bez
+ * výchozí složky začne tam, kde se v aplikaci vybíralo naposledy — a to
+ * bývá synchronizační složka v iCloudu (vybírá se v Nastavení → Sync).
+ * Je v ní archiv pošty s tisíci složek; výběr ji načítá tak dlouho, až to
+ * vzdá. Začíná se proto ve složce, odkud se naposledy nahrávalo, jinak ve
+ * Stažených — nikdy ne ve sdílené složce.
+ */
+const PICK_DIR_KEY = 'mediaPickDir';
+export function startDir(): string {
+  const sync = (getSetting('syncFolder', '') ?? '').trim();
+  const ok = (dir: string) => {
+    if (!dir) return false;
+    if (sync && (dir === sync || dir.startsWith(sync.replace(/\/+$/, '') + path.sep))) return false;
+    if (/Mobile Documents/.test(dir)) return false;
+    try { return fs.statSync(dir).isDirectory(); } catch { return false; }
+  };
+  const saved = (getSetting(PICK_DIR_KEY, '') ?? '').trim();
+  if (ok(saved)) return saved;
+  for (const name of ['downloads', 'desktop', 'home'] as const) {
+    try {
+      const dir = app.getPath(name);
+      if (ok(dir)) return dir;
+    } catch { /* další */ }
+  }
+  return app.getPath('home');
 }
 
 /** Přípony, které výběr nabízí — i pro výběr v okně, ať platí totéž */

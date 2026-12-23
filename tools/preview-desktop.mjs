@@ -475,6 +475,28 @@ for (const [index, jmeno] of [[2, '11c-clanky-odkazy-zadani'], [3, '11d-clanky-o
   await page.evaluate(() => { window.__mediaPickNeverSent = false; });
   await page.waitForTimeout(800);
 }
+/*
+ * Přetažení z Finderu do kroku Obrázky — bez systémového výběru, který se
+ * na Macu zasekával (Patrik, 23. 12.).
+ */
+{
+  await page.evaluate(() => { window.__calls = []; });
+  const dt = await page.evaluateHandle(() => {
+    const d = new DataTransfer();
+    d.items.add(new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'saty.jpg', { type: 'image/jpeg' }));
+    return d;
+  });
+  const krok = page.locator('.ar-step').nth(3);
+  await krok.dispatchEvent('dragover', { dataTransfer: dt });
+  await page.waitForTimeout(150);
+  const zvyrazneno = await page.evaluate(() => !!document.querySelector('.ar-step.drop .ar-drop-hint'));
+  await krok.dispatchEvent('drop', { dataTransfer: dt });
+  await page.waitForTimeout(600);
+  const volani = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'media:add').map(c => JSON.stringify(c[1])));
+  const ok = zvyrazneno && volani.some(v => v.includes('saty.jpg'));
+  console.log(`${'přetažení fotky z Finderu'.padEnd(28)} ${ok ? '✓' : '✗'} ${ok ? '' : JSON.stringify({ zvyrazneno, volani })}`);
+  await page.waitForTimeout(800);
+}
 await click('.ar-step button', { hasText: 'Kategorie' });
 await page.waitForTimeout(400);
 {

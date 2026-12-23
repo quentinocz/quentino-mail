@@ -132,5 +132,30 @@ console.log('\nhlídaná složka:');
     __test.normalizeWatch({ path: '/f', resize: 'nesmysl' }).resize, __test.DEFAULTS.resize);
 }
 
+/*
+ * Kde začne výběr souboru (Patrik, 23. 12.: výběr se zasekl s beachballem).
+ * Nikdy ne ve sdílené složce (iCloud s archivem pošty) — tam se výběr
+ * načítal tak dlouho, až to vzdal.
+ */
+console.log('\nzačátek výběru souboru:');
+{
+  const { db } = require('./ptrans/harness.cjs');
+  const nastav = (k, v) => db.prepare('INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
+  const koren = fs.mkdtempSync(path.join(os.tmpdir(), 'qm-pick-'));
+  const sync = path.join(koren, 'sync');
+  const fotky = path.join(koren, 'fotky');
+  fs.mkdirSync(path.join(sync, 'archive'), { recursive: true });
+  fs.mkdirSync(fotky);
+  nastav('syncFolder', sync);
+  nastav('mediaPickDir', path.join(sync, 'archive'));
+  check('naposledy použitá složka ve sdílené složce se přeskočí', media.startDir() !== path.join(sync, 'archive'), true);
+  nastav('mediaPickDir', fotky);
+  check('jinak se začne tam, odkud se naposledy nahrávalo', media.startDir(), fotky);
+  nastav('mediaPickDir', path.join(koren, 'neni'));
+  check('neexistující složka se přeskočí', media.startDir() !== path.join(koren, 'neni'), true);
+  nastav('mediaPickDir', '');
+  nastav('syncFolder', '');
+}
+
 console.log(failed === 0 ? '\nvše sedí\n' : `\n${failed} nesedí\n`);
 process.exit(failed === 0 ? 0 : 1);
