@@ -7,6 +7,7 @@ import { getArticleSettings, getArticle, saveArticle, saveVersion, domainFor,
 import { bezJsonLd } from './seo';
 import { slugify } from './xml';
 import { rewriteLinks, translateUrl } from './urlmap';
+import { knowledgeBlock } from './knowledge';
 
 /**
  * Psaní a překlad článků.
@@ -112,6 +113,19 @@ export function seoPokyny(s: ArticleSettings, rezim: 'psani' | 'preklad' = 'psan
     '- Obrázek s popiskem zapiš jako <figure> s <figcaption> (styly podle komponent). Alt popisuje, co je na fotce — ne název článku.',
     '- Text odkazu popisuje cíl („hedvábné motýlky na svatbu"), nikdy „zde" nebo „klikněte".',
     '- Fakta, čísla a rozměry jen ta, která znáš jistě — nic si nevymýšlej.',
+    /*
+     * Kvalita a prodej (Patrik, 23. 12.: „aby jej Google i AI hodnotili
+     * kladně a ne jako slop, aby zvýšil konverzi a jednoduše prodával").
+     * Vyhledávače odměňují články, ze kterých je poznat zkušenost a které
+     * čtenáři vyřeší jeho situaci; prodává rada ve správnou chvíli, ne
+     * reklamní blok.
+     */
+    '- Piš jako zkušený prodavač pánské módy, který zákazníkovi radí: konkrétní situace, příklady kombinací, co funguje a čeho se vyvarovat. Žádné encyklopedické obecnosti.',
+    '- Každý odstavec musí přinést něco použitelného. Bez úvodů typu „v tomto článku se dozvíte", bez opakování otázky, bez závěru, který jen shrnuje řečené.',
+    '- Nepoužívej výplňové fráze typické pro texty z AI: „v dnešní (uspěchané) době", „není žádným tajemstvím", „hraje klíčovou roli", „pojďme se podívat", „ponořme se", „závěrem lze říci", „v neposlední řadě", „bezesporu", „dokonalý doplněk", „ať už jde o…". Ani jejich obdoby v jiných jazycích.',
+    '- Střídej délku vět, piš činně a přímo. Superlativy jen s důvodem („hedvábí drží uzel celý večer", ne „luxusní a dokonalý").',
+    '- Produkty a kategorie doporučuj tam, kde řešíš konkrétní problém čtenáře — jako radu, co si vybrat, s odkazem. Žádný reklamní blok, nátlak ani výkřiky.',
+    '- Před FAQ dej krátký odstavec s doporučením, kde začít (1–3 odkazy ze zadání na produkty nebo kategorie). Ceny, slevy, skladovost ani dodací lhůty nepiš — mění se.',
     s.structuredData !== false
       ? '- JSON-LD (<script type="application/ld+json">) NEPIŠ — strukturovaná data doplní aplikace při exportu se správnou adresou a datem.'
       : ''
@@ -297,16 +311,40 @@ function productBlock(brief: ArticleBrief, lang: string): string {
   return `\n${head}\n${lines}`;
 }
 
-function imageBlock(brief: ArticleBrief): string {
+/**
+ * Co modelu říct o popisku pod obrázkem nebo videem.
+ *
+ * Patrik (23. 12.): u každého obrázku zadat i text popisku a přepínač,
+ * jestli ho dodržet přesně (a do dalších jazyků jen přeložit), nebo ho AI
+ * smí trochu upravit. Ve zdrojovém jazyce se přesný popisek po napsání
+ * ještě dorovná (`dodrzPopisky`) — model ho občas „vylepší" i přes zákaz.
+ */
+function popisekPokyn(caption: string, mode: string | undefined, lang: string, sourceLang: string): string {
+  const text = String(caption ?? '').trim();
+  if (!text) return '';
+  if (mode === 'free') {
+    return ` | popisek (smíš ho upravit, aby navazoval na text — smysl zachovej${lang !== sourceLang ? ', napiš ho v jazyce článku' : ''}): „${text}"`;
+  }
+  return lang === sourceLang
+    ? ` | popisek DOSLOVA, beze změny: „${text}"`
+    : ` | popisek — přelož ho věrně do jazyka článku, nic nepřidávej ani neubírej: „${text}"`;
+}
+
+function imageBlock(brief: ArticleBrief, lang = 'cz', sourceLang = lang): string {
   if (brief.images.length === 0) return '';
   const listing = Math.max(0, brief.images.findIndex(img => img.isListing));
   const lines = brief.images.map((img, index) => {
     const note = index === listing ? ' | LISTINGOVÝ — do těla článku ho nedávej' : '';
-    return `- URL: ${img.url} | popis: ${img.description || '(bez popisu)'}`
+    const popisek = index === listing ? '' : popisekPokyn(img.caption ?? '', img.captionMode, lang, sourceLang);
+    return `- URL: ${img.url} | co na obrázku je (pro alt): ${img.description || '(bez popisu)'}`
+      + popisek
       + ` | velikost: ${SIZE_HINT[img.size] ?? SIZE_HINT.auto}`
       + ` | rozložení: ${LAYOUT_HINT[img.layout] ?? LAYOUT_HINT.block}${note}`;
   }).join('\n');
-  return `\nDOSTUPNÉ OBRÁZKY:\n${lines}`;
+  const pravidlo = brief.images.some((img, index) => index !== listing && String(img.caption ?? '').trim())
+    ? '\nObrázek s popiskem vlož jako <figure> s <img> a <figcaption>; u obrázku bez popisku si popisek napiš sám, nebo ho vynech.'
+    : '';
+  return `\nDOSTUPNÉ OBRÁZKY:\n${lines}${pravidlo}`;
 }
 
 /* ---------- videa ---------- */
@@ -338,8 +376,25 @@ export function youtubeId(url: string): string {
  * nepustí, nepadají mu do prohlížeče sledovací cookies, a souhlas se
  * soubory cookie tím na e-shopu nekomplikuje.
  */
+/** Styl popisku pod videem — podle něj se popisek v hotovém textu i najde */
+const VIDEO_POPISEK = 'font-size:0.82rem;color:#777777;margin-top:0.45rem;text-align:center';
+
+function escHtml(text: string): string {
+  return String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/**
+ * Hotový kus HTML s videem.
+ *
+ * `play: 'loop'` (Patrik, 23. 12.: „počkat, až uživatel spustí, nebo hrát
+ * loop od začátku"): video hraje samo dokola. Prohlížeče pustí samo jen
+ * video bez zvuku, takže je ztlumené; soubor je bez ovládání (působí jako
+ * živá fotka), YouTube bez ovládacích prvků a doporučených videí.
+ *
+ * Text pod videem je `caption`; starší zadání ho měla v `description`.
+ */
 export function videoEmbed(
-  video: { url: string; description?: string; layout?: string; size?: string }
+  video: { url: string; description?: string; caption?: string; play?: string; layout?: string; size?: string }
 ): string {
   const url = String(video?.url ?? '').trim();
   if (!url) return '';
@@ -349,37 +404,121 @@ export function videoEmbed(
     : video?.layout === 'right'
       ? `float:right;margin:0.5rem 0 1rem 1.5rem;max-width:${width}`
       : `margin:1.5rem auto;max-width:${width}`;
-  const caption = String(video?.description ?? '').trim();
-  const note = caption
-    ? `<div style="font-size:0.82rem;color:#777777;margin-top:0.45rem;text-align:center">${caption}</div>`
-    : '';
+  const caption = String(video?.caption !== undefined ? video.caption : (video?.description ?? '')).trim();
+  const about = String(video?.description ?? '').trim();
+  const note = caption ? `<div style="${VIDEO_POPISEK}">${escHtml(caption)}</div>` : '';
+  const loop = video?.play === 'loop';
 
   const id = youtubeId(url);
+  const params = loop
+    ? `?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&playsinline=1&rel=0&modestbranding=1`
+    : '';
   const inner = id
     // Poměr stran přes vycpávku — funguje i tam, kde `aspect-ratio` neprojde
     ? `<div style="position:relative;padding-top:56.25%;border-radius:16px;overflow:hidden;`
       + `box-shadow:0 12px 30px rgba(0,0,0,0.08)">`
-      + `<iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${caption || 'Video'}"`
+      + `<iframe src="https://www.youtube-nocookie.com/embed/${id}${params}" title="${escHtml(caption || about || 'Video')}"`
       + ` loading="lazy" allowfullscreen`
-      + ` allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"`
+      + ` allow="${loop ? 'autoplay; ' : ''}accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"`
       + ` style="position:absolute;top:0;left:0;width:100%;height:100%;border:0"></iframe></div>`
-    : `<video controls preload="metadata" playsinline src="${url}"`
-      + ` style="width:100%;height:auto;display:block;border-radius:16px;`
-      + `box-shadow:0 12px 30px rgba(0,0,0,0.08)"></video>`;
+    : loop
+      ? `<video autoplay muted loop playsinline preload="auto" src="${url}"`
+        + ` style="width:100%;height:auto;display:block;border-radius:16px;`
+        + `box-shadow:0 12px 30px rgba(0,0,0,0.08)"></video>`
+      : `<video controls preload="metadata" playsinline src="${url}"`
+        + ` style="width:100%;height:auto;display:block;border-radius:16px;`
+        + `box-shadow:0 12px 30px rgba(0,0,0,0.08)"></video>`;
 
   return `<div style="${float}">${inner}${note}</div>`;
 }
 
-function videoBlock(brief: ArticleBrief): string {
+function videoBlock(brief: ArticleBrief, lang = 'cz', sourceLang = lang): string {
   const videos = (brief.videos ?? []).filter(one => String(one?.url ?? '').trim());
   if (videos.length === 0) return '';
   const lines = videos.map(one => {
     const what = youtubeId(one.url) ? 'YouTube' : 'video soubor';
-    return `- ${what}${one.description ? ` — ${one.description}` : ''}\n`
-      + '  POVINNÝ KÓD (vlož DOSLOVA na vhodné místo v textu, nic v něm neměň):\n'
+    const caption = String(one.caption !== undefined ? one.caption : (one.description ?? '')).trim();
+    const about = one.caption !== undefined ? String(one.description ?? '').trim() : '';
+    /*
+     * Celý kód je doslovný, jen text popisku v posledním <div> se smí
+     * dotknout: přeložit (přesný popisek v jiném jazyce), nebo upravit
+     * (volný popisek). Bez popisku se nesmí měnit nic.
+     */
+    const smi = !caption
+      ? 'nic v něm neměň'
+      : one.captionMode === 'free'
+        ? `smíš upravit jen text popisku v posledním <div> (aby navazoval na článek, smysl zachovej${lang !== sourceLang ? ', v jazyce článku' : ''}), zbytek neměň`
+        : lang === sourceLang
+          ? 'nic v něm neměň, ani popisek'
+          : 'jen text popisku v posledním <div> věrně přelož do jazyka článku, zbytek neměň';
+    return `- ${what}${about ? ` — co ve videu je: ${about}` : ''}${one.play === 'loop' ? ' (hraje samo dokola bez zvuku)' : ''}\n`
+      + `  POVINNÝ KÓD (vlož DOSLOVA na vhodné místo v textu; ${smi}):\n`
       + `  ${videoEmbed(one)}`;
   }).join('\n\n');
   return `\nVIDEA (zmiň je v textu a jejich kód vlož doslova):\n${lines}`;
+}
+
+/**
+ * Přesné popisky ve zdrojovém jazyce dorovná aplikace.
+ *
+ * Model popisek s pokynem „doslova" občas přesto přepíše (zkrátí, přidá
+ * tečku, „vylepší"). Ve zdrojovém jazyce je text daný, takže se po
+ * napsání najde obrázek podle adresy (video podle adresy nebo id) a jeho
+ * popisek se nastaví přesně. Chybí-li u obrázku <figure>, popisek se
+ * doplní. Do ostatních jazyků se popisek překládá a tam se nesahá.
+ */
+export function dodrzPopisky(html: string, brief: ArticleBrief): string {
+  let out = String(html ?? '');
+  const listing = Math.max(0, (brief.images ?? []).findIndex(img => img.isListing));
+  (brief.images ?? []).forEach((img, index) => {
+    const caption = String(img.caption ?? '').trim();
+    const url = String(img.url ?? '').trim();
+    if (!caption || !url || img.captionMode === 'free' || index === listing) return;
+    const imgAt = out.indexOf(`src="${url}"`);
+    if (imgAt < 0) return;
+    const figStart = out.lastIndexOf('<figure', imgAt);
+    const figPrevEnd = out.lastIndexOf('</figure>', imgAt);
+    const figEnd = out.indexOf('</figure>', imgAt);
+    const text = escHtml(caption);
+    if (figStart >= 0 && figStart > figPrevEnd && figEnd > imgAt) {
+      const fig = out.slice(figStart, figEnd);
+      const cap = /<figcaption([^>]*)>[\s\S]*?<\/figcaption>/.exec(fig);
+      const nextFig = cap
+        ? fig.slice(0, cap.index) + `<figcaption${cap[1]}>${text}</figcaption>` + fig.slice(cap.index + cap[0].length)
+        : fig + `<figcaption style="font-size:0.85em;color:#555;margin-top:6px;text-align:center">${text}</figcaption>`;
+      out = out.slice(0, figStart) + nextFig + out.slice(figEnd);
+      return;
+    }
+    // Obrázek bez <figure>: popisek se přidá hned za něj
+    const tagStart = out.lastIndexOf('<img', imgAt);
+    const tagEnd = out.indexOf('>', imgAt);
+    if (tagStart < 0 || tagEnd < 0) return;
+    const tag = out.slice(tagStart, tagEnd + 1);
+    out = out.slice(0, tagStart)
+      + `<figure style="margin:1.5em auto;text-align:center">${tag}`
+      + `<figcaption style="font-size:0.85em;color:#555;margin-top:6px">${text}</figcaption></figure>`
+      + out.slice(tagEnd + 1);
+  });
+  for (const vid of brief.videos ?? []) {
+    const caption = String(vid.caption ?? '').trim();
+    const url = String(vid.url ?? '').trim();
+    if (!caption || !url || vid.captionMode === 'free') continue;
+    const id = youtubeId(url);
+    const at = id ? out.indexOf(`/embed/${id}`) : out.indexOf(`src="${url}"`);
+    if (at < 0) continue;
+    const open = `<div style="${VIDEO_POPISEK}">`;
+    const capAt = out.indexOf(open, at);
+    // Popisek patří tomuhle videu jen tehdy, když mezi nimi není další video
+    const nextVideo = Math.min(...['<iframe', '<video'].map(t => {
+      const n = out.indexOf(t, at + 10);
+      return n < 0 ? Infinity : n;
+    }));
+    if (capAt < 0 || capAt > nextVideo || capAt - at > 1500) continue;
+    const capEnd = out.indexOf('</div>', capAt);
+    if (capEnd < 0) continue;
+    out = out.slice(0, capAt + open.length) + escHtml(caption) + out.slice(capEnd);
+  }
+  return out;
 }
 
 function linkBlock(brief: ArticleBrief, lang: string): string {
@@ -513,6 +652,23 @@ export async function generateArticle(input: GenerateInput): Promise<{ id: numbe
   };
   push({});
 
+  /*
+   * Znalosti (příručky, hotové články) — jen úryvky k tématu. Vybírají se
+   * jednou pro celý běh: téma je ve všech jazycích stejné.
+   */
+  let knowledge = '';
+  if (brief.knowledge?.use !== false) {
+    try {
+      const produkty = productsForArticle(brief.products, article.sourceLang).map(p => p.title);
+      knowledge = knowledgeBlock({
+        dotaz: [input.title, input.topic, article.terms, brief.experience ?? '', ...produkty, ...brief.links.map(l => l.name),
+          ...brief.images.map(i => `${i.description} ${i.caption ?? ''}`)].join(' '),
+        ids: brief.knowledge?.ids ?? null,
+        vynech: id
+      });
+    } catch { /* znalosti jsou pomůcka, ne podmínka */ }
+  }
+
   const written: string[] = [];
   try {
     for (const lang of todo) {
@@ -539,11 +695,19 @@ export async function generateArticle(input: GenerateInput): Promise<{ id: numbe
             : `Návrh názvu (přelož a klidně vylepši): ${input.title}`)
           : 'Název článku vymysli sám.',
         `Téma a zaměření: ${input.topic || '(bez popisu)'}`,
+        brief.experience?.trim()
+          ? `\nZ NAŠÍ PRAXE (postřehy Quentina — zapracuj je jako vlastní zkušenost „u nás v Quentinu vídáme…",`
+            + ` přirozeně tam, kam patří; nic k nim nepřidávej a čísla nepřibarvuj):\n${brief.experience.trim()}`
+          : '',
+        s.authorName?.trim()
+          ? `Článek vychází pod jménem: ${s.authorName.trim()}${s.authorRole?.trim() ? ` (${s.authorRole.trim()})` : ''}. Piš tak, aby rady zněly jako od tohoto člověka, ale jméno do textu nedávej.`
+          : '',
         terms ? `\nVYHLEDÁVANÉ VÝRAZY — hlavní patří do názvu, do prvního odstavce a do jednoho H2;\notázky použij jako FAQ na konci:\n${terms}` : '',
         productBlock(brief, lang),
         linkBlock(brief, lang),
-        imageBlock(brief),
-        videoBlock(brief),
+        imageBlock(brief, lang, article.sourceLang),
+        videoBlock(brief, lang, article.sourceLang),
+        knowledge,
         '',
         'Odpověz POUZE pomocí oddělovačů <<<TITLE>>>, <<<SLUG>>>, <<<SHORT>>>, <<<LONG>>>,'
         + ' <<<SEO_TITLE>>>, <<<SEO_DESC>>>, <<<SEO_URL>>>, <<<END>>> — žádný JSON, žádný markdown.'
@@ -587,6 +751,8 @@ export async function generateArticle(input: GenerateInput): Promise<{ id: numbe
           }
         }
 
+        // Přesné popisky ve zdrojovém jazyce dorovná aplikace (model je občas přepíše)
+        if (lang === article.sourceLang) draft.long = dodrzPopisky(draft.long, brief);
         saveVersion(id, lang, {
           ...draft,
           long: proUlozeni(draft.long, s),
@@ -795,7 +961,7 @@ export async function translateArticle(
   return { langs: done, unresolved, errors: state.errors };
 }
 
-export const __test = { tokenCeiling, lengthOff, lengthPlan, videoEmbed, youtubeId, videoBlock, seoPokyny };
+export const __test = { tokenCeiling, lengthOff, lengthPlan, videoEmbed, youtubeId, videoBlock, imageBlock, dodrzPopisky, seoPokyny };
 
 /** Kolik slov má která verze — kontrola, že délka odpovídá zadání. */
 export function wordCheck(id: number): { lang: string; words: number; target: number }[] {

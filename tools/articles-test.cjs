@@ -283,6 +283,8 @@ console.log('\nexport článku:');
   check('v galerii je jediný obrázek', (blok.match(/<IMAGE>/g) || []).length, 1);
   ok('a je označený jako hlavní i listingový',
     blok.includes('<MAIN_YN>1</MAIN_YN>') && blok.includes('<LIST_YN>1</LIST_YN>'));
+  // Adresa jako v exportu z Upgates: jen koncovka, stejná jako SEO_URL
+  ok('<URL> je koncovka, ne celá adresa', blok.includes('<URL>test</URL>'), blok.slice(0, 400));
 }
 
 /* ---------- adresa importu ---------- */
@@ -303,6 +305,157 @@ console.log('\nimport zpátky do e-shopu:');
   store.saveArticleSettings({ importUrl: 'https://jiny.example.com/import/' });
   check('vlastní adresa vyhraje', index.articleImportUrl(), 'https://jiny.example.com/import/');
   store.saveArticleSettings({ importUrl: '' });
+}
+
+/* ---------- popisky obrázků a videí, přehrávání dokola (23. 12.) ---------- */
+
+console.log('\npopisky a videa:');
+{
+  // Starší zadání: text pod videem byl v `description` — přestěhuje se do `caption` a zůstane doslovný
+  const stare = store.normalizeBrief({ videos: [{ url: 'https://youtu.be/dQw4w9WgXcQ', description: 'Jak uvázat motýlka', size: 'medium', layout: 'block' }] });
+  check('starý popisek videa se přestěhuje', [stare.videos[0].caption, stare.videos[0].description, stare.videos[0].captionMode, stare.videos[0].play],
+    ['Jak uvázat motýlka', '', 'exact', 'click']);
+  check('a druhé srovnání ho už nemění', store.normalizeBrief(stare).videos[0].caption, 'Jak uvázat motýlka');
+  check('znalosti jsou ve výchozím zapnuté', store.normalizeBrief({}).knowledge, { use: true, ids: null });
+
+  const smycka = __test.videoEmbed({ url: 'https://cdn.example.com/a.webm', play: 'loop', caption: 'Ukázka' });
+  ok('soubor dokola hraje sám a bez zvuku', /<video autoplay muted loop playsinline/.test(smycka), smycka.slice(0, 90));
+  ok('a nemá ovládání (působí jako živá fotka)', !/controls/.test(smycka));
+  const ytSmycka = __test.videoEmbed({ url: 'https://youtu.be/dQw4w9WgXcQ', play: 'loop' });
+  ok('YouTube dokola: autoplay, ztlumené, smyčka přes playlist',
+    ytSmycka.includes('autoplay=1&mute=1&loop=1&playlist=dQw4w9WgXcQ') && ytSmycka.includes('allow="autoplay;'), ytSmycka.slice(0, 200));
+  ok('YouTube na kliknutí zůstává bez parametrů', __test.videoEmbed({ url: 'https://youtu.be/dQw4w9WgXcQ' }).includes('/embed/dQw4w9WgXcQ"'));
+  ok('popisek se escapuje', __test.videoEmbed({ url: 'https://cdn.example.com/a.mp4', caption: 'Tom & <b>' }).includes('Tom &amp; &lt;b&gt;'));
+
+  const brief = store.normalizeBrief({
+    images: [
+      { url: 'https://cdn/x/nahled.jpg', description: 'náhled', isListing: true, size: 'auto', layout: 'block' },
+      { url: 'https://cdn/x/a.jpg', description: 'kravata zblízka', caption: 'Hedvábí drží uzel celý večer', captionMode: 'exact', size: 'medium', layout: 'right' },
+      { url: 'https://cdn/x/b.jpg', description: 'kšandy', caption: 'Kšandy k ležérnímu obleku', captionMode: 'free', size: 'auto', layout: 'block' }
+    ],
+    videos: [{ url: 'https://cdn/x/v.webm', description: 'uvazování', caption: 'Uzel za minutu', captionMode: 'exact', play: 'click', size: 'medium', layout: 'block' }]
+  });
+  const zdroj = __test.imageBlock(brief, 'cz', 'cz');
+  ok('přesný popisek jde doslova', zdroj.includes('popisek DOSLOVA, beze změny: „Hedvábí drží uzel celý večer"'), zdroj);
+  ok('volný popisek smí AI upravit', zdroj.includes('smíš ho upravit') && zdroj.includes('Kšandy k ležérnímu obleku'));
+  ok('listingový obrázek popisek nedostane', !/nahled\.jpg[^\n]*popisek/.test(zdroj));
+  const sk = __test.imageBlock(brief, 'sk', 'cz');
+  ok('v jiném jazyce se přesný popisek věrně přeloží', sk.includes('přelož ho věrně do jazyka článku'));
+  const vsk = __test.videoBlock(brief, 'sk', 'cz');
+  ok('u videa v jiném jazyce se smí přeložit jen popisek', vsk.includes('jen text popisku v posledním <div> věrně přelož'), vsk.slice(0, 200));
+  ok('ve zdrojovém jazyce se nesmí ani popisek', __test.videoBlock(brief, 'cz', 'cz').includes('nic v něm neměň, ani popisek'));
+
+  // Model popisek „vylepšil" — ve zdrojovém jazyce ho aplikace vrátí doslova
+  const html = '<p>Úvod</p><figure style="float:right"><img src="https://cdn/x/a.jpg" alt="kravata">'
+    + '<figcaption style="color:#555">Hedvábí, které drží uzel opravdu celý večer!</figcaption></figure>'
+    + '<p>Dál</p><p><img src="https://cdn/x/b.jpg" alt="kšandy"></p>'
+    + __test.videoEmbed({ url: 'https://cdn/x/v.webm', caption: 'Uzel za jednu minutu' });
+  const opraveno = __test.dodrzPopisky(html, brief);
+  ok('přesný popisek obrázku se vrátí doslova', opraveno.includes('<figcaption style="color:#555">Hedvábí drží uzel celý večer</figcaption>'), opraveno);
+  ok('volný popisek zůstane, jak ho AI napsala', !opraveno.includes('Kšandy k ležérnímu obleku'));
+  ok('přesný popisek videa se vrátí doslova', opraveno.includes('>Uzel za minutu</div>') && !opraveno.includes('Uzel za jednu minutu'));
+  const bezFigure = __test.dodrzPopisky('<p><img src="https://cdn/x/a.jpg" alt="x"></p>', brief);
+  ok('obrázek bez <figure> popisek dostane', bezFigure.includes('<figcaption') && bezFigure.includes('Hedvábí drží uzel celý večer'), bezFigure);
+}
+
+/* ---------- znalosti pro články ---------- */
+
+console.log('\nznalosti:');
+{
+  const kn = require(path.join(DIST, 'articles/knowledge.js'));
+  const zip = require(path.join(DIST, 'zip.js'));
+  const docx = zip.zabal([{ jmeno: 'word/document.xml', data: Buffer.from(
+    '<w:document><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Barvy k modrému obleku</w:t></w:r></w:p>'
+    + '<w:p><w:r><w:t xml:space="preserve">Bordó </w:t></w:r><w:r><w:t>a starorůžová &amp; šalvějová.</w:t></w:r></w:p></w:body></w:document>') }]);
+  check('text z Wordu i s nadpisem', kn.__test.docxNaText(docx), '## Barvy k modrému obleku\n\nBordó a starorůžová & šalvějová.');
+  check('text z HTML', kn.__test.htmlNaText('<h2>Kravaty</h2><p>Úzká &amp; široká</p><ul><li>A</li><li>B</li></ul>'),
+    '## Kravaty\n\nÚzká & široká\n\n- A\n- B');
+
+  // Malé znalosti jdou celé; velké jen úryvky k tématu
+  const malo = kn.addKnowledgeText({ title: 'Barvy', content: '## Modrý oblek\nK modrému obleku sedí bordó kravata.' });
+  let vyber = kn.vyberZnalosti({ dotaz: 'svatba motýlek' });
+  check('malé znalosti jdou celé, i bez shody', vyber.zdroje.map(z => z.title), ['Barvy']);
+  const vata = Array.from({ length: 40 }, (_, i) => `## Kapitola ${i}\nTady je obecný text o látkách a šití číslo ${i}. `.repeat(8)).join('\n\n');
+  const velka = kn.addKnowledgeText({ title: 'Velká příručka', content: vata
+    + '\n\n## Motýlek na svatbu\nMotýlek na svatbu ladí s vestou, ne s kravatou svědka. Ženich nosí motýlek o odstín tmavší.' });
+  vyber = kn.vyberZnalosti({ dotaz: 'Jak vybrat motýlka na svatbu', budget: 1500 });
+  const text = vyber.zdroje.map(z => z.text).join('\n');
+  ok('z velkých jde úryvek k tématu', text.includes('Ženich nosí motýlek'), text.slice(0, 200));
+  ok('a ne nesouvisející kapitoly', !text.includes('obecný text o látkách'), `${vyber.vybrano} znaků`);
+  ok('a vejde se do stropu', vyber.vybrano <= 1500);
+  kn.updateKnowledge(velka.id, { enabled: false });
+  ok('vypnutý zdroj se nepoužije', !kn.vyberZnalosti({ dotaz: 'motýlek svatba' }).zdroje.some(z => z.id === velka.id));
+  check('jen vybrané zdroje', kn.vyberZnalosti({ dotaz: 'x', ids: [velka.id] }).zdroje, []);
+  const blok = kn.knowledgeBlock({ dotaz: 'modrý oblek' });
+  ok('pokyn: pravidla nevymýšlet', blok.includes('si nevymýšlej'), blok.slice(0, 300));
+  ok('pokyn: znalosti necpat do článku', blok.includes('Nic nevkládej jen proto, že to tu je'));
+  kn.removeKnowledge(malo.id);
+  kn.removeKnowledge(velka.id);
+  check('bez znalostí žádný blok', kn.knowledgeBlock({ dotaz: 'cokoli' }), '');
+}
+
+/* ---------- kategorie a zařazení při importu ---------- */
+
+console.log('\nkategorie:');
+{
+  const cats = require(path.join(DIST, 'ptrans/categories.js'));
+  const kat = require(path.join(DIST, 'articles/kategorie.js'));
+  const zar = require(path.join(DIST, 'articles/zarazeni.js'));
+  const rows = cats.__test.parseCategories(`<CATEGORIES>
+    <CATEGORY><CODE>K00028</CODE><CATEGORY_ID>28</CATEGORY_ID><ACTIVE_YN>1</ACTIVE_YN><TYPE>siteWithProducts</TYPE>
+      <DESCRIPTIONS><DESCRIPTION language="cz"><NAME>Kravaty</NAME><URL>https://www.quentino.cz/kravaty</URL></DESCRIPTION>
+      <DESCRIPTION language="en"><NAME>Neckties</NAME><URL>neckties</URL><LINK_URL>https://jinam.example.com</LINK_URL></DESCRIPTION></DESCRIPTIONS>
+      <SEO_OPTIMALIZATION><SEO language="sk"><SEO_URL>kravaty-sk</SEO_URL></SEO></SEO_OPTIMALIZATION></CATEGORY>
+    <CATEGORY><CODE>HP</CODE><CATEGORY_ID>1</CATEGORY_ID><ACTIVE_YN>1</ACTIVE_YN><TYPE>homepage</TYPE>
+      <DESCRIPTIONS><DESCRIPTION language="cz"><NAME>Hlavní stránka</NAME></DESCRIPTION></DESCRIPTIONS></CATEGORY>
+  </CATEGORIES>`);
+  check('adresa kategorie se čte po jazycích (ne LINK_URL)', rows[0].urls, { cz: 'https://www.quentino.cz/kravaty', en: 'neckties' });
+  check('i koncovka ze SEO', rows[0].seoUrls, { sk: 'kravaty-sk' });
+  check('plná adresa zůstane', kat.__test.adresaKategorie('cz', rows[0].urls, rows[0].seoUrls, 'https://www.quentino.cz'), 'https://www.quentino.cz/kravaty');
+  check('cesta dostane doménu trhu', kat.__test.adresaKategorie('en', rows[0].urls, rows[0].seoUrls, 'https://www.wearquentino.com'), 'https://www.wearquentino.com/neckties');
+  check('bez adresy pomůže koncovka', kat.__test.adresaKategorie('sk', rows[0].urls, rows[0].seoUrls, 'https://www.quentino.sk'), 'https://www.quentino.sk/kravaty-sk');
+  check('čeština i jako cs', kat.__test.adresaKategorie('cz', { cs: '/a' }, {}, 'https://x.cz'), 'https://x.cz/a');
+
+  // Hlavní stránka: kód ze stromu kategorií (typ homepage)
+  db.prepare('INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run('ptrans.categories', JSON.stringify({ items: rows, at: '2026-12-23T00:00:00Z', source: 'x' }));
+  const r = zar.zarazeniProImport([{ code: 'K00035', name: 'Články / Blog', primary: true }, { code: '', name: 'Hlavní stránka', primary: false }]);
+  check('hlavní stránka dostane kód ze stromu a název jako v exportu e-shopu', r.kategorie[1], { code: 'HP', name: 'Homepage', primary: false });
+  check('nic nezůstalo bez kódu', r.bezKodu, []);
+  // Bez stromu: kód z článku převzatého z e-shopu
+  db.prepare("DELETE FROM settings WHERE key = 'ptrans.categories'").run();
+  db.prepare(`INSERT INTO art_articles (topic, raw_xml, created_at, updated_at) VALUES ('x', ?, '2026', '2026')`)
+    .run('<TEXT><CATEGORIES><CATEGORY><CODE>K00099</CODE><NAME>Homepage</NAME></CATEGORY></CATEGORIES></TEXT>');
+  check('jinak kód z převzatého článku', zar.zarazeniProImport([{ code: '', name: 'Homepage' }]).kategorie[0].code, 'K00099');
+  db.prepare("DELETE FROM art_articles WHERE topic = 'x'").run();
+  check('a když nikde, jde bez kódu a řekne se to', zar.zarazeniProImport([{ code: '', name: 'Homepage' }]).bezKodu, ['Homepage']);
+
+  // Výchozí zařazení: hlavní blog + Homepage; staré výchozí (hlavní Homepage) se srovná
+  db.prepare("DELETE FROM settings WHERE key = 'articles.settings'").run();
+  check('nové výchozí zařazení', store.getArticleSettings().categories,
+    [{ code: 'K00035', name: 'Články / Blog', primary: true }, { code: '', name: 'Homepage', primary: false }]);
+  store.saveArticleSettings({ categories: [{ code: 'K00035', name: 'Články / Blog', primary: false }, { code: '', name: 'Homepage', primary: true }] });
+  check('staré výchozí se převede', store.getArticleSettings().categories.find(c => c.primary).code, 'K00035');
+  store.saveArticleSettings({ categories: [{ code: 'K00035', name: 'Články / Blog', primary: true }] });
+  check('vlastní úprava zůstane', store.getArticleSettings().categories.length, 1);
+  store.saveArticleSettings({ categories: undefined });
+}
+
+/* ---------- kvalita: výplňové fráze a autor ---------- */
+
+console.log('\nkvalita textu:');
+{
+  const seo = require(path.join(DIST, 'articles/seo.js'));
+  check('výplňové fráze se najdou (delší vyhrává)',
+    seo.vataVTextu('<p>V dnešní uspěchané době motýlek hraje klíčovou roli. Pojďme se podívat.</p>', 'cz'),
+    ['v dnešní uspěchané době', 'hraje klíčovou roli', 'pojďme se podívat']);
+  check('čistý text je bez nálezu', seo.vataVTextu('<p>Bordó motýlek sedí k modrému obleku.</p>', 'cz'), []);
+  const ld = seo.jsonLd('<p>text</p>', { lang: 'cz', url: 'https://x.cz/a/t', domena: 'https://x.cz', nazev: 'T', popis: 'p',
+    autor: { jmeno: 'Patrik T.', role: 'majitel Quentino' } });
+  ok('autor jde do strukturovaných dat jako člověk', ld.includes('"@type":"Person"') && ld.includes('"name":"Patrik T."'), ld.slice(0, 300));
+  const pokyny = generate.seoPokyny(store.getArticleSettings());
+  ok('pokyny zakazují výplňové fráze', pokyny.includes('Nepoužívej výplňové fráze'));
+  ok('pokyny vedou k radě, ne reklamě', pokyny.includes('Žádný reklamní blok'));
 }
 
 odkazy().then(() => {

@@ -428,10 +428,57 @@ await overflow('články — seznam'); await snap('10-clanky-seznam');
 await click('.ar-item');
 {
   // Fotky a videa se do článku dají nahrát rovnou z počítače
-  const upload = await page.locator('.ar-sec-head .btn', { hasText: 'Nahrát z počítače' }).count();
+  const upload = await page.locator('.ar-step button', { hasText: 'Nahrát z počítače' }).count();
   console.log(`${'nahrání příloh z počítače'.padEnd(28)} ${upload >= 2 ? '✓' : '✗'} (${upload})`);
 }
 await overflow('články — zadání'); await snap('11-clanky-zadani');
+
+/*
+ * Zadání po krocích (23. 12.): u obrázku a videa popisek s volbou
+ * „Přesně / AI může upravit", u videa YouTube s náhledem a přehrávání
+ * dokola, odkazy z kategorií, znalosti.
+ */
+{
+  const stav = await page.evaluate(() => ({
+    kroky: document.querySelectorAll('.ar-step').length,
+    obrazky: document.querySelectorAll('.ar-media').length,
+    popisek: [...document.querySelectorAll('.ar-popisek')].map(i => i.value),
+    rezimy: [...document.querySelectorAll('.ar-media .ar-seg')].map(seg => seg.querySelector('button.on')?.textContent ?? ''),
+    yt: !!document.querySelector('.ar-yt img[src*="dQw4w9WgXcQ"]'),
+    kategorie: [...document.querySelectorAll('.ar-blink-kind.cat')].length,
+    znalosti: document.querySelector('.ar-know small')?.textContent ?? ''
+  }));
+  const ok = stav.kroky === 5 && stav.obrazky === 3 && stav.popisek.includes('Šalvějová kravata sedí i k tmavému saku')
+    && stav.rezimy.includes('Přesně') && stav.rezimy.includes('AI může upravit') && stav.rezimy.includes('Hraje samo dokola')
+    && stav.yt && stav.kategorie === 1 && /2 zdroje/.test(stav.znalosti);
+  console.log(`${'zadání po krocích'.padEnd(28)} ${ok ? '✓' : '✗'} ${ok ? '' : JSON.stringify(stav)}`);
+}
+for (const [index, jmeno] of [[2, '11c-clanky-odkazy-zadani'], [3, '11d-clanky-obrazky'], [4, '11e-clanky-videa']]) {
+  await page.evaluate(i => document.querySelectorAll('.ar-step')[i]?.scrollIntoView({ block: 'start' }), index);
+  await page.waitForTimeout(250);
+  await overflow(`články — ${jmeno}`); await snap(jmeno);
+}
+await click('.ar-step button', { hasText: 'Kategorie' });
+await page.waitForTimeout(400);
+{
+  const strom = await page.evaluate(() => ({
+    radky: [...document.querySelectorAll('.ar-catpick .ar-cat')].map(b => b.querySelector('b')?.textContent ?? ''),
+    uz: document.querySelectorAll('.ar-catpick .ar-cat.uz').length
+  }));
+  const ok = strom.radky.includes('Kravaty') && strom.radky.includes('Pro pány') && strom.uz === 1;
+  console.log(`${'kategorie ze stromu'.padEnd(28)} ${ok ? '✓' : '✗'} ${ok ? '' : JSON.stringify(strom)}`);
+}
+await page.locator('.ar-catpick .ar-cat', { hasText: 'Kšandy' }).click();
+await overflow('články — kategorie'); await snap('11f-clanky-kategorie');
+await click('.ar-catpick .modal-foot .btn.primary');
+await page.waitForTimeout(400);
+{
+  const odkazy = await page.evaluate(() => [...document.querySelectorAll('.ar-blink')].map(l => ({
+    nazev: l.querySelector('.ar-blink-head input')?.value, sk: l.querySelectorAll('.ar-blink-urls input')[1]?.value
+  })));
+  const ok = odkazy.some(o => o.nazev === 'Kšandy' && o.sk === 'https://www.quentino.sk/traky');
+  console.log(`${'kategorie s adresami trhů'.padEnd(28)} ${ok ? '✓' : '✗'} ${ok ? '' : JSON.stringify(odkazy)}`);
+}
 
 /*
  * Výběr produktů. Zásoba u každého řádku je tu kvůli jediné věci: článek
@@ -465,6 +512,14 @@ await overflow('články — odkazy v textu'); await snap('21-clanky-odkazy-v-te
  */
 await click('.ar-detail-head .ig-seg button', { hasText: 'Statistika' });
 await overflow('články — statistika'); await snap('13b-clanky-statistika');
+
+await click('.ar-modal .pt-tabs button', { hasText: 'Znalosti' });
+await page.waitForTimeout(400);
+{
+  const rows = await page.locator('.ar-know-row').count();
+  console.log(`${'znalosti pro články'.padEnd(28)} ${rows === 3 ? '✓' : '✗'} (${rows})`);
+}
+await overflow('články — znalosti'); await snap('14a-clanky-znalosti');
 
 await click('.ar-modal .pt-tabs button', { hasText: 'Odkazy' });
 await overflow('články — kontrola'); await snap('14-clanky-kontrola');

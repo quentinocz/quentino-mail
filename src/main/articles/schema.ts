@@ -64,6 +64,21 @@ CREATE TABLE IF NOT EXISTS art_links (
 CREATE INDEX IF NOT EXISTS art_links_article ON art_links(article_id);
 CREATE INDEX IF NOT EXISTS art_links_url ON art_links(url);
 
+-- Znalosti pro psaní článků: příručky o stylu a etiketě, vložené texty
+-- a hotové články. U článku (kind = 'clanek') se text bere pokaždé
+-- čerstvý z art_langs; content je jen záloha pro případ, že článek zmizí.
+CREATE TABLE IF NOT EXISTS art_knowledge (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL DEFAULT 'text',
+  title TEXT NOT NULL DEFAULT '',
+  file_name TEXT NOT NULL DEFAULT '',
+  article_id INTEGER,
+  content TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS art_urlmap (
   from_lang TEXT NOT NULL,
   from_path TEXT NOT NULL,

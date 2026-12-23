@@ -1444,6 +1444,23 @@ export function registerIpc() {
   handle('articles:filesFolder', (id: string) => articles.saveArticleFilesFolder(id ?? ''));
   handle('articles:learnFilesUrl', () => articles.learnFilesUrl());
   handle('articles:noteFileUrl', (name: string, url: string) => articles.noteFileUrl(name, url));
+  // Strom kategorií e-shopu s adresami v jazycích článků — odkazy z článku
+  handle('articles:categories', (refresh?: boolean) => articles.articleCategories(!!refresh));
+  // Hotové články jako cíle odkazů (tematické shluky)
+  handle('articles:linkTargets', () => articles.articleLinkTargets());
+  // Znalosti pro články: příručky, vložené texty a hotové články
+  handle('articles:knowledge', () => articles.listKnowledge());
+  handle('articles:knowledgeText', (id: number) => articles.knowledgeText(Number(id)));
+  handle('articles:knowledgePick', () => articles.pickKnowledgeFiles());
+  handle('articles:knowledgeAdd', (input: any) => articles.addKnowledgeText({
+    title: String(input?.title ?? ''), content: String(input?.content ?? ''),
+    kind: input?.kind === 'soubor' ? 'soubor' : 'text', fileName: String(input?.fileName ?? '')
+  }));
+  handle('articles:knowledgeArticle', (articleId: number) => articles.addKnowledgeArticle(Number(articleId)));
+  handle('articles:knowledgeUpdate', (id: number, patch: any) => articles.updateKnowledge(Number(id), {
+    title: patch?.title, enabled: patch?.enabled, content: patch?.content
+  }));
+  handle('articles:knowledgeRemove', (id: number) => { articles.removeKnowledge(Number(id)); return true; });
 
   /* ---------- recenze zákazníků ---------- */
   handle('reviews:state', () => reviews.reviewsState());

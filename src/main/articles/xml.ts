@@ -1,4 +1,3 @@
-import { getArticleSettings, domainFor } from './store';
 
 /**
  * Čtení a psaní XML článků pro Upgates (`<TEXTS>` / `<TEXT type="article">`).
@@ -134,7 +133,11 @@ export function buildArticle(versions: ArticleVersionXml[], options: {
   const listingIndex = Math.max(0, (options.images ?? []).findIndex(img => img.isListing));
 
   const descriptions = versions.map(v => {
-    const url = `${domainFor(v.lang)}${getArticleSettings().articlePrefix}${v.seo_url || v.slug}`;
+    /*
+     * `<URL>` je v exportu z Upgates jen koncovka adresy (stejná jako
+     * `<SEO_URL>`), ne celá adresa — import dostane totéž, co sám vydává.
+     */
+    const url = v.seo_url || v.slug;
     return [
       `\t\t\t<DESCRIPTION language="${toImportLang(v.lang)}">`,
       `\t\t\t\t<TITLE>${escape(v.title)}</TITLE>`,

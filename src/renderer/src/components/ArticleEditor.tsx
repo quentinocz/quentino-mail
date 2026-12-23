@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ArticleDetail, ArticleBrief, PtransProduct, ArticleProduct, ArticleSeo } from '@shared/types';
+import type { ArticleDetail, ArticleBrief, PtransProduct, ArticleProduct, ArticleSeo, ArticleCategory } from '@shared/types';
 
 /** Článek vykreslený pro ruční kontrolu odkazů. */
 interface ArticleReview {
@@ -14,6 +14,7 @@ import { api } from '../api';
 import { pickForArticle, uploadToShop } from '../shopfiles';
 import { useToast } from '../toast';
 import Icon from './Icon';
+import { Seg, ImageCard, VideoCard, CategoryPicker, KnowledgeCard, ArticleLinkPicker } from './ArticleBriefParts';
 
 /**
  * Editor jednoho článku — tři panely.
@@ -37,13 +38,15 @@ function stable(value: unknown): string {
 
 /* ==================== Zadání ==================== */
 
-export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, onGenerated }: {
+export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, onGenerated, onManageKnowledge }: {
   article: ArticleDetail;
   langs: Lang[];
   lengths: { label: string; words: number }[];
   busy: boolean;
   onChanged: () => void;
   onGenerated: () => void;
+  /** Přepne na záložku Znalosti */
+  onManageKnowledge?: () => void;
 }) {
   const toast = useToast();
   const [topic, setTopic] = useState(article.topic);
@@ -59,6 +62,10 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
   const [prompt, setPrompt] = useState(article.prompt);
   const [showPrompt, setShowPrompt] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [catPicker, setCatPicker] = useState(false);
+  const [artPicker, setArtPicker] = useState(false);
+  /** Nově přidané video z YouTube dostane kurzor do adresy */
+  const [focusVideo, setFocusVideo] = useState(-1);
   const [products, setProducts] = useState<ArticleProduct[]>([]);
   const [working, setWorking] = useState('');
   /** Co se právě děje při nahrávání fotek a videí na e-shop */
@@ -124,13 +131,15 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
       if (kind === 'video') {
         patchBrief({
           videos: [...(brief.videos ?? []), ...done.map(one => ({
-            url: one.url, description: '', size: 'medium' as const, layout: 'block' as const
+            url: one.url, description: '', caption: '', captionMode: 'exact' as const, play: 'click' as const,
+            size: 'medium' as const, layout: 'block' as const
           }))]
         });
       } else {
         patchBrief({
           images: [...brief.images, ...done.map(one => ({
-            url: one.url, description: '', size: 'auto' as const, layout: 'block' as const
+            url: one.url, description: '', caption: '', captionMode: 'exact' as const,
+            size: 'auto' as const, layout: 'block' as const
           }))]
         });
       }
@@ -288,46 +297,115 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
   };
 
   const hasText = article.versions.some(v => v.long);
+  const knowledge = brief.knowledge ?? { use: true, ids: null };
+  const listingIndex = Math.max(0, brief.images.findIndex(img => img.isListing));
+
+  const setImage = (index: number, next: ArticleBrief['images'][number]) => {
+    const list = [...brief.images];
+    list[index] = next;
+    patchBrief({ images: list });
+  };
+  const setVideo = (index: number, next: ArticleBrief['videos'][number]) => {
+    const list = [...(brief.videos ?? [])];
+    list[index] = next;
+    patchBrief({ videos: list });
+  };
+  const setLink = (index: number, next: ArticleBrief['links'][number]) => {
+    const list = [...brief.links];
+    list[index] = next;
+    patchBrief({ links: list });
+  };
+
+  /*
+   * Kategorie ze stromu: adresy ve všech jazycích přijdou z exportu
+   * kategorií. Kde v exportu chybí, dohledá je mapa adres jako u ručně
+   * zadaného odkazu.
+   */
+  const addCategories = (items: ArticleCategory[]) => {
+    const start = brief.links.length;
+    const added = items.filter(one => !brief.links.some(l => l.category === one.code))
+      .map(one => ({ name: one.name, urls: { ...one.urls }, category: one.code }));
+    if (added.length === 0) return;
+    setBrief(prev => ({ ...prev, links: [...prev.links, ...added] }));
+    added.forEach((one, i) => {
+      if (langs.some(l => !one.urls[l.code]) && one.urls[article.sourceLang]) {
+        setTimeout(() => void fillLinks(start + i), 50);
+      }
+    });
+  };
+  const addArticles = (items: { id: number; title: string; urls: Record<string, string> }[]) => {
+    const added = items.filter(one => !brief.links.some(l => l.article === one.id))
+      .map(one => ({ name: one.title, urls: { ...one.urls }, article: one.id }));
+    if (added.length) setBrief(prev => ({ ...prev, links: [...prev.links, ...added] }));
+  };
 
   return (
     <>
       <div className="modal-body ar-brief">
         <div className="ar-cols">
           <div className="ar-col">
-            <section>
-              <h3>Téma</h3>
-              <label className="pt-block">
-                <span>Název článku</span>
+            <section className="ar-step">
+              <div className="ar-step-head">
+                <span className="ar-step-n">1</span>
+                <div>
+                  <h3>Téma</h3>
+                  <p>O čem článek je a pro koho. Čím konkrétnější, tím méně obecných řečí.</p>
+                </div>
+              </div>
+              <div className="ar-field">
+                <div className="ar-field-head">
+                  <span>Název článku</span>
+                  <Seg small value={titleFixed ? 'fixed' : 'free'} label="Co AI smí s názvem"
+                    onChange={v => setTitleFixed(v === 'fixed')}
+                    options={[
+                      { id: 'free', label: 'AI může vylepšit', tip: 'Název je návrh — AI ho smí upravit pro vyhledávání' },
+                      { id: 'fixed', label: 'Přesně', tip: 'Název se použije doslova, do dalších jazyků se jen přeloží' }
+                    ]} />
+                </div>
                 <input value={title} onChange={e => setTitle(e.target.value)}
                   placeholder="Např. Jak vybrat motýlka na svatbu" />
-              </label>
-              <label className="pt-check">
-                <input type="checkbox" checked={!titleFixed}
-                  onChange={e => setTitleFixed(!e.target.checked)} />
-                <span>
-                  <b>AI může název vylepšit</b>
-                  <small>Vypnuté = název se jen přeloží, doslova</small>
-                </span>
-              </label>
-              <label className="pt-block">
+              </div>
+              <label className="ar-field">
                 <span>O čem má článek být</span>
-                <textarea rows={6} value={topic} onChange={e => setTopic(e.target.value)}
-                  placeholder="Cílová skupina, příležitost, na co se zaměřit, čemu se vyhnout…" />
+                <textarea rows={4} value={topic} onChange={e => setTopic(e.target.value)}
+                  placeholder="Pro koho je (ženich, tatínek s malým synem…), při jaké příležitosti, na co se zaměřit, čemu se vyhnout." />
               </label>
+              <label className="ar-field">
+                <span>Z naší praxe <em className="ar-optional">nepovinné, ale nejcennější</em></span>
+                <textarea rows={3} value={brief.experience ?? ''} onChange={e => patchBrief({ experience: e.target.value })}
+                  placeholder="Co víte jen vy: co zákazníci nejčastěji řeší, co se osvědčilo, jaké chyby vídáte, čím se vaše výrobky liší." />
+                <small className="ig-muted">
+                  Zkušenost z první ruky je to, čím se článek liší od textů, které umí napsat kdokoli. Google i AI vyhledávače ji hledají.
+                </small>
+              </label>
+              <div className="ar-field">
+                <div className="ar-field-head">
+                  <span>Vyhledávané výrazy</span>
+                  <button className="btn ghost small" onClick={analyse} disabled={!!working}>
+                    {working === 'terms' ? <span className="spinner-inline" /> : <Icon name="search" size={12} />}
+                    {terms ? 'Najít znovu' : 'Najít'}
+                  </button>
+                </div>
+                <textarea rows={terms ? 5 : 2} value={terms} onChange={e => setTerms(e.target.value)}
+                  placeholder="Zatím nic — tlačítko Najít nechá AI navrhnout, co lidé k tématu hledají." />
+                <small className="ig-muted">Hlavní výraz patří do názvu a úvodu, otázky do FAQ. Dá se přepsat — AI se drží toho, co je tady.</small>
+              </div>
             </section>
 
-            <section>
-              <div className="ar-sec-head">
-                <h3>Produkty</h3>
-                <button className="btn ghost" onClick={() => setPicker(true)}>
-                  <Icon name="plus" size={13} /> Vybrat z feedu
-                </button>
+            <section className="ar-step">
+              <div className="ar-step-head">
+                <span className="ar-step-n">2</span>
+                <div>
+                  <h3>Produkty</h3>
+                  <p>Na co má článek čtenáře dovést. Adresa se v každém jazyce vezme z produktové databáze.</p>
+                </div>
+                <div className="ar-sec-head">
+                  <button className="btn ghost" onClick={() => setPicker(true)}>
+                    <Icon name="plus" size={13} /> Vybrat z feedu
+                  </button>
+                </div>
               </div>
-              <p className="ig-muted">
-                Vybrané produkty se do článku vloží jako odkaz — v každém jazyce ten
-                správný, protože adresa se bere z produktové databáze.
-              </p>
-              {products.length === 0 && <div className="ig-muted">Zatím žádné produkty.</div>}
+              {products.length === 0 && <div className="ar-empty-line">Zatím žádné produkty.</div>}
               <div className="ar-prods">
                 {products.map(p => (
                   <div key={p.code} className="ar-prod">
@@ -348,52 +426,116 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
                 ))}
               </div>
               {products.length > 0 && (
-                <div className="ar-prod-opts">
-                  <label className="pt-check">
+                <div className="ar-media-opts ar-prod-opts">
+                  <label className="ar-switch inline">
                     <input type="checkbox" checked={brief.includeProductImages}
                       onChange={e => patchBrief({ includeProductImages: e.target.checked })} />
-                    <span>Vložit i fotky produktů</span>
+                    <span><b>Vložit i fotky produktů</b></span>
                   </label>
-                  <label>
-                    <span>Velikost</span>
-                    <select value={brief.productSize}
-                      onChange={e => patchBrief({ productSize: e.target.value as any })}>
-                      <option value="small">Malá</option>
-                      <option value="medium">Střední</option>
-                      <option value="large">Velká</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>Rozložení</span>
-                    <select value={brief.productLayout}
-                      onChange={e => patchBrief({ productLayout: e.target.value as any })}>
-                      <option value="block">Na střed</option>
-                      <option value="left">Obtékání vlevo</option>
-                      <option value="right">Obtékání vpravo</option>
-                    </select>
-                  </label>
+                  {brief.includeProductImages && (
+                    <>
+                      <div className="ar-opt">
+                        <span>Velikost</span>
+                        <Seg small value={brief.productSize} onChange={v => patchBrief({ productSize: v })} label="Velikost fotek produktů"
+                          options={[{ id: 'small', label: 'Malá' }, { id: 'medium', label: 'Střední' }, { id: 'large', label: 'Velká' }]} />
+                      </div>
+                      <div className="ar-opt">
+                        <span>Umístění</span>
+                        <Seg small value={brief.productLayout} onChange={v => patchBrief({ productLayout: v })} label="Umístění fotek produktů"
+                          options={[{ id: 'block', label: 'Na střed' }, { id: 'left', label: 'Vlevo' }, { id: 'right', label: 'Vpravo' }]} />
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </section>
 
-            <section>
-              <div className="ar-sec-head">
-                <h3>Obrázky</h3>
-                <button className="btn ghost" onClick={() => uploadMedia('image')} disabled={!!upload}>
-                  {upload ? <><span className="spinner-inline" /> {upload}</>
-                    : <><Icon name="upload" size={13} /> Nahrát z počítače</>}
-                </button>
-                <button className="btn ghost" onClick={() => patchBrief({
-                  images: [...brief.images, { url: '', description: '', size: 'auto', layout: 'block' }]
-                })}>
-                  <Icon name="plus" size={13} /> Adresa ručně
-                </button>
+            <section className="ar-step">
+              <div className="ar-step-head">
+                <span className="ar-step-n">3</span>
+                <div>
+                  <h3>Odkazy v článku</h3>
+                  <p>Kategorie e-shopu a související články. Adresy ve všech jazycích doplní aplikace sama.</p>
+                </div>
+                <div className="ar-sec-head">
+                  <button className="btn ghost" onClick={() => setCatPicker(true)}>
+                    <Icon name="layers" size={13} /> Kategorie
+                  </button>
+                  <button className="btn ghost" onClick={() => setArtPicker(true)}>
+                    <Icon name="fileText" size={13} /> Článek
+                  </button>
+                  <button className="btn ghost" onClick={() => patchBrief({ links: [...brief.links, { name: '', urls: {} }] })}>
+                    <Icon name="link" size={13} /> Vlastní
+                  </button>
+                </div>
               </div>
-              <p className="ig-muted">
-                Fotka z počítače se převede do WebP, nahraje do souborů na e-shopu a její
-                adresa se sem doplní sama. Adresa už nahraného obrázku jde vložit i ručně.
-                První označený jako listingový se do těla článku nedá — je to náhled v seznamu.
-              </p>
+              {brief.links.length === 0 && (
+                <div className="ar-empty-line">
+                  Zatím žádné. Odkaz na kategorii pomáhá čtenáři vybrat a vyhledávači pochopit, kam článek patří.
+                </div>
+              )}
+              {brief.links.map((link, index) => (
+                <div key={index} className="ar-blink">
+                  <div className="ar-blink-head">
+                    <span className={`ar-blink-kind ${link.category ? 'cat' : link.article ? 'art' : ''}`}>
+                      {link.category ? 'Kategorie' : link.article ? 'Článek' : 'Odkaz'}
+                    </span>
+                    <input value={link.name} placeholder="O čem stránka je (podle toho AI napíše text odkazu)"
+                      onChange={e => setLink(index, { ...link, name: e.target.value })} />
+                    {link.category && <span className="ig-muted ar-blink-code">{link.category}</span>}
+                    <button className="icon-btn" data-tip="Dohledat adresy na ostatních trzích"
+                      disabled={linkBusy === index} onClick={() => void fillLinks(index, true)}>
+                      {linkBusy === index ? <span className="spinner-inline" /> : <Icon name="globe" size={14} />}
+                    </button>
+                    <button className="icon-btn" data-tip="Odebrat odkaz"
+                      onClick={() => patchBrief({ links: brief.links.filter((_, i) => i !== index) })}>
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </div>
+                  <div className="ar-blink-urls">
+                    {langs.map(lang => {
+                      const guessed = linkVia[`${index}:${lang.code}`];
+                      const value = link.urls[lang.code] ?? '';
+                      return (
+                        <label key={lang.code} className={`${guessed === 'domain' ? 'guess' : ''} ${value ? '' : 'empty'}`}
+                          title={guessed === 'domain'
+                            ? 'Tuhle adresu aplikace nezná — jen vyměnila doménu. Ověř ji.'
+                            : guessed === 'page' ? 'Přečteno z přepínače jazyků na té stránce'
+                              : guessed ? 'Dohledáno v mapě adres' : ''}>
+                          <span>{lang.code.toUpperCase()}</span>
+                          <input value={value} placeholder={lang.code === article.sourceLang ? 'https://…' : 'doplní se samo'}
+                            onBlur={() => { if (lang.code === article.sourceLang) void fillLinks(index); }}
+                            onChange={e => setLink(index, { ...link, urls: { ...link.urls, [lang.code]: e.target.value.trim() } })} />
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </section>
+
+            <section className="ar-step">
+              <div className="ar-step-head">
+                <span className="ar-step-n">4</span>
+                <div>
+                  <h3>Obrázky</h3>
+                  <p>
+                    Fotka z počítače se převede do WebP a nahraje na e-shop. První obrázek je náhled článku v seznamu
+                    (do textu se nedává) — hvězdičkou vybereš jiný.
+                  </p>
+                </div>
+                <div className="ar-sec-head">
+                  <button className="btn ghost" onClick={() => uploadMedia('image')} disabled={!!upload}>
+                    {upload ? <><span className="spinner-inline" /> {upload}</>
+                      : <><Icon name="upload" size={13} /> Nahrát z počítače</>}
+                  </button>
+                  <button className="btn ghost" onClick={() => patchBrief({
+                    images: [...brief.images, { url: '', description: '', caption: '', captionMode: 'exact', size: 'auto', layout: 'block' }]
+                  })}>
+                    <Icon name="link" size={13} /> Adresa
+                  </button>
+                </div>
+              </div>
               {unresolved.length > 0 && (
                 <div className="md-warn">
                   <p>
@@ -408,56 +550,14 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
                   ))}
                 </div>
               )}
+              {brief.images.length === 0 && <div className="ar-empty-line">Zatím žádné obrázky.</div>}
               {brief.images.map((img, index) => (
-                <div key={index} className="ar-img">
-                  {img.url ? <img src={img.url} alt="" /> : <span className="ar-prod-noimg"><Icon name="image" size={14} /></span>}
-                  <div className="ar-img-fields">
-                    <input value={img.url} placeholder="https://…cdn-upgates.com/…"
-                      onChange={e => {
-                        const next = [...brief.images];
-                        next[index] = { ...img, url: e.target.value.trim() };
-                        patchBrief({ images: next });
-                      }} />
-                    <input value={img.description} placeholder="Co na obrázku je (popisek a alt)"
-                      onChange={e => {
-                        const next = [...brief.images];
-                        next[index] = { ...img, description: e.target.value };
-                        patchBrief({ images: next });
-                      }} />
-                    <div className="ar-img-opts">
-                      <select value={img.size} onChange={e => {
-                        const next = [...brief.images];
-                        next[index] = { ...img, size: e.target.value as any };
-                        patchBrief({ images: next });
-                      }}>
-                        <option value="auto">Podle kontextu</option>
-                        <option value="small">Malý</option>
-                        <option value="medium">Střední</option>
-                        <option value="full">Celá šířka</option>
-                      </select>
-                      <select value={img.layout} onChange={e => {
-                        const next = [...brief.images];
-                        next[index] = { ...img, layout: e.target.value as any };
-                        patchBrief({ images: next });
-                      }}>
-                        <option value="block">Na střed</option>
-                        <option value="left">Vlevo</option>
-                        <option value="right">Vpravo</option>
-                      </select>
-                      <label className="pt-check">
-                        <input type="radio" name="listing" checked={!!img.isListing}
-                          onChange={() => patchBrief({
-                            images: brief.images.map((it, i) => ({ ...it, isListing: i === index }))
-                          })} />
-                        <span>Listingový</span>
-                      </label>
-                      <button className="icon-btn"
-                        onClick={() => patchBrief({ images: brief.images.filter((_, i) => i !== index) })}>
-                        <Icon name="trash" size={14} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <ImageCard key={index} img={img} listing={index === listingIndex}
+                  onChange={next => setImage(index, next)}
+                  onListing={() => patchBrief({
+                    images: brief.images.map((it, i) => ({ ...it, isListing: i === index }))
+                  })}
+                  onRemove={() => patchBrief({ images: brief.images.filter((_, i) => i !== index) })} />
               ))}
             </section>
 
@@ -467,131 +567,39 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
               * v aplikaci, ne v promptu: u videa na přesném zápisu záleží
               * a model by ho pokaždé napsal trochu jinak.
               */}
-            <section>
-              <div className="ar-sec-head">
-                <h3>Videa</h3>
-                <button className="btn ghost" onClick={() => uploadMedia('video')} disabled={!!upload}>
-                  {upload ? <><span className="spinner-inline" /> {upload}</>
-                    : <><Icon name="upload" size={13} /> Nahrát z počítače</>}
-                </button>
-                <button className="btn ghost" onClick={() => patchBrief({
-                  videos: [...(brief.videos ?? []), { url: '', description: '', size: 'medium', layout: 'block' }]
-                })}>
-                  <Icon name="plus" size={13} /> Adresa ručně
-                </button>
-              </div>
-              <p className="ig-muted">
-                Odkaz na YouTube se vloží jako okno s videem (přes youtube-nocookie, aby
-                nepadaly sledovací cookies dřív, než video někdo pustí). Adresa souboru
-                webm nebo mp4 se vloží jako přehrávač.
-              </p>
-              {(brief.videos ?? []).map((vid, index) => {
-                const yt = /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/)/.test(vid.url);
-                return (
-                  <div key={index} className="ar-img">
-                    <span className="ar-prod-noimg"><Icon name="image" size={14} /></span>
-                    <div className="ar-img-fields">
-                      <input value={vid.url} placeholder="https://youtu.be/… nebo https://…cdn-upgates.com/video.webm"
-                        onChange={e => {
-                          const next = [...(brief.videos ?? [])];
-                          next[index] = { ...vid, url: e.target.value.trim() };
-                          patchBrief({ videos: next });
-                        }} />
-                      <input value={vid.description} placeholder="Popisek pod videem (nepovinné)"
-                        onChange={e => {
-                          const next = [...(brief.videos ?? [])];
-                          next[index] = { ...vid, description: e.target.value };
-                          patchBrief({ videos: next });
-                        }} />
-                      <div className="ar-img-opts">
-                        <select value={vid.size} onChange={e => {
-                          const next = [...(brief.videos ?? [])];
-                          next[index] = { ...vid, size: e.target.value as any };
-                          patchBrief({ videos: next });
-                        }}>
-                          <option value="small">Malé</option>
-                          <option value="medium">Střední</option>
-                          <option value="large">Celá šířka</option>
-                        </select>
-                        <select value={vid.layout} onChange={e => {
-                          const next = [...(brief.videos ?? [])];
-                          next[index] = { ...vid, layout: e.target.value as any };
-                          patchBrief({ videos: next });
-                        }}>
-                          <option value="block">Na střed</option>
-                          <option value="left">Vlevo</option>
-                          <option value="right">Vpravo</option>
-                        </select>
-                        <span className="ig-muted">
-                          {vid.url ? (yt ? 'YouTube — vloží se okno s videem' : 'Soubor — vloží se přehrávač') : ''}
-                        </span>
-                        <button className="icon-btn"
-                          onClick={() => patchBrief({
-                            videos: (brief.videos ?? []).filter((_, i) => i !== index)
-                          })}>
-                          <Icon name="trash" size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </section>
-
-            <section>
-              <div className="ar-sec-head">
-                <h3>Interní odkazy</h3>
-                <button className="btn ghost" onClick={() => patchBrief({
-                  links: [...brief.links, { name: '', urls: {} }]
-                })}>
-                  <Icon name="plus" size={13} /> Přidat
-                </button>
-              </div>
-              <p className="ig-muted">
-                Kategorie nebo jiné stránky, na které má článek odkazovat. Stačí zadat
-                českou adresu — slovenskou a anglickou aplikace dohledá v mapě adres sama,
-                jakmile ji dopíšeš.
-              </p>
-              {brief.links.map((link, index) => (
-                <div key={index} className="ar-link-row">
-                  <input value={link.name} placeholder="Popis odkazu"
-                    onChange={e => {
-                      const next = [...brief.links];
-                      next[index] = { ...link, name: e.target.value };
-                      patchBrief({ links: next });
-                    }} />
-                  {langs.map(lang => {
-                    const guessed = linkVia[`${index}:${lang.code}`];
-                    return (
-                      <input
-                        key={lang.code}
-                        className={guessed === 'domain' ? 'ar-link-guess' : ''}
-                        value={link.urls[lang.code] ?? ''}
-                        placeholder={`${lang.code.toUpperCase()} adresa`}
-                        title={guessed === 'domain'
-                          ? 'Tuhle adresu aplikace nezná — jen vyměnila doménu. Ověř ji.'
-                          : guessed === 'page' ? 'Přečteno z přepínače jazyků na té stránce'
-                            : guessed ? 'Dohledáno v mapě adres' : ''}
-                        onBlur={() => { if (lang.code === article.sourceLang) void fillLinks(index); }}
-                        onChange={e => {
-                          const next = [...brief.links];
-                          next[index] = { ...link, urls: { ...link.urls, [lang.code]: e.target.value.trim() } };
-                          patchBrief({ links: next });
-                        }} />
-                    );
-                  })}
-                  <button className="icon-btn" data-tip="Dohledat adresy na ostatních trzích"
-                    disabled={linkBusy === index}
-                    onClick={() => void fillLinks(index, true)}>
-                    {linkBusy === index
-                      ? <span className="spinner-inline" />
-                      : <Icon name="globe" size={14} />}
-                  </button>
-                  <button className="icon-btn"
-                    onClick={() => patchBrief({ links: brief.links.filter((_, i) => i !== index) })}>
-                    <Icon name="trash" size={14} />
-                  </button>
+            <section className="ar-step">
+              <div className="ar-step-head">
+                <span className="ar-step-n">5</span>
+                <div>
+                  <h3>Videa</h3>
+                  <p>Vlastní video z počítače, nebo video z YouTube — stačí zkopírovat jeho adresu.</p>
                 </div>
+              </div>
+              <div className="ar-video-add ar-sec-head">
+                <button className="ar-video-src" onClick={() => uploadMedia('video')} disabled={!!upload}>
+                  <Icon name="upload" size={18} />
+                  <span>
+                    <b>{upload ? upload : 'Nahrát z počítače'}</b>
+                    <small>MP4 nebo MOV — převede se a nahraje na e-shop</small>
+                  </span>
+                </button>
+                <button className="ar-video-src" onClick={() => {
+                  setFocusVideo((brief.videos ?? []).length);
+                  patchBrief({
+                    videos: [...(brief.videos ?? []), { url: '', description: '', caption: '', captionMode: 'exact', play: 'click', size: 'medium', layout: 'block' }]
+                  });
+                }}>
+                  <Icon name="play" size={18} />
+                  <span>
+                    <b>Vložit z YouTube</b>
+                    <small>Zkopíruj adresu videa (youtu.be/… nebo youtube.com/watch?v=…)</small>
+                  </span>
+                </button>
+              </div>
+              {(brief.videos ?? []).map((vid, index) => (
+                <VideoCard key={index} vid={vid} autoFocus={focusVideo === index}
+                  onChange={next => setVideo(index, next)}
+                  onRemove={() => patchBrief({ videos: (brief.videos ?? []).filter((_, i) => i !== index) })} />
               ))}
             </section>
           </div>
@@ -653,21 +661,7 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
               </p>
             </section>
 
-            <section className="ar-card">
-              <div className="ar-sec-head">
-                <h3>Vyhledávané výrazy</h3>
-                <button className="btn ghost" onClick={analyse} disabled={!!working}>
-                  {working === 'terms' ? <span className="spinner-inline" /> : <Icon name="search" size={13} />}
-                  Najít
-                </button>
-              </div>
-              <p className="ig-muted">
-                Hlavní výraz patří do názvu a prvního odstavce, otázky do FAQ na konci.
-                Dá se přepsat — model se drží toho, co je tady.
-              </p>
-              <textarea rows={terms ? 9 : 3} value={terms} onChange={e => setTerms(e.target.value)}
-                placeholder="Zatím nic — tlačítko Najít nechá model navrhnout výrazy k tématu." />
-            </section>
+            <KnowledgeCard value={knowledge} onChange={v => patchBrief({ knowledge: v })} onManage={onManageKnowledge} />
 
             <section className="ar-card">
               <div className="ar-sec-head">
@@ -721,6 +715,14 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
           onClose={() => setPicker(false)}
           onChange={codes => patchBrief({ products: codes })}
         />
+      )}
+      {catPicker && (
+        <CategoryPicker langs={langs} have={brief.links.map(l => l.category ?? '').filter(Boolean)}
+          onAdd={addCategories} onClose={() => setCatPicker(false)} />
+      )}
+      {artPicker && (
+        <ArticleLinkPicker exclude={article.id} have={brief.links.map(l => l.article ?? 0).filter(Boolean)}
+          langs={langs} onAdd={addArticles} onClose={() => setArtPicker(false)} />
       )}
     </>
   );
@@ -914,6 +916,10 @@ export function ArticleTextPanel({ article, langs, busy, onChanged }: {
       if (!result) return;
       toast(`Uloženo do XML (${result.versions} jazykových verzí)`);
       if (result.opened) toast(result.opened.note, result.opened.filled ? 'info' : 'error');
+      // Kategorie bez kódu (hlavní stránka) — e-shop ji sám vyváží jen s názvem
+      if (result.bezKodu?.length) {
+        toast(`Zařazení: ${result.bezKodu.join(', ')} jde bez kódu, stejně jako ho vyváží e-shop. Po importu zkontroluj, že je článek i tam.`);
+      }
     } catch (e: any) {
       toast(e.message, 'error');
     } finally {

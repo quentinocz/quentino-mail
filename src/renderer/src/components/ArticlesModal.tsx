@@ -9,6 +9,7 @@ import Icon from './Icon';
 import HelpButton from './HelpPanel';
 import ArticleSettingsPanel from './ArticleSettings';
 import { ArticleBriefPanel, ArticleTextPanel, ArticleLinksPanel } from './ArticleEditor';
+import ArticleKnowledgePanel from './ArticleKnowledgePanel';
 import { inToolWindow } from '../toolwindows';
 
 /**
@@ -44,7 +45,7 @@ export default function ArticlesModal({ onClose }: { onClose: () => void }) {
   const okno = inToolWindow();
   const toast = useToast();
   const [overview, setOverview] = useState<ArticleOverview | null>(null);
-  const [tab, setTab] = useState<'work' | 'check' | 'map' | 'settings'>('work');
+  const [tab, setTab] = useState<'work' | 'knowledge' | 'check' | 'map' | 'settings'>('work');
   const [rows, setRows] = useState<ArticleListRow[]>([]);
   const [search, setSearch] = useState('');
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -140,6 +141,10 @@ export default function ArticlesModal({ onClose }: { onClose: () => void }) {
       // Import v administraci se otevře sám a soubor se do něj vloží;
       // spuštění importu zůstává na člověku, přepisuje články na webu
       if (result.opened) toast(result.opened.note, result.opened.filled ? 'info' : 'error');
+      // Kategorie bez kódu (hlavní stránka) — e-shop ji sám vyváží jen s názvem
+      if (result.bezKodu?.length) {
+        toast(`Zařazení: ${result.bezKodu.join(', ')} jde bez kódu, stejně jako ho vyváží e-shop. Po importu zkontroluj, že je článek i tam.`);
+      }
     } catch (e: any) {
       toast(e.message, 'error');
     }
@@ -193,6 +198,7 @@ export default function ArticlesModal({ onClose }: { onClose: () => void }) {
           <span style={{ flex: 1 }} />
           <div className="ig-seg pt-tabs">
             <button className={tab === 'work' ? 'active' : ''} onClick={() => setTab('work')}>Články</button>
+            <button className={tab === 'knowledge' ? 'active' : ''} onClick={() => setTab('knowledge')}>Znalosti</button>
             <button className={tab === 'check' ? 'active' : ''} onClick={() => setTab('check')}>Odkazy</button>
             <button className={tab === 'map' ? 'active' : ''} onClick={() => setTab('map')}>Mapa adres</button>
             <button className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}>Nastavení</button>
@@ -250,6 +256,8 @@ export default function ArticlesModal({ onClose }: { onClose: () => void }) {
 
         {tab === 'settings' ? (
           <ArticleSettingsPanel overview={overview} onSaved={loadOverview} />
+        ) : tab === 'knowledge' ? (
+          <ArticleKnowledgePanel langs={langs.map(l => ({ code: l.code, label: l.label }))} />
         ) : tab === 'check' ? (
           <LinkCheckPanel langs={langs.map(l => ({ code: l.code, label: l.label }))} />
         ) : tab === 'map' ? (
@@ -320,6 +328,7 @@ export default function ArticlesModal({ onClose }: { onClose: () => void }) {
                       busy={!!progress?.running}
                       onChanged={() => { loadArticle(article.id); loadList(); }}
                       onGenerated={() => setPane('text')}
+                      onManageKnowledge={() => setTab('knowledge')}
                     />
                   )}
                   {pane === 'text' && (

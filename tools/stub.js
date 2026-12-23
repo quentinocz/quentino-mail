@@ -2463,6 +2463,44 @@
       ]
     },
     'articles:filesFolder': '1019',
+    // Strom kategorií s adresami v jazycích článků
+    'articles:categories': {
+      at: '2026-12-22T09:00:00Z', pozor: '',
+      items: [
+        { code: 'K00010', id: '10', depth: 0, path: 'Pro pány', name: 'Pro pány', type: 'site', holdsProducts: false, urls: {} },
+        { code: 'K00028', id: '28', depth: 1, path: 'Pro pány / Kravaty', name: 'Kravaty', type: 'siteWithProducts', holdsProducts: true,
+          urls: { cz: 'https://www.quentino.cz/kravaty', sk: 'https://www.quentino.sk/kravaty', en: 'https://www.wearquentino.com/neckties' } },
+        { code: 'K00024', id: '24', depth: 1, path: 'Pro pány / Kšandy', name: 'Kšandy', type: 'siteWithProducts', holdsProducts: true,
+          urls: { cz: 'https://www.quentino.cz/ksandy', sk: 'https://www.quentino.sk/traky' } },
+        { code: 'K00040', id: '40', depth: 0, path: 'Pro děti', name: 'Pro děti', type: 'siteWithProducts', holdsProducts: true,
+          urls: { cz: 'https://www.quentino.cz/pro-deti', sk: 'https://www.quentino.sk/pre-deti', en: 'https://www.wearquentino.com/kids' } }
+      ]
+    },
+    'articles:linkTargets': [
+      { id: 2, title: 'Jak vybrat motýlka na svatbu podle barvy obleku',
+        urls: { cz: 'https://www.quentino.cz/a/jak-vybrat-motylka', sk: 'https://www.quentino.sk/a/ako-vybrat-motylika' } },
+      { id: 4, title: 'Kšandy nebo pásek?', urls: { cz: 'https://www.quentino.cz/a/ksandy-nebo-pasek' } }
+    ],
+    'articles:knowledge': [
+      { id: 1, kind: 'soubor', title: 'Příručka společenského oblékání', fileName: 'prirucka-etiketa.pdf', articleId: null,
+        enabled: true, chars: 48200, preview: 'Společenský oděv se řídí příležitostí a denní dobou. Smoking patří k večerním akcím…',
+        createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z' },
+      { id: 2, kind: 'text', title: 'Barvy kravat k oblekům', fileName: '', articleId: null, enabled: true, chars: 3400,
+        preview: '## Námořnická modř\nK tmavě modrému obleku sedí bordó, starorůžová, šalvějová…',
+        createdAt: '2026-12-21T10:00:00Z', updatedAt: '2026-12-21T10:00:00Z' },
+      { id: 3, kind: 'clanek', title: 'Jak vybrat motýlka na svatbu podle barvy obleku', fileName: '', articleId: 2,
+        enabled: false, chars: 8900, preview: 'Motýlek je na svatbě vidět víc než kravata…',
+        createdAt: '2026-12-22T10:00:00Z', updatedAt: '2026-12-22T10:00:00Z' }
+    ],
+    'articles:knowledgeText': '## Námořnická modř\nK tmavě modrému obleku sedí bordó, starorůžová, šalvějová.',
+    'articles:knowledgePick': { added: [], pdf: [], errors: [] },
+    'articles:knowledgeAdd': { id: 9, kind: 'text', title: 'Nový', fileName: '', articleId: null, enabled: true, chars: 10,
+      preview: 'Nový text', createdAt: '2026-12-23T10:00:00Z', updatedAt: '2026-12-23T10:00:00Z' },
+    'articles:knowledgeArticle': { id: 10, kind: 'clanek', title: 'Kšandy nebo pásek?', fileName: '', articleId: 4, enabled: true,
+      chars: 5000, preview: '…', createdAt: '2026-12-23T10:00:00Z', updatedAt: '2026-12-23T10:00:00Z' },
+    'articles:knowledgeUpdate': { id: 1, kind: 'soubor', title: 'Příručka', fileName: 'p.pdf', articleId: null, enabled: false,
+      chars: 1, preview: '', createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z' },
+    'articles:knowledgeRemove': true,
     'articles:overview': {
       settings: {
         sourceLang: 'cz',
@@ -2504,9 +2542,15 @@
         products: ['PKT23'], productImages: {}, includeProductImages: true,
         productLayout: 'block', productSize: 'medium',
         images: [{ url: 'https://quentino.s19.cdn-upgates.com/q/priklad.jpg',
-          description: 'Tobias s vysvědčením', size: 'auto', layout: 'block', isListing: true }],
-        links: [{ name: 'Dětské kravaty', urls: { cz: 'https://www.quentino.cz/detske-kravaty/' } }],
-        titleFixed: false, title: 'Co obléct dětem na vysvědčení'
+          description: 'Tobias s vysvědčením', size: 'auto', layout: 'block', isListing: true },
+          { url: 'https://quentino.s19.cdn-upgates.com/q/detail.jpg', description: 'Detail uzlu dětské kravaty',
+            caption: 'Šalvějová kravata sedí i k tmavému saku', captionMode: 'exact', size: 'medium', layout: 'right' }],
+        videos: [{ url: 'https://youtu.be/dQw4w9WgXcQ', description: 'Jak uvázat dětskou kravatu',
+          caption: 'Uzel zvládne i prvňák', captionMode: 'free', play: 'loop', size: 'medium', layout: 'block' }],
+        links: [{ name: 'Dětské kravaty', urls: { cz: 'https://www.quentino.cz/detske-kravaty/' }, category: 'K00028' }],
+        titleFixed: false, title: 'Co obléct dětem na vysvědčení',
+        experience: 'Na vysvědčení si rodiče nejčastěji berou kravatu ve stejné barvě jako tatínek.',
+        knowledge: { use: true, ids: null }
       },
       terms: 'HLAVNÍ: co obléct dětem na vysvědčení\nVEDLEJŠÍ: dětská kravata, slavnostní oblečení pro chlapce…',
       origin: 'import', createdAt: '2026-07-07T16:54:38Z', updatedAt: '2026-08-20T10:00:00Z',

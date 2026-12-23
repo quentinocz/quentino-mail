@@ -33,6 +33,13 @@ export interface ShopCategory {
    * „O nás" — a v e-shopu by pak nebylo nikde.
    */
   holdsProducts: boolean;
+  /**
+   * Adresa stránky kategorie po jazycích (`<URL>` v `<DESCRIPTION>`), jak
+   * ji dává export — plná, nebo jen cesta. Starší uložený strom ji nemá.
+   */
+  urls?: Record<string, string>;
+  /** Vlastní koncovka adresy po jazycích (`<SEO_URL>`) — záloha, když `<URL>` chybí */
+  seoUrls?: Record<string, string>;
 }
 
 export interface CategoryTree {
@@ -78,6 +85,8 @@ export function parseCategories(xml: string): ShopCategory[] {
     const id = tag(block, 'CATEGORY_ID');
     if (!id) continue;
     const names: Record<string, string> = {};
+    const urls: Record<string, string> = {};
+    const seoUrls: Record<string, string> = {};
     const wrap = block.match(/<DESCRIPTIONS>([\s\S]*?)<\/DESCRIPTIONS>/);
     if (wrap) {
       const re = /<DESCRIPTION language="([^"]+)"[^>]*>([\s\S]*?)<\/DESCRIPTION>/g;
@@ -85,6 +94,17 @@ export function parseCategories(xml: string): ShopCategory[] {
       while ((m = re.exec(wrap[1]))) {
         const name = tag(m[2], 'NAME');
         if (name) names[m[1]] = name;
+        const url = tag(m[2], 'URL');
+        if (url) urls[m[1]] = url;
+      }
+    }
+    const seo = block.match(/<SEO_OPTIMALIZATION>([\s\S]*?)<\/SEO_OPTIMALIZATION>/);
+    if (seo) {
+      const re = /<SEO language="([^"]+)"[^>]*>([\s\S]*?)<\/SEO>/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(seo[1]))) {
+        const url = tag(m[2], 'SEO_URL');
+        if (url) seoUrls[m[1]] = url;
       }
     }
     const type = tag(block, 'TYPE');
@@ -94,7 +114,9 @@ export function parseCategories(xml: string): ShopCategory[] {
       active: tag(block, 'ACTIVE_YN') !== '0',
       type,
       names,
-      holdsProducts: holdsProducts(type)
+      holdsProducts: holdsProducts(type),
+      urls,
+      seoUrls
     });
   }
   return out;

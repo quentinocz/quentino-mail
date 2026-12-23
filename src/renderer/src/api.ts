@@ -16,7 +16,7 @@ import type {
   PtransAudit, PtransAuditSummary,
   ArticleOverview, ArticleSettings, ArticleListRow, ArticleDetail, ArticleBrief, ArticleProgress,
   ArticleCheckProgress, ArticleLinkCheck, ArticleSeo, ArticleUrlPair, ArticleProduct, ArticleStatsView, ArticleStatDetail,
-  ArticleUpload, ArticleFolder,
+  ArticleUpload, ArticleFolder, ArticleKnowledge, ArticleCategory,
   Review, ReviewsState, ReviewsConfig,
   NewProductState, NewProductDraft, NewProductSpecific, NewProductChange, NewProductGap,
   ParamDictionary, ParamLookup, NewProductParamProposal, EurRate,
@@ -385,6 +385,8 @@ export const api = {
         path: string; articles: number; versions: number;
         /** Import v administraci se otevře rovnou po exportu */
         opened: { filled: boolean; note: string } | null;
+        /** Kategorie, ke kterým se nenašel kód (import páruje podle kódu) */
+        bezKodu?: string[];
       } | null>('articles:export', input),
     check: (options: { articleIds?: number[]; langs?: string[]; images?: boolean;
       concurrency?: number; spacingMs?: number } = {}) =>
@@ -426,7 +428,26 @@ export const api = {
     learnFilesUrl: () => call<{ url: string; note: string }>('articles:learnFilesUrl'),
     /** Ruční doplnění adresy, kterou se nepodařilo přečíst; ověří se dotazem */
     noteFileUrl: (name: string, url: string) =>
-      call<{ ok: boolean; note: string }>('articles:noteFileUrl', name, url)
+      call<{ ok: boolean; note: string }>('articles:noteFileUrl', name, url),
+    /** Strom kategorií e-shopu s adresami v jazycích článků (pro odkazy z článku) */
+    categories: (refresh = false) =>
+      call<{ items: ArticleCategory[]; at: string; pozor: string }>('articles:categories', refresh),
+    /** Hotové články s adresou v každém jazyce — odkazy mezi články */
+    linkTargets: () => call<{ id: number; title: string; urls: Record<string, string> }[]>('articles:linkTargets'),
+    /** Znalosti pro články — příručky, vložené texty a hotové články */
+    knowledge: {
+      list: () => call<ArticleKnowledge[]>('articles:knowledge'),
+      text: (id: number) => call<string>('articles:knowledgeText', id),
+      /** Výběr souborů; PDF se vrátí jako data a přečte ho okno (pdf.js) */
+      pick: () => call<{ added: ArticleKnowledge[]; pdf: { name: string; data: string }[]; errors: string[] }>(
+        'articles:knowledgePick'),
+      add: (input: { title: string; content: string; kind?: 'soubor' | 'text'; fileName?: string }) =>
+        call<ArticleKnowledge>('articles:knowledgeAdd', input),
+      addArticle: (articleId: number) => call<ArticleKnowledge>('articles:knowledgeArticle', articleId),
+      update: (id: number, patch: { title?: string; enabled?: boolean; content?: string }) =>
+        call<ArticleKnowledge>('articles:knowledgeUpdate', id, patch),
+      remove: (id: number) => call<boolean>('articles:knowledgeRemove', id)
+    }
   },
   /**
    * Recenze zákazníků na e-shopu.

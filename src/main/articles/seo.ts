@@ -42,6 +42,11 @@ export interface SeoKontext {
   zmeneno?: string;
   klicovaSlova?: string[];
   vydavatel?: { nazev: string; logo?: string };
+  /**
+   * Autor článku (člověk). Vyhledávače i AI váží, kdo radí — článek pod
+   * jménem člověka z oboru má víc důvěry než „Organizace".
+   */
+  autor?: { jmeno: string; role?: string; url?: string };
   /** Odkazy na produkty v textu — název a adresa */
   produkty?: { nazev: string; url: string; obrazek?: string }[];
   /** Vložit obsah s odkazy na kapitoly */
@@ -357,7 +362,12 @@ export function jsonLd(html: string, k: SeoKontext, faq = faqClanku(html)): stri
     inLanguage: jazykZnacky(k.lang),
     wordCount: slova(html),
     keywords: (k.klicovaSlova ?? []).filter(Boolean).join(', '),
-    author: { '@id': org['@id'] },
+    author: k.autor?.jmeno
+      ? bezPrazdnych({
+        '@type': 'Person', name: k.autor.jmeno, jobTitle: k.autor.role || undefined,
+        url: k.autor.url || undefined, worksFor: { '@id': org['@id'] }
+      })
+      : { '@id': org['@id'] },
     publisher: { '@id': org['@id'] },
     isAccessibleForFree: true,
     mentions: zminky
@@ -469,8 +479,37 @@ export interface SeoVerze {
  * samo (kotvy, `alt`, strukturovaná data), opraví export; tady se ukáže to,
  * co musí rozhodnout člověk.
  */
+/**
+ * Fráze, podle kterých se pozná text z AI „na jedno brdo".
+ *
+ * Patrik (23. 12.): aby Google i AI článek hodnotily kladně, ne jako slop.
+ * Tyhle obraty nic neříkají a v článcích z modelů se opakují pořád dokola;
+ * čtenář i hodnotitel kvality je pozná na první pohled.
+ */
+export const VATA: Record<string, string[]> = {
+  cz: ['v dnešní době', 'v dnešní uspěchané době', 'v tomto článku se', 'v tomto článku vám', 'není žádným tajemstvím',
+    'hraje klíčovou roli', 'klíčovou roli', 'pojďme se podívat', 'ponořme se', 'závěrem lze říci', 'na závěr lze',
+    'v neposlední řadě', 'bezesporu', 'nezapomenutelný zážitek', 'dokonalý doplněk', 'ať už jde o', 'ať už se jedná o',
+    'je třeba zmínit', 'stojí za zmínku', 'nelze opomenout', 'svět módy', 'zkrátka a dobře'],
+  sk: ['v dnešnej dobe', 'v tomto článku sa', 'nie je žiadnym tajomstvom', 'zohráva kľúčovú úlohu', 'kľúčovú úlohu',
+    'poďme sa pozrieť', 'na záver možno povedať', 'v neposlednom rade', 'bezpochyby', 'dokonalý doplnok',
+    'či už ide o', 'stojí za zmienku'],
+  en: ["in today's world", 'in this article', "it's no secret", 'plays a crucial role', 'plays a key role',
+    "let's dive", 'delve into', 'in conclusion', 'last but not least', 'whether you', 'the perfect accessory',
+    'elevate your', 'game-changer', 'unforgettable experience', 'it is worth noting']
+};
+
+/** Které fráze z `VATA` v textu jsou (bez ohledu na velikost písmen). */
+export function vataVTextu(html: string, lang: string): string[] {
+  const t = text(html).toLowerCase().replace(/\s+/g, ' ');
+  const list = VATA[lang === 'cs' ? 'cz' : lang] ?? [];
+  // Delší fráze vyhrává — „v dnešní uspěchané době" nehlásit ještě jednou jako „v dnešní době"
+  const found = list.filter(f => t.includes(f));
+  return found.filter(f => !found.some(g => g !== f && g.includes(f)));
+}
+
 export function kontrola(v: SeoVerze, o: {
-  cilSlov?: number; hlavni?: string; domeny?: string[]; data?: boolean;
+  cilSlov?: number; hlavni?: string; domeny?: string[]; data?: boolean; lang?: string;
 } = {}): { skore: number; body: SeoBod[]; faq: FaqPolozka[] } {
   const body: SeoBod[] = [];
   const html = v.long ?? '';
@@ -547,6 +586,17 @@ export function kontrola(v: SeoVerze, o: {
     body.push({ uroven: 'tip', text: `Má ${n} slov, zadání bylo ${o.cilSlov}.` });
   }
   if (n < 300) body.push({ uroven: 'pozor', text: `Jen ${n} slov — na téma, které má vyhledávač ukázat, je to málo.` });
+
+  // Výplňové fráze typické pro texty z AI
+  const vata = vataVTextu(html, o.lang ?? 'cz');
+  if (vata.length) {
+    body.push({
+      uroven: vata.length > 2 ? 'pozor' : 'tip',
+      text: `Výplňové fráze, podle kterých se pozná text z AI: ${vata.map(f => `„${f}"`).join(', ')}. Přepiš je konkrétně, nebo je škrtni.`
+    });
+  } else if (n >= 300) {
+    body.push({ uroven: 'ok', text: 'Bez typických výplňových frází z AI.' });
+  }
 
   // Strukturovaná data
   if (o.data !== false) body.push({ uroven: 'ok', text: 'Strukturovaná data (článek, FAQ, drobečková navigace) doplní export.' });

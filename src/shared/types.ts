@@ -2320,6 +2320,12 @@ export interface ArticleSettings {
   toc: boolean;
   publisherName: string;
   publisherLogo: string;
+  /** Autor článků (člověk) — do strukturovaných dat; prázdné = vydavatel */
+  authorName?: string;
+  /** Kdo autor je („majitel Quentino, šije motýlky od 2015") — i pro AI */
+  authorRole?: string;
+  /** Stránka o autorovi na e-shopu (nepovinné) */
+  authorUrl?: string;
 }
 
 /** Složka ve správci souborů e-shopu — kam se nahrávají přílohy článků. */
@@ -2344,14 +2350,29 @@ export interface ArticleUpload {
   note: string;
 }
 
+/**
+ * Popisek pod obrázkem nebo videem.
+ *
+ * `exact` = text se použije doslova a do dalších jazyků se jen přeloží;
+ * `free` = AI ho smí upravit, aby navazoval na článek (smysl drží).
+ */
+export type ArticleCaptionMode = 'exact' | 'free';
+
+/** Video v článku: spustí ho čtenář, nebo hraje samo dokola bez zvuku. */
+export type ArticleVideoPlay = 'click' | 'loop';
+
 export interface ArticleBrief {
   products: string[];
   productImages: Record<string, string>;
   includeProductImages: boolean;
   productLayout: 'block' | 'left' | 'right';
   productSize: 'small' | 'medium' | 'large';
-  images: { url: string; description: string; size: 'auto' | 'small' | 'medium' | 'full';
-    layout: 'block' | 'left' | 'right'; isListing?: boolean }[];
+  /**
+   * `description` říká, co na obrázku je (pro AI a alt), `caption` je text
+   * pod obrázkem. Prázdný popisek = AI ho napíše sama, nebo žádný.
+   */
+  images: { url: string; description: string; caption?: string; captionMode?: ArticleCaptionMode;
+    size: 'auto' | 'small' | 'medium' | 'full'; layout: 'block' | 'left' | 'right'; isListing?: boolean }[];
   /**
    * Videa — soubor z CDN (webm/mp4), nebo YouTube.
    *
@@ -2359,11 +2380,53 @@ export interface ArticleBrief {
    * špatným poměrem stran rozbije stránku na telefonu a `<video>` bez
    * `controls` se nedá pustit.
    */
-  videos: { url: string; description: string; layout: 'block' | 'left' | 'right';
-    size: 'small' | 'medium' | 'large' }[];
-  links: { name: string; urls: Record<string, string> }[];
+  videos: { url: string; description: string; caption?: string; captionMode?: ArticleCaptionMode;
+    play?: ArticleVideoPlay; layout: 'block' | 'left' | 'right'; size: 'small' | 'medium' | 'large' }[];
+  /** Odkazy v článku; `category` = kód kategorie, když odkaz přišel ze stromu kategorií */
+  links: { name: string; urls: Record<string, string>; category?: string; article?: number }[];
   titleFixed: boolean;
   title: string;
+  /**
+   * Znalosti pro články (příručky, hotové články). `ids` null = všechny
+   * zapnuté; jinak jen vybrané.
+   */
+  knowledge?: { use: boolean; ids: number[] | null };
+  /**
+   * Postřehy z vlastní praxe: co zákazníci nejčastěji řeší, co se osvědčilo,
+   * jaké chyby vídáme. Vyhledávače i AI hledají v článku zkušenost z první
+   * ruky — tohle je jediné místo, kde ji model může dostat.
+   */
+  experience?: string;
+}
+
+/** Jeden zdroj znalostí pro psaní článků (bez celého textu). */
+export interface ArticleKnowledge {
+  id: number;
+  /** `soubor` nahraný z počítače, `text` vložený ručně, `clanek` hotový článek z aplikace */
+  kind: 'soubor' | 'text' | 'clanek';
+  title: string;
+  fileName: string;
+  /** U `clanek`: číslo článku v aplikaci; text se bere pokaždé čerstvý */
+  articleId: number | null;
+  enabled: boolean;
+  chars: number;
+  /** Začátek textu, ať je poznat, co v souboru je */
+  preview: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Kategorie e-shopu pro odkaz z článku — s adresou v každém jazyce článku. */
+export interface ArticleCategory {
+  code: string;
+  id: string;
+  depth: number;
+  path: string;
+  name: string;
+  type: string;
+  holdsProducts: boolean;
+  /** Plné adresy podle kódu jazyka článku (cz, sk, en…); chybějící jazyk tu není */
+  urls: Record<string, string>;
 }
 
 export type ArticleVersionState = 'empty' | 'generated' | 'manual' | 'translated' | 'imported';

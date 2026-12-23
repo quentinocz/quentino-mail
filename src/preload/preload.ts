@@ -92,7 +92,9 @@ const ALLOWED_INVOKE = [
   'articles:checkProgress', 'articles:stopCheck', 'articles:fix', 'articles:fixAll',
   'articles:linkUrls', 'articles:urlmap', 'articles:learnLinks', 'articles:saveUrlPair', 'articles:deleteUrlPair',
   'articles:uploadFiles', 'articles:filesUrl', 'articles:filesFolder',
-  'articles:learnFilesUrl', 'articles:noteFileUrl',
+  'articles:learnFilesUrl', 'articles:noteFileUrl', 'articles:categories', 'articles:linkTargets',
+  'articles:knowledge', 'articles:knowledgeText', 'articles:knowledgePick', 'articles:knowledgeAdd',
+  'articles:knowledgeArticle', 'articles:knowledgeUpdate', 'articles:knowledgeRemove',
   // Recenze zákazníků — správa a vystavení do Supabase (jen na počítači)
   'reviews:state', 'reviews:save', 'reviews:delete', 'reviews:move', 'reviews:publish',
   'reviews:pull', 'reviews:translate', 'reviews:path', 'reviews:nextSort', 'reviews:import',

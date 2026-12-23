@@ -17,6 +17,8 @@ import { checkLinks, lastCheck, applyFix, applyAllFixes, dismissLink, testUrl, c
 import { learnUrlMap, listUrlMap, rememberPair, deletePair, extractImages, extractLinks, decodeUrl,
   translateUrl, alternatesOf } from './urlmap';
 import { callerWindow } from '../caller';
+import { addKnowledgeFiles } from './knowledge';
+import { zarazeniProImport } from './zarazeni';
 
 /**
  * Články — vstupní bod pro zbytek aplikace.
@@ -64,6 +66,8 @@ export async function exportToFile(input: { ids?: number[]; langs?: string[]; on
 
   const blocks: string[] = [];
   let versions = 0;
+  // Zařazení (blog + hlavní stránka) s kódy dohledanými z e-shopu — jednou pro celý export
+  const zarazeni = zarazeniProImport(getArticleSettings().categories ?? []);
 
   for (const id of ids) {
     const article = getArticle(id);
@@ -103,7 +107,7 @@ export async function exportToFile(input: { ids?: number[]; langs?: string[]; on
     blocks.push(buildArticle(ready as ArticleVersionXml[], {
       articleId: article.articleId,
       images,
-      categories: getArticleSettings().categories,
+      categories: zarazeni.kategorie,
       createdAt: article.createdAt
     }));
     versions += usable.length;
@@ -133,7 +137,15 @@ export async function exportToFile(input: { ids?: number[]; langs?: string[]; on
       opened = { filled: false, note: `Import se nepodařilo otevřít: ${String(e?.message ?? e)}` };
     }
   }
-  return { path: res.filePath, articles: blocks.length, versions, opened };
+  return {
+    path: res.filePath, articles: blocks.length, versions, opened,
+    /*
+     * Kategorie bez kódu import nemusí spárovat (páruje podle kódu). Hlavní
+     * stránku e-shop sám vyváží jen s názvem — jde tedy stejně, a rozhraní
+     * řekne, ať se po importu zkontroluje.
+     */
+    bezKodu: zarazeni.bezKodu
+  };
 }
 
 /* ---------- import zpátky do e-shopu ---------- */
@@ -244,6 +256,9 @@ function seoKontext(article: ArticleDetail, v: ArticleLangRow, cover = obalka(ar
     zmeneno: v.updatedAt || article.updatedAt,
     klicovaSlova: [terms.hlavni, ...terms.vedlejsi].filter(Boolean).slice(0, 10),
     vydavatel: { nazev: s.publisherName || 'Quentino', logo: s.publisherLogo || undefined },
+    autor: s.authorName?.trim()
+      ? { jmeno: s.authorName.trim(), role: s.authorRole?.trim() || undefined, url: s.authorUrl?.trim() || undefined }
+      : undefined,
     produkty: produktyVTextu(article, v),
     obsah: !!s.toc
   };
@@ -277,7 +292,8 @@ export function seoNahled(id: number, lang: string, patch: Record<string, string
     cilSlov: article.wordCount,
     hlavni,
     domeny: s.languages.map(l => l.domain),
-    data: s.structuredData !== false
+    data: s.structuredData !== false,
+    lang
   });
   let data = '';
   if (s.structuredData !== false) {
@@ -427,6 +443,31 @@ export async function linkUrls(url: string, fromLang?: string, probe = true) {
   return out;
 }
 
+/**
+ * Hotové články jako cíle odkazů — adresa v každém jazyce, kde článek text má.
+ *
+ * Články, které na sebe odkazují (tematické shluky), vyhledávače čtou jako
+ * znak, že web téma opravdu pokrývá; čtenáři to dá další krok místo odchodu.
+ */
+export function articleLinkTargets(): { id: number; title: string; urls: Record<string, string> }[] {
+  const s = getArticleSettings();
+  const d = getDb();
+  const rows = d.prepare('SELECT id, source_lang FROM art_articles ORDER BY updated_at DESC').all() as any[];
+  const langs = d.prepare(
+    "SELECT article_id, lang, title, seo_url, slug FROM art_langs WHERE long != '' AND (seo_url != '' OR slug != '')"
+  ).all() as any[];
+  return rows.map(row => {
+    const mine = langs.filter(v => v.article_id === row.id);
+    const urls: Record<string, string> = {};
+    for (const v of mine) {
+      const domena = domainFor(v.lang, s);
+      if (domena) urls[v.lang] = `${domena}${s.articlePrefix}${v.seo_url || v.slug}`;
+    }
+    const title = mine.find(v => v.lang === row.source_lang)?.title || mine[0]?.title || '';
+    return { id: row.id as number, title, urls };
+  }).filter(one => one.title && Object.keys(one.urls).length);
+}
+
 export function saveUrlPair(fromLang: string, fromPath: string, toLang: string, toPath: string, kind: string) {
   rememberPair(fromLang, fromPath, toLang, toPath, kind as any, true);
   return listUrlMap();
@@ -436,6 +477,25 @@ export {
   uploadArticleFiles, learnFilesUrl, filesAdminUrl, filesUrlLearned, noteFileUrl,
   articleFilesFolder, saveArticleFilesFolder, articleFolders
 } from './files';
+export {
+  listKnowledge, knowledgeText, addKnowledgeText, addKnowledgeArticle, addKnowledgeFiles,
+  updateKnowledge, removeKnowledge, vyberZnalosti, KNOWLEDGE_EXTS
+} from './knowledge';
+export { articleCategories } from './kategorie';
+
+/**
+ * Výběr souborů se znalostmi (příručky). Co umí hlavní proces, uloží
+ * rovnou; PDF vrátí oknu jako data — přečte ho pdf.js a pošle text zpátky.
+ */
+export async function pickKnowledgeFiles() {
+  const win = callerWindow();
+  const res = await dialog.showOpenDialog(win!, {
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Příručky a texty', extensions: ['pdf', 'docx', 'txt', 'md', 'markdown', 'html', 'htm', 'rtf', 'csv'] }]
+  });
+  if (res.canceled || res.filePaths.length === 0) return { added: [], pdf: [], errors: [] };
+  return addKnowledgeFiles(res.filePaths);
+}
 export {
   getArticleSettings, saveArticleSettings, defaultArticlePrompt, articleLangs,
   listArticles, getArticle, saveArticle, deleteArticle, rawXml, articleSummary,

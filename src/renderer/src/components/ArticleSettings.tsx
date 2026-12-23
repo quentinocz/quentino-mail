@@ -180,8 +180,10 @@ export default function ArticleSettingsPanel({ overview, onSaved }: {
               <Icon name="plus" size={13} /> Přidat kategorii
             </button>
             <small>
-              Kód je nepovinný — Upgates ho u „Homepage" neposílá. Hlavní kategorie může být
-              jen jedna; u ostatních zůstane příznak prázdný, přesně jak to e-shop vyváží.
+              Výchozí je stejné jako u článků na e-shopu: hlavní „Články / Blog" (K00035) a k tomu
+              „Homepage", aby byl článek vidět i na hlavní stránce. Import páruje kategorie podle kódu;
+              u Homepage, kterou e-shop vyváží bez kódu, ho aplikace hledá v exportu kategorií
+              a v převzatých článcích. Hlavní kategorie může být jen jedna.
             </small>
           </div>
 
@@ -314,6 +316,30 @@ export default function ArticleSettingsPanel({ overview, onSaved }: {
                 onChange={e => patch({ publisherLogo: e.target.value.trim() })} />
             </label>
           </div>
+          {/*
+            Autor. Google i AI vyhledávače váží, kdo radí: článek pod jménem
+            člověka z oboru má víc důvěry než článek „od organizace".
+          */}
+          <div className="field-grid">
+            <label>
+              <span>Autor článků</span>
+              <input value={draft.authorName ?? ''} placeholder="Jméno a příjmení (prázdné = vydavatel)"
+                onChange={e => patch({ authorName: e.target.value })} />
+            </label>
+            <label>
+              <span>Kdo autor je</span>
+              <input value={draft.authorRole ?? ''} placeholder="Např. majitel Quentino, navrhuje motýlky od roku 2015"
+                onChange={e => patch({ authorRole: e.target.value })} />
+            </label>
+            <label>
+              <span>Stránka o autorovi (nepovinné)</span>
+              <input value={draft.authorUrl ?? ''} placeholder="https://www.quentino.cz/o-nas"
+                onChange={e => patch({ authorUrl: e.target.value.trim() })} />
+            </label>
+          </div>
+          <p className="ig-muted">
+            Autor jde do strukturovaných dat článku a AI podle něj ladí hlas rad. Jméno se do textu nepíše.
+          </p>
         </section>
 
         <section>

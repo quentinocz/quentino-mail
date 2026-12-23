@@ -368,7 +368,7 @@ export const ARTICLES: HelpTopic = {
   intro: 'Píše články do blogu podle zadání — s produkty, obrázky a odkazy — a překládá je do ostatních '
     + 'jazyků. Hlídá i odkazy ve starších článcích.',
   areas: [
-    { id: 'tabs', label: 'Články · Odkazy · Mapa adres · Nastavení', x: 0, y: 0, w: 12, h: 1 },
+    { id: 'tabs', label: 'Články · Znalosti · Odkazy · Mapa adres · Nastavení', x: 0, y: 0, w: 12, h: 1 },
     { id: 'list', label: 'Seznam článků', x: 0, y: 1, w: 4, h: 7, target: '.ar-list' },
     { id: 'detail', label: 'Zadání · Text · Statistika', x: 4, y: 1, w: 8, h: 7, target: '.ar-detail' }
   ],
@@ -376,9 +376,15 @@ export const ARTICLES: HelpTopic = {
     {
       title: 'Napsat nový článek',
       steps: [
-        { text: 'Klikni na [Nový] a vyplň **téma**. AI ti může název vylepšit.', area: 'list' },
-        { text: 'V zadání přidej produkty z feedu, obrázky (nahrát z počítače — převedou se a nahrají), '
-            + 'videa a interní odkazy. Vyber jazyky a délku.', area: 'detail' },
+        { text: 'Klikni na [Nový] a vyplň **téma**. U názvu zvol, jestli ho AI smí vylepšit, nebo ho má vzít přesně.', area: 'list' },
+        { text: 'Do **Z naší praxe** napiš, co víte jen vy (co zákazníci řeší, co se osvědčilo). Zkušenost z první '
+            + 'ruky je to, čím se článek liší od textů z AI.', area: 'detail' },
+        { text: 'Zadání jde po krocích: produkty z feedu, odkazy (kategorie ze stromu e-shopu nebo jiný článek — adresy '
+            + 've všech jazycích se doplní samy), obrázky a videa. Vyber jazyky a délku.', area: 'detail' },
+        { text: 'U obrázku napiš, co na něm je, a případně popisek. **Přesně** = popisek se použije doslova a do dalších '
+            + 'jazyků se jen přeloží; **AI může upravit** = smí ho přeformulovat.', area: 'detail' },
+        { text: 'Video vložíš z počítače, nebo adresou z YouTube. Zvol, jestli ho spustí čtenář, nebo hraje samo '
+            + 'dokola (bez zvuku).', area: 'detail' },
         { text: 'Do **Vyhledávaných výrazů** napiš, co lidé hledají; do **Pokynů pro AI** cokoli dalšího.', area: 'detail' },
         { text: 'Zadání se ukládá samo. Nech článek napsat — v záložce [Text] ho uvidíš v náhledu i v HTML.', area: 'detail' },
         { text: 'Pohled [SEO a AI] ukáže, jak bude článek vypadat ve vyhledávání, co opravit (titulek, popis, '
@@ -386,6 +392,15 @@ export const ARTICLES: HelpTopic = {
         { text: '[Do e-shopu] uloží článek jako XML a otevře import v administraci.', area: 'detail' },
         { text: 'Jazyky vybrané v zadání se píšou rovnou. Jazyk, který text ještě nemá, přeložíš tlačítkem '
             + '[Přeložit do SK] (EN…) — hotový jazyk jde přeložit znovu tlačítkem [Přeložit znovu].', area: 'detail' }
+      ]
+    },
+    {
+      title: 'Znalosti pro články',
+      steps: [
+        { text: 'Záložka [Znalosti] → [Nahrát soubory]: příručky o stylu, etiketě a kombinování (PDF, Word, text). '
+            + '[Vložit text] pro vlastní pravidla, [Přidat článek] pro hotové články.', area: 'tabs' },
+        { text: 'V zadání článku nech zapnuté **Opřít se o znalosti**. AI si z nich vezme jen to, co se k tématu hodí, '
+            + 'a co v nich není, si nemá vymýšlet.', area: 'detail' }
       ]
     },
     {
@@ -400,6 +415,9 @@ export const ARTICLES: HelpTopic = {
   ],
   tips: [
     'Strukturovaná data (článek, FAQ, drobečky) skládá aplikace při exportu se správnou adresou a datem — model je nepíše.',
+    'Autora článků (jméno a kdo to je) nastavíš v Nastavení článků — jde do strukturovaných dat, Google i AI váží, kdo radí.',
+    'Pohled [SEO a AI] hlídá i výplňové fráze, podle kterých se pozná text z AI („v dnešní době", „hraje klíčovou roli"…).',
+    'Export zařadí článek do blogu i na hlavní stránku (Nastavení článků → Kategorie při importu).',
     'Model pro psaní článků se mění v Nastavení článků nebo v Nastavení → AI → Modely AI.',
     'Statistika ukazuje návštěvnost článku z Google Analytics.',
     'Odkaz, pro který se nenajde překlad, zůstane český — rozbitý odkaz by byl horší.'

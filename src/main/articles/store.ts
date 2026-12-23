@@ -63,6 +63,10 @@ export interface ArticleSettings {
   publisherName: string;
   /** Adresa loga vydavatele (obrázek na CDN e-shopu) */
   publisherLogo: string;
+  /** Autor článků (člověk) — do strukturovaných dat a jako hlas článku */
+  authorName?: string;
+  authorRole?: string;
+  authorUrl?: string;
 }
 
 /** Styl článků Quentino — z něj se vychází, dokud si ho neupraví. */
@@ -189,19 +193,39 @@ const DEFAULTS: ArticleSettings = {
   articlePrefix: '/a/',
   importUrl: '',
   openImport: true,
-  // Výchozí zařazení podle toho, jak má články zařazené e-shop teď
+  /*
+   * Výchozí zařazení přesně podle exportu článku z Upgates (23. 12.):
+   * hlavní je „Články / Blog" (K00035), druhá „Homepage" — ta v exportu
+   * kód nemá, jen název. Dřív byla hlavní Homepage a článek se na
+   * hlavní stránku ani do blogu nezařadil tak, jak ho zařazuje e-shop.
+   */
   categories: [
-    { code: 'K00035', name: 'Články / Blog', primary: false },
-    { code: '', name: 'Homepage', primary: true }
+    { code: 'K00035', name: 'Články / Blog', primary: true },
+    { code: '', name: 'Homepage', primary: false }
   ],
   structuredData: true,
   summaryBox: true,
   toc: false,
   publisherName: 'Quentino',
-  publisherLogo: ''
+  publisherLogo: '',
+  authorName: '',
+  authorRole: '',
+  authorUrl: ''
 };
 
 const KEY = 'articles.settings';
+
+/**
+ * Uložené zařazení, které je beze změny dřívější výchozí (hlavní Homepage,
+ * blog vedlejší), se převede na nové výchozí. Cokoli, co si někdo upravil,
+ * zůstává.
+ */
+function opravZarazeni(list: ArticleSettings['categories']): ArticleSettings['categories'] {
+  const stare = list.length === 2
+    && list.some(c => c.code === 'K00035' && !c.primary)
+    && list.some(c => !c.code && /^homepage$/i.test(String(c.name ?? '').trim()) && c.primary);
+  return stare ? DEFAULTS.categories.map(c => ({ ...c })) : list;
+}
 
 export function getArticleSettings(): ArticleSettings {
   try {
@@ -213,7 +237,7 @@ export function getArticleSettings(): ArticleSettings {
       prompt: saved.prompt || DEFAULTS.prompt,
       // Prázdný seznam je platná volba („nikam nezařazovat"), takže se
       // nedoplňuje výchozí — rozlišuje se chybějící klíč od prázdna
-      categories: Array.isArray(saved.categories) ? saved.categories : DEFAULTS.categories
+      categories: Array.isArray(saved.categories) ? opravZarazeni(saved.categories) : DEFAULTS.categories
     };
   } catch {
     return { ...DEFAULTS };
@@ -249,9 +273,12 @@ export interface ArticleBrief {
   includeProductImages: boolean;
   productLayout: 'block' | 'left' | 'right';
   productSize: 'small' | 'medium' | 'large';
-  /** Vlastní obrázky z CDN */
-  images: { url: string; description: string; size: 'auto' | 'small' | 'medium' | 'full';
-    layout: 'block' | 'left' | 'right'; isListing?: boolean }[];
+  /**
+   * Vlastní obrázky z CDN. `description` = co na obrázku je (pro AI a alt),
+   * `caption` = text pod obrázkem, `captionMode` jak s ním AI smí naložit.
+   */
+  images: { url: string; description: string; caption?: string; captionMode?: 'exact' | 'free';
+    size: 'auto' | 'small' | 'medium' | 'full'; layout: 'block' | 'left' | 'right'; isListing?: boolean }[];
   /**
    * Videa do článku — soubor z CDN, nebo YouTube.
    *
@@ -260,20 +287,61 @@ export interface ArticleBrief {
    * špatným poměrem stran rozbije stránku na telefonu a `<video>` bez
    * `controls` se nedá pustit.
    */
-  videos: { url: string; description: string; layout: 'block' | 'left' | 'right';
-    size: 'small' | 'medium' | 'large' }[];
-  /** Odkazy, které se mají v článku objevit (kategorie, jiné články) */
-  links: { name: string; urls: Record<string, string> }[];
+  videos: { url: string; description: string; caption?: string; captionMode?: 'exact' | 'free';
+    play?: 'click' | 'loop'; layout: 'block' | 'left' | 'right'; size: 'small' | 'medium' | 'large' }[];
+  /** Odkazy, které se mají v článku objevit (kategorie, jiné články); `category` = kód kategorie */
+  links: { name: string; urls: Record<string, string>; category?: string; article?: number }[];
   /** Název je daný a nemá se vylepšovat */
   titleFixed: boolean;
   title: string;
+  /** Opřít se o znalosti pro články; `ids` null = všechny zapnuté */
+  knowledge?: { use: boolean; ids: number[] | null };
+  /** Postřehy z vlastní praxe — co ví jen Quentino (zkušenost, ne fráze) */
+  experience?: string;
 }
 
 export const EMPTY_BRIEF: ArticleBrief = {
   products: [], productImages: {}, includeProductImages: true,
   productLayout: 'block', productSize: 'medium',
-  images: [], videos: [], links: [], titleFixed: false, title: ''
+  images: [], videos: [], links: [], titleFixed: false, title: '',
+  knowledge: { use: true, ids: null }
 };
+
+/**
+ * Doplní zadání o pole, která starší články nemají.
+ *
+ * Video mělo jediné pole `description` a to se vkládalo jako text pod
+ * video, doslova. Teď je `description` „co ve videu je" a text pod ním je
+ * `caption` — starý popisek se proto přestěhuje tam a zůstane doslovný,
+ * aby se hotové zadání chovalo stejně jako dřív.
+ */
+export function normalizeBrief(raw: Partial<ArticleBrief> | null | undefined): ArticleBrief {
+  const b = { ...EMPTY_BRIEF, ...(raw ?? {}) } as ArticleBrief;
+  const mode = (m: unknown): 'exact' | 'free' => (m === 'free' ? 'free' : 'exact');
+  b.images = (Array.isArray(b.images) ? b.images : []).map(img => ({
+    ...img,
+    description: String(img?.description ?? ''),
+    caption: String(img?.caption ?? ''),
+    captionMode: mode(img?.captionMode)
+  }));
+  b.videos = (Array.isArray(b.videos) ? b.videos : []).map(vid => {
+    const old = vid?.caption === undefined;
+    return {
+      ...vid,
+      description: old ? '' : String(vid?.description ?? ''),
+      caption: old ? String(vid?.description ?? '') : String(vid?.caption ?? ''),
+      captionMode: old ? 'exact' : mode(vid?.captionMode),
+      play: vid?.play === 'loop' ? 'loop' : 'click'
+    };
+  });
+  b.links = Array.isArray(b.links) ? b.links : [];
+  const k = b.knowledge;
+  b.knowledge = {
+    use: k ? k.use !== false : true,
+    ids: k && Array.isArray(k.ids) ? k.ids.map(Number).filter(Number.isFinite) : null
+  };
+  return b;
+}
 
 export interface ArticleLangRow {
   lang: string;
@@ -320,7 +388,7 @@ function parseRow(row: any): ArticleRow {
     wordCount: row.word_count,
     langs: safeJson(row.langs, []),
     prompt: row.prompt ?? '',
-    brief: { ...EMPTY_BRIEF, ...safeJson(row.brief, {}) },
+    brief: normalizeBrief(safeJson(row.brief, {})),
     terms: row.terms ?? '',
     origin: row.origin === 'import' ? 'import' : 'new',
     createdAt: row.created_at,
@@ -422,8 +490,13 @@ export function saveArticle(input: {
   if (input.id) {
     const current = d.prepare('SELECT * FROM art_articles WHERE id = ?').get(input.id) as any;
     if (!current) throw new Error('Článek už neexistuje.');
+    /*
+     * Staré zadání se nejdřív srovná (video: popisek z `description` do
+     * `caption`) a teprve pak se na něj položí změna — jinak by nově
+     * poslaná videa prošla druhým převodem a popisek by se zdvojil.
+     */
     const brief = input.brief
-      ? { ...EMPTY_BRIEF, ...safeJson(current.brief, {}), ...input.brief }
+      ? normalizeBrief({ ...normalizeBrief(safeJson(current.brief, {})), ...input.brief })
       : safeJson(current.brief, EMPTY_BRIEF);
     d.prepare(
       `UPDATE art_articles SET topic = ?, status = ?, source_lang = ?, word_count = ?, langs = ?,
@@ -456,7 +529,7 @@ export function saveArticle(input: {
     input.wordCount ?? s.wordCount,
     JSON.stringify(input.langs ?? articleLangs(s)),
     input.prompt ?? '',
-    JSON.stringify({ ...EMPTY_BRIEF, ...(input.brief ?? {}) }),
+    JSON.stringify(normalizeBrief(input.brief ?? {})),
     input.terms ?? '',
     input.rawXml ?? null,
     input.origin ?? 'new',
