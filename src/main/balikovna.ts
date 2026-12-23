@@ -218,7 +218,7 @@ export function balikovnaCsv(
 
 export function balikovnaRows(codes: string[]):
   { rows: ShipOrder[]; skipped: { code: string; reason: string }[] } {
-  return shipOrders(codes, balikovnaSetup().carrier);
+  return shipOrders(codes, 'balikovna');
 }
 
 export async function exportBalikovna(

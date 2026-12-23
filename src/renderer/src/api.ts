@@ -6,7 +6,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, IgProduktFotka, IgSkupina, IgObrazekVysledek,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -905,6 +905,14 @@ export const api = {
     zkusebniArch: (arch: ArchId) => call<TiskVysledek>('tisk:zkusebniArch', arch),
     /** Kde na načatém archu začíná volné místo */
     nastavStart: (arch: ArchId, start: number) => call<TiskNastaveni>('tisk:nastavStart', arch, start)
+  },
+
+  /** Rozpoznání dopravců (23. 12.): druh dopravy z e-shopu → dopravce */
+  dopravci: {
+    seznam: () => call<DopravaRadek[]>('dopravci:seznam'),
+    uloz: (nazev: string, p: DopravaPrirazeni | null) => call<DopravaRadek[]>('dopravci:uloz', nazev, p),
+    upgates: () => call<{ pocet: number; poznamka: string; seznam: DopravaRadek[] }>('dopravci:upgates'),
+    packeta: (obnovit = false) => call<PacketaDopravce[]>('dopravci:packeta', obnovit)
   },
 
   /** Štítky uložené u objednávek (23. 12.) */

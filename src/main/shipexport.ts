@@ -1,3 +1,4 @@
+import { dopravceDopravy } from './dopravci';
 import { getDb } from './db';
 import type { ShopOrderItem, OrderNote } from '../shared/types';
 
@@ -136,10 +137,16 @@ export function shipOrders(codes: string[], carrier: string):
 
   const rows: ShipOrder[] = [];
   const skipped: { code: string; reason: string }[] = [];
-  // Neplatný vzor by jinak shodil celý vývoz; radši projdou všechny
-  const matches = (() => {
-    try { return carrier ? new RegExp(carrier, 'i') : null; } catch { return null; }
-  })();
+  /*
+   * `carrier` je dopravce (zasilkovna, ppl, balikovna) — pak rozhoduje
+   * rozpoznání dopravců (ruční přiřazení, typ z Upgates, název). Starší
+   * volání posílají vzor názvu; neplatný vzor by shodil celý vývoz,
+   * radši projdou všechny.
+   */
+  const jeDopravce = carrier === 'zasilkovna' || carrier === 'ppl' || carrier === 'balikovna';
+  const matches = jeDopravce
+    ? { test: (nazev: string) => dopravceDopravy(nazev) === carrier }
+    : (() => { try { return carrier ? new RegExp(carrier, 'i') : null; } catch { return null; } })();
 
   for (const order of found) {
     const shipment = String(order.shipment ?? '');

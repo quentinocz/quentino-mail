@@ -120,6 +120,7 @@ const ALLOWED_INVOKE = [
   'tisk:nastaveni', 'tisk:ulozNastaveni', 'tisk:tiskarny', 'tisk:porty', 'tisk:zkusebni', 'tisk:bleHledej', 'tisk:bleVyber',
   'tisk:historie', 'tisk:znovu', 'tisk:ukaz', 'tisk:zkusebniArch', 'tisk:nastavStart',
   'stitky:stav', 'stitky:tiskni', 'stitky:ukaz', 'stitky:dopravce',
+  'dopravci:seznam', 'dopravci:uloz', 'dopravci:upgates', 'dopravci:packeta',
   'ppl:apiNastaveni', 'ppl:apiUloz', 'ppl:apiVyzkouset', 'ppl:apiOdeslat',
   'postup:stav', 'postup:naucit', 'postup:podat', 'postup:zapomen', 'postup:zapnout',
   'balikovna:setup', 'balikovna:saveSetup', 'balikovna:fields', 'balikovna:rows',

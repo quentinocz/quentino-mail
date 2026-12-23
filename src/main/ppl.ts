@@ -183,7 +183,8 @@ export function savePplSetup(next: Partial<PplSetup>): PplSetup {
  * kódu a PPL by je vzalo jako doručení na adresu výdejny, ne do výdejny.
  */
 const POINT_CODE = /^KM\d+$/i;
-const POINT_SHIP = /parcelshop|parcelbox|abox|v[ýy]dejn|depo\b/i;
+/* Balíkovo = výdejní síť na Slovensku, kam PPL doručuje (Patrik, 23. 12.) */
+const POINT_SHIP = /parcelshop|parcelbox|abox|v[ýy]dejn|depo\b|bal[ií]kovo\b/i;
 
 /** Obec s kódem výdejny, jak ji import očekává. */
 export function cityWithPoint(city: string, pickupId: string): string {
@@ -212,7 +213,7 @@ export function typeOf(city: string, shipment: string, pickupId = ''): 46 | 14 {
 export function pplRows(codes: string[]): { rows: PplRow[]; skipped: { code: string; reason: string }[] } {
   const setup = pplSetup();
   // Cesta k datům je u všech dopravců stejná; liší se až sloupce v souboru
-  const { rows: orders, skipped } = shipOrders(codes, setup.carrier);
+  const { rows: orders, skipped } = shipOrders(codes, 'ppl');
 
   const rows: PplRow[] = orders.map(order => {
     const city = cityWithPoint(order.city, order.pickupId);

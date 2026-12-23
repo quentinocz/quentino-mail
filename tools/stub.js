@@ -854,6 +854,23 @@
     'stitky:tiskni': { vysledek: { vytisknuto: 1, soubor: '/s/x.pdf', rezim: 'a4', poznamka: '', pozice: { arch: '4xA6', od: 3, dalsi: 4, listu: 1 } },
       potreba: '', dopravce: 'ppl', zprava: 'Tisknu 1 štítek na A4 (arch 4 na A4, od políčka 3).' },
     'stitky:dopravce': 'ppl',
+    /* Dopravci: co aplikace pozná sama a co ne (zahraničí přes Zásilkovnu, Balíkovo přes PPL) */
+    'dopravci:seznam': [
+      { nazev: 'Zásilkovna Z-Box', pocet: 40, sMistem: 40, trhy: ['cz'], navrh: { dopravce: 'zasilkovna', zdroj: 'nazev' }, prirazeni: null },
+      { nazev: 'PPL ParcelBox', pocet: 12, sMistem: 12, trhy: ['cz'], navrh: { dopravce: 'ppl', zdroj: 'upgates', typUpgates: 'ppl' }, prirazeni: null },
+      { nazev: 'Balíkovna', pocet: 9, sMistem: 9, trhy: ['cz'], navrh: { dopravce: 'balikovna', zdroj: 'nazev' }, prirazeni: null },
+      { nazev: 'Balíkovo', pocet: 5, sMistem: 5, trhy: ['sk'], navrh: { dopravce: 'ppl', zdroj: 'nazev', typUpgates: 'sps' }, prirazeni: null },
+      { nazev: 'Doručení na adresu – Slovensko', pocet: 7, sMistem: 0, trhy: ['sk'], navrh: { dopravce: null, zdroj: '' }, prirazeni: null },
+      { nazev: 'Doručení na adresu – Maďarsko', pocet: 3, sMistem: 0, trhy: ['hu'], navrh: { dopravce: null, zdroj: '' },
+        prirazeni: { dopravce: 'zasilkovna', zpusob: 'adresa', carrierId: '4159', carrierNazev: 'HU Magyar Posta HD' } },
+      { nazev: 'Osobní odběr', pocet: 4, sMistem: 0, trhy: ['cz'], navrh: { dopravce: null, zdroj: '' }, prirazeni: null }
+    ],
+    'dopravci:packeta': [
+      { id: '106', nazev: 'CZ Zásilkovna domů HD', zeme: 'CZ', vydejny: false, stitekApi: true },
+      { id: '4159', nazev: 'HU Magyar Posta HD', zeme: 'HU', vydejny: false, stitekApi: true },
+      { id: '4017', nazev: 'HU Foxpost', zeme: 'HU', vydejny: true, stitekApi: true },
+      { id: '131', nazev: 'SK Packeta Home HD', zeme: 'SK', vydejny: false, stitekApi: true }
+    ],
     'tisk:nastavStart': null,
     'tisk:zkusebniArch': { vytisknuto: 1, soubor: '', rezim: 'a4', poznamka: '' },
     'tisk:tiskarny': [{ nazev: 'VEVOR_Y428BT', popis: 'VEVOR Y428BT', vychozi: false, stitkova: true },
@@ -3090,6 +3107,16 @@
        */
       if (channel === 'media:pick' && window.__mediaPickNeverSent) {
         return Promise.reject(new Error("Error invoking remote method 'media:pick': reply was never sent"));
+      }
+      /* Dopravci: přiřazení se v náhledu projeví */
+      if (channel === 'dopravci:uloz') {
+        answers['dopravci:seznam'] = answers['dopravci:seznam'].map(function (r) {
+          return r.nazev === args[0] ? Object.assign({}, r, { prirazeni: args[1] || null }) : r;
+        });
+        return Promise.resolve({ ok: true, data: JSON.parse(JSON.stringify(answers['dopravci:seznam'])) });
+      }
+      if (channel === 'dopravci:upgates') {
+        return Promise.resolve({ ok: true, data: { pocet: 7, poznamka: 'Z Upgates načteno 7 druhů dopravy.', seznam: answers['dopravci:seznam'] } });
       }
       /* Tiskárna: uložení nastavení a načatého archu se v náhledu projeví */
       if (channel === 'tisk:ulozNastaveni' || channel === 'tisk:nastavStart') {

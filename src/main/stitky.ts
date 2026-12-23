@@ -167,8 +167,22 @@ export function prirad(stitky: { text: string }[], objednavky: ObjednavkaProStit
   return out;
 }
 
+/** Víc PDF do jednoho (stránky za sebou) */
+export async function spojPdf(pdfs: Buffer[]): Promise<Buffer> {
+  if (pdfs.length === 1) return pdfs[0];
+  const { PDFDocument } = await import('pdf-lib');
+  const out = await PDFDocument.create();
+  for (const one of pdfs) {
+    try {
+      const doc = await PDFDocument.load(one, { ignoreEncryption: true });
+      (await out.copyPages(doc, doc.getPageIndices())).forEach(p => out.addPage(p));
+    } catch { /* poškozené PDF se vynechá — ostatní štítky se vytisknou */ }
+  }
+  return Buffer.from(await out.save());
+}
+
 /** Objednávky z databáze ve tvaru pro přiřazení */
-async function objednavkyPro(kody: string[]): Promise<ObjednavkaProStitek[]> {
+export async function objednavkyProStitek(kody: string[]): Promise<ObjednavkaProStitek[]> {
   const { shipOrders } = await import('./shipexport');
   return shipOrders(kody, '').rows.map(o => ({ code: o.code, name: o.name, zip: o.zip, street: o.street, city: o.city, phone: o.phone }));
 }
@@ -206,7 +220,7 @@ export async function rozdelAUloz(pdf: Buffer, kody: string[], dopravce: Dopravc
     /* Jediná objednávka a štítek bez textu (obrázek) — jiný být nemůže */
     komu = kusy.map(() => kody[0]);
   } else {
-    komu = prirad(kusy, await objednavkyPro(kody));
+    komu = prirad(kusy, await objednavkyProStitek(kody));
   }
   const prirazeno: string[] = [];
   for (const code of new Set(komu.filter((c): c is string => !!c))) {
@@ -221,17 +235,7 @@ export async function rozdelAUloz(pdf: Buffer, kody: string[], dopravce: Dopravc
 
 /** Dopravce objednávky podle názvu dopravy (jak to nastavení u dopravců říká) */
 export async function dopravceObjednavky(code: string): Promise<DopravceId | null> {
-  const r = getDb().prepare('SELECT shipment FROM shop_orders WHERE code = ?').get(code) as any;
-  const doprava = String(r?.shipment ?? '');
-  if (!doprava) return null;
-  const sedi = (vzor: string, zaloha: string) => { try { return new RegExp(vzor || zaloha, 'i').test(doprava); } catch { return false; } };
-  const { packetaSetup } = await import('./packeta');
-  const { pplSetup } = await import('./ppl');
-  const { balikovnaSetup } = await import('./balikovna');
-  if (sedi(packetaSetup().carrier, 'Zásilkovna|Zasilkovna|Packeta')) return 'zasilkovna';
-  if (sedi(pplSetup().carrier, 'PPL')) return 'ppl';
-  if (sedi(balikovnaSetup().carrier, 'Balíkovna|Balikovna')) return 'balikovna';
-  return null;
+  return (await import('./dopravci')).dopravceObjednavky(code);
 }
 
 /**
@@ -253,7 +257,7 @@ export async function tiskniObjednavku(code: string, start?: number):
     return { vysledek: out, potreba: '', dopravce: ulozeny.dopravce, zprava: tisk.zpravaOTisku(out, 1) };
   }
   const dopravce = await dopravceObjednavky(code);
-  if (!dopravce) throw new Error(`U objednávky ${code} nepoznám dopravce — název dopravy nesedí na Zásilkovnu, PPL ani Balíkovnu.`);
+  if (!dopravce) throw new Error(`U objednávky ${code} nepoznám dopravce — přiřaď její dopravu v okně Dopravci (Balení → Dopravci).`);
   if (dopravce === 'zasilkovna') {
     const packeta = await import('./packeta');
     if (!packeta.packetaSetup().hasPassword) throw new Error('Zásilkovna: chybí API heslo (Nastavení → Doprava a doklady).');

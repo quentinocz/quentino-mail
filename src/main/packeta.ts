@@ -7,6 +7,7 @@ import type { PacketaSetup, PacketaResult, PacketaPacket, ShopOrderItem, TiskVys
 import { contentOf } from './ppl';
 import { shortNote, approvedNotes } from './shipexport';
 import { callerWindow } from './caller';
+import { rozpoznej } from './dopravci';
 
 /**
  * Zásilkovna (Packeta) přes API.
@@ -157,6 +158,9 @@ function schema(): void {
       created_at TEXT NOT NULL DEFAULT ''
     );
   `);
+  /* Dopravce zásilky (na adresu, cizí výdejna) — jeho štítek se tiskne jinak */
+  const sloupce = getDb().prepare('PRAGMA table_info(packeta_packets)').all() as any[];
+  if (!sloupce.some(c => c.name === 'carrier_id')) getDb().exec("ALTER TABLE packeta_packets ADD COLUMN carrier_id TEXT NOT NULL DEFAULT ''");
 }
 
 export function packetsFor(codes: string[]): PacketaPacket[] {
@@ -164,19 +168,26 @@ export function packetsFor(codes: string[]): PacketaPacket[] {
   if (codes.length === 0) return [];
   const marks = codes.map(() => '?').join(',');
   return (getDb().prepare(
-    `SELECT code, packet_id, barcode, created_at FROM packeta_packets WHERE code IN (${marks})`
+    `SELECT code, packet_id, barcode, created_at, carrier_id FROM packeta_packets WHERE code IN (${marks})`
   ).all(...codes) as any[]).map(row => ({
     code: String(row.code), packetId: String(row.packet_id),
-    barcode: String(row.barcode), at: String(row.created_at)
+    barcode: String(row.barcode), at: String(row.created_at), carrierId: String(row.carrier_id ?? '')
   }));
 }
 
-function remember(code: string, packetId: string, barcode: string): void {
+function remember(code: string, packetId: string, barcode: string, carrierId = ''): void {
   schema();
   getDb().prepare(
-    `INSERT INTO packeta_packets (code, packet_id, barcode, created_at) VALUES (?,?,?,?)
-     ON CONFLICT(code) DO UPDATE SET packet_id = excluded.packet_id, barcode = excluded.barcode`
-  ).run(code, packetId, barcode, new Date().toISOString());
+    `INSERT INTO packeta_packets (code, packet_id, barcode, created_at, carrier_id) VALUES (?,?,?,?,?)
+     ON CONFLICT(code) DO UPDATE SET packet_id = excluded.packet_id, barcode = excluded.barcode, carrier_id = excluded.carrier_id`
+  ).run(code, packetId, barcode, new Date().toISOString(), carrierId);
+}
+
+/** Ulice a číslo domu („Dlouhá 12/3a" → „Dlouhá", „12/3a") */
+export function rozdelUlici(text: string): { ulice: string; cislo: string } {
+  const t = text.replace(/\s+/g, ' ').trim();
+  const m = /^(.*\D)\s+(\d+[\w]*(?:\s*[/-]\s*\d*[\w]*)?)$/.exec(t);
+  return m ? { ulice: m[1].trim(), cislo: m[2].replace(/\s+/g, '') } : { ulice: t, cislo: '' };
 }
 
 /** Váha v kilogramech; feed ji vede v gramech. */
@@ -232,10 +243,14 @@ export async function createPackets(
   for (const order of orders) {
     const code = String(order.code ?? '');
     const shipment = String(order.shipment ?? '');
-    if (setup.carrier && !new RegExp(setup.carrier, 'i').test(shipment)) {
+    /* Který dopravce a jak: ruční přiřazení v okně Dopravci, typ z Upgates, název */
+    const pozn = rozpoznej(shipment);
+    if (pozn.dopravce !== 'zasilkovna') {
       failed.push({ code, reason: `jiný dopravce (${shipment || 'neuvedený'})` });
       continue;
     }
+    const zpusob = pozn.prirazeni?.zpusob ?? 'auto';
+    const carrierId = String(pozn.prirazeni?.carrierId ?? '').trim();
     // Podruhé už ne — z jedné objednávky by byly dva balíky
     const already = done.get(code);
     if (already?.packetId) { created.push(already); continue; }
@@ -253,20 +268,33 @@ export async function createPackets(
 
     const pickup = String(order.pickup_id ?? '').trim();
     /*
-     * Bez čísla výdejny se zásilka nezaloží. Dohledat místo podle názvu by
-     * šlo, ale spletený název znamená balík v jiném městě — to je horší než
-     * ruční založení jedné zásilky.
+     * Kam zásilka jede:
+     *  - výdejní místo Zásilkovny: `addressId` = číslo místa z feedu,
+     *  - na adresu: `addressId` = ID dopravce Zásilkovny (u zahraničí
+     *    jiný dopravce pro každou zemi) a adresa příjemce,
+     *  - výdejna cizího dopravce: `addressId` = ID dopravce
+     *    a `carrierPickupPoint` = kód místa z feedu.
+     * Bez čísla výdejny se zásilka nezaloží. Dohledat místo podle názvu
+     * by šlo, ale spletený název znamená balík v jiném městě.
      */
-    const toAddress = !pickup;
-    if (toAddress && !(where?.street && where?.city && where?.zip)) {
-      failed.push({
-        code,
-        reason: order.pickup_name
-          ? `výdejní místo „${order.pickup_name}" nemá ve feedu své číslo`
-          : 'objednávka nemá ani číslo výdejny, ani úplnou adresu'
-      });
+    const kam: 'vydejna' | 'adresa' | 'vydejnaDopravce' = zpusob === 'auto'
+      ? (pickup || String(order.pickup_name ?? '').trim() ? 'vydejna' : 'adresa')
+      : zpusob;
+    const toAddress = kam === 'adresa';
+    if (kam !== 'adresa' && !pickup) {
+      failed.push({ code, reason: order.pickup_name ? `výdejní místo „${order.pickup_name}" nemá ve feedu své číslo` : 'objednávka nemá číslo výdejního místa' });
       continue;
     }
+    if ((kam === 'adresa' || kam === 'vydejnaDopravce') && !carrierId) {
+      failed.push({ code, reason: `u dopravy „${shipment}" chybí dopravce Zásilkovny (ID) — doplň ho v okně Dopravci` });
+      continue;
+    }
+    if (toAddress && !(where?.street && where?.city && where?.zip)) {
+      failed.push({ code, reason: 'objednávka nemá úplnou doručovací adresu' });
+      continue;
+    }
+    /* Číslo domu zvlášť — někteří dopravci ho tak chtějí; Zásilkovna si zbytek rozdělí sama */
+    const ulice = toAddress ? rozdelUlici(String(where.street)) : null;
 
     const attributes = elems({
       number: code,
@@ -275,8 +303,10 @@ export async function createPackets(
       company: where?.company ?? '',
       email: String(order.email ?? ''),
       phone: String(order.phone ?? ''),
-      addressId: pickup || undefined,
-      street: toAddress ? where.street : undefined,
+      addressId: kam === 'vydejna' ? pickup : carrierId,
+      carrierPickupPoint: kam === 'vydejnaDopravce' ? pickup : undefined,
+      street: ulice ? ulice.ulice : undefined,
+      houseNumber: ulice?.cislo || undefined,
       city: toAddress ? where.city : undefined,
       zip: toAddress ? String(where.zip).replace(/\s+/g, '') : undefined,
       currency: String(order.currency ?? 'CZK'),
@@ -304,8 +334,8 @@ export async function createPackets(
       const packetId = pick(answer, 'id');
       const barcode = pick(answer, 'barcode') || pick(answer, 'barcodeText');
       if (!packetId) throw new Error('Zásilkovna nevrátila číslo zásilky.');
-      remember(code, packetId, barcode);
-      created.push({ code, packetId, barcode, at: new Date().toISOString() });
+      remember(code, packetId, barcode, kam === 'vydejna' ? '' : carrierId);
+      created.push({ code, packetId, barcode, at: new Date().toISOString(), carrierId: kam === 'vydejna' ? '' : carrierId });
     } catch (e: any) {
       failed.push({ code, reason: String(e?.message ?? e) });
     }
@@ -323,6 +353,18 @@ async function stitekZasilky(pass: string, packetId: string, velikost: string): 
   if (!base64) throw new Error('Zásilkovna štítek nevrátila.');
   const pdf = Buffer.from(base64.replace(/\s+/g, ''), 'base64');
   if (pdf.subarray(0, 4).toString('latin1') !== '%PDF') throw new Error('To, co přišlo místo štítku, není PDF.');
+  return pdf;
+}
+
+/** Štítek cizího dopravce: nejdřív jeho číslo zásilky, pak jeho štítek (A6) */
+async function stitekDopravce(pass: string, packetId: string): Promise<Buffer> {
+  const cislo = pick(await call('packetCourierNumber',
+    `<apiPassword>${esc(pass)}</apiPassword><packetId>${esc(packetId)}</packetId>`), 'result');
+  if (!cislo) throw new Error('dopravce nevrátil číslo zásilky');
+  const answer = await call('packetCourierLabelPdf',
+    `<apiPassword>${esc(pass)}</apiPassword><packetId>${esc(packetId)}</packetId><courierNumber>${esc(cislo)}</courierNumber>`);
+  const pdf = Buffer.from(pick(answer, 'result').replace(/\s+/g, ''), 'base64');
+  if (pdf.subarray(0, 4).toString('latin1') !== '%PDF') throw new Error('štítek dopravce není PDF');
   return pdf;
 }
 
@@ -351,8 +393,15 @@ export async function labelsPdf(codes: string[], volby: { start?: number; tiskno
   for (const one of packets) {
     try {
       let pdf: Buffer;
-      try { pdf = await stitekZasilky(pass, one.packetId, velikost); } catch (e) {
-        if (velikost === 'A6') throw e;
+      /*
+       * Zásilka přes cizího dopravce (na adresu, do zahraničí): štítek
+       * toho dopravce, jinak by ho depo přelepovalo. Když ho dopravce
+       * přes API nedává, vezme se štítek Zásilkovny A6.
+       */
+      const cizi = one.carrierId ? await stitekDopravce(pass, one.packetId).catch(() => null) : null;
+      if (cizi) pdf = cizi;
+      else try { pdf = await stitekZasilky(pass, one.packetId, one.carrierId ? 'A6' : velikost); } catch (e) {
+        if (velikost === 'A6' || one.carrierId) throw e;
         pdf = await stitekZasilky(pass, one.packetId, 'A6');
       }
       stitky.ulozStitek(one.code, 'zasilkovna', pdf, { cislo: one.barcode, zdroj: 'api' });

@@ -92,6 +92,7 @@ import {
 } from './packeta';
 import * as tisk from './tisk';
 import * as stitky from './stitky';
+import * as dopravci from './dopravci';
 import * as postup from './postup';
 import * as pplapi from './pplapi';
 import {
@@ -609,7 +610,8 @@ export function registerIpc() {
      * dopravce jiný.
      */
     const limit = profile?.noteLimit ?? 100;
-    return { limit, notes: orderNotes(codes ?? [], (profile as any)?.carrier ?? '', limit) };
+    const dopravce = carrier === 'packeta' ? 'zasilkovna' : carrier === 'ppl' || carrier === 'balikovna' ? carrier : '';
+    return { limit, notes: orderNotes(codes ?? [], dopravce, limit) };
   });
 
   /* ---------- Zásilkovna ---------- */
@@ -637,6 +639,11 @@ export function registerIpc() {
   handle('tisk:ukaz', (id: string) => tisk.ukazVArchivu(String(id ?? '')));
   handle('tisk:zkusebniArch', (arch: string) => tisk.zkusebniArch(String(arch ?? '4xA6') as any));
   handle('tisk:nastavStart', (arch: string, start: number) => tisk.nastavStart(String(arch ?? '4xA6') as any, Number(start) || 1));
+  /* Rozpoznání dopravců: druh dopravy z e-shopu → Zásilkovna, PPL, Balíkovna */
+  handle('dopravci:seznam', () => dopravci.seznam());
+  handle('dopravci:uloz', (nazev: string, p: any) => { dopravci.ulozPrirazeni(String(nazev ?? ''), p ?? null); return dopravci.seznam(); });
+  handle('dopravci:upgates', async () => { const r = await dopravci.nactiZUpgates(); return { ...r, seznam: dopravci.seznam() }; });
+  handle('dopravci:packeta', (obnovit?: boolean) => dopravci.packetaDopravci(!!obnovit));
   /* Štítky uložené u objednávek */
   handle('stitky:stav', (codes: string[]) => stitky.stitkyPro(Array.isArray(codes) ? codes.map(String) : []));
   handle('stitky:tiskni', (code: string, start?: number) => stitky.tiskniObjednavku(String(code ?? ''), Number(start) || undefined));

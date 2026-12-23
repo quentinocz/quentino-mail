@@ -79,6 +79,13 @@ global.fetch = async (url, init) => {
         + '<id>1234567890</id><barcode>Z 123 4567 890</barcode></result></response>'
     };
   }
+  if (body.includes('<packetCourierNumber>')) {
+    return { ok: true, status: 200, text: async () => '<response><status>ok</status><result>SK99887766</result></response>' };
+  }
+  if (body.includes('<packetCourierLabelPdf>')) {
+    const pdf = Buffer.from('%PDF-1.4 štítek dopravce').toString('base64');
+    return { ok: true, status: 200, text: async () => `<response><status>ok</status><result>${pdf}</result></response>` };
+  }
   if (body.includes('<packetLabelPdf>')) {
     /* Zásilka mimo síť Zásilkovny menší štítek odmítne — jako doopravdy */
     if (global.odmitniMensi && !body.includes('<format>A6 on A6</format>')) {
@@ -163,6 +170,31 @@ global.fetch = async (url, init) => {
   sent.length = 0;
   await packeta.labelsPdf(['024100']);
   ok('jinak zůstane A7', sent[sent.length - 1].includes('<format>A7 on A7</format>'));
+
+  /* ---------- zahraničí na adresu přes dopravce Zásilkovny (23. 12.) ---------- */
+  add({ code: '024200', name: 'Ján Kováč', email: 'jan@example.sk', phone: '+421900111222',
+    total: 40, shipment: 'Doručení na adresu – Slovensko', payment: 'Platba kartou', weight: 300,
+    items: [{ title: 'Motýlek', quantity: 1 }],
+    postal: { name: 'Ján Kováč', street: 'Hlavná 5/12a', city: 'Žilina', zip: '010 01', country: 'SK' } });
+  const nepoznana = await packeta.createPackets(['024200']);
+  ok('nepřiřazená doprava se nezaloží', nepoznana.created.length === 0 && /jiný dopravce/.test(nepoznana.failed[0].reason));
+  const dopravci = require(path.join(DIST, 'dopravci.js'));
+  dopravci.ulozPrirazeni('Doručení na adresu – Slovensko', { dopravce: 'zasilkovna', zpusob: 'auto' });
+  const bezId = await packeta.createPackets(['024200']);
+  ok('na adresu bez ID dopravce: řekne, co chybí', bezId.created.length === 0 && /chybí dopravce Zásilkovny/.test(bezId.failed[0].reason), bezId.failed[0] && bezId.failed[0].reason);
+  dopravci.ulozPrirazeni('Doručení na adresu – Slovensko', { dopravce: 'zasilkovna', zpusob: 'auto', carrierId: '131' });
+  sent.length = 0;
+  const sk = await packeta.createPackets(['024200']);
+  const skReq = sent.find(b => b.includes('<createPacket>')) || '';
+  ok('na adresu: založeno', sk.created.length === 1 && sk.created[0].carrierId === '131');
+  ok('addressId = ID dopravce, ulice a číslo zvlášť', skReq.includes('<addressId>131</addressId>') && skReq.includes('<street>Hlavná</street>')
+    && skReq.includes('<houseNumber>5/12a</houseNumber>') && skReq.includes('<city>Žilina</city>') && skReq.includes('<zip>01001</zip>'));
+  sent.length = 0;
+  const skStitek = await packeta.labelsPdf(['024200']);
+  ok('štítek dopravce (ne Zásilkovny): číslo zásilky u dopravce a jeho štítek',
+    sent.some(b => b.includes('<packetCourierNumber>')) && sent.some(b => b.includes('<courierNumber>SK99887766</courierNumber>')) && skStitek.count === 1);
+  check('rozdělení ulice', [packeta.rozdelUlici('Dlouhá 12'), packeta.rozdelUlici('Nám. Míru 1209/6'), packeta.rozdelUlici('Bez čísla')],
+    [{ ulice: 'Dlouhá', cislo: '12' }, { ulice: 'Nám. Míru', cislo: '1209/6' }, { ulice: 'Bez čísla', cislo: '' }]);
 
   /* ---------- chyby ---------- */
 

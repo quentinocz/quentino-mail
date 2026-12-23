@@ -653,9 +653,8 @@ export async function labelAfterPacking(messageId: number): Promise<void> {
     return;
   }
   /* PPL přes API — stejně na pozadí */
-  const ppl = await import('./ppl');
   const pplapi = await import('./pplapi');
-  if (pplapi.pripraveno() && new RegExp(ppl.pplSetup().carrier || 'PPL', 'i').test(String(order.shipment ?? ''))) {
+  if (pplapi.pripraveno() && dopravce === 'ppl') {
     try {
       const r = await pplapi.odeslat([code]);
       const zprava = r.created.length
@@ -670,7 +669,7 @@ export async function labelAfterPacking(messageId: number): Promise<void> {
   const packeta = await import('./packeta');
   const setup = packeta.packetaSetup();
   if (!setup.hasPassword) return;
-  if (!new RegExp(setup.carrier || 'Zásilkovna|Zasilkovna|Packeta', 'i').test(String(order.shipment ?? ''))) return;
+  if (dopravce !== 'zasilkovna') return;
   try {
     const res = await packeta.sendAndPrint([code]);
     const zprava = res.created.length

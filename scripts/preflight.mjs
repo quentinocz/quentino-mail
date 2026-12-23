@@ -606,7 +606,7 @@ function checkChannels() {
  * oblasti a dvě data. Na telefonu by se v tom nedalo pracovat a nastavení
  * se stejně vystavuje na web, odkud si ho vezme kdokoli.
  */
-const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:', 'fotky:', 'tisk:', 'stitky:', 'postup:',
+const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:', 'fotky:', 'tisk:', 'stitky:', 'dopravci:', 'postup:',
   /*
    * Bannery jsou totéž o patro výš: mřížka, tři jazyky, živý náhled ve
    * třech šířkách a nahrávání fotek. Na telefonu se to neobslouží a plán

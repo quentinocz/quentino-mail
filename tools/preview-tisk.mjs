@@ -161,6 +161,38 @@ const chip = page.locator('.filter-chip', { hasText: 'Tiskárna' });
 say('v balení je tlačítko tiskárny', await chip.count() === 1);
 say('svítí, že se tiskne rovnou', await page.locator('.filter-chip.pk-tisk-ok').count() === 1);
 
+/* Dopravci (23. 12.): nepoznané druhy dopravy se ukážou na chipu a v okně se přiřadí */
+const dchip = page.locator('.filter-chip', { hasText: 'Dopravci' });
+say('chip Dopravci upozorní na 2 nepoznané', await dchip.count() === 1 && (await dchip.innerText()).includes('2'), await dchip.innerText());
+await dchip.click();
+await page.waitForTimeout(400);
+say('okno Dopravci se všemi druhy dopravy', await page.locator('.dp-radek').count() === 7);
+say('nepoznané nahoře', /Doručení na adresu – Slovensko|Osobní odběr/.test(await page.locator('.dp-radek').first().innerText()));
+say('Balíkovo pozná jako PPL (podle názvu)', /Samo: PPL/.test(await page.locator('.dp-radek', { hasText: 'Balíkovo' }).locator('select').first().locator('option').first().innerText()));
+await page.evaluate(() => { window.__calls = []; });
+const sk = page.locator('.dp-radek', { hasText: 'Slovensko' });
+await sk.locator('select').first().selectOption('zasilkovna');
+await page.waitForTimeout(300);
+say('Slovensko → Zásilkovna: ukáže způsob a dopravce', await sk.locator('.dp-zas').count() === 1);
+say('bez výdejen chce dopravce na adresu', await sk.locator('.dp-pozor').count() === 1);
+const sel = sk.locator('select[aria-label="Dopravce Zásilkovny"]');
+say('nabídka dopravců (na adresu, SK první)', await sel.count() === 1 && /SK · SK Packeta Home HD/.test(await sel.locator('option').nth(1).innerText()));
+await sel.selectOption('131');
+await page.waitForTimeout(300);
+const ulozDopr = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'dopravci:uloz').map(c => [c[1], c[2] && c[2].dopravce, c[2] && c[2].carrierId]));
+say('uloží Zásilkovnu s dopravcem 131', JSON.stringify(ulozDopr[ulozDopr.length - 1]) === JSON.stringify(['Doručení na adresu – Slovensko', 'zasilkovna', '131']), JSON.stringify(ulozDopr));
+await page.locator('.dp-radek', { hasText: 'Osobní odběr' }).locator('select').first().selectOption('jiny');
+await page.waitForTimeout(300);
+await page.locator('.dp-lista input[type=checkbox]').check();
+await page.waitForTimeout(200);
+say('„jen nepoznané" — po přiřazení nic nezbývá', await page.locator('.dp-radek').count() === 0);
+await page.locator('.dp-lista input[type=checkbox]').uncheck();
+await snap('84-dopravci');
+const pretekaDp = await page.evaluate(() => [...document.querySelectorAll(".dp-modal, .dp-modal *")].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible').length);
+say("okno Dopravci nepřetéká", pretekaDp === 0, String(pretekaDp));
+await page.locator('.dp-modal .icon-btn[aria-label="Zavřít"]').click();
+await page.waitForTimeout(300);
+
 /* Štítek u objednávky (23. 12.): v řádku je vidět, že je uložený, v detailu tlačítko */
 say('v seznamu dva uložené štítky', await page.locator('.pk-row-stitek').count() === 2, String(await page.locator('.pk-row-stitek').count()));
 say('vytištěný je odlišený', await page.locator('.pk-row-stitek.tisk').count() === 1);

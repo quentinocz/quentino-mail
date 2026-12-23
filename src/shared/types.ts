@@ -3018,6 +3018,8 @@ export interface PacketaPacket {
   packetId: string;
   barcode: string;
   at: string;
+  /** Dopravce v síti Zásilkovny (na adresu, cizí výdejna); '' = výdejna Zásilkovny */
+  carrierId?: string;
 }
 
 export interface PacketaResult {
@@ -4871,6 +4873,40 @@ export interface TiskVysledek {
   pozice?: { arch: string; od: number; dalsi: number; listu: number };
 }
 
+/* ---------- rozpoznání dopravců (23. 12.) ---------- */
+
+/**
+ * Jak se zásilka Zásilkovny zakládá: na její výdejní místo (číslo z feedu),
+ * na adresu přes dopravce Zásilkovny (ID dopravce), nebo na výdejní místo
+ * cizího dopravce v síti Zásilkovny (ID dopravce + kód místa z feedu).
+ */
+export type DopravaZpusob = 'auto' | 'vydejna' | 'adresa' | 'vydejnaDopravce';
+
+/** Ruční přiřazení druhu dopravy z e-shopu k dopravci */
+export interface DopravaPrirazeni {
+  dopravce: 'zasilkovna' | 'ppl' | 'balikovna' | 'jiny';
+  zpusob?: DopravaZpusob;
+  /** Zásilkovna: ID dopravce (doručení na adresu nebo jeho výdejní místa) */
+  carrierId?: string;
+  carrierNazev?: string;
+}
+
+/** Druh dopravy v e-shopu — řádek v okně Dopravci */
+export interface DopravaRadek {
+  nazev: string;
+  /** Kolik objednávek ji má (za poslední rok) */
+  pocet: number;
+  /** Kolik z nich má číslo výdejního místa */
+  sMistem: number;
+  trhy: string[];
+  /** Co aplikace pozná sama: z Upgates (typ dopravy), podle názvu, nebo nic */
+  navrh: { dopravce: 'zasilkovna' | 'ppl' | 'balikovna' | null; zdroj: 'upgates' | 'nazev' | ''; typUpgates?: string };
+  prirazeni: DopravaPrirazeni | null;
+}
+
+/** Dopravce v síti Zásilkovny (feed carrier.json) */
+export interface PacketaDopravce { id: string; nazev: string; zeme: string; vydejny: boolean; stitekApi: boolean }
+
 /** Štítek uložený u objednávky (23. 12.) */
 export interface StitekObjednavky {
   code: string;
@@ -4906,10 +4942,19 @@ export interface PostupCil {
 }
 
 export interface PostupKrok {
-  typ: 'klik' | 'vyber' | 'text' | 'soubor' | 'stitky';
+  typ: 'klik' | 'vyber' | 'text' | 'soubor' | 'stitky' | 'zasilky';
   cil?: PostupCil;
   hodnota?: string;
   popis: string;
+  /**
+   * `zasilky`: výběr řádků v seznamu zásilek. Při přehrání se nezaškrtávají
+   * stejné řádky jako při učení, ale ty, které patří právě podávaným
+   * objednávkám (číslo, jméno, PSČ v řádku).
+   */
+  tabulka?: PostupCil | null;
+  sloupec?: number;
+  prvek?: 'checkbox' | 'bunka';
+  pocet?: number;
 }
 
 export interface PostupStav {

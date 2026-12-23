@@ -159,7 +159,7 @@ const VYDEJNA = /^KM\d+$/i;
 /** Jaký produkt PPL pro objednávku */
 export function produktPro(o: Pick<ShipOrder, 'country' | 'pickupId' | 'shipment' | 'cod'>, p: PplApiProdukty): string {
   const doma = !o.country || /^cz$/i.test(o.country);
-  const vydejna = VYDEJNA.test(String(o.pickupId ?? '').trim()) || /parcelshop|parcelbox|abox|alzabox|v[ýy]dejn/i.test(o.shipment ?? '');
+  const vydejna = VYDEJNA.test(String(o.pickupId ?? '').trim()) || /parcelshop|parcelbox|abox|alzabox|v[ýy]dejn|bal[ií]kovo\b/i.test(o.shipment ?? '');
   const dobirka = (o.cod ?? 0) > 0;
   if (doma) return vydejna ? (dobirka ? p.vydejnaDobirka : p.vydejna) : (dobirka ? p.adresaDobirka : p.adresa);
   return vydejna ? (dobirka ? p.zahraniciVydejnaDobirka : p.zahraniciVydejna) : (dobirka ? p.zahraniciDobirka : p.zahranici);
@@ -266,7 +266,7 @@ export async function odeslat(
   const n = nastaveni();
   const setup = pplSetup();
   const povolene = approvedNotes(poznamky, setup.noteLimit);
-  const { rows: objednavky, skipped } = shipOrders(kody, setup.carrier);
+  const { rows: objednavky, skipped } = shipOrders(kody, 'ppl');
   const uz = new Map(zasilkyPro(objednavky.map(o => o.code)).map(z => [z.code, z]));
   const nove = objednavky.filter(o => !uz.has(o.code));
   const created: PplApiZasilka[] = [...uz.values()];

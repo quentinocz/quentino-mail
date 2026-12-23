@@ -169,7 +169,23 @@ const ZAPISOVAC = `
       if (tag === 'input' && (typ === 'file' || typ === 'text' || typ === 'password')) return;
       if (tag === 'label' && el.control && el.control.type === 'file') return;
       var c = __qCil(el);
-      posli({ typ: 'klik', cil: c, popis: 'Klik: ' + (c.text || c.aria || c.name || c.id || c.tag) });
+      /*
+       * Klik v řádku seznamu (zaškrtnutí zásilky): řádek se pošle celý —
+       * aplikace z něj pozná, jestli patří podávané objednávce, a při
+       * přehrání pak vybere řádky podle objednávek, ne podle pořadí.
+       */
+      var radek = null;
+      var r = el.closest ? el.closest('tr,[role=row]') : null;
+      if (r) {
+        var tab = r.closest('table,[role=grid],[role=table],[role=treegrid]');
+        var bunky = [].slice.call(r.children), bunka = -1;
+        for (var b = 0; b < bunky.length; b++) if (bunky[b] === el || bunky[b].contains(el)) { bunka = b; break; }
+        var jeCb = (tag === 'input' && typ === 'checkbox') || el.getAttribute('role') === 'checkbox'
+          || (tag === 'label' && el.control && el.control.type === 'checkbox')
+          || (!!(el.querySelector && el.querySelector('input[type=checkbox],[role=checkbox]')) && (el.innerText || '').trim().length < 3);
+        radek = { text: (r.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 400), tabulka: tab ? __qCil(tab) : null, sloupec: bunka, prvek: jeCb ? 'checkbox' : 'bunka' };
+      }
+      posli({ typ: 'klik', cil: c, popis: 'Klik: ' + (c.text || c.aria || c.name || c.id || c.tag), radek: radek });
     }, true);
     document.addEventListener('change', function (e) {
       var el = e.target;
@@ -224,10 +240,17 @@ function prouzek(portal: PostupPortal, faze: 'prihlaseni' | 'uceni' = 'uceni'): 
 }
 
 /** Počet zapsaných kroků do proužku */
-function pocetDoProuzku(kroky: PostupKrok[]): string {
+function pocetDoProuzku(kroky: PostupKrok[], stitku = 0): string {
   const posledni = kroky[kroky.length - 1];
   const n = kroky.length;
-  const text = n ? `${n} ${n === 1 ? 'krok' : n < 5 ? 'kroky' : 'kroků'} · ${posledni.popis.slice(0, 40)}` : 'zatím nic';
+  /* Co aplikace pochopila: soubor, výběr zásilek, štítky */
+  const zasilky = kroky.filter(k => k.typ === 'zasilky').reduce((a, k) => a + (k.pocet ?? 0), 0);
+  const stav = [
+    kroky.some(k => k.typ === 'soubor') ? 'soubor ✓' : 'soubor –',
+    zasilky ? `zásilky ${zasilky} ✓` : '',
+    stitku ? `štítky ✓ (${stitku} PDF)` : 'štítky –'
+  ].filter(Boolean).join(' · ');
+  const text = n ? `${stav} · ${n} ${n === 1 ? 'krok' : n < 5 ? 'kroky' : 'kroků'}, naposled: ${posledni.popis.slice(0, 36)}` : stav;
   return `(function(){ window.__qPocet = ${JSON.stringify(text)}; var e = document.getElementById('__qPocet'); if (e) e.textContent = window.__qPocet; return true; })()`;
 }
 
@@ -258,6 +281,44 @@ function zpravaKonzole(e: any, _level?: unknown, message?: string): string {
 
 const DOPRAVCE: Record<PostupPortal, 'ppl' | 'balikovna'> = { ppl: 'ppl', cposta: 'balikovna' };
 
+/** Objednávky, které se podávají — podle nich se poznají jejich řádky v seznamu zásilek */
+async function objednavkyPodani(kody: string[]) {
+  try { return await (await import('./stitky')).objednavkyProStitek(kody); } catch { return []; }
+}
+
+/**
+ * Sběr štítků: portál může poslat víc PDF (každá zásilka zvlášť, „jen
+ * etiketa"). Spojí se do jedné dávky, ať se na arch skládají společně
+ * a tisknou jedním tiskem — `hotovo()` počká na klid po posledním PDF.
+ */
+function sberStitku(zpracuj: (pdf: Buffer) => Promise<unknown>, klid = 3000) {
+  const pdfs: Buffer[] = [];
+  let posledni = 0;
+  let casovac: NodeJS.Timeout | null = null;
+  let beh: Promise<unknown> = Promise.resolve();
+  const vyprazdni = () => {
+    if (!pdfs.length) return beh;
+    const davka = pdfs.splice(0);
+    beh = beh.then(async () => zpracuj(await (await import('./stitky')).spojPdf(davka))).catch(() => {});
+    return beh;
+  };
+  return {
+    pridej(pdf: Buffer) {
+      pdfs.push(pdf); posledni = Date.now();
+      if (casovac) clearTimeout(casovac);
+      casovac = setTimeout(() => { casovac = null; void vyprazdni(); }, klid);
+    },
+    get pocet() { return pdfs.length; },
+    /** Počkat na klid po posledním PDF a zpracovat zbytek */
+    async hotovo(): Promise<void> {
+      while (posledni && Date.now() - posledni < klid) await new Promise(r => setTimeout(r, 300));
+      if (casovac) { clearTimeout(casovac); casovac = null; }
+      await vyprazdni();
+      await beh;
+    }
+  };
+}
+
 /**
  * Štítky z administrace: uložit k objednávkám (podle textu na štítku)
  * a vytisknout tam, kam se štítky dopravce tisknou.
@@ -287,12 +348,17 @@ export async function naucit(portal: PostupPortal, soubor: string, kody: string[
   });
   const kroky: PostupKrok[] = [];
   let faze: 'prihlaseni' | 'uceni' = 'prihlaseni';
-  const ukazPocet = () => { if (!win.isDestroyed()) void runJs(win.webContents, pocetDoProuzku(kroky), 3000).catch(() => false); };
-  const stitky = zachytavej(portal, async pdf => {
+  let stitkuPdf = 0;
+  const objednavky = await objednavkyPodani(kody);
+  const { skore } = await import('./stitky');
+  const ukazPocet = () => { if (!win.isDestroyed()) void runJs(win.webContents, pocetDoProuzku(kroky, stitkuPdf), 3000).catch(() => false); };
+  /* Štítky z učení se rovnou uloží a vytisknou — jsou to ty skutečné (víc PDF = jedna dávka) */
+  const sber = sberStitku(pdf => stitkyZPortalu(portal, pdf, kody, `${NAZEV[portal]} (učení)`).catch(() => null), 4000);
+  const stitky = zachytavej(portal, pdf => {
+    stitkuPdf++;
     if (kroky[kroky.length - 1]?.typ !== 'stitky') kroky.push({ typ: 'stitky', popis: 'Stažení štítků (PDF)' });
     ukazPocet();
-    /* Štítky z učení se rovnou uloží a vytisknou — jsou to ty skutečné */
-    try { await stitkyZPortalu(portal, pdf, kody, `${NAZEV[portal]} (učení)`); } catch { /* tisk není podmínka učení */ }
+    sber.pridej(pdf);
   }, win);
   const vlozZapisovac = () => {
     if (win.isDestroyed()) return;
@@ -322,6 +388,24 @@ export async function naucit(portal: PostupPortal, soubor: string, kody: string[
          */
         if (k.typ === 'soubor') {
           if (!kroky.some(x => x.typ === 'soubor')) kroky.push({ typ: 'soubor', popis: 'Vložení souboru' });
+          ukazPocet();
+          return;
+        }
+        /*
+         * Zaškrtnutí zásilky v seznamu: řádek patří podávané objednávce →
+         * krok „výběr zásilek". Při přehrání se pak vyberou řádky nových
+         * objednávek, ne ty samé řádky jako dnes.
+         */
+        const radek = (k as any).radek as { text: string; tabulka: PostupCil | null; sloupec: number; prvek: 'checkbox' | 'bunka' } | null;
+        delete (k as any).radek;
+        if (k.typ === 'klik' && radek && objednavky.some(o => skore(radek.text, o) >= 5)) {
+          const minuly = kroky[kroky.length - 1];
+          if (minuly?.typ === 'zasilky') {
+            minuly.pocet = (minuly.pocet ?? 1) + 1;
+            minuly.popis = `Výběr zásilek v seznamu (${minuly.pocet})`;
+          } else {
+            kroky.push({ typ: 'zasilky', tabulka: radek.tabulka, sloupec: radek.sloupec, prvek: radek.prvek, pocet: 1, popis: 'Výběr zásilek v seznamu (1)' });
+          }
           ukazPocet();
           return;
         }
@@ -376,6 +460,7 @@ export async function naucit(portal: PostupPortal, soubor: string, kody: string[
 
     const ok = await hotovo;
     stitky.konec();
+    await sber.hotovo();
     uci = null;
     if (!win.isDestroyed()) { rozhodnuto = true; win.close(); }
     if (!ok) return { hotovo: false, poznamka: 'Učení zrušeno — nic se neuložilo.', stitku: 0 };
@@ -384,7 +469,8 @@ export async function naucit(portal: PostupPortal, soubor: string, kody: string[
     uloz(portal, { kroky, nauceno: new Date().toISOString(), uspechu: 0, naposled: '', chyba: '' });
     return {
       hotovo: true, stitku: 0,
-      poznamka: `Naučeno (${kroky.length} kroků${kroky.some(k => k.typ === 'stitky') ? ', se štítky' : ' — bez stažení štítků'}). Příště poběží na pozadí.`
+      poznamka: `Naučeno (${kroky.length} kroků${kroky.some(k => k.typ === 'zasilky') ? ', výběr zásilek podle objednávek' : ''}`
+        + `${kroky.some(k => k.typ === 'stitky') ? ', se štítky' : ' — bez stažení štítků'}). Příště poběží na pozadí.`
     };
   } finally {
     clearInterval(hlidka);
@@ -403,6 +489,8 @@ export function zrusUceni(): void { uci?.konec(false); }
 function zachytavej(portal: PostupPortal, naPdf: (pdf: Buffer) => void | Promise<void>, win: BrowserWindow): { konec: () => void } {
   const ses = session.fromPartition(`persist:${portal}`);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quentino-stitky-'));
+  /* Okna, která si stránka otevřela (tisk přes formulář do nové karty) — po stažení se zavřou */
+  const deti = new Set<BrowserWindow>();
   const naStazeni = (_e: unknown, item: Electron.DownloadItem) => {
     const cil = path.join(dir, `${Date.now()}-${item.getFilename() || 'stitky.pdf'}`);
     item.setSavePath(cil);
@@ -412,33 +500,43 @@ function zachytavej(portal: PostupPortal, naPdf: (pdf: Buffer) => void | Promise
         const buf = fs.readFileSync(cil);
         if (buf.subarray(0, 4).toString('latin1') === '%PDF') void naPdf(buf);
       } catch { /* soubor zmizel */ }
+      setTimeout(() => { for (const d of deti) if (!d.isDestroyed()) d.destroy(); deti.clear(); }, 1500);
     });
   };
   ses.on('will-download', naStazeni);
-  /* PDF ve stránce nebo v nové kartě: stáhnout ho tou samou adresou (se sezením) */
-  const pdfAdresy = new Set<string>();
+  /*
+   * PDF zobrazené ve stránce, v rámu nebo v nové kartě: odpověď se označí
+   * jako příloha, takže ji prohlížeč místo zobrazení stáhne — a stažení se
+   * chytí. Funguje i u PDF z odeslaného formuláře (POST), které by se
+   * znovu stáhnout nedalo.
+   */
   ses.webRequest.onHeadersReceived((det, cb) => {
-    const typ = Object.entries(det.responseHeaders ?? {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1]?.join(';') ?? '';
-    const priloha = /attachment/i.test(Object.entries(det.responseHeaders ?? {}).find(([k]) => k.toLowerCase() === 'content-disposition')?.[1]?.join(';') ?? '');
-    /* Příloha se stáhne sama (will-download); tohle je jen PDF zobrazené ve stránce */
-    if (/application\/pdf/i.test(typ) && !priloha && (det.resourceType === 'mainFrame' || det.resourceType === 'subFrame') && det.method === 'GET'
-      && !pdfAdresy.has(det.url)) {
-      pdfAdresy.add(det.url);
-      setTimeout(() => { if (!win.isDestroyed()) win.webContents.downloadURL(det.url); }, 50);
+    const hlavicky = { ...(det.responseHeaders ?? {}) };
+    const typ = Object.entries(hlavicky).find(([k]) => k.toLowerCase() === 'content-type')?.[1]?.join(';') ?? '';
+    const dispKlic = Object.keys(hlavicky).find(k => k.toLowerCase() === 'content-disposition');
+    const priloha = /attachment/i.test(dispKlic ? hlavicky[dispKlic].join(';') : '');
+    if (/application\/(pdf|x-pdf)/i.test(typ) && !priloha && (det.resourceType === 'mainFrame' || det.resourceType === 'subFrame')) {
+      if (dispKlic) delete hlavicky[dispKlic];
+      hlavicky['Content-Disposition'] = ['attachment; filename="stitky.pdf"'];
     }
-    cb({ responseHeaders: det.responseHeaders });
+    cb({ responseHeaders: hlavicky });
   });
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^blob:|\.pdf(\?|$)/i.test(url)) {
+  win.webContents.on('did-create-window', child => {
+    deti.add(child);
+    child.on('closed', () => deti.delete(child));
+  });
+  win.webContents.setWindowOpenHandler(({ url, postBody }) => {
+    if (/^blob:|\.pdf(\?|$)/i.test(url) && !postBody) {
       win.webContents.downloadURL(url);
       return { action: 'deny' };
     }
     /*
      * Odkaz do nové karty se otevře v tomtéž okně: kroky v něm se tak
      * při učení zapíšou a při přehrání najdou (nové okno by zapisovač
-     * ani přehrávání nevidělo). PDF z té stránky se chytí jako vždy.
+     * ani přehrávání nevidělo). Formulář odeslaný do nové karty (POST)
+     * dostane vlastní okno — jen tak dojde i s daty.
      */
-    if (/^https?:/i.test(url)) {
+    if (/^https?:/i.test(url) && !postBody) {
       setTimeout(() => { if (!win.isDestroyed()) void win.webContents.loadURL(url).catch(() => {}); }, 0);
       return { action: 'deny' };
     }
@@ -515,6 +613,82 @@ function klikSkript(tag: string): string {
     el.click(); return true; })()`;
 }
 
+/** Tabulky a seznamy na stránce i s texty řádků (pro výběr zásilek) */
+const RADKY = `(function(){
+  var tabs = [].slice.call(document.querySelectorAll('table,[role=grid],[role=table],[role=treegrid]'));
+  var out = [];
+  tabs.forEach(function (t, ti) {
+    var rows = [].slice.call(t.querySelectorAll('tr,[role=row]')).filter(function (r) { return r.closest('table,[role=grid],[role=table],[role=treegrid]') === t; });
+    if (!rows.length) return;
+    t.setAttribute('data-quentino-tab', String(ti));
+    out.push({ t: ti, rows: rows.slice(0, 500).map(function (r) {
+      var cb = r.querySelector('input[type=checkbox],[role=checkbox]');
+      return { text: (r.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 400),
+        on: !!cb && (cb.tagName === 'INPUT' ? cb.checked : cb.getAttribute('aria-checked') === 'true') };
+    }) });
+  });
+  return out;
+})()`;
+
+function zaskrtniRadky(ti: number, idx: number[], sloupec: number, prvek: string): string {
+  return `(function(){
+    var t = document.querySelector('[data-quentino-tab="${ti}"]'); if (!t) return 0;
+    var rows = [].slice.call(t.querySelectorAll('tr,[role=row]')).filter(function (r) { return r.closest('table,[role=grid],[role=table],[role=treegrid]') === t; });
+    var n = 0;
+    ${JSON.stringify(idx)}.forEach(function (i) {
+      var r = rows[i]; if (!r) return;
+      var bunky = [].slice.call(r.children);
+      var bunka = (${sloupec} >= 0 && bunky[${sloupec}]) || r;
+      var cb = bunka.querySelector('input[type=checkbox],[role=checkbox]') || r.querySelector('input[type=checkbox],[role=checkbox]');
+      var el = ${JSON.stringify(prvek)} === 'checkbox' && cb ? cb : bunka;
+      if (el === cb && (cb.tagName === 'INPUT' ? cb.checked : cb.getAttribute('aria-checked') === 'true')) { n++; return; }
+      el.scrollIntoView({ block: 'center' });
+      if (el !== cb) {
+        var b = el.getBoundingClientRect();
+        var o = { bubbles: true, cancelable: true, view: window, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, button: 0 };
+        el.dispatchEvent(new MouseEvent('mousedown', o)); el.dispatchEvent(new MouseEvent('mouseup', o));
+      }
+      el.click();
+      n++;
+    });
+    return n;
+  })()`;
+}
+
+/**
+ * Výběr zásilek v seznamu: řádky, které patří podávaným objednávkám
+ * (číslo, jméno, PSČ), se zaškrtnou — ne ty, které se zaškrtly při
+ * učení. Seznam se po podání může chvíli načítat, proto se čeká, až
+ * se objeví všechny (nejvýš 45 s; pak se vezme, co je).
+ */
+async function vyberZasilky(win: BrowserWindow, k: PostupKrok, objednavky: { code: string; name: string; zip: string; street: string; city: string; phone: string }[]):
+  Promise<{ ok: boolean; proc: string; pocet: number }> {
+  if (!objednavky.length) return { ok: false, proc: 'nevím, které objednávky se podávají', pocet: 0 };
+  const { prirad } = await import('./stitky');
+  const chci = new Set(objednavky.map(o => o.code));
+  const do_ = Date.now() + 45_000;
+  type Volba = { ram: Electron.WebFrameMain; t: number; idx: number[]; kody: Set<string> };
+  let nejlepsi = null as Volba | null;
+  while (Date.now() < do_ && !win.isDestroyed()) {
+    for (const f of framesOf(win)) {
+      if (f.detached) continue;
+      const tabulky = await runJs<{ t: number; rows: { text: string; on: boolean }[] }[]>(f, RADKY, 5000).catch(() => []);
+      for (const tab of tabulky ?? []) {
+        const komu = prirad(tab.rows, objednavky);
+        const idx = komu.map((c, i) => (c ? i : -1)).filter(i => i >= 0);
+        const kody = new Set(komu.filter((c): c is string => !!c));
+        if (idx.length && (!nejlepsi || kody.size > nejlepsi.kody.size)) nejlepsi = { ram: f, t: tab.t, idx, kody };
+      }
+    }
+    if (nejlepsi && nejlepsi.kody.size >= chci.size) break;
+    await new Promise(r => setTimeout(r, 1500));
+  }
+  if (!nejlepsi) return { ok: false, proc: 'v seznamu zásilek nejsou řádky podávaných objednávek', pocet: 0 };
+  const n = await runJs<number>(nejlepsi.ram, zaskrtniRadky(nejlepsi.t, nejlepsi.idx, k.sloupec ?? -1, k.prvek ?? 'checkbox'), 8000).catch(() => 0);
+  if (!n) return { ok: false, proc: 'řádky zásilek se nepodařilo zaškrtnout', pocet: 0 };
+  return { ok: true, proc: '', pocet: nejlepsi.kody.size };
+}
+
 /**
  * Podání podle naučeného postupu ve skrytém okně.
  *
@@ -535,10 +709,12 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
   protectWindow(win);
   if (ukazat) win.showInactive();
   let stitku = 0;
-  const tisky: Promise<unknown>[] = [];
-  const zachyt = zachytavej(portal, pdf => {
-    tisky.push(stitkyZPortalu(portal, pdf, kody, `${NAZEV[portal]} ${kody.length}×`).then(r => { stitku += r.vytisknuto || 1; }));
-  }, win);
+  let prislo = 0;
+  /* Víc PDF (každá zásilka zvlášť) = jedna dávka: uložit k objednávkám, složit, jeden tisk */
+  const sber = sberStitku(pdf => stitkyZPortalu(portal, pdf, kody, `${NAZEV[portal]} ${kody.length}×`)
+    .then(r => { stitku += r.vytisknuto || 1; }));
+  const zachyt = zachytavej(portal, pdf => { prislo++; sber.pridej(pdf); }, win);
+  const objednavky = await objednavkyPodani(kody);
   keepSignedIn(win, portal as PortalId);
   /*
    * Tlačítko „Nahrát soubor", které otevírá systémový výběr souboru: ve
@@ -591,8 +767,14 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
       }
       if (k.typ === 'stitky') {
         const do_ = Date.now() + 90_000;
-        while (!tisky.length && Date.now() < do_) await new Promise(r => setTimeout(r, 500));
-        if (!tisky.length) return await selhalo(nazev, 'štítky nepřišly');
+        while (!prislo && Date.now() < do_) await new Promise(r => setTimeout(r, 500));
+        if (!prislo) return await selhalo(nazev, 'štítky nepřišly');
+        continue;
+      }
+      if (k.typ === 'zasilky') {
+        const vybrano = await vyberZasilky(win, k, objednavky);
+        if (!vybrano.ok) return await selhalo(nazev, vybrano.proc);
+        await pockejNaKlid(win);
         continue;
       }
       if (!k.cil) continue;
@@ -625,10 +807,9 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
     }
     if (vlozenoVyberem) vlozeno = true;
     if (!vlozeno) return await selhalo('soubor', 'v naučeném postupu chybí vložení souboru — nauč ho znovu');
-    /* Štítky mohou dorazit chvíli po posledním kliknutí */
-    if (v.kroky.some(k => k.typ === 'stitky')) await Promise.allSettled(tisky);
-    else await new Promise(r => setTimeout(r, 3000));
-    await Promise.allSettled(tisky);
+    /* Štítky mohou dorazit chvíli po posledním kliknutí — a po jednom */
+    if (!v.kroky.some(k => k.typ === 'stitky')) await new Promise(r => setTimeout(r, 3000));
+    await sber.hotovo();
     zachyt.konec();
     pustVyber();
     uloz(portal, { ...v, uspechu: v.uspechu + 1, naposled: new Date().toISOString(), chyba: '' });

@@ -29,7 +29,7 @@ export function upgatesConfigured(): boolean {
   return !!(c.url && c.login && c.hasKey);
 }
 
-async function upgatesFetch(pathAndQuery: string): Promise<any> {
+export async function upgatesFetch(pathAndQuery: string): Promise<any> {
   const cfg = getUpgatesConfig();
   const key = getSetting('upgatesKey');
   if (!cfg.url || !cfg.login || !key) throw new Error('Upgates API není nastaveno (Nastavení → AI → Upgates)');

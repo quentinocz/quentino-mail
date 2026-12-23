@@ -8,6 +8,7 @@ import { useToast } from '../toast';
 import Icon from './Icon';
 import TiskarnaStitku from './TiskarnaStitku';
 import ArchVolba from './ArchVolba';
+import DopravciOkno, { nepoznane } from './DopravciOkno';
 import HelpButton from './HelpPanel';
 import CallContact from './CallContact';
 import ZdrojObjednavky from './ZdrojObjednavky';
@@ -558,6 +559,13 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
    * u objednávek — tisk u objednávky je pak okamžitý a jde i bez sítě.
    */
   const [tiskNast, setTiskNast] = useState<TiskNastaveni | null>(null);
+  /* Druhy dopravy, které aplikace nepozná — chip Dopravci na ně upozorní */
+  const [dopravciOkno, setDopravciOkno] = useState(false);
+  const [neznamychDoprav, setNeznamychDoprav] = useState(0);
+  const nactiDopravy = useCallback(() => {
+    api.dopravci.seznam().then(r => setNeznamychDoprav(nepoznane(r).length)).catch(() => {});
+  }, []);
+  useEffect(() => { nactiDopravy(); }, [nactiDopravy]);
   const [stitkyObj, setStitkyObj] = useState<Record<string, StitekObjednavky>>({});
   const [archAsk, setArchAsk] = useState<{ arch: ArchId; start: number; pocet: number; titulek: string; run: (start?: number | null) => void } | null>(null);
   /**
@@ -1235,6 +1243,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       {notesDialog}
       {tiskarna && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
+      {dopravciOkno && <DopravciOkno toast={toast} onClose={() => { setDopravciOkno(false); nactiDopravy(); }} />}
       {archAsk && (
         <ArchVolba arch={archAsk.arch} start={archAsk.start} pocet={archAsk.pocet} titulek={archAsk.titulek}
           onTisk={od => { const run = archAsk.run; setArchAsk(null); run(od); }}
@@ -1452,6 +1461,11 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
               <button className={`filter-chip ${tiskRovnou ? 'pk-tisk-ok' : ''}`} onClick={() => setTiskarna(true)}
                 data-tip={tiskRovnou ? 'Štítky jdou rovnou na tiskárnu — nastavení, zkušební štítek, tisk znovu' : 'Nastavit tiskárnu štítků (VEVOR přes USB nebo Bluetooth)'}>
                 <Icon name="printer" size={12} /> Tiskárna{tiskRovnou ? '' : '…'}
+              </button>
+              {/* Dopravci: který druh dopravy veze kdo (zahraničí přes Zásilkovnu, Balíkovo přes PPL) */}
+              <button className={`filter-chip ${neznamychDoprav ? 'pk-dopravci-pozor' : ''}`} onClick={() => setDopravciOkno(true)}
+                data-tip={neznamychDoprav ? `${neznamychDoprav} druhů dopravy aplikace nepozná — přiřaď dopravce` : 'Který druh dopravy veze Zásilkovna, PPL nebo Balíkovna'}>
+                <Icon name="truck" size={12} /> Dopravci{neznamychDoprav ? <span className="pk-dopravci-n">{neznamychDoprav}</span> : null}
               </button>
             </div>
           )}

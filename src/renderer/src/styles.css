@@ -12506,6 +12506,26 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .pk-row-stitek { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--accent); white-space: nowrap; }
 .pk-row-stitek.tisk { color: var(--text-3); }
 
+/* Dopravci — co je co (23. 12.) */
+.pk-dopravci-pozor { border-color: #e0a526; }
+.pk-dopravci-n { margin-left: 5px; background: #e0a526; color: #fff; border-radius: 8px; padding: 0 5px; font-size: 10.5px; font-weight: 700; }
+.dp-modal { width: min(760px, calc(100vw - 32px)); }
+.dp-modal .modal-body { display: flex; flex-direction: column; gap: 10px; }
+.dp-modal .desc { margin: 0; }
+.dp-lista { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.dp-seznam { display: flex; flex-direction: column; }
+.dp-radek { display: grid; grid-template-columns: 1fr 270px; gap: 6px 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.dp-radek.neznamy .dp-nazev b { color: #b07a0e; }
+.dp-radek.jiny .dp-nazev { opacity: .65; }
+.dp-nazev { display: flex; flex-direction: column; min-width: 0; }
+.dp-nazev b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-meta { font-size: 11.5px; color: var(--text-3); }
+.dp-radek select { font-size: 12.5px; min-width: 0; }
+.dp-zas { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-left: 14px; border-left: 2px solid var(--accent-soft); }
+.dp-zas select { max-width: 300px; }
+.dp-id { width: 96px; }
+.dp-pozor { display: inline-flex; align-items: center; gap: 5px; color: #b07a0e; font-size: 12px; }
+
 /* Set pro tátu a syna ve schvalování: oba modely vedle sebe s tím, z čeho se kreslí */
 .zk-dvojice-modely { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; height: 100%; align-items: center; }
 .zk-dvojice-modely > div { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 0; height: 100%; justify-content: center; }
@@ -12724,3 +12744,5 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
   max-height: 62vh; overflow-y: auto;
 }
 .ar-know-edit { width: 100%; min-height: 58vh; font-size: 12.5px; line-height: 1.5; }
+
+.link-btn { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }

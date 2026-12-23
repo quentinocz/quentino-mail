@@ -320,6 +320,10 @@ export const PACKING: HelpTopic = {
     'Štítky se při podání ukládají k objednávkám — v seznamu je u nich „štítek", a vytisknout se dají znovu i bez sítě.',
     'PPL a Balíkovnu se aplikace při prvním podání naučí (okno s proužkem „Učím se“, nakonec Hotovo) — '
       + 'příště podá a stáhne štítky na pozadí. Vypnout nebo naučit znovu jde v okně Tiskárna.',
+    'Při učení zaškrtni v seznamu zásilek ty, které tiskneš — proužek ukáže „zásilky ✓“. Příště aplikace zaškrtne '
+      + 'řádky právě podávaných objednávek (podle čísla, jména a PSČ), ne ty samé řádky. Formát (jen etiketa, 4 na A4) si pamatuje.',
+    'Okno [Dopravci] říká, který druh dopravy veze kdo — zahraniční doprava přes Zásilkovnu (i s jejím dopravcem na adresu), '
+      + 'Balíkovo přes PPL. Co aplikace nepozná, ukáže na tlačítku číslem.',
     'Ikona se šipkou vedle faktur zahodí stažené faktury, když se po opravě adresy změnily.'
   ]
 };
