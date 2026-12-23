@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  PackingLookup, PackingOrder, PackingProgress, OrderCardItem, OrderNote, ApprovedNote
+  PackingLookup, PackingOrder, PackingProgress, OrderCardItem, OrderNote, ApprovedNote, StitekObjednavky
 } from '@shared/types';
+import type { ArchId, DopravceId, TiskNastaveni } from '@shared/tisk';
 import { api } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
 import TiskarnaStitku from './TiskarnaStitku';
+import ArchVolba from './ArchVolba';
 import HelpButton from './HelpPanel';
 import CallContact from './CallContact';
 import ZdrojObjednavky from './ZdrojObjednavky';
@@ -529,12 +531,12 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   const [noteText, setNoteText] = useState<Record<string, string>>({});
 
   const askNotes = useCallback(async (
-    carrier: string, label: string, run: (approved: ApprovedNote[]) => Promise<void>
+    carrier: string, label: string, run: (approved: ApprovedNote[]) => Promise<void>, codes?: string[]
   ) => {
     let found: OrderNote[] = [];
     let limit = 100;
     try {
-      const answer = await api.ship.notes(pplCandidates, carrier);
+      const answer = await api.ship.notes(codes ?? pplCandidates, carrier);
       found = answer.notes;
       limit = answer.limit;
     } catch {
@@ -550,6 +552,24 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       run: (approved: ApprovedNote[]) => { setNoteAsk(null); void run(approved); }
     });
   }, [pplCandidates]);
+
+  /*
+   * Kam který dopravce tiskne (role, arch A4, PDF) a štítky uložené
+   * u objednávek — tisk u objednávky je pak okamžitý a jde i bez sítě.
+   */
+  const [tiskNast, setTiskNast] = useState<TiskNastaveni | null>(null);
+  const [stitkyObj, setStitkyObj] = useState<Record<string, StitekObjednavky>>({});
+  const [archAsk, setArchAsk] = useState<{ arch: ArchId; start: number; pocet: number; titulek: string; run: (start?: number | null) => void } | null>(null);
+  /**
+   * Tisk na arch A4: když je arch v tiskárně podle paměti načatý, zeptat
+   * se jedním klikem, odkud je volný. Na nový arch se tiskne rovnou.
+   */
+  const sArchem = useCallback((dopravce: DopravceId | null, pocet: number, titulek: string, run: (start?: number | null) => void) => {
+    const c = dopravce && tiskNast ? tiskNast.dopravci[dopravce] : null;
+    const start = c && c.kam === 'a4' ? (tiskNast?.archStart[c.arch] ?? 1) : 1;
+    if (c && c.kam === 'a4' && start > 1) setArchAsk({ arch: c.arch, start, pocet: Math.max(1, pocet), titulek, run });
+    else run(undefined);
+  }, [tiskNast]);
 
   /**
    * Podání v administraci dopravce bez API.
@@ -569,11 +589,12 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     }
     toast(`${nazev}: okno se otevře — udělej podání jednou jako obvykle (soubor vložím sám) a stáhni štítky. `
       + 'Pak klikni nahoře na „Hotovo" — příště to poběží na pozadí.', 'info');
-    const r = await api.postup.naucit(portal, file);
+    const r = await api.postup.naucit(portal, file, codes);
     toast(r.poznamka, r.hotovo ? undefined : 'info');
   }, [toast]);
 
-  const exportPpl = useCallback(() => askNotes('ppl', 'PPL', async (approved: ApprovedNote[]) => {
+  const exportPpl = useCallback((jen?: string[]) => askNotes('ppl', 'PPL', async (approved: ApprovedNote[]) => {
+    const kody = jen ?? pplCandidates;
     setPplBusy(true);
     try {
       /*
@@ -582,8 +603,10 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
        */
       const apiNast = await api.ppl.apiNastaveni().catch(() => null);
       if (apiNast?.zapnuto && apiNast.maTajne) {
+        const start = await new Promise<number | undefined | null>(res => sArchem('ppl', kody.length, 'Štítky PPL', res));
+        if (start === null) return;
         toast('PPL: zakládám zásilky přes API…', 'info');
-        const r = await api.ppl.apiOdeslat(pplCandidates, approved);
+        const r = await api.ppl.apiOdeslat(kody, approved, start ?? undefined);
         if (!r.created.length && !r.failed.length) { toast('Ve výběru není žádná zásilka PPL.', 'info'); return; }
         toast(`PPL: ${r.created.length} ${r.created.length === 1 ? 'zásilka' : r.created.length < 5 ? 'zásilky' : 'zásilek'}`
           + (r.printed ? `, štítky se tisknou (${r.printed}).` : r.file ? ` — štítky: ${r.file}` : '.')
@@ -593,7 +616,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
         return;
       }
       /* Soubor rovnou do Stažených — žádné okno s ukládáním */
-      const out = await api.ppl.export(pplCandidates, approved, false);
+      const out = await api.ppl.export(kody, approved, false);
       if (!out.file) {
         toast(out.skipped.length > 0
           ? `Ve výběru není žádná zásilka PPL (${out.skipped.length} objednávek jede jinak).`
@@ -605,13 +628,13 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       if (approved.length > 0) {
         toast('Sloupec s poznámkou je na konci souboru — v mapování PPL na něj musí být pole.', 'info');
       }
-      await podatPortalem('ppl', out.file, pplCandidates.filter(c => !out.skipped.some(s => s.code === c)));
+      await podatPortalem('ppl', out.file, kody.filter(c => !out.skipped.some(s => s.code === c)));
     } catch (e: any) {
       toast(e.message, 'error');
     } finally {
       setPplBusy(false);
     }
-  }), [pplCandidates, toast, askNotes, podatPortalem]);
+  }, jen), [pplCandidates, toast, askNotes, podatPortalem, sArchem]);
 
   /**
    * Zásilkovna: založit zásilky a stáhnout štítky.
@@ -626,8 +649,11 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   const [tiskarna, setTiskarna] = useState(false);
   const [tiskRovnou, setTiskRovnou] = useState(false);
   const nactiTisk = useCallback(() => {
-    api.tisk.nastaveni().then(n => setTiskRovnou(n.rezim === 'system' ? !!n.tiskarna
-      : n.rezim === 'bluetooth' ? !!n.bleId : n.rezim === 'serial' ? !!n.portNazev : false)).catch(() => {});
+    api.tisk.nastaveni().then(n => {
+      setTiskNast(n);
+      setTiskRovnou(n.rezim === 'system' ? !!n.tiskarna
+        : n.rezim === 'bluetooth' ? !!n.bleId : n.rezim === 'serial' ? !!n.portNazev : false);
+    }).catch(() => {});
   }, []);
   useEffect(() => { nactiTisk(); }, [nactiTisk]);
   /* Štítek po zabalení přichází na pozadí — výsledek jen jako hláška */
@@ -643,10 +669,14 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
           : 'Ve výběru není žádná zásilka pro Zásilkovnu.', 'error');
         return;
       }
-      toast(`Založeno ${out.created.length} zásilek${out.failed.length ? `, ${out.failed.length} ne` : ''}. ${tiskRovnou ? 'Tisknu štítky…' : 'Stahuji štítky…'}`);
-      const labels = await api.packeta.labels(out.created.map(one => one.code));
-      if (labels.printed) toast(`Štítky se tisknou (${labels.printed} ks).`);
-      else if (labels.file) toast(`${labels.note || 'Štítky uložené'} — ${labels.file}`);
+      toast(`Založeno ${out.created.length} zásilek${out.failed.length ? `, ${out.failed.length} ne` : ''}. Stahuji štítky…`);
+      const start = await new Promise<number | undefined | null>(res => sArchem('zasilkovna', out.created.length, 'Štítky Zásilkovny', res));
+      if (start !== null) {
+        const labels = await api.packeta.labels(out.created.map(one => one.code), { start: start ?? undefined });
+        const kde = labels.vysledek?.pozice ? ` na A4 od políčka ${labels.vysledek.pozice.od}` : '';
+        if (labels.printed) toast(`Štítky se tisknou${kde} (${labels.printed} ks).`);
+        else if (labels.file) toast(`${labels.note || 'Štítky uložené'} — ${labels.file}`);
+      } else toast('Štítky jsou uložené u objednávek — vytiskneš je tlačítkem Štítek.', 'info');
       if (out.failed.length > 0) {
         toast(`Nepovedlo se: ${out.failed.map(one => `${one.code} — ${one.reason}`).join(' · ')}`, 'error');
       }
@@ -655,7 +685,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     } finally {
       setZasBusy(false);
     }
-  }), [pplCandidates, toast, askNotes, tiskRovnou]);
+  }), [pplCandidates, toast, askNotes, sArchem]);
 
   /**
    * Balíkovna přes Podání Online.
@@ -665,10 +695,11 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
    */
   const [balBusy, setBalBusy] = useState(false);
 
-  const exportBalikovna = useCallback(() => askNotes('balikovna', 'Balíkovnu', async (approved: ApprovedNote[]) => {
+  const exportBalikovna = useCallback((jen?: string[]) => askNotes('balikovna', 'Balíkovnu', async (approved: ApprovedNote[]) => {
+    const kody = jen ?? pplCandidates;
     setBalBusy(true);
     try {
-      const out = await api.balikovna.export(pplCandidates, approved, false);
+      const out = await api.balikovna.export(kody, approved, false);
       if (!out.file) {
         toast(out.skipped.length > 0
           ? `Ve výběru není žádná zásilka Balíkovny (${out.skipped.length} objednávek jede jinak).`
@@ -680,13 +711,52 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       if (approved.length > 0) {
         toast('Sloupec „Poznámka" je v souboru navíc — musí být i v konfiguraci importu.', 'info');
       }
-      await podatPortalem('cposta', out.file, pplCandidates.filter(c => !out.skipped.some(s => s.code === c)));
+      await podatPortalem('cposta', out.file, kody.filter(c => !out.skipped.some(s => s.code === c)));
     } catch (e: any) {
       toast(e.message, 'error');
     } finally {
       setBalBusy(false);
     }
-  }), [pplCandidates, toast, askNotes]);
+  }, jen), [pplCandidates, toast, askNotes, podatPortalem]);
+
+  /*
+   * Štítek u objednávky. Patrik (23. 12.): „u každé objednávky možnost
+   * i samostatně kliknout na tisk etikety". Uložený štítek se jen
+   * vytiskne; jinak se zásilka založí a štítek stáhne na pozadí (API),
+   * nebo — bez API — se podá jen tahle objednávka přes administraci.
+   */
+  const [stitekBusy, setStitekBusy] = useState('');
+  const kodyVidet = useMemo(() => visible.map(o => o.card.orderNumber ?? '').filter(Boolean), [visible]);
+  const obnovStitky = useCallback(() => {
+    if (!kodyVidet.length) return;
+    api.stitky.stav(kodyVidet).then(setStitkyObj).catch(() => {});
+  }, [kodyVidet]);
+  useEffect(() => { obnovStitky(); }, [obnovStitky]);
+  useEffect(() => api.on('tisk:hotovo', () => { obnovStitky(); nactiTisk(); }), [obnovStitky, nactiTisk]);
+  useEffect(() => api.on('packing:stitek', () => obnovStitky()), [obnovStitky]);
+
+  const tiskniStitek = useCallback(async (code: string) => {
+    if (!code || stitekBusy) return;
+    const dopravce = stitkyObj[code]?.dopravce ?? await api.stitky.dopravce(code).catch(() => null);
+    const start = await new Promise<number | undefined | null>(res => sArchem(dopravce, 1, `Štítek ${code}`, res));
+    if (start === null) return;
+    setStitekBusy(code);
+    try {
+      const r = await api.stitky.tiskni(code, start ?? undefined);
+      if (r.potreba === 'podani') {
+        if (r.dopravce === 'ppl') await exportPpl([code]);
+        else if (r.dopravce === 'balikovna') await exportBalikovna([code]);
+        return;
+      }
+      toast(r.zprava, r.vysledek && !r.vysledek.vytisknuto && !r.vysledek.soubor ? 'error' : undefined);
+    } catch (e: any) {
+      toast(e.message, 'error');
+    } finally {
+      setStitekBusy('');
+      obnovStitky();
+      nactiTisk();
+    }
+  }, [stitekBusy, stitkyObj, sArchem, exportPpl, exportBalikovna, toast, obnovStitky, nactiTisk]);
 
   const grabInvoices = useCallback(async () => {
     if (withInvoice.length === 0) return;
@@ -1165,6 +1235,11 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       {notesDialog}
       {tiskarna && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
+      {archAsk && (
+        <ArchVolba arch={archAsk.arch} start={archAsk.start} pocet={archAsk.pocet} titulek={archAsk.titulek}
+          onTisk={od => { const run = archAsk.run; setArchAsk(null); run(od); }}
+          onClose={() => { const run = archAsk.run; setArchAsk(null); run(null); }} />
+      )}
       {/* Na telefonu je vidět vždy jen jedna část — seznam, nebo rozepsaná objednávka */}
       <div className={`modal pk-modal pk-${size}`} data-pane={selected ? 'detail' : 'list'}
         data-scan={panelH ? 'on' : undefined}
@@ -1494,6 +1569,16 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                           <span className="pk-row-prog">{packedCount}/{totalPieces(items)} ks</span>
                         )}
                         <span style={{ flex: 1 }} />
+                        {(() => {
+                          const st = stitkyObj[o.card.orderNumber ?? ''];
+                          if (!st) return null;
+                          return (
+                            <span className={`pk-row-stitek ${st.vytisknuto ? 'tisk' : ''}`}
+                              data-tip={st.vytisknuto ? `Štítek vytištěný ${relTime(st.vytisknuto)}` : 'Štítek je stažený, ještě nevytištěný'}>
+                              <Icon name={st.vytisknuto ? 'check' : 'printer'} size={10} /> štítek
+                            </span>
+                          );
+                        })()}
                         {status && <span className={`pk-row-status ${phase}`} title={status}>{status}</span>}
                       </div>
                     </div>
@@ -1524,6 +1609,20 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                     <div className="pk-head-name">{customerName(current)}</div>
                   </div>
                   <span style={{ flex: 1 }} />
+                  {current.card.orderNumber && !phone && (() => {
+                    const code = current.card.orderNumber;
+                    const st = stitkyObj[code];
+                    return (
+                      <button className={`btn ghost pk-stitek ${st ? 'ma' : ''}`} disabled={stitekBusy === code}
+                        onClick={() => void tiskniStitek(code)}
+                        data-tip={st
+                          ? `Štítek ${st.cislo ? `${st.cislo} ` : ''}je uložený${st.vytisknuto ? `, naposled vytištěný ${relTime(st.vytisknuto)}` : ''} — vytisknout znovu`
+                          : 'Stáhne nebo založí štítek u dopravce a vytiskne ho'}>
+                        {stitekBusy === code ? <span className="spinner-inline" /> : <Icon name="printer" size={14} />}
+                        {st ? (st.vytisknuto ? 'Štítek znovu' : 'Tisk štítku') : 'Štítek'}
+                      </button>
+                    );
+                  })()}
                   <div className="pk-head-right">
                     {/* Počítá se v kusech: u „3 ks" je odškrtnutá položka pořád jen třetina práce */}
                     <div className="pk-head-count">

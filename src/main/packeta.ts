@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { getDb, getSetting, setSetting } from './db';
 import { encrypt, decrypt } from './secure';
-import type { PacketaSetup, PacketaResult, PacketaPacket, ShopOrderItem } from '../shared/types';
+import type { PacketaSetup, PacketaResult, PacketaPacket, ShopOrderItem, TiskVysledek } from '../shared/types';
 import { contentOf } from './ppl';
 import { shortNote, approvedNotes } from './shipexport';
 import { callerWindow } from './caller';
@@ -314,38 +314,71 @@ export async function createPackets(
   return { created, failed, skipped: codes.length - orders.length };
 }
 
+/** Štítek jedné zásilky ve zvolené velikosti (A6, A7, A8 — jeden štítek na stránku) */
+async function stitekZasilky(pass: string, packetId: string, velikost: string): Promise<Buffer> {
+  const answer = await call('packetLabelPdf',
+    `<apiPassword>${esc(pass)}</apiPassword><packetId>${esc(packetId)}</packetId>`
+    + `<format>${esc(`${velikost} on ${velikost}`)}</format><offset>0</offset>`);
+  const base64 = pick(answer, 'result');
+  if (!base64) throw new Error('Zásilkovna štítek nevrátila.');
+  const pdf = Buffer.from(base64.replace(/\s+/g, ''), 'base64');
+  if (pdf.subarray(0, 4).toString('latin1') !== '%PDF') throw new Error('To, co přišlo místo štítku, není PDF.');
+  return pdf;
+}
+
 /**
- * Štítky k založeným zásilkám — rovnou na tiskárnu štítků.
+ * Štítky k založeným zásilkám — uložit k objednávkám a vytisknout.
  *
- * Zásilkovna vrátí štítky ke všem zásilkám najednou. S nastavenou
- * tiskárnou štítků (Balení → Tiskárna) se pošlou rovnou do ní ve formátu
- * A6 na A6, bez dialogu; jinak se arch uloží do Stažených. `offset`
- * přeskočí štítky na načatém archu A4.
+ * Štítky se berou po jednom (A6, A7 nebo A8 podle nastavení tiskárny) —
+ * každý se uloží k objednávce a na arch A4 nebo na roli je skládá
+ * aplikace sama, od prvního volného místa na načatém archu. Menší
+ * štítek Zásilkovna u některých zásilek odmítne (dopravci mimo síť chtějí
+ * od června 2023 jen A6) — u těch se vezme A6.
  */
-export async function labelsPdf(codes: string[], format?: string, offset?: number):
-  Promise<{ file: string | null; count: number; missing: string[]; printed: number; note: string }> {
-  const setup = packetaSetup();
+export async function labelsPdf(codes: string[], volby: { start?: number; tisknout?: boolean } = {}):
+  Promise<{ file: string | null; count: number; missing: string[]; printed: number; note: string; vysledek: TiskVysledek | null }> {
   const pass = password();
   const packets = packetsFor(codes).filter(one => one.packetId);
   const missing = codes.filter(code => !packets.some(one => one.code === code));
-  if (packets.length === 0) return { file: null, count: 0, missing, printed: 0, note: '' };
+  if (packets.length === 0) return { file: null, count: 0, missing, printed: 0, note: '', vysledek: null };
 
   const tisk = await import('./tisk');
-  const rovnou = tisk.tiskneRovnou();
-  const ids = packets.map(one => `<id>${esc(one.packetId)}</id>`).join('');
-  const answer = await call('packetsLabelsPdf',
-    `<apiPassword>${esc(pass)}</apiPassword><packetIds>${ids}</packetIds>`
-    + `<format>${esc(rovnou ? 'A6 on A6' : (format || setup.labelFormat))}</format>`
-    + `<offset>${rovnou ? 0 : Math.max(0, Number(offset ?? setup.labelOffset) || 0)}</offset>`);
-
-  const base64 = pick(answer, 'result');
-  if (!base64) throw new Error('Zásilkovna štítky nevrátila.');
-  const pdf = Buffer.from(base64.replace(/\s+/g, ''), 'base64');
-  if (pdf.subarray(0, 4).toString('latin1') !== '%PDF') {
-    throw new Error('To, co přišlo místo štítků, není PDF.');
+  const stitky = await import('./stitky');
+  const velikost = tisk.nastaveni().dopravci.zasilkovna.velikost;
+  const pdfs: Buffer[] = [];
+  const hotove: string[] = [];
+  const chyby: string[] = [];
+  for (const one of packets) {
+    try {
+      let pdf: Buffer;
+      try { pdf = await stitekZasilky(pass, one.packetId, velikost); } catch (e) {
+        if (velikost === 'A6') throw e;
+        pdf = await stitekZasilky(pass, one.packetId, 'A6');
+      }
+      stitky.ulozStitek(one.code, 'zasilkovna', pdf, { cislo: one.barcode, zdroj: 'api' });
+      pdfs.push(pdf);
+      hotove.push(one.code);
+    } catch (e: any) {
+      chyby.push(`${one.code}: ${e?.message ?? e}`);
+    }
   }
-  const out = await tisk.vytiskni(pdf, `Zásilkovna ${packets.length}×`, packets.map(p => p.code));
-  return { file: out.soubor, count: packets.length, missing, printed: out.vytisknuto, note: out.poznamka };
+  if (!pdfs.length) throw new Error(`Zásilkovna štítky nevrátila — ${chyby[0] ?? 'neznámý důvod'}`);
+  if (volby.tisknout === false) return { file: null, count: hotove.length, missing, printed: 0, note: chyby.join(' · '), vysledek: null };
+  const out = await tisk.vytiskni(await spojPdf(pdfs), `Zásilkovna ${hotove.length}×`, hotove, { dopravce: 'zasilkovna', start: volby.start, rozlozeni: '1' });
+  const note = [out.poznamka, chyby.length ? `Bez štítku: ${chyby.join(' · ')}` : ''].filter(Boolean).join(' ');
+  return { file: out.soubor, count: hotove.length, missing, printed: out.vytisknuto, note, vysledek: out };
+}
+
+/** Víc PDF do jednoho (stránky za sebou) */
+export async function spojPdf(pdfs: Buffer[]): Promise<Buffer> {
+  if (pdfs.length === 1) return pdfs[0];
+  const { PDFDocument } = await import('pdf-lib');
+  const out = await PDFDocument.create();
+  for (const one of pdfs) {
+    const doc = await PDFDocument.load(one, { ignoreEncryption: true });
+    (await out.copyPages(doc, doc.getPageIndices())).forEach(p => out.addPage(p));
+  }
+  return Buffer.from(await out.save());
 }
 
 /**

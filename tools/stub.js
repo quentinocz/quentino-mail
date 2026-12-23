@@ -838,7 +838,24 @@
       labelsUrl: 'https://klient.ppl.cz/zasilka.aspx?loadedControl=zasilkaList', mapping: 'Upgates',
       value: 'goods' },
     'tisk:nastaveni': { rezim: 'system', tiskarna: 'VEVOR_Y428BT', sirka: 100, vyska: 150, dpi: 300, mezera: 2, sytost: 8,
-      obratit: false, bleId: '', bleNazev: '', portNazev: '', baud: 9600, poZabaleni: true, kopie: 1 },
+      obratit: false, bleId: '', bleNazev: '', portNazev: '', baud: 9600, poZabaleni: true, kopie: 1,
+      a4Tiskarna: 'HP_LaserJet', a4PosunX: 0, a4PosunY: 0, a4Okraj: 4,
+      dopravci: {
+        zasilkovna: { kam: 'termo', arch: '4xA6', velikost: 'A6', rozlozeni: 'auto' },
+        ppl: { kam: 'a4', arch: '4xA6', velikost: 'A6', rozlozeni: 'auto' },
+        balikovna: { kam: 'a4', arch: '2xA5', velikost: 'A6', rozlozeni: 'auto' }
+      },
+      archStart: { '4xA6': 3 } },
+    /* Štítky u objednávek: jeden stažený, jeden už vytištěný */
+    'stitky:stav': {
+      '022605': { code: '022605', dopravce: 'zasilkovna', soubor: '/s/022605.pdf', cislo: 'Z 123 4567 890', zdroj: 'api', kdy: '2026-12-23T08:00:00Z', vytisknuto: '' },
+      '022604': { code: '022604', dopravce: 'ppl', soubor: '/s/022604.pdf', cislo: '40120', zdroj: 'portál', kdy: '2026-12-23T08:00:00Z', vytisknuto: '2026-12-23T08:05:00Z' }
+    },
+    'stitky:tiskni': { vysledek: { vytisknuto: 1, soubor: '/s/x.pdf', rezim: 'a4', poznamka: '', pozice: { arch: '4xA6', od: 3, dalsi: 4, listu: 1 } },
+      potreba: '', dopravce: 'ppl', zprava: 'Tisknu 1 štítek na A4 (arch 4 na A4, od políčka 3).' },
+    'stitky:dopravce': 'ppl',
+    'tisk:nastavStart': null,
+    'tisk:zkusebniArch': { vytisknuto: 1, soubor: '', rezim: 'a4', poznamka: '' },
     'tisk:tiskarny': [{ nazev: 'VEVOR_Y428BT', popis: 'VEVOR Y428BT', vychozi: false, stitkova: true },
       { nazev: 'HP_LaserJet', popis: 'HP LaserJet', vychozi: true, stitkova: false }],
     'tisk:porty': ['/dev/cu.VEVOR-Y428BT'],
@@ -3073,6 +3090,13 @@
        */
       if (channel === 'media:pick' && window.__mediaPickNeverSent) {
         return Promise.reject(new Error("Error invoking remote method 'media:pick': reply was never sent"));
+      }
+      /* Tiskárna: uložení nastavení a načatého archu se v náhledu projeví */
+      if (channel === 'tisk:ulozNastaveni' || channel === 'tisk:nastavStart') {
+        var tn = answers['tisk:nastaveni'];
+        if (channel === 'tisk:nastavStart') tn.archStart = Object.assign({}, tn.archStart, { [args[0]]: args[1] });
+        else Object.assign(tn, args[0] || {});
+        return Promise.resolve({ ok: true, data: JSON.parse(JSON.stringify(tn)) });
       }
       if (channel === 'media:add') {
         return Promise.resolve({ ok: true, data: (args[0] || []).map(function (p) {

@@ -121,7 +121,7 @@ const server = http.createServer((q, r) => {
     }
     if (/^\/data\/g\d+$/.test(u.pathname)) {
       r.writeHead(200, { 'Content-Type': 'application/pdf' });
-      return r.end(Buffer.from('%PDF-1.4 jeden\n%%EOF\n'));
+      return r.end(jedenStitek);
     }
     if (u.pathname === '/codelist/product') {
       r.writeHead(200, { 'Content-Type': 'application/json' });
@@ -131,7 +131,13 @@ const server = http.createServer((q, r) => {
   });
 });
 
+let jedenStitek = null;
 (async () => {
+  /* Štítek jedné zásilky: opravdové PDF (100 × 150 mm), ať jde spojit s dalšími */
+  const { PDFDocument } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage([283, 425]);
+  jedenStitek = Buffer.from(await doc.save());
   await new Promise(r => server.listen(4351, r));
   api.ulozNastaveni({ clientId: 'quentino', tajne: 'tajne', adresa: 'http://localhost:4351' });
   check('připraveno', api.pripraveno(), true);
@@ -141,7 +147,9 @@ const server = http.createServer((q, r) => {
 
   const tisky = [];
   const tiskni = async (pdf, popis, kody) => { tisky.push({ popis, kody, pdf: pdf.subarray(0, 4).toString() }); return { vytisknuto: 2, soubor: '/x.pdf', poznamka: '' }; };
-  const out = await api.odeslat(['023758', '023845', '023846'], [{ code: '023845', text: 'Zvoňte na Malyše' }], tiskni);
+  const ulozene = [];
+  const out = await api.odeslat(['023758', '023845', '023846'], [{ code: '023845', text: 'Zvoňte na Malyše' }], tiskni,
+    { ulozit: (code, pdf, cislo) => ulozene.push({ code, pdf: pdf.subarray(0, 4).toString(), cislo }) });
   const d = davky[0];
   check('jedna dávka se třemi zásilkami', d.shipments.length, 3);
   const box = d.shipments.find(s => s.referenceId === '023758');
@@ -153,9 +161,12 @@ const server = http.createServer((q, r) => {
   check('štítky: PDF', d.labelSettings.format, 'Pdf');
   check('založeno 2, chyba u SK se jménem objednávky', [out.created.map(z => z.code).sort(), out.failed.map(f => f.code)], [['023758', '023845'], ['023846']]);
   check('chyba říká proč', /Product not allowed/.test(out.failed[0].reason), true);
-  check('štítky se tiskly jedním archem', [tisky.length, tisky[0].pdf, out.printed], [1, '%PDF', 2]);
+  check('štítky se tiskly najednou', [tisky.length, tisky[0].pdf, out.printed], [1, '%PDF', 2]);
+  check('každý štítek se uložil k objednávce i s číslem zásilky', ulozene.map(u => [u.code, u.pdf, u.cislo]).sort(),
+    [['023758', '%PDF', '40120'], ['023845', '%PDF', '40121']]);
+  check('tisk ví, čí štítky to jsou', tisky[0].kody.sort(), ['023758', '023845']);
 
-  await api.odeslat(['023758'], [], tiskni);
+  await api.odeslat(['023758'], [], tiskni, { ulozit: () => {} });
   check('podruhé se nezakládá (jen tisk)', [davky.length, tisky.length], [1, 2]);
   check('token se drží', tokenu, 1);
 

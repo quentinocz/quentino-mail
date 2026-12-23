@@ -91,6 +91,7 @@ import {
   packetaSetup, savePacketaSetup, testPacketa, packetsFor, createPackets, labelsPdf, sendAndPrint, LABEL_FORMATS
 } from './packeta';
 import * as tisk from './tisk';
+import * as stitky from './stitky';
 import * as postup from './postup';
 import * as pplapi from './pplapi';
 import {
@@ -582,7 +583,8 @@ export function registerIpc() {
   handle('ppl:apiNastaveni', () => pplapi.nastaveni());
   handle('ppl:apiUloz', (patch: any) => pplapi.ulozNastaveni(patch ?? {}));
   handle('ppl:apiVyzkouset', () => pplapi.vyzkouset());
-  handle('ppl:apiOdeslat', (codes: string[], notes?: any[]) => pplapi.odeslat(codes ?? [], notes ?? []));
+  handle('ppl:apiOdeslat', (codes: string[], notes?: any[], start?: number) =>
+    pplapi.odeslat(codes ?? [], notes ?? [], undefined, { start: Number(start) || undefined }));
   // Štítky PPL vystavuje jejich administrace — aplikace otevře ten správný seznam
   handle('ppl:labels', () => openPplLabels());
 
@@ -617,8 +619,8 @@ export function registerIpc() {
   handle('packeta:packets', (codes: string[]) => packetsFor(codes ?? []));
   handle('packeta:create', (codes: string[], notes?: any[]) =>
     createPackets(codes ?? [], notes ?? []));
-  handle('packeta:labels', (codes: string[], format?: string, offset?: number) =>
-    labelsPdf(codes ?? [], format, offset));
+  handle('packeta:labels', (codes: string[], volby?: { start?: number }) =>
+    labelsPdf(codes ?? [], { start: Number(volby?.start) || undefined }));
   handle('packeta:formats', () => LABEL_FORMATS);
   handle('packeta:sendPrint', (codes: string[], notes?: any[]) => sendAndPrint(codes ?? [], notes ?? []));
 
@@ -631,8 +633,15 @@ export function registerIpc() {
   handle('tisk:bleHledej', () => tisk.bleHledej());
   handle('tisk:bleVyber', (id: string) => tisk.bleVyber(String(id ?? '')));
   handle('tisk:historie', () => tisk.posledni());
-  handle('tisk:znovu', (id: string) => tisk.znovu(String(id ?? '')));
+  handle('tisk:znovu', (id: string, start?: number) => tisk.znovu(String(id ?? ''), Number(start) || undefined));
   handle('tisk:ukaz', (id: string) => tisk.ukazVArchivu(String(id ?? '')));
+  handle('tisk:zkusebniArch', (arch: string) => tisk.zkusebniArch(String(arch ?? '4xA6') as any));
+  handle('tisk:nastavStart', (arch: string, start: number) => tisk.nastavStart(String(arch ?? '4xA6') as any, Number(start) || 1));
+  /* Štítky uložené u objednávek */
+  handle('stitky:stav', (codes: string[]) => stitky.stitkyPro(Array.isArray(codes) ? codes.map(String) : []));
+  handle('stitky:tiskni', (code: string, start?: number) => stitky.tiskniObjednavku(String(code ?? ''), Number(start) || undefined));
+  handle('stitky:ukaz', (code: string) => { const s = stitky.stitekPro(String(code ?? '')); if (s) shell.showItemInFolder(s.soubor); });
+  handle('stitky:dopravce', (code: string) => stitky.dopravceObjednavky(String(code ?? '')));
 
   /* ---------- Balíkovna (Podání Online) ---------- */
   handle('balikovna:setup', () => balikovnaSetup());
@@ -644,7 +653,8 @@ export function registerIpc() {
 
   /* Naučený postup v administraci dopravce — podání a štítky bez API */
   handle('postup:stav', (portal: string) => postup.stav(portal === 'cposta' ? 'cposta' : 'ppl'));
-  handle('postup:naucit', (portal: string, file: string) => postup.naucit(portal === 'cposta' ? 'cposta' : 'ppl', String(file ?? '')));
+  handle('postup:naucit', (portal: string, file: string, codes?: string[]) =>
+    postup.naucit(portal === 'cposta' ? 'cposta' : 'ppl', String(file ?? ''), Array.isArray(codes) ? codes.map(String) : []));
   handle('postup:podat', (portal: string, file: string, codes: string[]) =>
     postup.podat(portal === 'cposta' ? 'cposta' : 'ppl', String(file ?? ''), Array.isArray(codes) ? codes : []));
   handle('postup:zapomen', (portal: string) => postup.zapomen(portal === 'cposta' ? 'cposta' : 'ppl'));

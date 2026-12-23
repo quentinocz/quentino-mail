@@ -79,7 +79,11 @@ global.fetch = async (url, init) => {
         + '<id>1234567890</id><barcode>Z 123 4567 890</barcode></result></response>'
     };
   }
-  if (body.includes('<packetsLabelsPdf>')) {
+  if (body.includes('<packetLabelPdf>')) {
+    /* Zásilka mimo síť Zásilkovny menší štítek odmítne — jako doopravdy */
+    if (global.odmitniMensi && !body.includes('<format>A6 on A6</format>')) {
+      return { ok: true, status: 200, text: async () => '<response><status>fault</status><fault>NotSupported</fault><string>Format is not supported for this carrier</string></response>' };
+    }
     const pdf = Buffer.from('%PDF-1.4 zkouška').toString('base64');
     return { ok: true, status: 200, text: async () => `<response><status>ok</status><result>${pdf}</result></response>` };
   }
@@ -125,13 +129,40 @@ global.fetch = async (url, init) => {
   check('podruhé se nezakládá', [again.created.length, sent.length], [1, 0]);
   check('a vrátí se ta původní zásilka', again.created[0].packetId, '1234567890');
 
+  /*
+   * Dřívější „A6 on A4" z nastavení Zásilkovny se napoprvé přenese do
+   * tiskárny štítků jako arch A4 se čtvrtinami — tisk se pod rukama nezmění.
+   */
+  const tisk = require(path.join(DIST, 'tisk.js'));
+  const prvni = tisk.nastaveni().dopravci.zasilkovna;
+  check('staré „A6 on A4" → arch A4 se čtvrtinami', [prvni.kam, prvni.arch, prvni.velikost], ['a4', '4xA6', 'A6']);
+  /* Skládání na arch potřebuje okno s pdf.js — tady se zkouší jen „do PDF" */
+  tisk.ulozNastaveni({ dopravci: { ...tisk.nastaveni().dopravci, zasilkovna: { ...prvni, kam: 'pdf' } } });
   const labels = await packeta.labelsPdf(['024100', '024101']);
   const labelRequest = sent[sent.length - 1];
-  ok('štítky chtějí čísla zásilek', labelRequest.includes('<id>1234567890</id>'));
-  ok('a velikost archu', labelRequest.includes('<format>A6 on A4</format>'));
+  ok('štítek se chce po zásilce', labelRequest.includes('<packetLabelPdf>') && labelRequest.includes('<packetId>1234567890</packetId>'));
+  /* Na arch ho skládá aplikace sama — od Zásilkovny jeden štítek na stránku */
+  ok('jeden štítek na stránku (A6 na A6)', labelRequest.includes('<format>A6 on A6</format>'));
   check('zásilka bez štítku se vypíše', labels.missing, ['024101']);
-  // V harness je dialog na uložení zrušený — soubor tedy nevznikne, ale počet sedí
   check('štítek se počítá jen k založeným', labels.count, 1);
+  const stitky = require(path.join(DIST, 'stitky.js'));
+  const ulozeny = stitky.stitekPro('024100');
+  ok('štítek se uloží k objednávce', ulozeny && ulozeny.dopravce === 'zasilkovna' && require('fs').existsSync(ulozeny.soubor));
+  check('i s číslem zásilky', ulozeny && ulozeny.cislo, 'Z 123 4567 890');
+  ok('bez tiskárny jde do Stažených (nic se netiskne)', labels.printed === 0 && /stitky-zasilkovna/.test(labels.file || ''));
+
+  /* Menší štítek (A7): kde ho Zásilkovna odmítne, vezme se A6 */
+  const n = tisk.nastaveni();
+  tisk.ulozNastaveni({ dopravci: { ...n.dopravci, zasilkovna: { ...n.dopravci.zasilkovna, velikost: 'A7' } } });
+  sent.length = 0;
+  global.odmitniMensi = true;
+  const mensi = await packeta.labelsPdf(['024100']);
+  global.odmitniMensi = false;
+  ok('nejdřív se zkusí A7', sent.some(b => b.includes('<format>A7 on A7</format>')));
+  ok('a po odmítnutí A6', sent[sent.length - 1].includes('<format>A6 on A6</format>') && mensi.count === 1);
+  sent.length = 0;
+  await packeta.labelsPdf(['024100']);
+  ok('jinak zůstane A7', sent[sent.length - 1].includes('<format>A7 on A7</format>'));
 
   /* ---------- chyby ---------- */
 

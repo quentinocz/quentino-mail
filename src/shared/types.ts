@@ -4867,6 +4867,22 @@ export interface TiskVysledek {
   soubor: string;
   rezim: string;
   poznamka: string;
+  /** Tisk na arch A4: druh archu, od kterého políčka, kde začne příští tisk, kolik listů */
+  pozice?: { arch: string; od: number; dalsi: number; listu: number };
+}
+
+/** Štítek uložený u objednávky (23. 12.) */
+export interface StitekObjednavky {
+  code: string;
+  dopravce: 'zasilkovna' | 'ppl' | 'balikovna';
+  soubor: string;
+  /** Číslo zásilky / čárový kód, když ho dopravce řekl */
+  cislo: string;
+  /** Odkud štítek je: api, portál, ruční */
+  zdroj: string;
+  kdy: string;
+  /** Kdy se naposled vytiskl ('' = ještě ne) */
+  vytisknuto: string;
 }
 
 /** Jedna tisková úloha v historii — dá se vytisknout znovu */
@@ -4879,6 +4895,8 @@ export interface TiskUloha {
   stitku: number;
   rezim: string;
   chyba: string;
+  /** Čí štítky — „Znovu" je pošle tam, kam napoprvé */
+  dopravce?: 'zasilkovna' | 'ppl' | 'balikovna';
 }
 
 /* ---------- naučený postup v administraci dopravce (19. 12.) ---------- */

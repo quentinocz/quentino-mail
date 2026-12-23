@@ -309,6 +309,8 @@ app.whenReady().then(() => {
   installSystemCa(); // kořeny z Keychainu ještě před prvním síťovým voláním
   /* Bluetooth a sériový port pro tisk štítků (skryté okno #tisk) */
   void import('./tisk').then(t => t.nastavOpravneni()).catch(() => {});
+  /* Štítky u objednávek starší než půl roku — balíky jsou dávno doručené */
+  setTimeout(() => { void import('./stitky').then(s => s.uklid()).catch(() => {}); }, 60_000);
 
   /*
    * Start naostro — a hlavně nahlas.

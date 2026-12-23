@@ -35,12 +35,84 @@ export interface TiskNastaveni {
   poZabaleni: boolean;
   /** Kolik kopií štítku */
   kopie: number;
+  /** Běžná tiskárna na archy A4 se samolepicími štítky (jméno fronty) */
+  a4Tiskarna: string;
+  /** Posun tisku na archu v mm (kalibrace konkrétní tiskárny) */
+  a4PosunX: number;
+  a4PosunY: number;
+  /** Okraj uvnitř políčka v mm — tiskárna do kraje listu netiskne */
+  a4Okraj: number;
+  /** Kam a jak tisknout štítky každého dopravce */
+  dopravci: Record<DopravceId, TiskDopravce>;
+  /** První volné políčko na načatém archu (podle druhu archu, 1 = celý arch volný) */
+  archStart: Partial<Record<ArchId, number>>;
 }
+
+/* ---------- dopravci a archy A4 (23. 12.) ---------- */
+
+/**
+ * Patrik (23. 12.): „pokud by se tisklo na A4 přes normální tiskárnu, tak
+ * se bude muset umět pracovat i s pozicí na A4, aby se dalo tisknout i na
+ * třeba z poloviny použitý papír se štítky… u Zásilkovny je možnost mít
+ * i menší štítky."
+ *
+ * Štítky od všech dopravců se proto berou po jednom a na arch je skládá
+ * aplikace sama — stejně pro Zásilkovnu, PPL i Balíkovnu, ať pošle
+ * dopravce cokoli (A6 na A6, čtyři na A4, dva na A4).
+ */
+export type DopravceId = 'zasilkovna' | 'ppl' | 'balikovna';
+export const DOPRAVCI: { id: DopravceId; nazev: string }[] = [
+  { id: 'zasilkovna', nazev: 'Zásilkovna' }, { id: 'ppl', nazev: 'PPL' }, { id: 'balikovna', nazev: 'Balíkovna' }
+];
+
+/** Kam štítky jdou: termotiskárna (role), arch A4 v běžné tiskárně, nebo jen PDF */
+export type TiskKam = 'termo' | 'a4' | 'pdf';
+
+/** Arch A4 rozdělený na stejná políčka */
+export type ArchId = '4xA6' | '2xA5' | '8xA7' | '1xA4';
+export interface Arch { id: ArchId; nazev: string; popis: string; sloupcu: number; radku: number }
+export const ARCHY: Arch[] = [
+  { id: '4xA6', nazev: '4 na A4', popis: 'čtvrtiny 105 × 148 mm (A6)', sloupcu: 2, radku: 2 },
+  { id: '2xA5', nazev: '2 na A4', popis: 'poloviny 210 × 148 mm (A5)', sloupcu: 1, radku: 2 },
+  { id: '8xA7', nazev: '8 na A4', popis: 'osminy 105 × 74 mm (A7)', sloupcu: 2, radku: 4 },
+  { id: '1xA4', nazev: 'Celá A4', popis: 'jeden štítek na list', sloupcu: 1, radku: 1 }
+];
+export const archPodleId = (id: string): Arch => ARCHY.find(a => a.id === id) ?? ARCHY[0];
+
+/**
+ * Jak dopravce skládá štítky do PDF: „auto" pozná čtvrtiny i poloviny
+ * archu podle prázdných mezer, ostatní hodnoty to řeknou natvrdo.
+ */
+export type Rozlozeni = 'auto' | '1' | '2' | '4';
+
+export interface TiskDopravce {
+  kam: TiskKam;
+  /** Arch, když se tiskne na A4 */
+  arch: ArchId;
+  /** Velikost štítku Zásilkovny (u ostatních ji určuje dopravce) */
+  velikost: 'A6' | 'A7' | 'A8';
+  rozlozeni: Rozlozeni;
+}
+
+export const VYCHOZI_DOPRAVCE: TiskDopravce = { kam: 'termo', arch: '4xA6', velikost: 'A6', rozlozeni: 'auto' };
 
 export const VYCHOZI_TISK: TiskNastaveni = {
   rezim: 'pdf', tiskarna: '', sirka: 100, vyska: 150, dpi: 300, mezera: 2, sytost: 8,
-  obratit: false, bleId: '', bleNazev: '', portNazev: '', baud: 9600, poZabaleni: false, kopie: 1
+  obratit: false, bleId: '', bleNazev: '', portNazev: '', baud: 9600, poZabaleni: false, kopie: 1,
+  a4Tiskarna: '', a4PosunX: 0, a4PosunY: 0, a4Okraj: 4,
+  dopravci: { zasilkovna: { ...VYCHOZI_DOPRAVCE }, ppl: { ...VYCHOZI_DOPRAVCE }, balikovna: { ...VYCHOZI_DOPRAVCE } },
+  archStart: {}
 };
+
+function normalizujDopravce(v: any): TiskDopravce {
+  const d = { ...VYCHOZI_DOPRAVCE, ...(v && typeof v === 'object' ? v : {}) };
+  return {
+    kam: (['termo', 'a4', 'pdf'] as TiskKam[]).includes(d.kam) ? d.kam : 'termo',
+    arch: ARCHY.some(a => a.id === d.arch) ? d.arch : '4xA6',
+    velikost: (['A6', 'A7', 'A8'] as const).includes(d.velikost) ? d.velikost : 'A6',
+    rozlozeni: (['auto', '1', '2', '4'] as Rozlozeni[]).includes(d.rozlozeni) ? d.rozlozeni : 'auto'
+  };
+}
 
 export function normalizujTisk(v: Partial<TiskNastaveni> | null | undefined): TiskNastaveni {
   const n = { ...VYCHOZI_TISK, ...(v ?? {}) };
@@ -62,8 +134,67 @@ export function normalizujTisk(v: Partial<TiskNastaveni> | null | undefined): Ti
     portNazev: String(n.portNazev ?? ''),
     baud: cislo(n.baud, 1200, 921600, 9600),
     poZabaleni: !!n.poZabaleni,
-    kopie: Math.round(cislo(n.kopie, 1, 5, 1))
+    kopie: Math.round(cislo(n.kopie, 1, 5, 1)),
+    a4Tiskarna: String(n.a4Tiskarna ?? ''),
+    a4PosunX: cislo(n.a4PosunX, -20, 20, 0),
+    a4PosunY: cislo(n.a4PosunY, -20, 20, 0),
+    a4Okraj: cislo(n.a4Okraj, 0, 15, 4),
+    dopravci: {
+      zasilkovna: normalizujDopravce(n.dopravci?.zasilkovna),
+      ppl: normalizujDopravce(n.dopravci?.ppl),
+      balikovna: normalizujDopravce(n.dopravci?.balikovna)
+    },
+    archStart: Object.fromEntries(ARCHY.map(a => [a.id, Number(n.archStart?.[a.id])])
+      .filter(([id, v]) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= pocetPolicek(archPodleId(id as string))))
   };
+}
+
+/* ---------- skládání na arch ---------- */
+
+export const pocetPolicek = (a: Pick<Arch, 'sloupcu' | 'radku'>) => a.sloupcu * a.radku;
+
+/**
+ * Políčka archu v mm od levého horního rohu listu, v pořadí zleva
+ * doprava a shora dolů — tak se počítá i „první volné".
+ */
+export function polickaArchu(a: Pick<Arch, 'sloupcu' | 'radku'>, posunX = 0, posunY = 0):
+  { x: number; y: number; w: number; h: number }[] {
+  const w = 210 / a.sloupcu; const h = 297 / a.radku;
+  const out: { x: number; y: number; w: number; h: number }[] = [];
+  for (let r = 0; r < a.radku; r++) for (let c = 0; c < a.sloupcu; c++) out.push({ x: c * w + posunX, y: r * h + posunY, w, h });
+  return out;
+}
+
+/**
+ * Rozvržení štítků na listy: první list od políčka `start` (načatý arch),
+ * další listy od začátku. Vrací, kam který štítek přijde, a od kterého
+ * políčka začne příští tisk (1 = arch se spotřeboval celý).
+ */
+export function rozvrhni(pocet: number, a: Pick<Arch, 'sloupcu' | 'radku'>, start = 1):
+  { mista: { list: number; policko: number }[]; dalsi: number } {
+  const n = pocetPolicek(a);
+  let pozice = Math.min(n, Math.max(1, Math.round(start) || 1)) - 1;
+  const mista: { list: number; policko: number }[] = [];
+  let list = 0;
+  for (let i = 0; i < pocet; i++) {
+    if (pozice >= n) { list++; pozice = 0; }
+    mista.push({ list, policko: pozice + 1 });
+    pozice++;
+  }
+  return { mista, dalsi: pozice >= n ? 1 : pozice + 1 };
+}
+
+/**
+ * Vměstnání štítku do políčka: se zachovaným poměrem stran, otočený
+ * o 90°, když se tak vejde větší. Vrací rozměr, v jakém se má štítek
+ * vykreslit (už otočený), a jestli otočit.
+ */
+export function vmestnej(sw: number, sh: number, pw: number, ph: number): { otocit: boolean; w: number; h: number; k: number } {
+  const rovne = Math.min(pw / sw, ph / sh);
+  const naBok = Math.min(pw / sh, ph / sw);
+  const otocit = naBok > rovne * 1.02;
+  const k = otocit ? naBok : rovne;
+  return { otocit, k, w: (otocit ? sh : sw) * k, h: (otocit ? sw : sh) * k };
 }
 
 /** Body na milimetr při daném rozlišení */
@@ -107,25 +238,97 @@ export function ohraniceni(bity: Uint8Array, w: number, h: number, x0 = 0, y0 = 
 }
 
 /**
+ * Je v pásu kolem středu (osa `x` = svislá mezera, `y` = vodorovná) aspoň
+ * jedna úplně prázdná čára? Okraje oblasti (3 %) se nepočítají — tam
+ * bývá řezací čára nebo rámeček sousedního štítku.
+ *
+ * Vrací souřadnici nalezené mezery nejblíž středu, nebo -1.
+ */
+export function prazdnaMezera(bity: Uint8Array, w: number, x0: number, y0: number, x1: number, y1: number, osa: 'x' | 'y', tenke = 0): number {
+  const delka = osa === 'x' ? x1 - x0 : y1 - y0;
+  const stred = (osa === 'x' ? x0 : y0) + Math.floor(delka / 2);
+  const pas = Math.max(2, Math.round(delka * 0.06));
+  const [a0, a1] = osa === 'x'
+    ? [y0 + Math.round((y1 - y0) * 0.03), y1 - Math.round((y1 - y0) * 0.03)]
+    : [x0 + Math.round((x1 - x0) * 0.03), x1 - Math.round((x1 - x0) * 0.03)];
+  /*
+   * `tenke` > 0: čára smí přejít přes nejvýš 4 tenké čáry (řezací čára
+   * archu napříč, rámečky) — ne přes písmo nebo čárový kód.
+   */
+  const prazdna = (c: number) => {
+    let beh = 0; let behu = 0;
+    for (let t = a0; t < a1; t++) {
+      if (bity[osa === 'x' ? t * w + c : c * w + t]) {
+        if (!tenke) return false;
+        if (beh === 0) behu++;
+        beh++;
+        if (beh > tenke || behu > 4) return false;
+      } else beh = 0;
+    }
+    return true;
+  };
+  for (let d = 0; d <= pas; d++) {
+    if (prazdna(stred - d)) return stred - d;
+    if (d && prazdna(stred + d)) return stred + d;
+  }
+  return -1;
+}
+
+/**
  * Štítky na stránce PDF.
  *
- * Dopravci posílají štítek buď po jednom na stránku (A6 na A6), nebo čtyři
- * na arch A4. Na termotiskárnu patří každý zvlášť — arch A4 se proto
- * rozdělí na čtvrtiny a prázdné čtvrtiny (načatý arch) se vynechají.
+ * Dopravci posílají štítek buď po jednom na stránku (A6 na A6), nebo
+ * několik na arch A4: čtyři čtvrtiny (A6), nebo dvě poloviny (A5). Na
+ * termotiskárnu i na vlastní arch patří každý zvlášť.
+ *
+ * `auto` dělí arch jen tam, kde je mezi štítky opravdu prázdná mezera —
+ * štítek A5 přes celou šířku se tak nerozřízne na dvě čtvrtiny. Prázdná
+ * políčka (načatý arch) se vynechají.
  */
-export function stitkyNaStrance(pw: number, ph: number, bity: Uint8Array, dpi: number):
+export function stitkyNaStrance(pw: number, ph: number, bity: Uint8Array, dpi: number, rozlozeni: Rozlozeni = 'auto'):
   { x: number; y: number; w: number; h: number }[] {
   /* A6 má stejný poměr stran jako A4 — rozhoduje proto skutečná velikost */
   const delsiMm = (Math.max(pw, ph) / dpi) * 25.4;
   const a4 = Math.abs(ph / pw - 297 / 210) < 0.03 || Math.abs(pw / ph - 297 / 210) < 0.03;
   const velka = a4 && delsiMm > 250;
-  const casti = velka
-    ? [0, 1, 2, 3].map(i => ({ x: (i % 2) * Math.floor(pw / 2), y: Math.floor(i / 2) * Math.floor(ph / 2), w: Math.floor(pw / 2), h: Math.floor(ph / 2) }))
-    : [{ x: 0, y: 0, w: pw, h: ph }];
-  const out: { x: number; y: number; w: number; h: number }[] = [];
-  for (const c of casti) {
+  type Cast = { x: number; y: number; w: number; h: number };
+  let casti: Cast[] = [{ x: 0, y: 0, w: pw, h: ph }];
+  if (velka && rozlozeni !== '1') {
+    /* Poloviny podél delší strany (na výšku nahoře a dole) */
+    const naVysku = ph >= pw;
+    const osaPulky: 'x' | 'y' = naVysku ? 'y' : 'x';
+    /* Napříč polovinami smí vést řezací čára (tenká, do 0,6 mm) */
+    const tenke = Math.max(1, Math.round((0.6 / 25.4) * dpi));
+    const mez = rozlozeni === 'auto' ? prazdnaMezera(bity, pw, 0, 0, pw, ph, osaPulky, tenke) : (naVysku ? Math.floor(ph / 2) : Math.floor(pw / 2));
+    if (mez >= 0) {
+      const pulky: Cast[] = naVysku
+        ? [{ x: 0, y: 0, w: pw, h: mez }, { x: 0, y: mez, w: pw, h: ph - mez }]
+        : [{ x: 0, y: 0, w: mez, h: ph }, { x: mez, y: 0, w: pw - mez, h: ph }];
+      casti = [];
+      for (const p of pulky) {
+        const osa: 'x' | 'y' = naVysku ? 'x' : 'y';
+        const m2 = rozlozeni === '4' ? (naVysku ? p.x + Math.floor(p.w / 2) : p.y + Math.floor(p.h / 2))
+          : rozlozeni === '2' ? -1
+            : prazdnaMezera(bity, pw, p.x, p.y, p.x + p.w, p.y + p.h, osa);
+        if (m2 < 0) { casti.push(p); continue; }
+        if (naVysku) casti.push({ x: p.x, y: p.y, w: m2 - p.x, h: p.h }, { x: m2, y: p.y, w: p.x + p.w - m2, h: p.h });
+        else casti.push({ x: p.x, y: p.y, w: p.w, h: m2 - p.y }, { x: p.x, y: m2, w: p.w, h: p.y + p.h - m2 });
+      }
+    }
+  }
+  const out: Cast[] = [];
+  for (const c0 of casti) {
+    /*
+     * Na vnitřních okrajích (kde se arch dělil) bývá řezací čára — ta do
+     * štítku nepatří a prázdné políčko by z ní vypadalo jako plné. Okraje
+     * stránky se neořezávají: štítek A6 na A6 mívá rámeček skoro u kraje.
+     */
+    const ix = Math.round(c0.w * 0.03); const iy = Math.round(c0.h * 0.03);
+    const vlevo = c0.x > 0 ? ix : 0; const vpravo = c0.x + c0.w < pw ? ix : 0;
+    const nahore = c0.y > 0 ? iy : 0; const dole = c0.y + c0.h < ph ? iy : 0;
+    const c = { x: c0.x + vlevo, y: c0.y + nahore, w: c0.w - vlevo - vpravo, h: c0.h - nahore - dole };
     const o = ohraniceni(bity, pw, ph, c.x, c.y, c.x + c.w, c.y + c.h);
-    /* Prázdná nebo skoro prázdná čtvrtina (zbytek rámečku, tečka) se netiskne */
+    /* Prázdná nebo skoro prázdná část (zbytek rámečku, tečka) se netiskne */
     if (!o || o.cernych < (c.w * c.h) / 2000) continue;
     const okraj = Math.round(Math.min(c.w, c.h) * 0.01);
     const x = Math.max(c.x, o.x - okraj);

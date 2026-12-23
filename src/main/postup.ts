@@ -25,7 +25,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { BrowserWindow, session } from 'electron';
+import { BrowserWindow, dialog, session } from 'electron';
 import { getSetting, setSetting } from './db';
 import { keepSignedIn, signIn, signInNote, PortalId } from './portallogin';
 import { fillFileInput, framesOf, insertFiles, openUrl, protectWindow, runJs } from './formfile';
@@ -111,7 +111,11 @@ const NAJDI = `
       if (c.id && el.id === c.id) b += generovane.test(c.id) ? 4 : 12;
       if (c.name && el.getAttribute('name') === c.name) b += 6;
       var text = t(el.innerText || el.value || el.getAttribute('title') || '');
-      if (c.text && text === c.text) b += 7; else if (c.text && c.text.length > 3 && text.indexOf(c.text) >= 0) b += 2;
+      /* Čísla v textu se mění („Vybrat (3)" → „Vybrat (5)") — porovná se i bez nich */
+      var bezCisel = function (s) { return String(s).replace(/\\d+/g, '#'); };
+      if (c.text && text === c.text) b += 7;
+      else if (c.text && /\\d/.test(c.text) && bezCisel(text) === bezCisel(c.text)) b += 6;
+      else if (c.text && c.text.length > 3 && text.indexOf(c.text) >= 0) b += 2;
       if (c.aria && t(el.getAttribute('aria-label') || el.getAttribute('title') || '') === c.aria) b += 4;
       if (c.href && (el.getAttribute('href') || '').replace(/^https?:\\/\\/[^/]+/, '').slice(0, 120) === c.href) b += 5;
       if (c.typ && (el.getAttribute('type') || '').toLowerCase() === c.typ) b += 1;
@@ -139,8 +143,24 @@ const ZAPISOVAC = `
     var aktivni = 'button,a,input[type=submit],input[type=button],input[type=image],input[type=checkbox],input[type=radio],'
       + '[role=button],[role=menuitem],[role=tab],[role=option],[role=checkbox],label,summary,[onclick]';
     var posledniLabel = null, kdyLabel = 0;
+    /*
+     * Klikací prvek: tlačítko, odkaz, role… a když nic z toho, nejvyšší
+     * prvek s kurzorem „ruka" — moderní administrace (Podání Online) mají
+     * dlaždice a řádky jako obyčejné <div> s obsluhou kliknutí.
+     */
+    var klikaci = function (start) {
+      var el = start && start.closest ? start.closest(aktivni) : null;
+      if (el) return el;
+      var best = null;
+      for (var n = start, i = 0; n && n.nodeType === 1 && i < 8; n = n.parentElement, i++) {
+        var cur = '';
+        try { cur = getComputedStyle(n).cursor; } catch (x) { cur = ''; }
+        if (cur === 'pointer') best = n; else if (best) break;
+      }
+      return best;
+    };
     document.addEventListener('click', function (e) {
-      var el = e.target && e.target.closest ? e.target.closest(aktivni) : null;
+      var el = klikaci(e.target);
       if (!el || nase(el)) return;
       /* Klik na popisek klikne i na jeho zaškrtávátko — zapsat jen jednou */
       if (el.tagName === 'LABEL') { posledniLabel = el.control || el.querySelector('input'); kdyLabel = Date.now(); }
@@ -169,24 +189,46 @@ const ZAPISOVAC = `
   })()
 `;
 
-function prouzek(portal: PostupPortal): string {
+/**
+ * Proužek „Quentino se učí" — dole uprostřed, ať nezakrývá hlavičku
+ * administrace. Ukazuje, kolik kroků je zapsaných a který byl poslední;
+ * „Vrátit krok" smaže omylem zapsané kliknutí.
+ */
+function prouzek(portal: PostupPortal, faze: 'prihlaseni' | 'uceni' = 'uceni'): string {
+  const text = faze === 'prihlaseni'
+    ? `<b>Quentino se učí</b> — přihlašuji do ${NAZEV[portal]}…`
+    : `<b>Quentino se učí</b> — podej zásilky ${NAZEV[portal]} jako obvykle a stáhni nebo vytiskni štítky. Pak klikni na Hotovo.`;
   return `
   (function () {
-    if (window.top !== window.self || document.getElementById('__qProuzek')) return true;
-    var d = document.createElement('div');
-    d.id = '__qProuzek';
-    d.setAttribute('style', 'position:fixed;z-index:2147483647;left:50%;top:10px;transform:translateX(-50%);'
-      + 'background:#5f3fe8;color:#fff;font:14px system-ui,sans-serif;padding:10px 14px;border-radius:12px;'
-      + 'box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;max-width:92vw');
-    d.innerHTML = '<span><b>Quentino se učí</b> — podej zásilky ${NAZEV[portal]} jako obvykle a stáhni nebo vytiskni štítky. '
-      + 'Až budeš hotový, klikni na Hotovo.</span>'
-      + '<button id="__qHotovo" style="background:#fff;color:#5f3fe8;border:0;border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer">Hotovo</button>'
-      + '<button id="__qZrusit" style="background:transparent;color:#fff;border:1px solid #fff8;border-radius:8px;padding:7px 10px;cursor:pointer">Zrušit</button>';
-    document.documentElement.appendChild(d);
-    d.querySelector('#__qHotovo').onclick = function () { console.log('__QPOSTUP_HOTOVO__'); };
-    d.querySelector('#__qZrusit').onclick = function () { console.log('__QPOSTUP_ZRUSIT__'); };
+    if (window.top !== window.self) return true;
+    var d = document.getElementById('__qProuzek');
+    if (!d) {
+      d = document.createElement('div');
+      d.id = '__qProuzek';
+      d.setAttribute('style', 'position:fixed;z-index:2147483647;left:50%;bottom:14px;transform:translateX(-50%);'
+        + 'background:#5f3fe8;color:#fff;font:14px system-ui,sans-serif;padding:10px 14px;border-radius:12px;'
+        + 'box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;max-width:94vw');
+      d.innerHTML = '<span id="__qText"></span><span id="__qPocet" style="opacity:.85;font-size:12px;white-space:nowrap"></span>'
+        + '<button id="__qZpet" style="background:transparent;color:#fff;border:1px solid #fff8;border-radius:8px;padding:6px 9px;cursor:pointer;white-space:nowrap">Vrátit krok</button>'
+        + '<button id="__qHotovo" style="background:#fff;color:#5f3fe8;border:0;border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer">Hotovo</button>'
+        + '<button id="__qZrusit" style="background:transparent;color:#fff;border:1px solid #fff8;border-radius:8px;padding:7px 10px;cursor:pointer">Zrušit</button>';
+      (document.body || document.documentElement).appendChild(d);
+      d.querySelector('#__qHotovo').onclick = function () { console.log('__QPOSTUP_HOTOVO__'); };
+      d.querySelector('#__qZrusit').onclick = function () { console.log('__QPOSTUP_ZRUSIT__'); };
+      d.querySelector('#__qZpet').onclick = function () { console.log('__QPOSTUP_ZPET__'); };
+    }
+    d.querySelector('#__qText').innerHTML = ${JSON.stringify(text)};
+    if (window.__qPocet) d.querySelector('#__qPocet').textContent = window.__qPocet;
     return true;
   })()`;
+}
+
+/** Počet zapsaných kroků do proužku */
+function pocetDoProuzku(kroky: PostupKrok[]): string {
+  const posledni = kroky[kroky.length - 1];
+  const n = kroky.length;
+  const text = n ? `${n} ${n === 1 ? 'krok' : n < 5 ? 'kroky' : 'kroků'} · ${posledni.popis.slice(0, 40)}` : 'zatím nic';
+  return `(function(){ window.__qPocet = ${JSON.stringify(text)}; var e = document.getElementById('__qPocet'); if (e) e.textContent = window.__qPocet; return true; })()`;
 }
 
 let uci: { portal: PostupPortal; win: BrowserWindow; kroky: PostupKrok[]; konec: (ok: boolean) => void } | null = null;
@@ -214,11 +256,29 @@ function zpravaKonzole(e: any, _level?: unknown, message?: string): string {
   return String(e?.message ?? message ?? '');
 }
 
+const DOPRAVCE: Record<PostupPortal, 'ppl' | 'balikovna'> = { ppl: 'ppl', cposta: 'balikovna' };
+
+/**
+ * Štítky z administrace: uložit k objednávkám (podle textu na štítku)
+ * a vytisknout tam, kam se štítky dopravce tisknou.
+ */
+async function stitkyZPortalu(portal: PostupPortal, pdf: Buffer, kody: string[], popis: string) {
+  const tisk = await import('./tisk');
+  try {
+    const stitky = await import('./stitky');
+    await stitky.rozdelAUloz(pdf, kody, DOPRAVCE[portal]);
+  } catch { /* paměť štítků není podmínka tisku */ }
+  return tisk.vytiskni(pdf, popis, kody, { dopravce: DOPRAVCE[portal] });
+}
+
 /**
  * Učení: okno se otevře jako při ručním podání (přihlášení, úloha, soubor)
  * a zapisuje se, co člověk dělá dál. Vrací se po „Hotovo" nebo zavření.
+ *
+ * Proužek s počtem zapsaných kroků je vidět od začátku (i během
+ * přihlašování). Zavření okna křížkem se zeptá, jestli zapsané uložit.
  */
-export async function naucit(portal: PostupPortal, soubor: string): Promise<PostupVysledek> {
+export async function naucit(portal: PostupPortal, soubor: string, kody: string[] = []): Promise<PostupVysledek> {
   const cfg = PORTALY[portal];
   if (uci && !uci.win.isDestroyed()) { uci.win.show(); uci.win.focus(); throw new Error('Učení už běží — dokonči ho v otevřeném okně.'); }
   const win = new BrowserWindow({
@@ -226,22 +286,34 @@ export async function naucit(portal: PostupPortal, soubor: string): Promise<Post
     webPreferences: { partition: `persist:${portal}`, sandbox: true }
   });
   const kroky: PostupKrok[] = [];
+  let faze: 'prihlaseni' | 'uceni' = 'prihlaseni';
+  const ukazPocet = () => { if (!win.isDestroyed()) void runJs(win.webContents, pocetDoProuzku(kroky), 3000).catch(() => false); };
   const stitky = zachytavej(portal, async pdf => {
     if (kroky[kroky.length - 1]?.typ !== 'stitky') kroky.push({ typ: 'stitky', popis: 'Stažení štítků (PDF)' });
-    /* Štítky z učení se rovnou vytisknou — jsou to ty skutečné */
-    try { const t = await import('./tisk'); await t.vytiskni(pdf, `${NAZEV[portal]} (učení)`); } catch { /* tisk není podmínka učení */ }
+    ukazPocet();
+    /* Štítky z učení se rovnou uloží a vytisknou — jsou to ty skutečné */
+    try { await stitkyZPortalu(portal, pdf, kody, `${NAZEV[portal]} (učení)`); } catch { /* tisk není podmínka učení */ }
   }, win);
   const vlozZapisovac = () => {
-    for (const f of framesOf(win)) void runJs(f, ZAPISOVAC, 3000).catch(() => false);
-    void runJs(win.webContents, prouzek(portal), 3000).catch(() => false);
+    if (win.isDestroyed()) return;
+    if (faze === 'uceni') for (const f of framesOf(win)) void runJs(f, ZAPISOVAC, 3000).catch(() => false);
+    void runJs(win.webContents, prouzek(portal, faze), 3000).catch(() => false);
   };
+  let rozhodnuto = false;
   const hotovo = new Promise<boolean>(resolve => {
-    uci = { portal, win, kroky, konec: resolve };
+    const konec = (ok: boolean) => { rozhodnuto = true; resolve(ok); };
+    uci = { portal, win, kroky, konec };
     win.webContents.on('console-message', (e: any) => {
       const m = zpravaKonzole(e);
-      if (m === '__QPOSTUP_HOTOVO__') { resolve(true); return; }
-      if (m === '__QPOSTUP_ZRUSIT__') { resolve(false); return; }
-      if (!m.startsWith('__QPOSTUP__')) return;
+      if (m === '__QPOSTUP_HOTOVO__') { konec(true); return; }
+      if (m === '__QPOSTUP_ZRUSIT__') { konec(false); return; }
+      if (m === '__QPOSTUP_ZPET__') {
+        /* Soubor a štítky vkládá a chytá aplikace — vrací se jen to, co udělal člověk */
+        for (let i = kroky.length - 1; i >= 0; i--) if (kroky[i].typ !== 'soubor' && kroky[i].typ !== 'stitky') { kroky.splice(i, 1); break; }
+        ukazPocet();
+        return;
+      }
+      if (!m.startsWith('__QPOSTUP__') || faze !== 'uceni') return;
       try {
         const k = JSON.parse(m.slice('__QPOSTUP__'.length)) as PostupKrok;
         /*
@@ -250,6 +322,7 @@ export async function naucit(portal: PostupPortal, soubor: string): Promise<Post
          */
         if (k.typ === 'soubor') {
           if (!kroky.some(x => x.typ === 'soubor')) kroky.push({ typ: 'soubor', popis: 'Vložení souboru' });
+          ukazPocet();
           return;
         }
         if (k.typ === 'text' && k.hodnota) k.hodnota = zDnesniho(k.hodnota);
@@ -257,40 +330,65 @@ export async function naucit(portal: PostupPortal, soubor: string): Promise<Post
         const minuly = kroky[kroky.length - 1];
         if (minuly && (k.typ === 'text' || k.typ === 'vyber') && minuly.typ === k.typ && JSON.stringify(minuly.cil) === JSON.stringify(k.cil)) kroky.pop();
         kroky.push(k);
+        ukazPocet();
       } catch { /* poškozená zpráva */ }
     });
-    win.on('closed', () => resolve(false));
+    /*
+     * Zavření křížkem: když už je něco zapsané, zeptat se — kdo podal
+     * a stáhl štítky, obvykle okno prostě zavře a „Hotovo" přehlédne.
+     */
+    win.on('close', ev => {
+      if (rozhodnuto || !kroky.some(k => k.typ === 'klik')) return;
+      ev.preventDefault();
+      void dialog.showMessageBox(win, {
+        type: 'question', buttons: ['Uložit postup', 'Zahodit'], defaultId: 0, cancelId: 1,
+        message: 'Uložit, co se aplikace naučila?',
+        detail: `Zapsáno ${kroky.length} kroků${kroky.some(k => k.typ === 'stitky') ? ' včetně stažení štítků' : ' — štítky se ale nestáhly'}. `
+          + 'Uložený postup příště poběží na pozadí.'
+      }).then(r => { konec(r.response === 0); if (!win.isDestroyed()) win.destroy(); })
+        .catch(() => { konec(false); if (!win.isDestroyed()) win.destroy(); });
+    });
+    win.on('closed', () => { if (!rozhodnuto) konec(false); });
   });
   keepSignedIn(win, portal as PortalId);
-  win.show();
-
-  /*
-   * Začátek jako dřív: přihlášení (a u PPL uložená úloha). Soubor vloží
-   * aplikace, jakmile se na stránce objeví políčko — i když se k němu
-   * člověk teprve proklikává. Do postupu se to zapíše tam, kde se to stalo.
-   */
-  await cfg.start(win).catch(() => ({ ok: false, note: '' }));
-  /* Zapisovat se začne až teď — přihlášení a výběr úlohy dělá aplikace sama */
+  /* Odkazy do nové karty jdou do téhož okna — jinak by se kroky v nich nezapsaly */
   win.webContents.on('did-finish-load', vlozZapisovac);
   win.webContents.on('did-frame-finish-load', vlozZapisovac);
-  vlozZapisovac();
-  void cfg.soubor(win, soubor, 10 * 60_000).then(out => {
-    if (out.filled && uci?.win === win && !kroky.some(x => x.typ === 'soubor')) kroky.push({ typ: 'soubor', popis: 'Vložení souboru' });
-  }).catch(() => {});
+  win.webContents.on('did-navigate-in-page', vlozZapisovac);
+  /* Stránka se může přestavět (SPA) — proužek a zapisovač se doplní */
+  const hlidka = setInterval(vlozZapisovac, 2000);
+  win.show();
 
-  const ok = await hotovo;
-  stitky.konec();
-  uci = null;
-  if (!win.isDestroyed()) win.close();
-  if (!ok) return { hotovo: false, poznamka: 'Učení zrušeno — nic se neuložilo.', stitku: 0 };
-  const kliku = kroky.filter(k => k.typ === 'klik').length;
-  if (!kliku) return { hotovo: false, poznamka: 'Nezapsal jsem žádné kliknutí — postup se neuložil.', stitku: 0 };
-  const cisto = kroky;
-  uloz(portal, { kroky: cisto, nauceno: new Date().toISOString(), uspechu: 0, naposled: '', chyba: '' });
-  return {
-    hotovo: true, stitku: 0,
-    poznamka: `Naučeno (${cisto.length} kroků${cisto.some(k => k.typ === 'stitky') ? ', se štítky' : ''}). Příště poběží na pozadí.`
-  };
+  try {
+    /*
+     * Začátek jako dřív: přihlášení (a u PPL uložená úloha). Soubor vloží
+     * aplikace, jakmile se na stránce objeví políčko — i když se k němu
+     * člověk teprve proklikává. Do postupu se to zapíše tam, kde se to stalo.
+     */
+    await cfg.start(win).catch(() => ({ ok: false, note: '' }));
+    /* Zapisovat se začne až teď — přihlášení a výběr úlohy dělá aplikace sama */
+    faze = 'uceni';
+    vlozZapisovac();
+    ukazPocet();
+    void cfg.soubor(win, soubor, 10 * 60_000).then(out => {
+      if (out.filled && uci?.win === win && !kroky.some(x => x.typ === 'soubor')) { kroky.push({ typ: 'soubor', popis: 'Vložení souboru' }); ukazPocet(); }
+    }).catch(() => {});
+
+    const ok = await hotovo;
+    stitky.konec();
+    uci = null;
+    if (!win.isDestroyed()) { rozhodnuto = true; win.close(); }
+    if (!ok) return { hotovo: false, poznamka: 'Učení zrušeno — nic se neuložilo.', stitku: 0 };
+    const kliku = kroky.filter(k => k.typ === 'klik').length;
+    if (!kliku) return { hotovo: false, poznamka: 'Nezapsal jsem žádné kliknutí — postup se neuložil. Zkus to znovu a klikej v okně (ne v proužku).', stitku: 0 };
+    uloz(portal, { kroky, nauceno: new Date().toISOString(), uspechu: 0, naposled: '', chyba: '' });
+    return {
+      hotovo: true, stitku: 0,
+      poznamka: `Naučeno (${kroky.length} kroků${kroky.some(k => k.typ === 'stitky') ? ', se štítky' : ' — bez stažení štítků'}). Příště poběží na pozadí.`
+    };
+  } finally {
+    clearInterval(hlidka);
+  }
 }
 
 /** Doběhlo učení? (pro ukončení z aplikace) */
@@ -335,6 +433,15 @@ function zachytavej(portal: PostupPortal, naPdf: (pdf: Buffer) => void | Promise
       win.webContents.downloadURL(url);
       return { action: 'deny' };
     }
+    /*
+     * Odkaz do nové karty se otevře v tomtéž okně: kroky v něm se tak
+     * při učení zapíšou a při přehrání najdou (nové okno by zapisovač
+     * ani přehrávání nevidělo). PDF z té stránky se chytí jako vždy.
+     */
+    if (/^https?:/i.test(url)) {
+      setTimeout(() => { if (!win.isDestroyed()) void win.webContents.loadURL(url).catch(() => {}); }, 0);
+      return { action: 'deny' };
+    }
     return { action: 'allow', overrideBrowserWindowOptions: { show: win.isVisible(), webPreferences: { partition: `persist:${portal}`, sandbox: true } } };
   });
   return {
@@ -374,7 +481,11 @@ async function najdi(win: BrowserWindow, cil: PostupCil, ms = 25_000) {
   return null;
 }
 
-/** Viditelná chybová hláška na stránce (validace, „nepodařilo se") */
+/**
+ * Viditelné chybové hlášky na stránce (validace, „nepodařilo se").
+ * Počítají se jen ty, které přibyly po kroku — prvek s „error" ve třídě,
+ * který na stránce visí pořád (patička, nápověda), podání nezastaví.
+ */
 const CHYBA = `(function(){
   var sel = '[class*=error],[class*=Error],[class*=chyb],[class*=alert-danger],[class*=validation],[role=alert]';
   var out = [];
@@ -382,8 +493,27 @@ const CHYBA = `(function(){
     var r = el.getBoundingClientRect(); var t = (el.innerText || '').replace(/\\s+/g, ' ').trim();
     if (r.width > 0 && r.height > 0 && t.length > 3 && t.length < 300 && !/^\\*$/.test(t)) out.push(t);
   });
-  return out.slice(0, 3).join(' · ');
+  return out.slice(0, 6);
 })()`;
+
+/**
+ * Klik při přehrání. Tlačítkům a odkazům stačí `click()`; dlaždice
+ * a řádky psané jako <div> často poslouchají až stisk myši — dostanou
+ * celou řadu událostí jako od opravdové myši.
+ */
+function klikSkript(tag: string): string {
+  const nativni = /^(a|button|input|label|summary|select|option)$/i.test(tag);
+  return `(function(){ var el = document.querySelector('[data-quentino-krok]'); el.removeAttribute('data-quentino-krok');
+    el.scrollIntoView({ block: 'center' });
+    ${nativni ? '' : `var r = el.getBoundingClientRect();
+    var o = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+    try { el.dispatchEvent(new PointerEvent('pointerdown', o)); } catch (e) {}
+    el.dispatchEvent(new MouseEvent('mousedown', o));
+    if (el.focus) try { el.focus(); } catch (e) {}
+    try { el.dispatchEvent(new PointerEvent('pointerup', o)); } catch (e) {}
+    el.dispatchEvent(new MouseEvent('mouseup', o));`}
+    el.click(); return true; })()`;
+}
 
 /**
  * Podání podle naučeného postupu ve skrytém okně.
@@ -407,12 +537,35 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
   let stitku = 0;
   const tisky: Promise<unknown>[] = [];
   const zachyt = zachytavej(portal, pdf => {
-    tisky.push(import('./tisk').then(t => t.vytiskni(pdf, `${NAZEV[portal]} ${kody.length}×`, kody)).then(r => { stitku += r.vytisknuto || 1; }));
+    tisky.push(stitkyZPortalu(portal, pdf, kody, `${NAZEV[portal]} ${kody.length}×`).then(r => { stitku += r.vytisknuto || 1; }));
   }, win);
   keepSignedIn(win, portal as PortalId);
+  /*
+   * Tlačítko „Nahrát soubor", které otevírá systémový výběr souboru: ve
+   * skrytém okně by dialog visel neviditelný. Výběr se proto zachytí a do
+   * políčka jde rovnou soubor s podáním.
+   */
+  let vlozenoVyberem = false;
+  const dbg = win.webContents.debugger;
+  const chytejVyber = async () => { try {
+    if (!dbg.isAttached()) dbg.attach('1.3');
+    await dbg.sendCommand('Page.enable');
+    await dbg.sendCommand('DOM.enable');
+    await dbg.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true });
+    dbg.on('message', (_e, method, params: any) => {
+      if (method !== 'Page.fileChooserOpened' || !params?.backendNodeId) return;
+      void dbg.sendCommand('DOM.setFileInputFiles', { backendNodeId: params.backendNodeId, files: [soubor] })
+        .then(() => { vlozenoVyberem = true; }).catch(() => {});
+    });
+  } catch { /* bez zachytávání — dialog by se ukázal s oknem */ } };
+  /* Okno pro člověka (nebo konec): výběr souboru zase normálně */
+  const pustVyber = () => {
+    try { if (!win.isDestroyed() && dbg.isAttached()) dbg.detach(); } catch { /* okno se zavřelo */ }
+  };
 
   const selhalo = async (krok: string, proc: string): Promise<PostupVysledek> => {
     zachyt.konec();
+    pustVyber();
     uloz(portal, { ...v, naposled: new Date().toISOString(), chyba: `${krok}: ${proc}` });
     if (!win.isDestroyed()) { win.show(); win.focus(); }
     return { hotovo: false, stitku, poznamka: `${NAZEV[portal]}: ${proc} (${krok}). Okno je otevřené — dokonči to ručně, nebo postup nauč znovu.` };
@@ -422,6 +575,8 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
     const prip = await cfg.start(win);
     if (!prip.ok) return await selhalo('přihlášení', prip.note || 'přihlášení neprošlo');
     await pockejNaKlid(win);
+    /* Až po přihlášení: to si s oknem dělá svoje a výběr souboru v něm nebývá */
+    await chytejVyber();
     /* Učení, kde soubor vložila aplikace hned na začátku a nic se k tomu neklikalo */
     let vlozeno = false;
     for (const [i, k] of v.kroky.entries()) {
@@ -443,9 +598,9 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
       if (!k.cil) continue;
       const ram = await najdi(win, k.cil);
       if (!ram) return await selhalo(nazev, 'prvek na stránce není');
+      const predtim = new Set(await runJs<string[]>(win.webContents, CHYBA, 4000).catch(() => [] as string[]));
       const akce = k.typ === 'klik'
-        ? `(function(){ var el = document.querySelector('[data-quentino-krok]'); el.removeAttribute('data-quentino-krok');
-            el.scrollIntoView({ block: 'center' }); el.click(); return true; })()`
+        ? klikSkript(k.cil.tag)
         : k.typ === 'vyber'
           ? `(function(){ var el = document.querySelector('[data-quentino-krok]'); el.removeAttribute('data-quentino-krok');
               var chci = ${JSON.stringify(k.hodnota ?? '')}.toLowerCase();
@@ -465,15 +620,17 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
       if (!ok) return await selhalo(nazev, 'akce se nepovedla');
       if (k.typ === 'soubor') { await insertFiles(win, [soubor]).catch(() => {}); vlozeno = true; }
       await pockejNaKlid(win);
-      const chyba = await runJs<string>(win.webContents, CHYBA, 4000).catch(() => '');
-      if (chyba) return await selhalo(nazev, `stránka hlásí „${chyba.slice(0, 160)}"`);
+      const nove = (await runJs<string[]>(win.webContents, CHYBA, 4000).catch(() => [] as string[])).filter(t => !predtim.has(t));
+      if (nove.length) return await selhalo(nazev, `stránka hlásí „${nove.slice(0, 2).join(' · ').slice(0, 160)}"`);
     }
+    if (vlozenoVyberem) vlozeno = true;
     if (!vlozeno) return await selhalo('soubor', 'v naučeném postupu chybí vložení souboru — nauč ho znovu');
     /* Štítky mohou dorazit chvíli po posledním kliknutí */
     if (v.kroky.some(k => k.typ === 'stitky')) await Promise.allSettled(tisky);
     else await new Promise(r => setTimeout(r, 3000));
     await Promise.allSettled(tisky);
     zachyt.konec();
+    pustVyber();
     uloz(portal, { ...v, uspechu: v.uspechu + 1, naposled: new Date().toISOString(), chyba: '' });
     if (!win.isDestroyed()) win.close();
     return {

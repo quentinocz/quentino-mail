@@ -634,11 +634,24 @@ export function orderCodeOf(messageId: number): string {
  */
 export async function labelAfterPacking(messageId: number): Promise<void> {
   const tisk = await import('./tisk');
-  if (!tisk.nastaveni().poZabaleni || !tisk.tiskneRovnou()) return;
+  if (!tisk.nastaveni().poZabaleni) return;
   const code = orderCodeOf(messageId);
   if (!code) return;
   const order = getDb().prepare('SELECT shipment FROM shop_orders WHERE code = ?').get(code) as any;
   if (!order) return;
+  const stitky = await import('./stitky');
+  const dopravce = await stitky.dopravceObjednavky(code);
+  if (!dopravce || !tisk.tiskneRovnouPro(dopravce)) return;
+  /* Štítek už je v paměti (zásilka podaná dřív) — jen vytisknout */
+  if (stitky.stitekPro(code)) {
+    try {
+      const r = await stitky.tiskniObjednavku(code);
+      emit('packing:stitek', { code, ok: !!r.vysledek?.vytisknuto, zprava: `${code}: ${r.zprava}` });
+    } catch (e: any) {
+      emit('packing:stitek', { code, ok: false, zprava: `Štítek ${code}: ${e?.message ?? e}` });
+    }
+    return;
+  }
   /* PPL přes API — stejně na pozadí */
   const ppl = await import('./ppl');
   const pplapi = await import('./pplapi');

@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PostupStav, TiskTiskarna, TiskUloha } from '@shared/types';
-import type { TiskNastaveni, TiskRezim } from '@shared/tisk';
+import type { ArchId, DopravceId, TiskDopravce, TiskNastaveni, TiskRezim } from '@shared/tisk';
+import { ARCHY, DOPRAVCI } from '@shared/tisk';
 import { api } from '../api';
 import Icon from './Icon';
+import { ArchMapa } from './ArchVolba';
+
+const KAM: { id: TiskDopravce['kam']; nazev: string; tip: string }[] = [
+  { id: 'termo', nazev: 'Termotiskárna', tip: 'Role štítků (VEVOR) — nastavení nahoře' },
+  { id: 'a4', nazev: 'Arch A4', tip: 'Běžná tiskárna, samolepicí arch — i načatý' },
+  { id: 'pdf', nazev: 'Jen PDF', tip: 'Uloží se do Stažených' }
+];
 
 /**
  * Tiskárna štítků — nastavení, zkušební štítek, poslední tisky.
@@ -179,11 +187,97 @@ export default function TiskarnaStitku({ onClose, toast }: {
             </div>
           )}
 
+          {/*
+            * Kam jdou štítky kterého dopravce. Patrik (23. 12.): „u zásilkovny
+            * je možnost mít i menší štítky než A5…" — velikost se volí jen
+            * u Zásilkovny, ostatní ji určují sami.
+            */}
+          <div className="tk-dopravci">
+            <h4>Štítky podle dopravce</h4>
+            {DOPRAVCI.map(d => {
+              const c = n.dopravci[d.id];
+              const zmen = (patch: Partial<TiskDopravce>) => void uloz({ dopravci: { ...n.dopravci, [d.id]: { ...c, ...patch } } as Record<DopravceId, TiskDopravce> });
+              return (
+                <div key={d.id} className="tk-dopravce">
+                  <b>{d.nazev}</b>
+                  <div className="tk-seg" role="group" aria-label={`Kam tisknout štítky ${d.nazev}`}>
+                    {KAM.map(k => (
+                      <button key={k.id} className={c.kam === k.id ? 'on' : ''} data-tip={k.tip} onClick={() => zmen({ kam: k.id })}>{k.nazev}</button>
+                    ))}
+                  </div>
+                  {c.kam === 'a4' && (
+                    <select value={c.arch} onChange={e => zmen({ arch: e.target.value as ArchId })} aria-label="Arch">
+                      {ARCHY.map(a => <option key={a.id} value={a.id} title={a.popis}>{a.nazev}{a.id === '1xA4' ? '' : ` (${a.popis.match(/\((A\d)\)/)?.[1] ?? ''})`}</option>)}
+                    </select>
+                  )}
+                  {d.id === 'zasilkovna' ? (
+                    <select value={c.velikost} onChange={e => zmen({ velikost: e.target.value as TiskDopravce['velikost'] })}
+                      aria-label="Velikost štítku Zásilkovny" data-tip="Menší štítek u zásilek mimo síť Zásilkovny (doručení na adresu, zahraničí) Zásilkovna nedovolí — tam vyjde A6">
+                      <option value="A6">A6 · 105 × 148 mm</option>
+                      <option value="A7">A7 · 105 × 74 mm</option>
+                      <option value="A8">A8 · 50 × 74 mm</option>
+                    </select>
+                  ) : (
+                    <select value={c.rozlozeni} onChange={e => zmen({ rozlozeni: e.target.value as TiskDopravce['rozlozeni'] })}
+                      aria-label={`Jak ${d.nazev} skládá štítky do PDF`}
+                      data-tip="Jak dopravce skládá štítky do PDF. Automaticky pozná čtvrtiny i poloviny A4 podle prázdných mezer — kdyby štítek rozřízl, nastav to natvrdo.">
+                      <option value="auto">PDF: auto</option>
+                      <option value="1">PDF: 1 na stranu</option>
+                      <option value="2">PDF: 2 na A4 (A5)</option>
+                      <option value="4">PDF: 4 na A4 (A6)</option>
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {DOPRAVCI.some(d => n.dopravci[d.id].kam === 'a4') && (
+            <div className="tk-blok tk-a4">
+              <h4>Tiskárna A4 (archy se štítky)</h4>
+              <label className="field">
+                <span>Tiskárna</span>
+                <select value={n.a4Tiskarna} onChange={e => void uloz({ a4Tiskarna: e.target.value })}>
+                  <option value="">Žádná — arch se uloží do Stažených</option>
+                  {tiskarny.filter(t => !t.stitkova || t.nazev === n.a4Tiskarna).map(t => <option key={t.nazev} value={t.nazev}>{t.popis}{t.vychozi ? ' (výchozí)' : ''}</option>)}
+                </select>
+              </label>
+              <div className="tk-mrizka">
+                <label className="field"><span>Posun → (mm)</span>
+                  <input type="number" step={0.5} value={n.a4PosunX} onChange={e => void uloz({ a4PosunX: Number(e.target.value) })} /></label>
+                <label className="field"><span>Posun ↓ (mm)</span>
+                  <input type="number" step={0.5} value={n.a4PosunY} onChange={e => void uloz({ a4PosunY: Number(e.target.value) })} /></label>
+                <label className="field"><span>Okraj v políčku (mm)</span>
+                  <input type="number" step={0.5} min={0} max={15} value={n.a4Okraj} onChange={e => void uloz({ a4Okraj: Number(e.target.value) })} /></label>
+              </div>
+              {[...new Set(DOPRAVCI.filter(d => n.dopravci[d.id].kam === 'a4').map(d => n.dopravci[d.id].arch))].map(arch => (
+                <div key={arch} className="tk-nacaty">
+                  <ArchMapa arch={arch} start={n.archStart[arch] ?? 1} maly
+                    onVyber={async p => { setN(await api.tisk.nastavStart(arch, p)); }} />
+                  <div>
+                    <b>Arch {ARCHY.find(a => a.id === arch)?.nazev}</b>
+                    <p className="desc">{(n.archStart[arch] ?? 1) > 1
+                      ? `V tiskárně je načatý arch — volné od políčka ${n.archStart[arch]}. Klikni na políčko, kdyby to nesedělo.`
+                      : 'Další tisk začne na novém archu. Načatý arch? Klikni na jeho první volné políčko.'}</p>
+                    <button className="btn ghost" disabled={!!busy} onClick={() => void run(`arch-${arch}`, async () => {
+                      const out = await api.tisk.zkusebniArch(arch);
+                      toast(out.vytisknuto ? 'Zkušební arch se tiskne — přilož ho k archu se štítky proti světlu.' : out.poznamka);
+                    })}>
+                      {busy === `arch-${arch}` ? <span className="spinner-inline" /> : <Icon name="printer" size={12} />} Zkušební arch
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <p className="desc">Štítky se tisknou 1 : 1, bez zmenšení na stránku. Když sedí vedle, vytiskni zkušební arch na obyčejný
+                papír, přilož ho k archu se štítky proti světlu a dolaď posun.</p>
+            </div>
+          )}
+
           <label className="tk-check tk-auto">
-            <input type="checkbox" checked={n.poZabaleni} disabled={n.rezim === 'pdf'}
+            <input type="checkbox" checked={n.poZabaleni} disabled={n.rezim === 'pdf' && !(n.a4Tiskarna && DOPRAVCI.some(d => n.dopravci[d.id].kam === 'a4'))}
               onChange={e => void uloz({ poZabaleni: e.target.checked })} />
-            <span><b>Po zabalení rovnou štítek</b> — u objednávek Zásilkovnou (a PPL s API) se při „Zabaleno" na pozadí založí
-              zásilka a štítek vyjede z tiskárny, zatímco balíš další.</span>
+            <span><b>Po zabalení rovnou štítek</b> — při „Zabaleno" vyjede štítek z tiskárny, zatímco balíš další: uložený
+              (zásilka už podaná), nebo u Zásilkovny a PPL s API se zásilka na pozadí založí.</span>
           </label>
 
           <div className="tk-radek">

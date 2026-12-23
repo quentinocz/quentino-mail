@@ -260,7 +260,8 @@ async function spoj(pdfs: Buffer[]): Promise<Buffer> {
  */
 export async function odeslat(
   kody: string[], poznamky: { code: string; text: string }[] = [],
-  tiskni?: (pdf: Buffer, popis: string, kody: string[]) => Promise<{ vytisknuto: number; soubor: string; poznamka: string }>
+  tiskni?: (pdf: Buffer, popis: string, kody: string[]) => Promise<{ vytisknuto: number; soubor: string; poznamka: string }>,
+  volby: { start?: number; ulozit?: (code: string, pdf: Buffer, cislo: string) => void } = {}
 ): Promise<PplApiVysledek> {
   const n = nastaveni();
   const setup = pplSetup();
@@ -325,25 +326,36 @@ export async function odeslat(
     arch = Array.isArray(stav?.completeLabel?.labelUrls) ? String(stav.completeLabel.labelUrls[0] ?? '') : '';
   }
 
-  /* Štítky: celý arch dávky, jinak po zásilkách */
+  /*
+   * Štítky po zásilkách: každý se uloží k objednávce (tisk u objednávky
+   * ho pak nestahuje znovu) a na roli nebo arch je skládá aplikace.
+   * Celý arch dávky jen jako záloha, když štítek zásilky nejde stáhnout.
+   */
   const pdfs: Buffer[] = [];
+  const kodyStitku: string[] = [];
   const chybyStitku: string[] = [];
-  const nove2 = created.filter(z => z.batchId === batchId && batchId);
-  if (arch && nove2.length) {
-    try { pdfs.push(await stahniStitek(arch)); } catch (e: any) { chybyStitku.push(String(e.message)); }
+  const ulozit = volby.ulozit ?? ((code: string, pdf: Buffer, cislo: string) => {
+    void import('./stitky').then(m => m.ulozStitek(code, 'ppl', pdf, { cislo, zdroj: 'api' })).catch(() => {});
+  });
+  for (const z of created) {
+    const url = z.labelUrl || (z.batchId ? `/shipment/batch/${z.batchId}/label?pageSize=Default&position=1&limit=200&offset=0` : '');
+    if (!url) continue;
+    try {
+      const pdf = await stahniStitek(url);
+      pdfs.push(pdf);
+      kodyStitku.push(z.code);
+      try { ulozit(z.code, pdf, z.shipmentNumber); } catch { /* paměť štítků není podmínka tisku */ }
+    } catch (e: any) { chybyStitku.push(`${z.code}: ${e.message}`); }
   }
-  if (!pdfs.length) {
-    for (const z of created) {
-      const url = z.labelUrl || (z.batchId ? `/shipment/batch/${z.batchId}/label?pageSize=Default&position=1&limit=200&offset=0` : '');
-      if (!url) continue;
-      try { pdfs.push(await stahniStitek(url)); } catch (e: any) { chybyStitku.push(`${z.code}: ${e.message}`); }
-    }
+  const nove2 = created.filter(z => z.batchId === batchId && batchId);
+  if (!pdfs.length && arch && nove2.length) {
+    try { pdfs.push(await stahniStitek(arch)); kodyStitku.push(...nove2.map(z => z.code)); } catch (e: any) { chybyStitku.push(String(e.message)); }
   }
   let printed = 0; let file: string | null = null; let note = chybyStitku.length ? `Štítky: ${chybyStitku[0]}` : '';
   if (pdfs.length) {
     const pdf = await spoj(pdfs);
-    const tisk = tiskni ?? (async (p: Buffer, popis: string, k: string[]) => (await import('./tisk')).vytiskni(p, popis, k));
-    const out = await tisk(pdf, `PPL ${created.length}×`, created.map(z => z.code));
+    const tisk = tiskni ?? (async (p: Buffer, popis: string, k: string[]) => (await import('./tisk')).vytiskni(p, popis, k, { dopravce: 'ppl', start: volby.start }));
+    const out = await tisk(pdf, `PPL ${kodyStitku.length}×`, kodyStitku);
     printed = out.vytisknuto; file = out.soubor; note = [out.poznamka, note].filter(Boolean).join(' ');
   }
   return { created, failed, printed, file, note };

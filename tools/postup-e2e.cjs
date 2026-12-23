@@ -35,7 +35,7 @@ const server = http.createServer((q, r) => {
     const id = `ctl00_btn_${Math.floor(Math.random() * 1e6)}`;
     r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return r.end(`<!doctype html><html><body>
-      ${varianta ? '<div class="news">Novinka: nový ceník</div>' : ''}
+      ${varianta ? '<div class="news">Novinka: nový ceník</div><div class="error-info">Informace: v sobotu odstávka</div>' : ''}
       <form id="f" method="post" action="/vloz" enctype="multipart/form-data">
         <select id="ctl00_contentPH_ctl00_vybnastaveni" name="uloha"><option>Výchozí</option><option>Upgates</option></select>
         <input type="file" id="ctl00_contentPH_ctl00_fupload" name="soubor">
@@ -55,10 +55,17 @@ const server = http.createServer((q, r) => {
   }
   if (u.pathname === '/zasilky') {
     r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    /*
+     * „Vybrat vše (N)" je obyčejný <div> s kurzorem ruky (jako dlaždice
+     * v Podání Online) a počet se mění. Ve druhém kole k tomu: hláška
+     * s „error" ve třídě visí na stránce pořád, výběr otevírá systémový
+     * výběr souboru (skryté políčko) a „Tisk etiket" bez souboru nejde.
+     */
     return r.end(`<!doctype html><html><body><h1>Zásilky</h1>
-      <table><tr><td><label><input type="checkbox" id="vse${varianta}"> Vybrat vše</label></td></tr></table>
+      ${varianta ? '<div class="error-info">Informace: v sobotu odstávka</div><input type="file" id="skryty" style="display:none">' : ''}
+      <table><tr><td><div class="vyber" style="cursor:pointer" onclick="this.dataset.on='1';${varianta ? "document.getElementById('skryty').click();" : ''}"><span>Vybrat vše (${varianta ? 5 : 2})</span></div></td></tr></table>
       ${varianta
-        ? '<a href="#" class="tisk" onclick="window.open(\'/etikety-inline.pdf\'); return false;">Tisk etiket</a>'
+        ? '<a href="#" class="tisk" onclick="if (!document.getElementById(\'skryty\').files.length) { document.body.insertAdjacentHTML(\'beforeend\', \'<div class=error>Nejdřív nahraj soubor</div>\'); return false; } window.open(\'/etikety-inline.pdf\'); return false;">Tisk etiket</a>'
         : '<a href="/etikety.pdf" class="tisk">Tisk etiket</a>'}</body></html>`);
   }
   if (u.pathname === '/etikety-inline.pdf') {
@@ -108,7 +115,9 @@ app.whenReady().then(async () => {
   await win.webContents.executeJavaScript("document.querySelector('input[type=submit]').click()", true);
   await cekej('a.tisk');
   await pauza(500);
-  await win.webContents.executeJavaScript("document.querySelector('label').click()", true);
+  await win.webContents.executeJavaScript("document.querySelector('.vyber span').click()", true);
+  await pauza(300);
+  say('proužek ukazuje počet kroků', /krok/.test(await win.webContents.executeJavaScript("(document.getElementById('__qPocet') || {}).textContent || ''")));
   await win.webContents.executeJavaScript("document.querySelector('a.tisk').click()", true);
   await pauza(2000);
   say('proužek „Učím se" na stránce', await win.webContents.executeJavaScript("!!document.getElementById('__qProuzek')"));
@@ -118,6 +127,7 @@ app.whenReady().then(async () => {
   const stav = postup.stav('ppl');
   console.log('   kroky:', stav.kroky.join(' → '));
   say('postup: soubor, Vlož, vybrat, tisk, štítky', stav.kroky.length === 5 && stav.stitky, String(stav.kroky.length));
+  say('klik na <div> s kurzorem ruky se zapsal', stav.kroky.some(k => /Vybrat vše/.test(k)));
   say('podáno při učení', podano === 1);
 
   /* --- přehrání na pozadí se změněnou stránkou --- */

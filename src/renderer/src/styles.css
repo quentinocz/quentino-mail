@@ -12421,7 +12421,7 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .igp-varianta .btn { justify-content: center; }
 
 /* ---------- Tiskárna štítků (19. 12.) ---------- */
-.tk-modal { width: min(620px, calc(100vw - 32px)); }
+.tk-modal { width: min(680px, calc(100vw - 32px)); }
 .tk-modal .modal-body { display: flex; flex-direction: column; gap: 14px; }
 .tk-rezimy { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
 .tk-rezim {
@@ -12441,7 +12441,7 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
   border-radius: 8px; padding: 7px 10px; cursor: pointer; font: inherit;
 }
 .tk-ble-dev:hover { border-color: var(--accent); }
-.tk-mrizka { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; align-items: end; }
+.tk-mrizka { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; align-items: end; }
 .tk-dvojice { display: flex; align-items: center; gap: 6px; }
 .tk-dvojice input { width: 70px; }
 .tk-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.45; cursor: pointer; }
@@ -12460,6 +12460,51 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .tk-postup > b { min-width: 74px; }
 .tk-postup .tk-check { align-items: center; }
 .tk-postup .tk-check input { margin-top: 0; }
+
+/* Štítky podle dopravce (23. 12.) */
+.tk-dopravci h4, .tk-a4 h4 { margin: 0 0 6px; }
+.tk-dopravce { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; }
+.tk-dopravce > b { min-width: 86px; }
+.tk-dopravce select { max-width: 200px; font-size: 12.5px; padding-top: 5px; padding-bottom: 5px; }
+.tk-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+.tk-seg button { border: 0; background: transparent; padding: 5px 9px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
+.tk-seg button + button { border-left: 1px solid var(--border); }
+.tk-seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.tk-a4 { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); }
+.tk-nacaty { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); }
+.tk-nacaty .desc { margin: 2px 0 6px; }
+
+/* Arch A4 v malém — políčka se štítky */
+.arch-mapa { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.arch-list {
+  display: grid; width: 168px; aspect-ratio: 210 / 297; gap: 3px; padding: 5px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.06);
+}
+.arch-mapa.maly .arch-list { width: 84px; gap: 2px; padding: 3px; }
+.arch-pole {
+  display: grid; place-items: center; border: 1.5px dashed var(--border); border-radius: 4px;
+  background: var(--panel); color: var(--text-3); font-size: 12px; cursor: pointer; padding: 0; min-height: 0;
+}
+.arch-mapa.maly .arch-pole { font-size: 9.5px; border-width: 1px; }
+.arch-pole:disabled { cursor: default; }
+.arch-pole.pouzite {
+  border-style: solid; color: transparent;
+  background: repeating-linear-gradient(-45deg, var(--border) 0 3px, transparent 3px 7px);
+}
+.arch-pole.novy { border-style: solid; border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.arch-pole.start { box-shadow: 0 0 0 2px var(--accent); }
+.arch-pole:not(:disabled):hover { border-color: var(--accent); }
+.arch-dalsi { font-size: 11.5px; color: var(--text-3); }
+.arch-volba { width: min(380px, calc(100vw - 32px)); }
+.arch-volba .modal-body { display: flex; flex-direction: column; gap: 12px; }
+.arch-volba .desc { margin: 0; }
+.arch-akce { display: flex; align-items: center; gap: 8px; }
+
+/* Štítek u objednávky */
+.pk-stitek { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; white-space: nowrap; }
+.pk-stitek.ma { color: var(--accent); }
+.pk-row-stitek { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--accent); white-space: nowrap; }
+.pk-row-stitek.tisk { color: var(--text-3); }
 
 /* Set pro tátu a syna ve schvalování: oba modely vedle sebe s tím, z čeho se kreslí */
 .zk-dvojice-modely { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; height: 100%; align-items: center; }

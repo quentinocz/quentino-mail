@@ -6,7 +6,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, IgProduktFotka, IgSkupina, IgObrazekVysledek,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -35,7 +35,7 @@ import type {
   FotkaRole, FotkyPrehled, FotkyDetail, FotkyNastaveni, FotkyZaloha,
   UpdateState, ZdrojePrehled, ZdrojObjednavky, ZdrojeStav, ZdrojeNastaveni
 } from '@shared/types';
-import type { TiskNastaveni } from '@shared/tisk';
+import type { ArchId, DopravceId, TiskNastaveni } from '@shared/tisk';
 
 /** Nastavení PPL API (tajný klíč se do okna neposílá) */
 export interface PplApiNastaveni {
@@ -852,7 +852,7 @@ export const api = {
     apiNastaveni: () => call<PplApiNastaveni>('ppl:apiNastaveni'),
     apiUloz: (patch: Partial<PplApiNastaveni> & { tajne?: string }) => call<PplApiNastaveni>('ppl:apiUloz', patch),
     apiVyzkouset: () => call<{ produkty: { code: string; name: string }[]; chybi: string[]; poznamka: string }>('ppl:apiVyzkouset'),
-    apiOdeslat: (codes: string[], notes: ApprovedNote[] = []) => call<PplApiVysledek>('ppl:apiOdeslat', codes, notes),
+    apiOdeslat: (codes: string[], notes: ApprovedNote[] = [], start?: number) => call<PplApiVysledek>('ppl:apiOdeslat', codes, notes, start),
     /** Otevře import v administraci PPL i se souborem; odeslání zůstává na člověku */
     openImport: (file: string) => call<{ filled: boolean; note: string }>('ppl:import', file),
     /** Otevře seznam zásilek v administraci PPL, odkud se tisknou štítky */
@@ -874,8 +874,8 @@ export const api = {
     packets: (codes: string[]) => call<PacketaPacket[]>('packeta:packets', codes),
     create: (codes: string[], notes: ApprovedNote[] = []) =>
       call<PacketaResult>('packeta:create', codes, notes),
-    labels: (codes: string[], format?: string, offset?: number) =>
-      call<{ file: string | null; count: number; missing: string[]; printed: number; note: string }>('packeta:labels', codes, format, offset),
+    labels: (codes: string[], volby: { start?: number } = {}) =>
+      call<{ file: string | null; count: number; missing: string[]; printed: number; note: string; vysledek: TiskVysledek | null }>('packeta:labels', codes, volby),
     formats: () => call<string[]>('packeta:formats'),
     /** Založit zásilky a vytisknout štítky v jednom (na pozadí) */
     sendPrint: (codes: string[], notes: ApprovedNote[] = []) =>
@@ -884,7 +884,7 @@ export const api = {
   /** Naučený postup v administraci PPL / Podání Online — podání a štítky na pozadí */
   postup: {
     stav: (portal: 'ppl' | 'cposta') => call<PostupStav>('postup:stav', portal),
-    naucit: (portal: 'ppl' | 'cposta', file: string) => call<PostupVysledek>('postup:naucit', portal, file),
+    naucit: (portal: 'ppl' | 'cposta', file: string, codes: string[] = []) => call<PostupVysledek>('postup:naucit', portal, file, codes),
     podat: (portal: 'ppl' | 'cposta', file: string, codes: string[]) => call<PostupVysledek>('postup:podat', portal, file, codes),
     zapomen: (portal: 'ppl' | 'cposta') => call<PostupStav>('postup:zapomen', portal),
     zapnout: (portal: 'ppl' | 'cposta', on: boolean) => call<PostupStav>('postup:zapnout', portal, on)
@@ -899,8 +899,22 @@ export const api = {
     bleHledej: () => call<{ id: string; nazev: string; sluzba: string } | null>('tisk:bleHledej'),
     bleVyber: (id: string) => call<void>('tisk:bleVyber', id),
     historie: () => call<TiskUloha[]>('tisk:historie'),
-    znovu: (id: string) => call<TiskVysledek>('tisk:znovu', id),
-    ukaz: (id: string) => call<void>('tisk:ukaz', id)
+    znovu: (id: string, start?: number) => call<TiskVysledek>('tisk:znovu', id, start),
+    ukaz: (id: string) => call<void>('tisk:ukaz', id),
+    /** Zkušební arch A4 — obrysy políček na obyčejný papír, kalibrace posunu */
+    zkusebniArch: (arch: ArchId) => call<TiskVysledek>('tisk:zkusebniArch', arch),
+    /** Kde na načatém archu začíná volné místo */
+    nastavStart: (arch: ArchId, start: number) => call<TiskNastaveni>('tisk:nastavStart', arch, start)
+  },
+
+  /** Štítky uložené u objednávek (23. 12.) */
+  stitky: {
+    stav: (codes: string[]) => call<Record<string, StitekObjednavky>>('stitky:stav', codes),
+    /** Tisk štítku objednávky; `potreba: 'podani'` = bez API, je třeba podat přes administraci */
+    tiskni: (code: string, start?: number) =>
+      call<{ vysledek: TiskVysledek | null; potreba: '' | 'podani'; dopravce: DopravceId | null; zprava: string }>('stitky:tiskni', code, start),
+    ukaz: (code: string) => call<void>('stitky:ukaz', code),
+    dopravce: (code: string) => call<DopravceId | null>('stitky:dopravce', code)
   },
 
   /**

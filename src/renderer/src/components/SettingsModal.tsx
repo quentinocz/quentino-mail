@@ -1414,7 +1414,6 @@ function ShippingField() {
   const [bal, setBal] = useState<BalikovnaSetup | null>(null);
   const [balFields, setBalFields] = useState<{ key: string; label: string; hint: string }[]>([]);
   const [zasPass, setZasPass] = useState('');
-  const [formats, setFormats] = useState<string[]>([]);
   const [inv, setInv] = useState<InvoiceSetup | null>(null);
   const [logins, setLogins] = useState<PortalLogin[]>([]);
   /** Rozepsaná hesla — do stavu s uloženými údaji nepatří, ven se neposílají */
@@ -1425,7 +1424,6 @@ function ShippingField() {
     api.ppl.setup().then(setPpl).catch(() => {});
     api.ppl.apiNastaveni().then(n => setPplApi(zapnutoProOkno(n))).catch(() => {});
     api.packeta.setup().then(setZas).catch(() => {});
-    api.packeta.formats().then(setFormats).catch(() => {});
     api.invoices.setup().then(setInv).catch(() => {});
     api.balikovna.setup().then(setBal).catch(() => {});
     api.balikovna.fields().then(setBalFields).catch(() => {});
@@ -1797,20 +1795,6 @@ function ShippingField() {
                 onChange={e => setZas(v => v ? { ...v, carrier: e.target.value } : v)} /></div>
           </div>
           <div className="field-grid">
-            <div className="field"><label>Velikost štítku</label>
-              {/*
-                Seznam je od Zásilkovny, ne náš — proto se dá napsat i něco,
-                co v něm není. Když to odmítnou, ukáže se jejich vlastní hláška.
-              */}
-              <input list="packeta-formats" value={zas.labelFormat}
-                onChange={e => setZas(v => v ? { ...v, labelFormat: e.target.value } : v)} />
-              <datalist id="packeta-formats">
-                {formats.map(one => <option key={one} value={one} />)}
-              </datalist>
-            </div>
-            <div className="field"><label>Přeskočit štítků na archu</label>
-              <input type="number" min={0} max={40} value={zas.labelOffset}
-                onChange={e => setZas(v => v ? { ...v, labelOffset: Number(e.target.value) || 0 } : v)} /></div>
             <div className="field"><label>Výchozí váha (kg)</label>
               <input type="number" min={0} step={0.1} value={zas.defaultWeight}
                 onChange={e => setZas(v => v ? { ...v, defaultWeight: Number(e.target.value) || 0 } : v)} /></div>
@@ -1819,7 +1803,8 @@ function ShippingField() {
                 onChange={e => setZas(v => v ? { ...v, noteLimit: Number(e.target.value) || 128 } : v)} /></div>
           </div>
           <div className="desc">
-            Na načatý arch se tiskne od toho štítku, který je první volný — proto „přeskočit".
+            Velikost štítku (A6, A7, A8) a tisk na roli nebo na arch A4 — i načatý — se nastavuje
+            v Balení → Tiskárna, u každého dopravce zvlášť.
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn primary" disabled={busy === 'zasSave'}

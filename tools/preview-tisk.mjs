@@ -160,9 +160,49 @@ await page.waitForTimeout(600);
 const chip = page.locator('.filter-chip', { hasText: 'Tiskárna' });
 say('v balení je tlačítko tiskárny', await chip.count() === 1);
 say('svítí, že se tiskne rovnou', await page.locator('.filter-chip.pk-tisk-ok').count() === 1);
+
+/* Štítek u objednávky (23. 12.): v řádku je vidět, že je uložený, v detailu tlačítko */
+say('v seznamu dva uložené štítky', await page.locator('.pk-row-stitek').count() === 2, String(await page.locator('.pk-row-stitek').count()));
+say('vytištěný je odlišený', await page.locator('.pk-row-stitek.tisk').count() === 1);
+await page.locator('.pk-row', { hasText: '022604' }).first().click();
+await page.waitForTimeout(300);
+const btn = page.locator('.pk-stitek');
+say('v detailu tlačítko na štítek', await btn.count() === 1);
+say('u vytištěného „Štítek znovu"', /Štítek znovu/.test(await btn.innerText()));
+await page.evaluate(() => { window.__calls = []; });
+await btn.click();
+await page.waitForTimeout(400);
+/* PPL jde na arch A4 a ten je podle paměti načatý (volné od 3) — zeptá se, odkud */
+say('načatý arch: zeptá se, odkud tisknout', await page.locator('.arch-volba').count() === 1);
+say('políčka 1–2 použitá, štítek na 3', await page.locator('.arch-volba .arch-pole.pouzite').count() === 2
+  && await page.locator('.arch-volba .arch-pole.novy').count() === 1);
+await snap('82-stitek-arch');
+await page.locator('.arch-volba .arch-pole').nth(0).click();
+say('klik na políčko 1 = celý arch volný', await page.locator('.arch-volba .arch-pole.pouzite').count() === 0);
+await page.locator('.arch-volba .btn.primary').click();
+await page.waitForTimeout(400);
+const tiskly = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'stitky:tiskni'));
+say('tiskne se štítek objednávky od políčka 1', JSON.stringify(tiskly) === JSON.stringify([['stitky:tiskni', '022604', 1]]), JSON.stringify(tiskly));
+say('okno s archem zmizí', await page.locator('.arch-volba').count() === 0);
+
 await chip.click();
 await page.waitForTimeout(400);
 say('okno tiskárny se čtyřmi způsoby', await page.locator('.tk-rezim').count() === 4);
+say('tři dopravci, každý se svým tiskem', await page.locator('.tk-dopravce').count() === 3);
+say('tiskárna A4 s posunem a načatými archy', await page.locator('.tk-a4').count() === 1 && await page.locator('.tk-nacaty').count() === 2);
+await page.evaluate(() => { window.__calls = []; });
+await page.locator('.tk-dopravce', { hasText: 'Zásilkovna' }).locator('.tk-seg button', { hasText: 'Arch A4' }).click();
+await page.waitForTimeout(300);
+const ulozeno = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'tisk:ulozNastaveni').map(c => c[1].dopravci && c[1].dopravci.zasilkovna.kam));
+say('Zásilkovna přepnutá na arch A4', ulozeno.includes('a4'), JSON.stringify(ulozeno));
+say('u Zásilkovny se volí velikost štítku', await page.locator('.tk-dopravce', { hasText: 'Zásilkovna' }).locator('select[aria-label="Velikost štítku Zásilkovny"]').count() === 1);
+await page.locator('.tk-nacaty').first().locator('.arch-pole').nth(1).click();
+await page.waitForTimeout(300);
+const start = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'tisk:nastavStart'));
+say('načatý arch se nastaví klikem', JSON.stringify(start) === JSON.stringify([['tisk:nastavStart', '4xA6', 2]]), JSON.stringify(start));
+await click('.tk-modal .btn', { hasText: 'Zkušební arch' });
+say('zkušební arch', await page.evaluate(() => (window.__calls || []).some(c => c[0] === 'tisk:zkusebniArch')));
+await snap('83-tiskarna-dopravci');
 say('vybraná štítková tiskárna', (await page.locator('.tk-modal select').first().inputValue()) === 'VEVOR_Y428BT');
 say('po zabalení rovnou štítek', await page.locator('.tk-auto input').isChecked());
 say('podání PPL a Balíkovny na pozadí', await page.locator('.tk-postup').count() === 2);
@@ -176,7 +216,8 @@ await click('.tk-rezim', { hasText: 'Bluetooth' });
 await page.waitForTimeout(300);
 say('bluetooth: najít tiskárnu', await page.locator('.tk-modal .btn', { hasText: 'Najít tiskárnu' }).count() === 1);
 await snap('81-tiskarna-bluetooth');
-const n = await page.evaluate(() => [...document.querySelectorAll('.tk-modal, .tk-modal *')].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible').length);
+const preteka = await page.evaluate(() => [...document.querySelectorAll(".tk-modal, .tk-modal *")].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === "visible").map(el => el.tagName + "." + el.className + " " + el.scrollWidth + "/" + el.clientWidth));
+const n = preteka.length; console.log(preteka);
 say('nic nepřetéká', n === 0, String(n));
 
 console.log(problems.length ? `\nPROBLÉMY:\n${problems.join('\n')}` : '\nvše v pořádku');

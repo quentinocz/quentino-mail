@@ -24,8 +24,10 @@ import { app, BrowserWindow, session, shell } from 'electron';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { getSetting, setSetting } from './db';
 import {
-  JE_STITKOVA, JE_TISKARNA, TiskNastaveni, normalizujTisk, rozmerVBodech, tsplStitek, zBase64
+  JE_STITKOVA, JE_TISKARNA, TiskNastaveni, normalizujTisk, rozmerVBodech, tsplStitek, zBase64,
+  archPodleId, polickaArchu, rozvrhni, pocetPolicek
 } from '../shared/tisk';
+import type { ArchId, DopravceId, Rozlozeni, TiskKam } from '../shared/tisk';
 import type { TiskTiskarna, TiskVysledek, TiskUloha } from '../shared/types';
 
 const KLIC = 'tiskStitku';
@@ -33,7 +35,30 @@ const KLIC = 'tiskStitku';
 export function nastaveni(): TiskNastaveni {
   let v: any = {};
   try { v = JSON.parse(getSetting(KLIC, '') || '{}'); } catch { v = {}; }
+  if (!v.dopravci) v.dopravci = vychoziDopravci(v);
   return normalizujTisk(v);
+}
+
+/**
+ * Před 23. 12. měla velikost a arch štítku Zásilkovna ve vlastním
+ * nastavení („A7 on A4", „přeskočit 2"). Napoprvé se z toho vezme, co
+ * dává smysl, ať se tisk nezmění pod rukama.
+ */
+function vychoziDopravci(v: any): TiskNastaveni['dopravci'] {
+  let zas: any = {};
+  try { zas = JSON.parse(getSetting('packetaSetup', '') || '{}'); } catch { zas = {}; }
+  const format = String(zas.labelFormat ?? '');
+  const velikost = /A8/.test(format) ? 'A8' : /A7/.test(format) ? 'A7' : 'A6';
+  const termo = v.rezim && v.rezim !== 'pdf';
+  const zasilkovna = {
+    kam: termo ? 'termo' : /on A4/i.test(format) ? 'a4' : 'termo',
+    arch: /A7 on A4/i.test(format) ? '8xA7' : '4xA6', velikost, rozlozeni: 'auto'
+  } as const;
+  return {
+    zasilkovna: { ...zasilkovna },
+    ppl: { kam: 'termo', arch: '4xA6', velikost: 'A6', rozlozeni: 'auto' },
+    balikovna: { kam: 'termo', arch: '4xA6', velikost: 'A6', rozlozeni: 'auto' }
+  };
 }
 
 export function ulozNastaveni(patch: Partial<TiskNastaveni>): TiskNastaveni {
@@ -49,6 +74,13 @@ export function tiskneRovnou(): boolean {
     : n.rezim === 'bluetooth' ? !!n.bleId
       : n.rezim === 'serial' ? !!n.portNazev
         : false;
+}
+
+/** Tiskne se štítek dopravce rovnou (termotiskárna nebo tiskárna A4), nebo jen do PDF? */
+export function tiskneRovnouPro(dopravce: DopravceId): boolean {
+  const n = nastaveni();
+  const kam = n.dopravci[dopravce].kam;
+  return kam === 'a4' ? !!n.a4Tiskarna : kam === 'termo' ? tiskneRovnou() : false;
 }
 
 /* ---------- skryté okno ---------- */
@@ -210,28 +242,87 @@ function zapisHistorii(u: TiskUloha) {
 
 /* ---------- tisk ---------- */
 
+export interface TiskVolby {
+  /** Čí štítky — podle toho se vybere tiskárna, arch a rozložení */
+  dopravce?: DopravceId;
+  /** Arch A4: od kterého políčka začít (jinak první volné na načatém archu) */
+  start?: number;
+  /** Jak jsou štítky v PDF rozložené (u uložených štítků „1") */
+  rozlozeni?: Rozlozeni;
+}
+
+/** Kam se štítky dopravce tisknou */
+export function kamPro(dopravce?: DopravceId, n = nastaveni()): TiskKam {
+  return dopravce ? n.dopravci[dopravce].kam : 'termo';
+}
+
+/** Štítky z PDF i s textem a obdélníkem — pro rozdělení dávky podle objednávek */
+export async function rozdelPdf(pdf: Buffer, rozlozeni: Rozlozeni = 'auto'):
+  Promise<{ strana: number; box: [number, number, number, number]; text: string }[]> {
+  return zavolej('rozdel', pdf.toString('base64'), { rozlozeni });
+}
+
+/** Věta pro hlášku: co se s tiskem stalo */
+export function zpravaOTisku(out: TiskVysledek, pocet: number): string {
+  const ks = `${pocet} ${pocet === 1 ? 'štítek' : pocet < 5 ? 'štítky' : 'štítků'}`;
+  if (out.pozice) {
+    const p = out.pozice;
+    const kde = `arch ${archPodleId(p.arch).nazev}, od políčka ${p.od}`;
+    return out.vytisknuto ? `Tisknu ${ks} na A4 (${kde}).` : `${out.poznamka || 'Arch je ve Stažených'} (${kde}).`;
+  }
+  return out.vytisknuto ? `Tisknu ${ks}.` : (out.poznamka || `Štítky jsou uložené: ${out.soubor}`);
+}
+
 /**
  * Vytiskne PDF se štítky. `popis` je do historie („Zásilkovna 3×").
  *
- * V režimu „jen PDF" se soubor uloží do Stažených a vrátí se jeho cesta;
- * jinak se tiskne a nic se neotevírá.
+ * Podle dopravce jdou štítky na termotiskárnu (role), na arch A4 v běžné
+ * tiskárně (od prvního volného políčka), nebo jen do PDF ve Stažených.
  */
-export async function vytiskni(pdf: Buffer, popis: string, kody: string[] = []): Promise<TiskVysledek> {
+export async function vytiskni(pdf: Buffer, popis: string, kody: string[] = [], volby: TiskVolby = {}): Promise<TiskVysledek> {
   const n = nastaveni();
+  const kam = kamPro(volby.dopravce, n);
+  const dop = volby.dopravce ? n.dopravci[volby.dopravce] : null;
+  const rozlozeni = volby.rozlozeni ?? dop?.rozlozeni ?? 'auto';
   const id = `${Date.now().toString(36)}`;
   const soubor = path.join(archivDir(), `${new Date().toISOString().slice(0, 10)}-${id}.pdf`);
   fs.writeFileSync(soubor, pdf);
-  const uloha: TiskUloha = { id, kdy: new Date().toISOString(), popis, kody, soubor, stitku: 0, rezim: n.rezim, chyba: '' };
+  const uloha: TiskUloha = { id, kdy: new Date().toISOString(), popis, kody, soubor, stitku: 0, rezim: kam === 'termo' ? n.rezim : kam, chyba: '', dopravce: volby.dopravce };
+  const doStazenych = (buf: Buffer, pripona = '') => {
+    const cil = path.join(app.getPath('downloads'), `stitky-${popis.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'dopravce'}${pripona}-${id}.pdf`);
+    fs.writeFileSync(cil, buf);
+    return cil;
+  };
   try {
-    if (!tiskneRovnou()) {
-      const cil = path.join(app.getPath('downloads'), `stitky-${popis.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'dopravce'}-${id}.pdf`);
-      fs.copyFileSync(soubor, cil);
+    if (kam === 'a4') {
+      const arch = archPodleId(dop?.arch ?? '4xA6');
+      const od = volby.start ?? n.archStart[arch.id] ?? 1;
+      const slozeno = await slozNaArch(pdf, n, arch.id, od, rozlozeni);
+      if (!slozeno.stitku) throw new Error('V PDF od dopravce není žádný štítek.');
+      uloha.stitku = slozeno.stitku;
+      const pozice = { arch: arch.id, od: Math.min(pocetPolicek(arch), Math.max(1, Math.round(od))), dalsi: slozeno.dalsi, listu: slozeno.listu };
+      /* Načatý arch: příště od políčka za posledním štítkem */
+      ulozNastaveni({ archStart: { ...n.archStart, [arch.id]: slozeno.dalsi } });
+      if (!n.a4Tiskarna) {
+        const cil = doStazenych(slozeno.pdf, '-a4');
+        zapisHistorii(uloha);
+        oznam('tisk:hotovo', uloha);
+        return { vytisknuto: 0, soubor: cil, rezim: 'pdf', poznamka: 'Arch A4 je ve Stažených — tiskárna A4 není vybraná', pozice };
+      }
+      await naA4(slozeno.pdf, n);
+      zapisHistorii(uloha);
+      oznam('tisk:hotovo', uloha);
+      await oznacVytisknute(kody);
+      return { vytisknuto: slozeno.stitku, soubor, rezim: 'a4', poznamka: '', pozice };
+    }
+    if (kam === 'pdf' || !tiskneRovnou()) {
+      const cil = doStazenych(pdf);
       uloha.stitku = 0;
       zapisHistorii(uloha);
-      return { vytisknuto: 0, soubor: cil, rezim: 'pdf', poznamka: 'Štítky jsou ve Stažených — tiskárna štítků není nastavená.' };
+      return { vytisknuto: 0, soubor: cil, rezim: 'pdf', poznamka: kam === 'pdf' ? 'Štítky jsou ve Stažených.' : 'Štítky jsou ve Stažených — tiskárna štítků není nastavená.' };
     }
     const { w, h } = rozmerVBodech(n);
-    const stitky = await zavolej<{ png: string; bajty: string; w: number; h: number }[]>('rastr', pdf.toString('base64'), { w, h, dpi: n.dpi });
+    const stitky = await zavolej<{ png: string; bajty: string; w: number; h: number }[]>('rastr', pdf.toString('base64'), { w, h, dpi: n.dpi, rozlozeni });
     if (!stitky.length) throw new Error('V PDF od dopravce není žádný štítek.');
     uloha.stitku = stitky.length;
     if (n.rezim === 'system') await systemem(stitky.map(s => s.png), n);
@@ -242,6 +333,7 @@ export async function vytiskni(pdf: Buffer, popis: string, kody: string[] = []):
     }
     zapisHistorii(uloha);
     oznam('tisk:hotovo', uloha);
+    await oznacVytisknute(kody);
     return { vytisknuto: stitky.length, soubor, rezim: n.rezim, poznamka: '' };
   } catch (e: any) {
     uloha.chyba = String(e?.message ?? e).replace(/^Error invoking remote method[^:]*:\s*/, '');
@@ -249,6 +341,111 @@ export async function vytiskni(pdf: Buffer, popis: string, kody: string[] = []):
     oznam('tisk:hotovo', uloha);
     throw new Error(`Tisk štítků: ${uloha.chyba}`);
   }
+}
+
+async function oznacVytisknute(kody: string[]) {
+  if (!kody.length) return;
+  try { (await import('./stitky')).oznacVytisknuto(kody); } catch { /* bez databáze (zkoušky) */ }
+}
+
+/* ---------- arch A4 ---------- */
+
+const MM = (x: number) => (x / 25.4) * 72;
+const DPI_A4 = 300;
+
+/**
+ * Štítky z PDF dopravce poskládané na arch A4: každý do svého políčka,
+ * první list od políčka `od` (načatý arch), další listy celé.
+ *
+ * Štítek se vykreslí v 300 dpi do velikosti políčka bez okraje (tiskárna
+ * do kraje listu netiskne) a otočí se, když se tak vejde větší.
+ */
+export async function slozNaArch(pdf: Buffer, n: TiskNastaveni, archId: ArchId, od: number, rozlozeni: Rozlozeni = 'auto'):
+  Promise<{ pdf: Buffer; stitku: number; dalsi: number; listu: number }> {
+  const arch = archPodleId(archId);
+  const policka = polickaArchu(arch, n.a4PosunX, n.a4PosunY);
+  const okraj = Math.min(n.a4Okraj, policka[0].w / 4, policka[0].h / 4);
+  const vnitrniW = policka[0].w - 2 * okraj;
+  const vnitrniH = policka[0].h - 2 * okraj;
+  const px = (mm: number) => Math.round((mm / 25.4) * DPI_A4);
+  const stitky = await zavolej<{ png: string }[]>('rastr', pdf.toString('base64'), { w: px(vnitrniW), h: px(vnitrniH), dpi: DPI_A4, rozlozeni, sede: true });
+  const { mista, dalsi } = rozvrhni(stitky.length, arch, od);
+  const doc = await PDFDocument.create();
+  const listy: ReturnType<typeof doc.addPage>[] = [];
+  for (let i = 0; i < stitky.length; i++) {
+    const m = mista[i];
+    while (listy.length <= m.list) listy.push(doc.addPage([MM(210), MM(297)]));
+    const img = await doc.embedPng(Buffer.from(stitky[i].png.split(',')[1], 'base64'));
+    const p = policka[m.policko - 1];
+    listy[m.list].drawImage(img, {
+      x: MM(p.x + okraj), y: MM(297 - (p.y + okraj + vnitrniH)), width: MM(vnitrniW), height: MM(vnitrniH)
+    });
+  }
+  return { pdf: Buffer.from(await doc.save()), stitku: stitky.length, dalsi, listu: listy.length };
+}
+
+/** Arch A4 do běžné tiskárny — přesně 1 : 1, bez zmenšení „na stránku" */
+async function naA4(pdf: Buffer, n: TiskNastaveni): Promise<void> {
+  if (process.platform === 'win32') {
+    /* Windows: tichý tisk PDF neumí bez cizího programu — otevře se k tisku (100 %) */
+    const tmp = path.join(os.tmpdir(), `quentino-arch-${Date.now()}.pdf`);
+    fs.writeFileSync(tmp, pdf);
+    await shell.openPath(tmp);
+    return;
+  }
+  const tmp = path.join(os.tmpdir(), `quentino-arch-${Date.now()}.pdf`);
+  fs.writeFileSync(tmp, pdf);
+  await new Promise<void>((resolve, reject) => {
+    execFile('lp', ['-d', n.a4Tiskarna, '-n', String(n.kopie), '-o', 'media=A4', '-o', 'print-scaling=none', '-o', 'scaling=100', tmp],
+      (err, _out, stderr) => {
+        setTimeout(() => fs.rm(tmp, () => {}), 60_000);
+        if (err) reject(new Error(String(stderr || err.message).trim()));
+        else resolve();
+      });
+  });
+}
+
+/** Nastavit, kde na načatém archu začíná volné místo */
+export function nastavStart(archId: ArchId, start: number): TiskNastaveni {
+  const n = nastaveni();
+  return ulozNastaveni({ archStart: { ...n.archStart, [archId]: start } });
+}
+
+/**
+ * Zkušební arch: obrysy políček s čísly a křížky ve středu. Vytiskne se
+ * na obyčejný papír a přiloží k archu se štítky proti světlu — pozná se,
+ * o kolik posunout.
+ */
+export async function zkusebniArchPdf(archId: ArchId, n = nastaveni()): Promise<Buffer> {
+  const arch = archPodleId(archId);
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([MM(210), MM(297)]);
+  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  const policka = polickaArchu(arch, n.a4PosunX, n.a4PosunY);
+  policka.forEach((p, i) => {
+    const y = 297 - p.y - p.h;
+    page.drawRectangle({ x: MM(p.x + 1), y: MM(y + 1), width: MM(p.w - 2), height: MM(p.h - 2), borderWidth: 0.8, borderColor: rgb(0, 0, 0), borderDashArray: [4, 3] });
+    page.drawRectangle({ x: MM(p.x + n.a4Okraj), y: MM(y + n.a4Okraj), width: MM(p.w - 2 * n.a4Okraj), height: MM(p.h - 2 * n.a4Okraj), borderWidth: 0.4, borderColor: rgb(0.5, 0.5, 0.5) });
+    const cx = p.x + p.w / 2; const cy = y + p.h / 2;
+    page.drawLine({ start: { x: MM(cx - 6), y: MM(cy) }, end: { x: MM(cx + 6), y: MM(cy) }, thickness: 0.8 });
+    page.drawLine({ start: { x: MM(cx), y: MM(cy - 6) }, end: { x: MM(cx), y: MM(cy + 6) }, thickness: 0.8 });
+    page.drawText(String(i + 1), { x: MM(cx + 3), y: MM(cy + 3), size: 22, font });
+  });
+  page.drawText(`Zkusebni arch ${arch.nazev.replace(/[^\x20-\x7e]/g, '')} - posun ${n.a4PosunX} / ${n.a4PosunY} mm, okraj ${n.a4Okraj} mm`,
+    { x: MM(12), y: MM(5), size: 8, font });
+  return Buffer.from(await doc.save());
+}
+
+export async function zkusebniArch(archId: ArchId): Promise<TiskVysledek> {
+  const n = nastaveni();
+  const pdf = await zkusebniArchPdf(archId, n);
+  if (!n.a4Tiskarna) {
+    const cil = path.join(app.getPath('downloads'), `zkusebni-arch-${Date.now().toString(36)}.pdf`);
+    fs.writeFileSync(cil, pdf);
+    return { vytisknuto: 0, soubor: cil, rezim: 'pdf', poznamka: 'Zkušební arch je ve Stažených — tiskárna A4 není vybraná.' };
+  }
+  await naA4(pdf, n);
+  return { vytisknuto: 1, soubor: '', rezim: 'a4', poznamka: '' };
 }
 
 /** Systémová tiskárna: PDF z hotových obrazů štítků, tiše do fronty */
@@ -292,11 +489,11 @@ async function systemem(png: string[], n: TiskNastaveni): Promise<void> {
   }
 }
 
-/** Znovu vytisknout štítky z historie */
-export async function znovu(id: string): Promise<TiskVysledek> {
+/** Znovu vytisknout štítky z historie (stejně jako napoprvé — termotiskárna, nebo arch) */
+export async function znovu(id: string, start?: number): Promise<TiskVysledek> {
   const u = historie().find(x => x.id === id);
   if (!u || !fs.existsSync(u.soubor)) throw new Error('Tyhle štítky už v archivu nejsou.');
-  return vytiskni(fs.readFileSync(u.soubor), `${u.popis} (znovu)`, u.kody);
+  return vytiskni(fs.readFileSync(u.soubor), `${u.popis.replace(/ \(znovu\)$/, '')} (znovu)`, u.kody, { dopravce: u.dopravce, start });
 }
 
 export function ukazVArchivu(id: string): void {

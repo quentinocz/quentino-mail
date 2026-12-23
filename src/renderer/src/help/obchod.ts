@@ -298,11 +298,26 @@ export const PACKING: HelpTopic = {
             + 'a štítek vyjede, zatímco balíš další.', area: 'find' },
         { text: 'Poslední tisky jsou v tom samém okně — [Znovu] vytiskne štítky ještě jednou.', area: 'find' }
       ]
+    },
+    {
+      title: 'Štítky na arch A4 a štítek u objednávky',
+      when: 'Tiskneš na běžnou tiskárnu na samolepicí archy (i načaté), nebo potřebuješ štítek jedné objednávky.',
+      steps: [
+        { text: 'V okně [Tiskárna] u každého dopravce vyber, kam štítky jdou: **Termotiskárna**, **Arch A4**, nebo **Jen PDF**. '
+            + 'U Zásilkovny i velikost štítku (A6, A7, A8).', area: 'find', target: '.pk-ship' },
+        { text: 'U archu A4 vyber tiskárnu a druh archu (4, 2 nebo 8 na A4). Načatý arch: klikni na jeho **první volné políčko** — '
+            + 'aplikace si pak sama pamatuje, kde arch končí.', area: 'find' },
+        { text: 'Když tisk sedí vedle, vytiskni [Zkušební arch] na obyčejný papír, přilož ho proti světlu k archu se štítky '
+            + 'a dolaď posun v milimetrech.', area: 'find' },
+        { text: 'U objednávky v detailu je [Štítek]: uložený štítek vytiskne hned, jinak ho u dopravce stáhne (Zásilkovna, PPL s API), '
+            + 'nebo objednávku podá přes administraci (PPL a Balíkovna bez API).', area: 'find', target: '.pk-stitek' }
+      ]
     }
   ],
   tips: [
     'Rozdělané balení na počítači uvidíš i na telefonu a naopak.',
-    'Arch A4 se čtyřmi štítky aplikace sama rozdělí na jednotlivé štítky 4×6; prázdná místa vynechá.',
+    'Arch od dopravce (čtyři nebo dva štítky na A4) aplikace sama rozdělí na jednotlivé štítky; prázdná místa vynechá.',
+    'Štítky se při podání ukládají k objednávkám — v seznamu je u nich „štítek", a vytisknout se dají znovu i bez sítě.',
     'PPL a Balíkovnu se aplikace při prvním podání naučí (okno s proužkem „Učím se“, nakonec Hotovo) — '
       + 'příště podá a stáhne štítky na pozadí. Vypnout nebo naučit znovu jde v okně Tiskárna.',
     'Ikona se šipkou vedle faktur zahodí stažené faktury, když se po opravě adresy změnily.'
