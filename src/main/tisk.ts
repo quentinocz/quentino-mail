@@ -249,6 +249,14 @@ export interface TiskVolby {
   start?: number;
   /** Jak jsou štítky v PDF rozložené (u uložených štítků „1") */
   rozlozeni?: Rozlozeni;
+  /** Kam tisknout natvrdo (zásobník: štítky různých dopravců na jeden arch) */
+  cil?: { kam: TiskKam; arch?: ArchId };
+  /**
+   * Tisknout hned, i když je nastavený zásobník — ruční tisk. Bez toho
+   * jdou štítky, které přišly samy (po podání, po zabalení), podle
+   * nastavení do zásobníku.
+   */
+  ihned?: boolean;
 }
 
 /** Kam se štítky dopravce tisknou */
@@ -265,6 +273,7 @@ export async function rozdelPdf(pdf: Buffer, rozlozeni: Rozlozeni = 'auto'):
 /** Věta pro hlášku: co se s tiskem stalo */
 export function zpravaOTisku(out: TiskVysledek, pocet: number): string {
   const ks = `${pocet} ${pocet === 1 ? 'štítek' : pocet < 5 ? 'štítky' : 'štítků'}`;
+  if (out.rezim === 'zasobnik') return out.poznamka;
   if (out.pozice) {
     const p = out.pozice;
     const kde = `arch ${archPodleId(p.arch).nazev}, od políčka ${p.od}`;
@@ -281,8 +290,18 @@ export function zpravaOTisku(out: TiskVysledek, pocet: number): string {
  */
 export async function vytiskni(pdf: Buffer, popis: string, kody: string[] = [], volby: TiskVolby = {}): Promise<TiskVysledek> {
   const n = nastaveni();
-  const kam = kamPro(volby.dopravce, n);
+  const kam = volby.cil?.kam ?? kamPro(volby.dopravce, n);
   const dop = volby.dopravce ? n.dopravci[volby.dopravce] : null;
+  /* Zásobník: štítky, které jsou uložené u objednávek, počkají na společný tisk */
+  if (!volby.ihned && n.poStazeni === 'zasobnik' && kody.length) {
+    try {
+      const st = await import('./stitky');
+      if (kody.every(c => st.stitekPro(c))) {
+        st.pridejDoZasobniku(kody);
+        return { vytisknuto: 0, soubor: '', rezim: 'zasobnik', poznamka: `Štítky jsou v zásobníku (celkem ${st.zasobnikPocet()}).` };
+      }
+    } catch { /* bez databáze — tiskne se */ }
+  }
   const rozlozeni = volby.rozlozeni ?? dop?.rozlozeni ?? 'auto';
   const id = `${Date.now().toString(36)}`;
   const soubor = path.join(archivDir(), `${new Date().toISOString().slice(0, 10)}-${id}.pdf`);
@@ -295,7 +314,7 @@ export async function vytiskni(pdf: Buffer, popis: string, kody: string[] = [], 
   };
   try {
     if (kam === 'a4') {
-      const arch = archPodleId(dop?.arch ?? '4xA6');
+      const arch = archPodleId(volby.cil?.arch ?? dop?.arch ?? '4xA6');
       const od = volby.start ?? n.archStart[arch.id] ?? 1;
       const slozeno = await slozNaArch(pdf, n, arch.id, od, rozlozeni);
       if (!slozeno.stitku) throw new Error('V PDF od dopravce není žádný štítek.');
@@ -493,7 +512,7 @@ async function systemem(png: string[], n: TiskNastaveni): Promise<void> {
 export async function znovu(id: string, start?: number): Promise<TiskVysledek> {
   const u = historie().find(x => x.id === id);
   if (!u || !fs.existsSync(u.soubor)) throw new Error('Tyhle štítky už v archivu nejsou.');
-  return vytiskni(fs.readFileSync(u.soubor), `${u.popis.replace(/ \(znovu\)$/, '')} (znovu)`, u.kody, { dopravce: u.dopravce, start });
+  return vytiskni(fs.readFileSync(u.soubor), `${u.popis.replace(/ \(znovu\)$/, '')} (znovu)`, u.kody, { dopravce: u.dopravce, start, ihned: true });
 }
 
 export function ukazVArchivu(id: string): void {

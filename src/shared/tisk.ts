@@ -46,6 +46,11 @@ export interface TiskNastaveni {
   dopravci: Record<DopravceId, TiskDopravce>;
   /** První volné políčko na načatém archu (podle druhu archu, 1 = celý arch volný) */
   archStart: Partial<Record<ArchId, number>>;
+  /**
+   * Co se štítky, které přijdou samy (po podání, po zabalení): vytisknout
+   * hned, nebo odložit do zásobníku a vytisknout najednou (Patrik, 23. 12.).
+   */
+  poStazeni: 'tisk' | 'zasobnik';
 }
 
 /* ---------- dopravci a archy A4 (23. 12.) ---------- */
@@ -101,7 +106,8 @@ export const VYCHOZI_TISK: TiskNastaveni = {
   obratit: false, bleId: '', bleNazev: '', portNazev: '', baud: 9600, poZabaleni: false, kopie: 1,
   a4Tiskarna: '', a4PosunX: 0, a4PosunY: 0, a4Okraj: 4,
   dopravci: { zasilkovna: { ...VYCHOZI_DOPRAVCE }, ppl: { ...VYCHOZI_DOPRAVCE }, balikovna: { ...VYCHOZI_DOPRAVCE } },
-  archStart: {}
+  archStart: {},
+  poStazeni: 'tisk'
 };
 
 function normalizujDopravce(v: any): TiskDopravce {
@@ -144,6 +150,7 @@ export function normalizujTisk(v: Partial<TiskNastaveni> | null | undefined): Ti
       ppl: normalizujDopravce(n.dopravci?.ppl),
       balikovna: normalizujDopravce(n.dopravci?.balikovna)
     },
+    poStazeni: n.poStazeni === 'zasobnik' ? 'zasobnik' : 'tisk',
     archStart: Object.fromEntries(ARCHY.map(a => [a.id, Number(n.archStart?.[a.id])])
       .filter(([id, v]) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= pocetPolicek(archPodleId(id as string))))
   };

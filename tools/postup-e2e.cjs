@@ -35,12 +35,17 @@ const db = new DatabaseSync(':memory:');
 db.exec(`CREATE TABLE shop_orders (code TEXT, market TEXT DEFAULT 'cz', name TEXT DEFAULT '', email TEXT DEFAULT '', phone TEXT DEFAULT '',
   currency TEXT DEFAULT 'CZK', total REAL DEFAULT 0, shipment TEXT DEFAULT '', payment TEXT DEFAULT '', note TEXT DEFAULT '',
   pickup_id TEXT DEFAULT '', pickup_name TEXT DEFAULT '', weight REAL DEFAULT 0, invoice TEXT DEFAULT '',
-  items_json TEXT DEFAULT '[]', billing_json TEXT, postal_json TEXT, created_at TEXT DEFAULT '')`);
+  items_json TEXT DEFAULT '[]', billing_json TEXT, postal_json TEXT, created_at TEXT DEFAULT '', tracking TEXT DEFAULT '')`);
 const objednavka = (code, name, street, zip, city) => db.prepare('INSERT INTO shop_orders (code, name, shipment, postal_json) VALUES (?,?,?,?)')
   .run(code, name, 'PPL', JSON.stringify({ name, street, city, zip, country: 'CZ' }));
 objednavka('2612001', 'Jana Nováková', 'Dlouhá 12', '110 00', 'Praha');
 objednavka('2612002', 'Petr Malý', 'Kounicova 5', '602 00', 'Brno');
 objednavka('2612003', 'Eva Krátká', 'Nádražní 9', '702 00', 'Ostrava');
+/* Podané dřív (v administraci) — štítek aplikace zatím nemá */
+objednavka('2612004', 'Ota Dlouhý', 'Krátká 1', '301 00', 'Plzeň');
+objednavka('2612005', 'Iva Malá', 'Polní 3', '370 01', 'České Budějovice');
+objednavka('2612006', 'Lea Nová', 'Lipová 7', '779 00', 'Olomouc');
+objednavka('2612007', 'Jan Šťastný', 'Horní 2', '400 01', 'Ústí nad Labem');
 
 const stub = (file, exports) => { const p = require.resolve(path.join(DIST, file)); require.cache[p] = { id: p, filename: p, loaded: true, exports }; };
 stub('db.js', {
@@ -54,7 +59,9 @@ stub('secure.js', { encrypt: v => v, decrypt: v => v });
 const stitky = {};
 async function vyrobStitky() {
   const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
-  for (const [code, jmeno, mesto] of [['2612001', 'Jana Novakova', '110 00 Praha'], ['2612002', 'Petr Maly', '602 00 Brno'], ['2612003', 'Eva Kratka', '702 00 Ostrava']]) {
+  for (const [code, jmeno, mesto] of [['2612001', 'Jana Novakova', '110 00 Praha'], ['2612002', 'Petr Maly', '602 00 Brno'], ['2612003', 'Eva Kratka', '702 00 Ostrava'],
+    ['2612004', 'Ota Dlouhy', '301 00 Plzen'], ['2612005', 'Iva Mala', '370 01 Ceske Budejovice'],
+    ['2612006', 'Lea Nova', '779 00 Olomouc'], ['2612007', 'Jan Stastny', '400 01 Usti nad Labem']]) {
     const doc = await PDFDocument.create();
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const p = doc.addPage([298, 420]);
@@ -70,6 +77,10 @@ let podano = 0;
 let tisknuto = [];
 /* Seznam zásilek: při učení stará zásilka + Jana; při přehrání Petr, stará, Eva, Jana */
 const radkyUceni = [['old', 'Karel Starý', '500 03 Hradec', '2611900'], ['2612001', 'Jana Nováková', '110 00 Praha', '2612001']];
+/* Seznam v administraci se staršími zásilkami (podanými dřív) */
+const radkyStare = [['2612004', 'Ota Dlouhý', '301 00 Plzeň', '2612004'], ['old', 'Karel Starý', '500 03 Hradec', '2611900'],
+  ['2612005', 'Iva Malá', '370 01 České Budějovice', '2612005'], ['2612001', 'Jana Nováková', '110 00 Praha', '2612001'],
+  ['2612006', 'Lea Nová', '779 00 Olomouc', '2612006'], ['2612007', 'Jan Šťastný', '400 01 Ústí nad Labem', '2612007']];
 const radkyPodani = [['2612002', 'Petr Malý', '602 00 Brno', '2612002'], ['old', 'Karel Starý', '500 03 Hradec', '2611900'],
   ['2612003', 'Eva Krátká', '702 00 Ostrava', '2612003'], ['2612001', 'Jana Nováková', '110 00 Praha', '2612001']];
 const server = http.createServer((q, r) => {
@@ -101,10 +112,12 @@ const server = http.createServer((q, r) => {
      * souboru nejde a pošle štítky po jednom — jeden v nové kartě,
      * druhý formulářem (POST) do nové karty.
      */
-    const radky = varianta ? radkyPodani : radkyUceni;
+    const radky = varianta === 2 ? radkyStare : varianta ? radkyPodani : radkyUceni;
+    /* Třetí kolo (tisk štítků u podaných zásilek): seznam bez nahrávání souboru */
+    const sSouborem = varianta === 1;
     return r.end(`<!doctype html><html><body><h1>Zásilky</h1>
-      ${varianta ? '<div class="error-info">Informace: v sobotu odstávka</div><input type="file" id="skryty" style="display:none">' : ''}
-      <div class="vyber" style="cursor:pointer" onclick="this.dataset.on='1';${varianta ? "document.getElementById('skryty').click();" : ''}"><span>Vybrat vše (${varianta ? 5 : 2})</span></div>
+      ${sSouborem ? '<div class="error-info">Informace: v sobotu odstávka</div><input type="file" id="skryty" style="display:none">' : ''}
+      <div class="vyber" style="cursor:pointer" onclick="this.dataset.on='1';${sSouborem ? "document.getElementById('skryty').click();" : ''}"><span>Vybrat vše (${varianta ? 5 : 2})</span></div>
       <table id="seznam"><tr><th></th><th>Příjemce</th><th>Adresa</th><th>Reference</th></tr>
       ${radky.map(([id, jmeno, mesto, ref]) => `<tr data-id="${id}"><td><input type="checkbox" class="cb"></td><td>${jmeno}</td><td>${mesto}</td><td>${ref}</td></tr>`).join('')}
       </table>
@@ -112,7 +125,7 @@ const server = http.createServer((q, r) => {
       <form id="tiskform" method="post" action="/tisk" target="_blank"><input type="hidden" name="ids" id="ids"></form>
       <a href="#" class="tisk" onclick="
         var vybrane = [].slice.call(document.querySelectorAll('tr[data-id]')).filter(function (r) { return r.querySelector('.cb').checked; }).map(function (r) { return r.dataset.id; });
-        ${varianta ? "if (!document.getElementById('skryty').files.length) { document.body.insertAdjacentHTML('beforeend', '<div class=error>Nejdřív nahraj soubor</div>'); return false; }" : ''}
+        ${sSouborem ? "if (!document.getElementById('skryty').files.length) { document.body.insertAdjacentHTML('beforeend', '<div class=error>Nejdřív nahraj soubor</div>'); return false; }" : ''}
         if (!vybrane.length) { document.body.insertAdjacentHTML('beforeend', '<div class=error>Vyber zásilky</div>'); return false; }
         ${varianta
           ? "window.open('/etiketa-' + vybrane[0] + '.pdf'); document.getElementById('ids').value = vybrane.slice(1).join(','); if (vybrane.length > 1) document.getElementById('tiskform').submit();"
@@ -221,6 +234,62 @@ app.whenReady().then(async () => {
   say('štítky uložené k objednávkám', !!st.stitekPro('2612002') && !!st.stitekPro('2612003'));
   const videt = BrowserWindow.getAllWindows().filter(w => w.isVisible()).length;
   say('žádné viditelné okno', videt === 0, String(videt));
+
+  /* --- tisk štítků u už podaných zásilek: bez podání, kroky od výběru zásilek --- */
+  varianta = 2;
+  tisknuto = [];
+  const podanoPred = podano;
+  const historiePred2 = JSON.parse(nastaveni.get('tiskHistorie') || '[]').length;
+  say('stav: tisk štítků podle podání', postup.stav('ppl').tiskStitku === 'z-podani', postup.stav('ppl').tiskStitku);
+  const nepodana = await st.tiskniObjednavky(['2612004']);
+  say('bez záznamu o podání: zeptat se (podat?)', nepodana.podat.length === 1 && nepodana.hotove.length === 0, JSON.stringify(nepodana.podat));
+  const jen = await st.tiskniObjednavky(['2612004'], { podano: true });
+  say('štítek podané zásilky: bez nového podání', podano === podanoPred && jen.hotove.includes('2612004'), JSON.stringify({ podano, hotove: jen.hotove, chybi: jen.chybi }));
+  say('zaškrtla se jen ta zásilka', tisknuto.join(',') === '2612004', tisknuto.join(','));
+  say('štítek je pak u objednávky', !!st.stitekPro('2612004'));
+  say('a vytiskla se (jeden tisk)', JSON.parse(nastaveni.get('tiskHistorie') || '[]').length - historiePred2 === 1);
+  /* Do zásobníku: stáhnout, netisknout; pak všechno najednou */
+  tisknuto = [];
+  const doZ = await st.doZasobniku(['2612005', '2612001'], { podano: true });
+  say('do zásobníku: stažená (2612005) i uložená (2612001), nevytištěné', doZ.hotove.length === 2 && st.zasobnikPocet() === 2 && tisknuto.join(',') === '2612005'
+    && JSON.parse(nastaveni.get('tiskHistorie') || '[]').length - historiePred2 === 1, JSON.stringify(doZ.chybi));
+  const zz = await st.tiskniZasobnik();
+  say('zásobník: oba štítky jedním tiskem', zz.vysledky.length === 1 && st.zasobnikPocet() === 0
+    && JSON.parse(nastaveni.get('tiskHistorie') || '[]').length - historiePred2 === 2);
+  const videt2 = BrowserWindow.getAllWindows().filter(w => w.isVisible()).length;
+  say('pořád žádné viditelné okno', videt2 === 0, String(videt2));
+
+  /* --- tisk štítků bez naučeného podání: naučí se zvlášť (okno na seznamu zásilek) --- */
+  const ulozenyPostup = nastaveni.get('postup:ppl');
+  postup.zapomen('ppl');
+  say('bez podání: tisk štítků zatím nenaučený', postup.stav('ppl').tiskStitku === '');
+  tisknuto = [];
+  const uceniStitku = st.tiskniObjednavky(['2612006'], { podano: true });
+  win = null;
+  for (let i = 0; i < 60 && !win; i++) { await pauza(250); win = BrowserWindow.getAllWindows().find(w => /tisk štítků/.test(w.getTitle()) && w.isVisible()); }
+  say('okno učení tisku štítků se otevřelo', !!win);
+  await cekej('tr[data-id="2612006"] .cb');
+  /* Zapisovat se začne po přihlášení — proužek to řekne */
+  const t0 = Date.now();
+  let ucise = false;
+  while (!ucise && Date.now() - t0 < 30000) { await pauza(300); ucise = /tisk štítků/.test(await js("(document.getElementById('__qText') || {}).innerHTML || ''").catch(() => '')); }
+  say('proužek: učí se tisk štítků', ucise, `${Math.round((Date.now() - t0) / 100) / 10} s po načtení`);
+  await js("document.querySelector('tr[data-id=\"2612006\"] .cb').click()");
+  await pauza(300);
+  await js("document.querySelector('a.tisk').click()");
+  await pauza(2500);
+  await js("console.log('__QPOSTUP_HOTOVO__')");
+  const us = await uceniStitku;
+  say('učení tisku štítků: štítek stažený a vytištěný', us.hotove.includes('2612006') && tisknuto.join(',') === '2612006', JSON.stringify({ h: us.hotove, ch: us.chybi, t: tisknuto }));
+  say('stav: tisk štítků naučený zvlášť', postup.stav('ppl').tiskStitku === 'zvlast', postup.stav('ppl').tiskStitku);
+  tisknuto = [];
+  const druhy = await st.tiskniObjednavky(['2612007'], { podano: true });
+  say('příště na pozadí: jen ta zásilka', druhy.hotove.includes('2612007') && tisknuto.join(',') === '2612007', tisknuto.join(','));
+  /* Prvních pár běhů nového postupu je okno vidět (ať je poznat, co dělá) — po skončení se zavře */
+  await pauza(500);
+  const videt3 = BrowserWindow.getAllWindows().filter(w => w.isVisible()).map(w => w.getTitle());
+  say('po skončení žádné okno nezůstane', videt3.length === 0, videt3.join(' | '));
+  nastaveni.set('postup:ppl', ulozenyPostup);
 
   /* --- stránka se rozbije: okno se ukáže --- */
   server.removeAllListeners('request');

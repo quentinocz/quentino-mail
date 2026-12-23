@@ -12460,6 +12460,9 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .tk-postup > b { min-width: 74px; }
 .tk-postup .tk-check { align-items: center; }
 .tk-postup .tk-check input { margin-top: 0; }
+.tk-tisk-stitku { display: block; font-size: 11.5px; color: var(--text-3); }
+.tk-postazeni { border-top: 0; }
+.tk-postazeni .desc { margin: 0; font-size: 12px; }
 
 /* Štítky podle dopravce (23. 12.) */
 .tk-dopravci h4, .tk-a4 h4 { margin: 0 0 6px; }
@@ -12505,6 +12508,35 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .pk-stitek.ma { color: var(--accent); }
 .pk-row-stitek { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--accent); white-space: nowrap; }
 .pk-row-stitek.tisk { color: var(--text-3); }
+.pk-row-stitek.zasobnik { color: #8a5cf6; font-weight: 600; }
+.pk-stitek-skupina { display: inline-flex; gap: 0; margin-right: 10px; }
+.pk-stitek-skupina .pk-stitek { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.pk-do-zasobniku { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid var(--border); padding-left: 9px; padding-right: 9px; }
+.pk-do-zasobniku.je { color: var(--accent); }
+.pk-zasobnik-plny { border-color: var(--accent); color: var(--accent); }
+.pk-zasobnik-n { margin-left: 5px; background: var(--accent); color: #fff; border-radius: 8px; padding: 0 5px; font-size: 10.5px; font-weight: 700; }
+
+/* Zásobník štítků */
+.zs-modal { width: min(620px, calc(100vw - 32px)); }
+.zs-modal .modal-body { display: flex; flex-direction: column; gap: 12px; }
+.zs-modal .desc { margin: 0; }
+.zs-vybrane { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
+.zs-seznam { display: flex; flex-direction: column; max-height: 46vh; overflow: auto; }
+.zs-polozka { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.zs-dopravce { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: var(--bg); color: var(--text-2); white-space: nowrap; }
+.zs-dopravce.zasilkovna { background: #fde8e6; color: #b3261e; }
+.zs-dopravce.ppl { background: #e6eefc; color: #1f4fae; }
+.zs-dopravce.balikovna { background: #fff3d6; color: #8a5a00; }
+.zs-jmeno { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.zs-kdy { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+.zs-akce { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.zs-prazdny { padding: 16px 0; text-align: center; }
+.pd-dotaz { width: min(560px, calc(100vw - 32px)); }
+.pd-dotaz .modal-body { display: flex; flex-direction: column; gap: 12px; }
+.pd-dotaz .desc { margin: 0; }
+.pd-seznam { display: flex; flex-wrap: wrap; gap: 6px; }
+.pd-polozka { font-size: 12.5px; padding: 3px 8px; border-radius: 8px; background: var(--bg); }
+.pd-akce { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* Dopravci — co je co (23. 12.) */
 .pk-dopravci-pozor { border-color: #e0a526; }

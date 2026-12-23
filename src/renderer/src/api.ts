@@ -6,7 +6,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, IgProduktFotka, IgSkupina, IgObrazekVysledek,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, StitkyVysledek, ZasobnikPolozka, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -886,7 +886,7 @@ export const api = {
     stav: (portal: 'ppl' | 'cposta') => call<PostupStav>('postup:stav', portal),
     naucit: (portal: 'ppl' | 'cposta', file: string, codes: string[] = []) => call<PostupVysledek>('postup:naucit', portal, file, codes),
     podat: (portal: 'ppl' | 'cposta', file: string, codes: string[]) => call<PostupVysledek>('postup:podat', portal, file, codes),
-    zapomen: (portal: 'ppl' | 'cposta') => call<PostupStav>('postup:zapomen', portal),
+    zapomen: (portal: 'ppl' | 'cposta', druh: 'podani' | 'stitky' = 'podani') => call<PostupStav>('postup:zapomen', portal, druh),
     zapnout: (portal: 'ppl' | 'cposta', on: boolean) => call<PostupStav>('postup:zapnout', portal, on)
   },
   /** Tiskárna štítků — systémová, Bluetooth, sériový port */
@@ -919,8 +919,20 @@ export const api = {
   stitky: {
     stav: (codes: string[]) => call<Record<string, StitekObjednavky>>('stitky:stav', codes),
     /** Tisk štítku objednávky; `potreba: 'podani'` = bez API, je třeba podat přes administraci */
-    tiskni: (code: string, start?: number) =>
-      call<{ vysledek: TiskVysledek | null; potreba: '' | 'podani'; dopravce: DopravceId | null; zprava: string }>('stitky:tiskni', code, start),
+    /**
+     * Štítky k objednávkám hned na tiskárnu. Co podle aplikace ještě není
+     * podané, vrátí v `podat` — rozhraní se zeptá (`podat: true` založí,
+     * `podano: true` = už podané, stáhnout z administrace).
+     */
+    tiskni: (codes: string[], volby: { start?: number; podat?: boolean; podano?: boolean } = {}) =>
+      call<StitkyVysledek>('stitky:tiskni', codes, volby),
+    /** Štítky do zásobníku (stáhnou se, vytisknou později najednou) */
+    doZasobniku: (codes: string[], volby: { podat?: boolean; podano?: boolean } = {}) =>
+      call<StitkyVysledek>('stitky:doZasobniku', codes, volby),
+    zasobnik: () => call<ZasobnikPolozka[]>('stitky:zasobnik'),
+    zeZasobniku: (codes: string[]) => call<ZasobnikPolozka[]>('stitky:zeZasobniku', codes),
+    vyprazdni: () => call<ZasobnikPolozka[]>('stitky:vyprazdni'),
+    tiskniZasobnik: (volby: { start?: number; kody?: string[] } = {}) => call<StitkyVysledek>('stitky:tiskniZasobnik', volby),
     ukaz: (code: string) => call<void>('stitky:ukaz', code),
     dopravce: (code: string) => call<DopravceId | null>('stitky:dopravce', code)
   },

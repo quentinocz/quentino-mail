@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  PackingLookup, PackingOrder, PackingProgress, OrderCardItem, OrderNote, ApprovedNote, StitekObjednavky
+  PackingLookup, PackingOrder, PackingProgress, OrderCardItem, OrderNote, ApprovedNote, StitekObjednavky,
+  StitkyVysledek, ZasobnikPolozka
 } from '@shared/types';
 import type { ArchId, DopravceId, TiskNastaveni } from '@shared/tisk';
 import { api } from '../api';
@@ -9,6 +10,7 @@ import Icon from './Icon';
 import TiskarnaStitku from './TiskarnaStitku';
 import ArchVolba from './ArchVolba';
 import DopravciOkno, { nepoznane } from './DopravciOkno';
+import ZasobnikOkno from './ZasobnikOkno';
 import HelpButton from './HelpPanel';
 import CallContact from './CallContact';
 import ZdrojObjednavky from './ZdrojObjednavky';
@@ -743,28 +745,86 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   useEffect(() => api.on('tisk:hotovo', () => { obnovStitky(); nactiTisk(); }), [obnovStitky, nactiTisk]);
   useEffect(() => api.on('packing:stitek', () => obnovStitky()), [obnovStitky]);
 
-  const tiskniStitek = useCallback(async (code: string) => {
-    if (!code || stitekBusy) return;
-    const dopravce = stitkyObj[code]?.dopravce ?? await api.stitky.dopravce(code).catch(() => null);
-    const start = await new Promise<number | undefined | null>(res => sArchem(dopravce, 1, `Štítek ${code}`, res));
-    if (start === null) return;
-    setStitekBusy(code);
+  /*
+   * Zásobník (23. 12.): štítky se dají postupně načítat a vytisknout
+   * najednou — na arch A4 pak jdou všechny za sebou. Patrik: „přidej
+   * možnost štítky postupně načítat do zásobníku a pak vytisknout
+   * najednou, případně tisk ihned".
+   */
+  const [zasobnik, setZasobnik] = useState<ZasobnikPolozka[]>([]);
+  const [zasobnikOkno, setZasobnikOkno] = useState(false);
+  const obnovZasobnik = useCallback(() => { api.stitky.zasobnik().then(setZasobnik).catch(() => {}); }, []);
+  useEffect(() => { obnovZasobnik(); }, [obnovZasobnik]);
+  useEffect(() => api.on('stitky:zmena', () => { obnovZasobnik(); obnovStitky(); }), [obnovZasobnik, obnovStitky]);
+  const vZasobniku = useMemo(() => new Set(zasobnik.map(z => z.code)), [zasobnik]);
+
+  /*
+   * Objednávky, které podle aplikace ještě nejsou podané — zeptat se:
+   * podat teď, nebo už podané jsou (v administraci, modulem e-shopu)
+   * a štítek se má jen stáhnout.
+   */
+  const [podatDotaz, setPodatDotaz] = useState<{ podat: StitkyVysledek['podat']; rezim: 'tisk' | 'zasobnik'; start?: number } | null>(null);
+
+  const zpracujStitky = useCallback(async (kody: string[], rezim: 'tisk' | 'zasobnik', volby: { start?: number; podat?: boolean; podano?: boolean } = {}) => {
+    if (!kody.length) return;
+    setStitekBusy(kody.length === 1 ? kody[0] : '*');
     try {
-      const r = await api.stitky.tiskni(code, start ?? undefined);
-      if (r.potreba === 'podani') {
-        if (r.dopravce === 'ppl') await exportPpl([code]);
-        else if (r.dopravce === 'balikovna') await exportBalikovna([code]);
-        return;
-      }
-      toast(r.zprava, r.vysledek && !r.vysledek.vytisknuto && !r.vysledek.soubor ? 'error' : undefined);
+      if (kody.length > 1 || volby.podano) toast(`Stahuji štítky (${kody.length})…`, 'info');
+      const r = rezim === 'tisk' ? await api.stitky.tiskni(kody, volby) : await api.stitky.doZasobniku(kody, volby);
+      if (r.zprava) toast(r.zprava);
+      if (r.chybi.length) toast(`Bez štítku: ${r.chybi.map(c => `${c.code} — ${c.proc}`).join(' · ')}`, 'error');
+      if (r.podat.length && !volby.podat && !volby.podano) setPodatDotaz({ podat: r.podat, rezim, start: volby.start });
     } catch (e: any) {
       toast(e.message, 'error');
     } finally {
       setStitekBusy('');
       obnovStitky();
+      obnovZasobnik();
       nactiTisk();
     }
-  }, [stitekBusy, stitkyObj, sArchem, exportPpl, exportBalikovna, toast, obnovStitky, nactiTisk]);
+  }, [toast, obnovStitky, obnovZasobnik, nactiTisk]);
+
+  /** Štítky objednávek hned na tiskárnu (u načatého archu A4 se zeptá, odkud) */
+  const tiskniStitky = useCallback(async (kody: string[]) => {
+    if (!kody.length || stitekBusy) return;
+    const dopravce = stitkyObj[kody[0]]?.dopravce ?? await api.stitky.dopravce(kody[0]).catch(() => null);
+    const start = await new Promise<number | undefined | null>(res => sArchem(dopravce, kody.length, kody.length === 1 ? `Štítek ${kody[0]}` : `Štítky (${kody.length})`, res));
+    if (start === null) return;
+    await zpracujStitky(kody, 'tisk', { start: start ?? undefined });
+  }, [stitekBusy, stitkyObj, sArchem, zpracujStitky]);
+  const tiskniStitek = useCallback((code: string) => tiskniStitky([code]), [tiskniStitky]);
+
+  /** Celý zásobník na tiskárnu */
+  const tiskniZasobnik = useCallback(async () => {
+    if (!zasobnik.length) return;
+    /* Načatý arch: zeptat se u prvního dopravce, který jde na A4 */
+    const naA4 = zasobnik.find(z => tiskNast?.dopravci[z.dopravce]?.kam === 'a4');
+    const pocet = naA4 ? zasobnik.filter(z => tiskNast?.dopravci[z.dopravce]?.arch === tiskNast?.dopravci[naA4.dopravce]?.arch && tiskNast?.dopravci[z.dopravce]?.kam === 'a4').length : 0;
+    const start = await new Promise<number | undefined | null>(res => sArchem(naA4?.dopravce ?? null, pocet, `Zásobník (${zasobnik.length})`, res));
+    if (start === null) return;
+    setStitekBusy('*');
+    try {
+      const r = await api.stitky.tiskniZasobnik({ start: start ?? undefined });
+      toast(r.zprava || 'Zásobník je prázdný.');
+    } catch (e: any) { toast(e.message, 'error'); } finally { setStitekBusy(''); obnovZasobnik(); obnovStitky(); nactiTisk(); }
+  }, [zasobnik, tiskNast, sArchem, toast, obnovZasobnik, obnovStitky, nactiTisk]);
+
+  /** Odpověď na dotaz „podat, nebo už podané" */
+  const odpovedPodat = useCallback(async (volba: 'podat' | 'podano') => {
+    const d = podatDotaz;
+    setPodatDotaz(null);
+    if (!d) return;
+    const kody = d.podat.map(p => p.code);
+    if (volba === 'podano') { await zpracujStitky(kody, d.rezim, { start: d.start, podano: true }); return; }
+    /* Podat: Zásilkovna a PPL s API rovnou, bez API přes administraci (podání si štítky vytiskne samo) */
+    const apiPpl = await api.ppl.apiNastaveni().then(n => n.zapnuto && n.maTajne).catch(() => false);
+    const rovnou = d.podat.filter(p => p.dopravce === 'zasilkovna' || (p.dopravce === 'ppl' && apiPpl)).map(p => p.code);
+    const pplPortal = d.podat.filter(p => p.dopravce === 'ppl' && !apiPpl).map(p => p.code);
+    const bal = d.podat.filter(p => p.dopravce === 'balikovna').map(p => p.code);
+    if (rovnou.length) await zpracujStitky(rovnou, d.rezim, { start: d.start, podat: true });
+    if (pplPortal.length) await exportPpl(pplPortal);
+    if (bal.length) await exportBalikovna(bal);
+  }, [podatDotaz, zpracujStitky, exportPpl, exportBalikovna]);
 
   const grabInvoices = useCallback(async () => {
     if (withInvoice.length === 0) return;
@@ -1244,6 +1304,47 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       {notesDialog}
       {tiskarna && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
       {dopravciOkno && <DopravciOkno toast={toast} onClose={() => { setDopravciOkno(false); nactiDopravy(); }} />}
+      {zasobnikOkno && (
+        <ZasobnikOkno polozky={zasobnik} vybrane={pplCandidates} busy={!!stitekBusy}
+          onOdeber={code => { void api.stitky.zeZasobniku([code]).then(setZasobnik); }}
+          onVyprazdni={() => { void api.stitky.vyprazdni().then(setZasobnik); }}
+          onTiskni={() => void tiskniZasobnik()}
+          onPridatVybrane={() => void zpracujStitky(pplCandidates, 'zasobnik')}
+          onTisknoutVybrane={() => void tiskniStitky(pplCandidates)}
+          onClose={() => setZasobnikOkno(false)} />
+      )}
+      {podatDotaz && (
+        <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) setPodatDotaz(null); }}>
+          <div className="modal pd-dotaz" role="dialog" aria-label="Zásilky ještě nejsou podané">
+            <div className="modal-head">
+              <span className="modal-title"><Icon name="truck" size={15} /> {podatDotaz.podat.length === 1 ? 'Zásilka ještě není podaná?' : `${podatDotaz.podat.length} zásilek ještě není podaných?`}</span>
+              <span style={{ flex: 1 }} />
+              <button className="icon-btn" onClick={() => setPodatDotaz(null)} aria-label="Zavřít"><Icon name="x" size={16} /></button>
+            </div>
+            <div className="modal-body">
+              <p className="desc">Podle aplikace {podatDotaz.podat.length === 1 ? 'tahle objednávka ještě není podaná' : 'tyhle objednávky ještě nejsou podané'} u dopravce
+                — štítek tedy zatím není. Podané mohly být jinak (v administraci dopravce, modulem e-shopu).</p>
+              <div className="pd-seznam">
+                {podatDotaz.podat.map(p => (
+                  <span key={p.code} className="pd-polozka"><b>{p.code}</b> {p.dopravce === 'zasilkovna' ? 'Zásilkovna' : p.dopravce === 'ppl' ? 'PPL' : 'Balíkovna'}</span>
+                ))}
+              </div>
+              <div className="pd-akce">
+                <button className="btn ghost" onClick={() => setPodatDotaz(null)}>Zrušit</button>
+                <span style={{ flex: 1 }} />
+                <button className="btn ghost" onClick={() => void odpovedPodat('podano')}
+                  data-tip="Zásilky už u dopravce jsou — štítky se jen stáhnou (bez API z administrace naučeným postupem)">
+                  <Icon name="download" size={13} /> Už jsou podané — stáhnout štítky
+                </button>
+                <button className="btn primary" onClick={() => void odpovedPodat('podat')}
+                  data-tip="Založí zásilky u dopravce (Zásilkovna, PPL s API rovnou; bez API přes administraci) a štítky stáhne">
+                  <Icon name="send" size={13} /> Podat teď
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {archAsk && (
         <ArchVolba arch={archAsk.arch} start={archAsk.start} pocet={archAsk.pocet} titulek={archAsk.titulek}
           onTisk={od => { const run = archAsk.run; setArchAsk(null); run(od); }}
@@ -1467,6 +1568,11 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                 data-tip={neznamychDoprav ? `${neznamychDoprav} druhů dopravy aplikace nepozná — přiřaď dopravce` : 'Který druh dopravy veze Zásilkovna, PPL nebo Balíkovna'}>
                 <Icon name="truck" size={12} /> Dopravci{neznamychDoprav ? <span className="pk-dopravci-n">{neznamychDoprav}</span> : null}
               </button>
+              {/* Zásobník štítků: postupně načítat, vytisknout najednou */}
+              <button className={`filter-chip ${zasobnik.length ? 'pk-zasobnik-plny' : ''}`} onClick={() => setZasobnikOkno(true)}
+                data-tip={zasobnik.length ? `V zásobníku ${zasobnik.length} štítků — vytisknout najednou` : 'Zásobník štítků — štítky i už podaných zásilek, tisk najednou'}>
+                <Icon name="layers" size={12} /> Zásobník{zasobnik.length ? <span className="pk-zasobnik-n">{zasobnik.length}</span> : null}
+              </button>
             </div>
           )}
           <span style={{ flex: 1 }} />
@@ -1586,6 +1692,9 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                         {(() => {
                           const st = stitkyObj[o.card.orderNumber ?? ''];
                           if (!st) return null;
+                          if (vZasobniku.has(st.code)) {
+                            return <span className="pk-row-stitek zasobnik" data-tip="Štítek čeká v zásobníku na společný tisk"><Icon name="layers" size={10} /> v zásobníku</span>;
+                          }
                           return (
                             <span className={`pk-row-stitek ${st.vytisknuto ? 'tisk' : ''}`}
                               data-tip={st.vytisknuto ? `Štítek vytištěný ${relTime(st.vytisknuto)}` : 'Štítek je stažený, ještě nevytištěný'}>
@@ -1627,14 +1736,22 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                     const code = current.card.orderNumber;
                     const st = stitkyObj[code];
                     return (
-                      <button className={`btn ghost pk-stitek ${st ? 'ma' : ''}`} disabled={stitekBusy === code}
-                        onClick={() => void tiskniStitek(code)}
-                        data-tip={st
-                          ? `Štítek ${st.cislo ? `${st.cislo} ` : ''}je uložený${st.vytisknuto ? `, naposled vytištěný ${relTime(st.vytisknuto)}` : ''} — vytisknout znovu`
-                          : 'Stáhne nebo založí štítek u dopravce a vytiskne ho'}>
-                        {stitekBusy === code ? <span className="spinner-inline" /> : <Icon name="printer" size={14} />}
-                        {st ? (st.vytisknuto ? 'Štítek znovu' : 'Tisk štítku') : 'Štítek'}
-                      </button>
+                      <span className="pk-stitek-skupina">
+                        <button className={`btn ghost pk-stitek ${st ? 'ma' : ''}`} disabled={!!stitekBusy}
+                          onClick={() => void tiskniStitek(code)}
+                          data-tip={st
+                            ? `Štítek ${st.cislo ? `${st.cislo} ` : ''}je uložený${st.vytisknuto ? `, naposled vytištěný ${relTime(st.vytisknuto)}` : ''} — vytisknout znovu`
+                            : 'Stáhne štítek (i u už podané zásilky) a vytiskne ho'}>
+                          {stitekBusy === code ? <span className="spinner-inline" /> : <Icon name="printer" size={14} />}
+                          {st ? (st.vytisknuto ? 'Štítek znovu' : 'Tisk štítku') : 'Štítek'}
+                        </button>
+                        <button className={`btn ghost pk-do-zasobniku ${vZasobniku.has(code) ? 'je' : ''}`} disabled={!!stitekBusy || vZasobniku.has(code)}
+                          onClick={() => void zpracujStitky([code], 'zasobnik')}
+                          aria-label="Do zásobníku"
+                          data-tip={vZasobniku.has(code) ? 'Štítek už je v zásobníku' : 'Stáhnout štítek do zásobníku — vytiskne se později s ostatními'}>
+                          <Icon name={vZasobniku.has(code) ? 'check' : 'layers'} size={14} />
+                        </button>
+                      </span>
                     );
                   })()}
                   <div className="pk-head-right">

@@ -646,7 +646,15 @@ export function registerIpc() {
   handle('dopravci:packeta', (obnovit?: boolean) => dopravci.packetaDopravci(!!obnovit));
   /* Štítky uložené u objednávek */
   handle('stitky:stav', (codes: string[]) => stitky.stitkyPro(Array.isArray(codes) ? codes.map(String) : []));
-  handle('stitky:tiskni', (code: string, start?: number) => stitky.tiskniObjednavku(String(code ?? ''), Number(start) || undefined));
+  const kodyZ = (codes: unknown) => (Array.isArray(codes) ? codes : [codes]).map(c => String(c ?? '')).filter(Boolean);
+  const volbyZ = (v: any) => ({ start: Number(v?.start) || undefined, podat: !!v?.podat, podano: !!v?.podano });
+  handle('stitky:tiskni', (codes: string[], volby?: any) => stitky.tiskniObjednavky(kodyZ(codes), volbyZ(volby)));
+  /* Zásobník: štítky postupně načítat a vytisknout najednou */
+  handle('stitky:doZasobniku', (codes: string[], volby?: any) => stitky.doZasobniku(kodyZ(codes), volbyZ(volby)));
+  handle('stitky:zasobnik', () => stitky.zasobnik());
+  handle('stitky:zeZasobniku', (codes: string[]) => { stitky.odeberZeZasobniku(kodyZ(codes)); return stitky.zasobnik(); });
+  handle('stitky:vyprazdni', () => { stitky.vyprazdniZasobnik(); return stitky.zasobnik(); });
+  handle('stitky:tiskniZasobnik', (volby?: any) => stitky.tiskniZasobnik({ start: Number(volby?.start) || undefined, kody: Array.isArray(volby?.kody) ? kodyZ(volby.kody) : undefined }));
   handle('stitky:ukaz', (code: string) => { const s = stitky.stitekPro(String(code ?? '')); if (s) shell.showItemInFolder(s.soubor); });
   handle('stitky:dopravce', (code: string) => stitky.dopravceObjednavky(String(code ?? '')));
 
@@ -664,7 +672,7 @@ export function registerIpc() {
     postup.naucit(portal === 'cposta' ? 'cposta' : 'ppl', String(file ?? ''), Array.isArray(codes) ? codes.map(String) : []));
   handle('postup:podat', (portal: string, file: string, codes: string[]) =>
     postup.podat(portal === 'cposta' ? 'cposta' : 'ppl', String(file ?? ''), Array.isArray(codes) ? codes : []));
-  handle('postup:zapomen', (portal: string) => postup.zapomen(portal === 'cposta' ? 'cposta' : 'ppl'));
+  handle('postup:zapomen', (portal: string, druh?: string) => postup.zapomen(portal === 'cposta' ? 'cposta' : 'ppl', druh === 'stitky' ? 'stitky' : 'podani'));
   handle('postup:zapnout', (portal: string, on: boolean) => postup.zapnout(portal === 'cposta' ? 'cposta' : 'ppl', !!on));
   handle('balikovna:open', () => openBalikovna());
   // Import se souborem: okno počká, až se objeví políčko na soubor, a vloží ho

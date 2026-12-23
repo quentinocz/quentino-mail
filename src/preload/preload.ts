@@ -120,6 +120,7 @@ const ALLOWED_INVOKE = [
   'tisk:nastaveni', 'tisk:ulozNastaveni', 'tisk:tiskarny', 'tisk:porty', 'tisk:zkusebni', 'tisk:bleHledej', 'tisk:bleVyber',
   'tisk:historie', 'tisk:znovu', 'tisk:ukaz', 'tisk:zkusebniArch', 'tisk:nastavStart',
   'stitky:stav', 'stitky:tiskni', 'stitky:ukaz', 'stitky:dopravce',
+  'stitky:doZasobniku', 'stitky:zasobnik', 'stitky:zeZasobniku', 'stitky:vyprazdni', 'stitky:tiskniZasobnik',
   'dopravci:seznam', 'dopravci:uloz', 'dopravci:upgates', 'dopravci:packeta',
   'ppl:apiNastaveni', 'ppl:apiUloz', 'ppl:apiVyzkouset', 'ppl:apiOdeslat',
   'postup:stav', 'postup:naucit', 'postup:podat', 'postup:zapomen', 'postup:zapnout',
@@ -186,7 +187,7 @@ const ALLOWED_INVOKE = [
 const ALLOWED_EVENTS = [
   'fotky:zmena', 'fotky:zaloha', 'fotky:pripraveno',
   'sync:state', 'messages:changed', 'folders:changed', 'outbox:changed', 'products:changed',
-  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
+  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'stitky:zmena', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
   'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok', 'modely:nove', 'zk:sync-krok', 'zk:synchronizovano',
   'articles:progress', 'articles:changed', 'articles:check',
   'media:progress', 'media:incoming', 'media:watched',

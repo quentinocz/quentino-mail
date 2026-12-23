@@ -232,6 +232,18 @@ export default function TiskarnaStitku({ onClose, toast }: {
             })}
           </div>
 
+          {/* Štítky, které přijdou samy (po podání, po zabalení): hned, nebo do zásobníku */}
+          <div className="tk-dopravce tk-postazeni">
+            <b>Stažené štítky</b>
+            <div className="tk-seg" role="group" aria-label="Co se staženými štítky">
+              <button className={n.poStazeni === 'tisk' ? 'on' : ''} onClick={() => void uloz({ poStazeni: 'tisk' })}
+                data-tip="Štítky po podání a po zabalení vyjedou hned">Tisknout hned</button>
+              <button className={n.poStazeni === 'zasobnik' ? 'on' : ''} onClick={() => void uloz({ poStazeni: 'zasobnik' })}
+                data-tip="Štítky se odloží do zásobníku a vytisknou najednou (Balení → Zásobník)">Do zásobníku</button>
+            </div>
+            <span className="desc">{n.poStazeni === 'zasobnik' ? 'Vytiskneš je najednou v Balení → Zásobník.' : 'Tlačítko u objednávky tiskne vždy hned.'}</span>
+          </div>
+
           {DOPRAVCI.some(d => n.dopravci[d.id].kam === 'a4') && (
             <div className="tk-blok tk-a4">
               <h4>Tiskárna A4 (archy se štítky)</h4>
@@ -274,7 +286,7 @@ export default function TiskarnaStitku({ onClose, toast }: {
           )}
 
           <label className="tk-check tk-auto">
-            <input type="checkbox" checked={n.poZabaleni} disabled={n.rezim === 'pdf' && !(n.a4Tiskarna && DOPRAVCI.some(d => n.dopravci[d.id].kam === 'a4'))}
+            <input type="checkbox" checked={n.poZabaleni} disabled={n.rezim === 'pdf' && n.poStazeni !== 'zasobnik' && !(n.a4Tiskarna && DOPRAVCI.some(d => n.dopravci[d.id].kam === 'a4'))}
               onChange={e => void uloz({ poZabaleni: e.target.checked })} />
             <span><b>Po zabalení rovnou štítek</b> — při „Zabaleno" vyjede štítek z tiskárny, zatímco balíš další: uložený
               (zásilka už podaná), nebo u Zásilkovny a PPL s API se zásilka na pozadí založí.</span>
@@ -306,6 +318,9 @@ export default function TiskarnaStitku({ onClose, toast }: {
                       ? 'Naučeno, ale vypnuté — podání jde v okně jako dřív.'
                       : `Naučeno ${new Date(p.kdy).toLocaleDateString('cs-CZ')} · ${p.kroku} kroků${p.stitky ? ' se štítky' : ''} · na pozadí ${p.uspechu}×`}
                   {p.chyba && <em>Naposled: {p.chyba}</em>}
+                  <small className="tk-tisk-stitku">{p.tiskStitku === 'zvlast' ? 'Tisk štítků u podaných zásilek: naučený zvlášť.'
+                    : p.tiskStitku === 'z-podani' ? 'Tisk štítků u podaných zásilek: podle podání (od výběru zásilek).'
+                      : 'Tisk štítků u podaných zásilek: naučí se při prvním tisku.'}</small>
                 </span>
                 {p.kroku > 0 && (
                   <>
@@ -318,6 +333,12 @@ export default function TiskarnaStitku({ onClose, toast }: {
                       <Icon name="refresh" size={12} /> Naučit znovu
                     </button>
                   </>
+                )}
+                {p.tiskStitku === 'zvlast' && (
+                  <button className="btn ghost" data-tip="Zapomene tisk štítků u podaných zásilek — příště se naučí znovu"
+                    onClick={async () => { await api.postup.zapomen(p.portal as 'ppl' | 'cposta', 'stitky'); nactiPostupy(); toast('Tisk štítků se příště naučí znovu.'); }}>
+                    <Icon name="refresh" size={12} /> Tisk štítků znovu
+                  </button>
                 )}
               </div>
             ))}

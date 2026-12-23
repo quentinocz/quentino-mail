@@ -29,35 +29,64 @@ import { BrowserWindow, dialog, session } from 'electron';
 import { getSetting, setSetting } from './db';
 import { keepSignedIn, signIn, signInNote, PortalId } from './portallogin';
 import { fillFileInput, framesOf, insertFiles, openUrl, protectWindow, runJs } from './formfile';
-import type { PostupCil, PostupKrok, PostupStav, PostupVysledek } from '../shared/types';
+import type { PostupCil, PostupKrok, PostupStav, PostupVysledek, TiskVysledek } from '../shared/types';
 
 export type PostupPortal = 'ppl' | 'cposta';
 
 const NAZEV: Record<PostupPortal, string> = { ppl: 'PPL', cposta: 'Balíkovna (Podání Online)' };
 
-interface Ulozeny { kroky: PostupKrok[]; nauceno: string; uspechu: number; naposled: string; chyba: string; vypnuto?: boolean }
+/**
+ * Dva druhy naučeného postupu:
+ *  - `podani` — import souboru, podání a (většinou) i štítky,
+ *  - `stitky` — jen tisk štítků u zásilek, které už podané jsou
+ *    (Patrik, 23. 12.: „potřebuji aby šlo tisknout i štítky u již
+ *    podaných zásilek"). Když zvlášť naučený není, vezme se z podání:
+ *    kroky od výběru zásilek v seznamu dál, na stránce, kde se vybíralo.
+ */
+export type PostupDruh = 'podani' | 'stitky';
 
-function nacti(portal: PostupPortal): Ulozeny | null {
+interface Ulozeny {
+  kroky: PostupKrok[]; nauceno: string; uspechu: number; naposled: string; chyba: string; vypnuto?: boolean;
+  /** Tisk štítků: stránka, na které postup začíná (seznam zásilek) */
+  startUrl?: string;
+}
+
+const klicPostupu = (portal: PostupPortal, druh: PostupDruh) => druh === 'podani' ? `postup:${portal}` : `postup:${portal}:stitky`;
+
+function nacti(portal: PostupPortal, druh: PostupDruh = 'podani'): Ulozeny | null {
   try {
-    const v = JSON.parse(getSetting(`postup:${portal}`, '') || 'null');
+    const v = JSON.parse(getSetting(klicPostupu(portal, druh), '') || 'null');
     return v && Array.isArray(v.kroky) ? v : null;
   } catch { return null; }
 }
-function uloz(portal: PostupPortal, v: Ulozeny | null) {
-  setSetting(`postup:${portal}`, v ? JSON.stringify(v) : '');
+function uloz(portal: PostupPortal, v: Ulozeny | null, druh: PostupDruh = 'podani') {
+  setSetting(klicPostupu(portal, druh), v ? JSON.stringify(v) : '');
+}
+
+/** Postup pro tisk štítků bez podání: zvlášť naučený, nebo odvozený z podání */
+function postupStitku(portal: PostupPortal): { v: Ulozeny; druh: PostupDruh; kroky: PostupKrok[]; startUrl: string } | null {
+  const zvlast = nacti(portal, 'stitky');
+  if (zvlast && !zvlast.vypnuto && zvlast.kroky.length) return { v: zvlast, druh: 'stitky', kroky: zvlast.kroky, startUrl: zvlast.startUrl ?? '' };
+  const podani = nacti(portal, 'podani');
+  const od = podani && !podani.vypnuto ? podani.kroky.findIndex(k => k.typ === 'zasilky' && k.url) : -1;
+  if (podani && od >= 0) return { v: podani, druh: 'podani', kroky: podani.kroky.slice(od), startUrl: podani.kroky[od].url! };
+  return null;
 }
 
 export function stav(portal: PostupPortal): PostupStav {
   const v = nacti(portal);
+  const zvlast = nacti(portal, 'stitky');
+  const ps = postupStitku(portal);
   return {
     portal, nauceno: !!v && !v.vypnuto && v.kroky.some(k => k.typ !== 'soubor'),
     kroku: v?.kroky.length ?? 0, kdy: v?.nauceno ?? '', uspechu: v?.uspechu ?? 0,
     naposled: v?.naposled ?? '', chyba: v?.chyba ?? '', stitky: !!v?.kroky.some(k => k.typ === 'stitky'),
-    vypnuto: !!v?.vypnuto, kroky: (v?.kroky ?? []).map(k => k.popis)
+    vypnuto: !!v?.vypnuto, kroky: (v?.kroky ?? []).map(k => k.popis),
+    tiskStitku: zvlast && !zvlast.vypnuto && zvlast.kroky.length ? 'zvlast' : ps ? 'z-podani' : ''
   };
 }
 
-export function zapomen(portal: PostupPortal): PostupStav { uloz(portal, null); return stav(portal); }
+export function zapomen(portal: PostupPortal, druh: PostupDruh = 'podani'): PostupStav { uloz(portal, null, druh); return stav(portal); }
 export function zapnout(portal: PostupPortal, on: boolean): PostupStav {
   const v = nacti(portal);
   if (v) uloz(portal, { ...v, vypnuto: !on });
@@ -210,10 +239,12 @@ const ZAPISOVAC = `
  * administrace. Ukazuje, kolik kroků je zapsaných a který byl poslední;
  * „Vrátit krok" smaže omylem zapsané kliknutí.
  */
-function prouzek(portal: PostupPortal, faze: 'prihlaseni' | 'uceni' = 'uceni'): string {
+function prouzek(portal: PostupPortal, faze: 'prihlaseni' | 'uceni' = 'uceni', druh: PostupDruh = 'podani'): string {
   const text = faze === 'prihlaseni'
     ? `<b>Quentino se učí</b> — přihlašuji do ${NAZEV[portal]}…`
-    : `<b>Quentino se učí</b> — podej zásilky ${NAZEV[portal]} jako obvykle a stáhni nebo vytiskni štítky. Pak klikni na Hotovo.`;
+    : druh === 'stitky'
+      ? `<b>Quentino se učí tisk štítků</b> — v seznamu zásilek ${NAZEV[portal]} zaškrtni ty, které tiskneš, vyber formát a stáhni štítky. Pak Hotovo.`
+      : `<b>Quentino se učí</b> — podej zásilky ${NAZEV[portal]} jako obvykle a stáhni nebo vytiskni štítky. Pak klikni na Hotovo.`;
   return `
   (function () {
     if (window.top !== window.self) return true;
@@ -281,6 +312,11 @@ function zpravaKonzole(e: any, _level?: unknown, message?: string): string {
 
 const DOPRAVCE: Record<PostupPortal, 'ppl' | 'balikovna'> = { ppl: 'ppl', cposta: 'balikovna' };
 
+/** Podané zásilky si aplikace pamatuje — štítek se pak u nich stahuje bez nového podání */
+async function zaznamenejPodani(portal: PostupPortal, kody: string[]) {
+  try { (await import('./stitky')).zaznamenejPodani(kody, DOPRAVCE[portal], 'portál'); } catch { /* bez databáze */ }
+}
+
 /** Objednávky, které se podávají — podle nich se poznají jejich řádky v seznamu zásilek */
 async function objednavkyPodani(kody: string[]) {
   try { return await (await import('./stitky')).objednavkyProStitek(kody); } catch { return []; }
@@ -323,12 +359,13 @@ function sberStitku(zpracuj: (pdf: Buffer) => Promise<unknown>, klid = 3000) {
  * Štítky z administrace: uložit k objednávkám (podle textu na štítku)
  * a vytisknout tam, kam se štítky dopravce tisknou.
  */
-async function stitkyZPortalu(portal: PostupPortal, pdf: Buffer, kody: string[], popis: string) {
+async function stitkyZPortalu(portal: PostupPortal, pdf: Buffer, kody: string[], popis: string, tisknout = true): Promise<TiskVysledek> {
   const tisk = await import('./tisk');
   try {
     const stitky = await import('./stitky');
     await stitky.rozdelAUloz(pdf, kody, DOPRAVCE[portal]);
   } catch { /* paměť štítků není podmínka tisku */ }
+  if (!tisknout) return { vytisknuto: 0, soubor: '', rezim: 'ulozeno', poznamka: '' };
   return tisk.vytiskni(pdf, popis, kody, { dopravce: DOPRAVCE[portal] });
 }
 
@@ -339,11 +376,12 @@ async function stitkyZPortalu(portal: PostupPortal, pdf: Buffer, kody: string[],
  * Proužek s počtem zapsaných kroků je vidět od začátku (i během
  * přihlašování). Zavření okna křížkem se zeptá, jestli zapsané uložit.
  */
-export async function naucit(portal: PostupPortal, soubor: string, kody: string[] = []): Promise<PostupVysledek> {
+export async function naucit(portal: PostupPortal, soubor: string, kody: string[] = [], druh: PostupDruh = 'podani', tisknout = true): Promise<PostupVysledek> {
   const cfg = PORTALY[portal];
   if (uci && !uci.win.isDestroyed()) { uci.win.show(); uci.win.focus(); throw new Error('Učení už běží — dokonči ho v otevřeném okně.'); }
+  const seznamUrl = druh === 'stitky' ? await cfg.seznam() : '';
   const win = new BrowserWindow({
-    width: 1240, height: 880, title: `Učení: ${NAZEV[portal]}`,
+    width: 1240, height: 880, title: `Učení: ${NAZEV[portal]}${druh === 'stitky' ? ' — tisk štítků' : ''}`,
     webPreferences: { partition: `persist:${portal}`, sandbox: true }
   });
   const kroky: PostupKrok[] = [];
@@ -353,7 +391,7 @@ export async function naucit(portal: PostupPortal, soubor: string, kody: string[
   const { skore } = await import('./stitky');
   const ukazPocet = () => { if (!win.isDestroyed()) void runJs(win.webContents, pocetDoProuzku(kroky, stitkuPdf), 3000).catch(() => false); };
   /* Štítky z učení se rovnou uloží a vytisknou — jsou to ty skutečné (víc PDF = jedna dávka) */
-  const sber = sberStitku(pdf => stitkyZPortalu(portal, pdf, kody, `${NAZEV[portal]} (učení)`).catch(() => null), 4000);
+  const sber = sberStitku(pdf => stitkyZPortalu(portal, pdf, kody, `${NAZEV[portal]} (učení)`, tisknout).catch(() => null), 4000);
   const stitky = zachytavej(portal, pdf => {
     stitkuPdf++;
     if (kroky[kroky.length - 1]?.typ !== 'stitky') kroky.push({ typ: 'stitky', popis: 'Stažení štítků (PDF)' });
@@ -363,7 +401,7 @@ export async function naucit(portal: PostupPortal, soubor: string, kody: string[
   const vlozZapisovac = () => {
     if (win.isDestroyed()) return;
     if (faze === 'uceni') for (const f of framesOf(win)) void runJs(f, ZAPISOVAC, 3000).catch(() => false);
-    void runJs(win.webContents, prouzek(portal, faze), 3000).catch(() => false);
+    void runJs(win.webContents, prouzek(portal, faze, druh), 3000).catch(() => false);
   };
   let rozhodnuto = false;
   const hotovo = new Promise<boolean>(resolve => {
@@ -398,13 +436,16 @@ export async function naucit(portal: PostupPortal, soubor: string, kody: string[
          */
         const radek = (k as any).radek as { text: string; tabulka: PostupCil | null; sloupec: number; prvek: 'checkbox' | 'bunka' } | null;
         delete (k as any).radek;
+        /* Kde se to stalo — tisk štítků bez podání pak začne na té stránce */
+        const url = win.webContents.getURL();
+        if (/^https?:/i.test(url)) k.url = url;
         if (k.typ === 'klik' && radek && objednavky.some(o => skore(radek.text, o) >= 5)) {
           const minuly = kroky[kroky.length - 1];
           if (minuly?.typ === 'zasilky') {
             minuly.pocet = (minuly.pocet ?? 1) + 1;
             minuly.popis = `Výběr zásilek v seznamu (${minuly.pocet})`;
           } else {
-            kroky.push({ typ: 'zasilky', tabulka: radek.tabulka, sloupec: radek.sloupec, prvek: radek.prvek, pocet: 1, popis: 'Výběr zásilek v seznamu (1)' });
+            kroky.push({ typ: 'zasilky', tabulka: radek.tabulka, sloupec: radek.sloupec, prvek: radek.prvek, pocet: 1, popis: 'Výběr zásilek v seznamu (1)', url: k.url });
           }
           ukazPocet();
           return;
@@ -449,12 +490,12 @@ export async function naucit(portal: PostupPortal, soubor: string, kody: string[
      * aplikace, jakmile se na stránce objeví políčko — i když se k němu
      * člověk teprve proklikává. Do postupu se to zapíše tam, kde se to stalo.
      */
-    await cfg.start(win).catch(() => ({ ok: false, note: '' }));
+    await (druh === 'stitky' ? cfg.startNa(win, seznamUrl) : cfg.start(win)).catch(() => ({ ok: false, note: '' }));
     /* Zapisovat se začne až teď — přihlášení a výběr úlohy dělá aplikace sama */
     faze = 'uceni';
     vlozZapisovac();
     ukazPocet();
-    void cfg.soubor(win, soubor, 10 * 60_000).then(out => {
+    if (druh === 'podani') void cfg.soubor(win, soubor, 10 * 60_000).then(out => {
       if (out.filled && uci?.win === win && !kroky.some(x => x.typ === 'soubor')) { kroky.push({ typ: 'soubor', popis: 'Vložení souboru' }); ukazPocet(); }
     }).catch(() => {});
 
@@ -465,8 +506,12 @@ export async function naucit(portal: PostupPortal, soubor: string, kody: string[
     if (!win.isDestroyed()) { rozhodnuto = true; win.close(); }
     if (!ok) return { hotovo: false, poznamka: 'Učení zrušeno — nic se neuložilo.', stitku: 0 };
     const kliku = kroky.filter(k => k.typ === 'klik').length;
-    if (!kliku) return { hotovo: false, poznamka: 'Nezapsal jsem žádné kliknutí — postup se neuložil. Zkus to znovu a klikej v okně (ne v proužku).', stitku: 0 };
-    uloz(portal, { kroky, nauceno: new Date().toISOString(), uspechu: 0, naposled: '', chyba: '' });
+    if (!kliku && !kroky.some(k => k.typ === 'zasilky')) return { hotovo: false, poznamka: 'Nezapsal jsem žádné kliknutí — postup se neuložil. Zkus to znovu a klikej v okně (ne v proužku).', stitku: 0 };
+    uloz(portal, {
+      kroky, nauceno: new Date().toISOString(), uspechu: 0, naposled: '', chyba: '',
+      ...(druh === 'stitky' ? { startUrl: kroky.find(k => k.url)?.url ?? seznamUrl } : {})
+    }, druh);
+    if (druh === 'podani') await zaznamenejPodani(portal, kody);
     return {
       hotovo: true, stitku: 0,
       poznamka: `Naučeno (${kroky.length} kroků${kroky.some(k => k.typ === 'zasilky') ? ', výběr zásilek podle objednávek' : ''}`
@@ -697,9 +742,39 @@ async function vyberZasilky(win: BrowserWindow, k: PostupKrok, objednavky: { cod
  * portál pošle, jdou rovnou na tiskárnu štítků.
  */
 export async function podat(portal: PostupPortal, soubor: string, kody: string[]): Promise<PostupVysledek> {
-  const cfg = PORTALY[portal];
   const v = nacti(portal);
   if (!v || v.vypnuto) throw new Error('Postup zatím není naučený.');
+  return prehraj(portal, { druh: 'podani', v, kroky: v.kroky, soubor, kody, tisknout: true });
+}
+
+/**
+ * Štítky k už podaným zásilkám z administrace — bez nového podání.
+ *
+ * Jede naučený postup tisku štítků (zvlášť naučený, nebo kroky podání od
+ * výběru zásilek dál); když žádný není, okno se otevře na seznamu zásilek
+ * a aplikace se to naučí. Štítky se uloží k objednávkám; `tisknout`
+ * rozhodne, jestli se i hned tisknou (jinak jdou do zásobníku / paměti).
+ */
+export async function stitkyBezPodani(portal: PostupPortal, kody: string[], tisknout = true): Promise<PostupVysledek> {
+  const ps = postupStitku(portal);
+  if (!ps) return naucit(portal, '', kody, 'stitky', tisknout);
+  return prehraj(portal, { druh: ps.druh, v: ps.v, kroky: ps.kroky, startUrl: ps.startUrl, kody, tisknout });
+}
+
+interface Prehrani {
+  druh: PostupDruh; v: Ulozeny; kroky: PostupKrok[];
+  /** Tisk štítků: začít na téhle stránce (jinak začátek podání) */
+  startUrl?: string;
+  /** Podání: soubor k vložení */
+  soubor?: string;
+  kody: string[];
+  tisknout: boolean;
+}
+
+async function prehraj(portal: PostupPortal, o: Prehrani): Promise<PostupVysledek> {
+  const cfg = PORTALY[portal];
+  const { v, kody } = o;
+  const soubor = o.soubor ?? '';
   /* Prvních pár běhů je okno vidět — ať je poznat, že to dělá, co má */
   const ukazat = v.uspechu < 2;
   const win = new BrowserWindow({
@@ -711,7 +786,7 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
   let stitku = 0;
   let prislo = 0;
   /* Víc PDF (každá zásilka zvlášť) = jedna dávka: uložit k objednávkám, složit, jeden tisk */
-  const sber = sberStitku(pdf => stitkyZPortalu(portal, pdf, kody, `${NAZEV[portal]} ${kody.length}×`)
+  const sber = sberStitku(pdf => stitkyZPortalu(portal, pdf, kody, `${NAZEV[portal]} ${kody.length}×`, o.tisknout)
     .then(r => { stitku += r.vytisknuto || 1; }));
   const zachyt = zachytavej(portal, pdf => { prislo++; sber.pridej(pdf); }, win);
   const objednavky = await objednavkyPodani(kody);
@@ -742,22 +817,24 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
   const selhalo = async (krok: string, proc: string): Promise<PostupVysledek> => {
     zachyt.konec();
     pustVyber();
-    uloz(portal, { ...v, naposled: new Date().toISOString(), chyba: `${krok}: ${proc}` });
+    uloz(portal, { ...v, naposled: new Date().toISOString(), chyba: `${krok}: ${proc}` }, o.druh);
     if (!win.isDestroyed()) { win.show(); win.focus(); }
     return { hotovo: false, stitku, poznamka: `${NAZEV[portal]}: ${proc} (${krok}). Okno je otevřené — dokonči to ručně, nebo postup nauč znovu.` };
   };
 
   try {
-    const prip = await cfg.start(win);
+    const prip = await (o.startUrl ? cfg.startNa(win, o.startUrl) : cfg.start(win));
     if (!prip.ok) return await selhalo('přihlášení', prip.note || 'přihlášení neprošlo');
     await pockejNaKlid(win);
     /* Až po přihlášení: to si s oknem dělá svoje a výběr souboru v něm nebývá */
-    await chytejVyber();
+    if (soubor) await chytejVyber();
     /* Učení, kde soubor vložila aplikace hned na začátku a nic se k tomu neklikalo */
     let vlozeno = false;
-    for (const [i, k] of v.kroky.entries()) {
+    for (const [i, k] of o.kroky.entries()) {
       if (win.isDestroyed()) return { hotovo: false, stitku, poznamka: 'Okno se zavřelo.' };
       const nazev = `krok ${i + 1}, ${k.popis}`;
+      /* Tisk štítků bez podání: soubor se nevkládá */
+      if (k.typ === 'soubor' && !soubor) continue;
       if (k.typ === 'soubor' && !k.cil) {
         const out = await cfg.soubor(win, soubor, 45_000);
         if (!out.filled) return await selhalo(nazev, out.note || 'soubor se nepodařilo vložit');
@@ -806,14 +883,19 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
       if (nove.length) return await selhalo(nazev, `stránka hlásí „${nove.slice(0, 2).join(' · ').slice(0, 160)}"`);
     }
     if (vlozenoVyberem) vlozeno = true;
-    if (!vlozeno) return await selhalo('soubor', 'v naučeném postupu chybí vložení souboru — nauč ho znovu');
+    if (soubor && !vlozeno) return await selhalo('soubor', 'v naučeném postupu chybí vložení souboru — nauč ho znovu');
     /* Štítky mohou dorazit chvíli po posledním kliknutí — a po jednom */
-    if (!v.kroky.some(k => k.typ === 'stitky')) await new Promise(r => setTimeout(r, 3000));
+    if (!o.kroky.some(k => k.typ === 'stitky')) await new Promise(r => setTimeout(r, 3000));
     await sber.hotovo();
     zachyt.konec();
     pustVyber();
-    uloz(portal, { ...v, uspechu: v.uspechu + 1, naposled: new Date().toISOString(), chyba: '' });
+    uloz(portal, { ...v, uspechu: v.uspechu + 1, naposled: new Date().toISOString(), chyba: '' }, o.druh);
+    if (soubor) await zaznamenejPodani(portal, kody);
     if (!win.isDestroyed()) win.close();
+    if (!soubor) {
+      if (!prislo) return { hotovo: false, stitku: 0, poznamka: `${NAZEV[portal]}: štítky nepřišly — zkus tisk štítků naučit znovu.` };
+      return { hotovo: true, stitku, poznamka: `${NAZEV[portal]}: štítky stažené${o.tisknout ? (stitku ? ' a tisknou se.' : '.') : ' a uložené.'}` };
+    }
     return {
       hotovo: true, stitku,
       poznamka: `${NAZEV[portal]}: podáno ${kody.length} ${kody.length === 1 ? 'zásilka' : kody.length < 5 ? 'zásilky' : 'zásilek'}`
@@ -827,8 +909,23 @@ export async function podat(portal: PostupPortal, soubor: string, kody: string[]
 interface PortalCfg {
   /** Otevřít start a přihlásit (PPL i vybrat uloženou úlohu) */
   start: (win: BrowserWindow) => Promise<{ ok: boolean; note: string }>;
+  /** Tisk štítků: otevřít stránku (seznam zásilek) a přihlásit */
+  startNa: (win: BrowserWindow, url: string) => Promise<{ ok: boolean; note: string }>;
+  /** Výchozí seznam zásilek, odkud se tisknou štítky */
+  seznam: () => Promise<string>;
   /** Vložit soubor, až bude políčko na stránce */
   soubor: (win: BrowserWindow, soubor: string, ms: number) => Promise<{ filled: boolean; note: string }>;
+}
+
+/** Otevře stránku, přihlásí — a když přihlášení odskočilo jinam, otevře ji znovu */
+async function otevriAPrihlas(win: BrowserWindow, portal: PostupPortal, url: string): Promise<{ ok: boolean; note: string }> {
+  if (url) await openUrl(win, url);
+  const res = await signIn(win, portal as PortalId);
+  if (res === 'neprošlo') return { ok: false, note: signInNote(portal as PortalId, res) };
+  await pockejNaKlid(win, 15_000);
+  const ted = win.webContents.getURL().split('#')[0];
+  if (url && ted !== url.split('#')[0]) { await openUrl(win, url); await pockejNaKlid(win, 15_000); }
+  return { ok: true, note: '' };
 }
 
 const PORTALY: Record<PostupPortal, PortalCfg> = {
@@ -843,6 +940,8 @@ const PORTALY: Record<PostupPortal, PortalCfg> = {
       await ppl.pick(win, setup.mapping);
       return { ok: true, note: '' };
     },
+    startNa: (win, url) => otevriAPrihlas(win, 'ppl', url),
+    seznam: async () => (await import('./ppl')).pplSetup().labelsUrl,
     soubor: (win, soubor, ms) => fillFileInput(win, soubor, '#ctl00_contentPH_ctl00_fupload', ms)
   },
   cposta: {
@@ -854,6 +953,8 @@ const PORTALY: Record<PostupPortal, PortalCfg> = {
       if (res === 'neprošlo') return { ok: false, note: signInNote('cposta', res) };
       return { ok: true, note: '' };
     },
+    startNa: (win, url) => otevriAPrihlas(win, 'cposta', url),
+    seznam: async () => (await import('./balikovna')).balikovnaSetup().portalUrl,
     soubor: async (win, soubor, ms) => {
       const out = await fillFileInput(win, soubor, '', ms);
       if (out.filled && out.url) {

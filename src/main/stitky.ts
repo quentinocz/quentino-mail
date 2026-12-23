@@ -18,12 +18,12 @@
  * u kterého si aplikace jistá není, se k ničemu nepřiřadí — špatný štítek
  * na balíku je horší než žádný.
  */
-import { app } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { getDb } from './db';
 import type { DopravceId } from '../shared/tisk';
-import type { StitekObjednavky, TiskVysledek } from '../shared/types';
+import type { StitekObjednavky, StitkyVysledek, TiskVysledek, ZasobnikPolozka } from '../shared/types';
 
 function schema(): void {
   getDb().exec(`
@@ -36,7 +36,22 @@ function schema(): void {
       kdy TEXT NOT NULL DEFAULT '',
       vytisknuto TEXT NOT NULL DEFAULT ''
     );
+    CREATE TABLE IF NOT EXISTS stitky_zasobnik (
+      code TEXT PRIMARY KEY,
+      pridano TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS podani_obj (
+      code TEXT PRIMARY KEY,
+      dopravce TEXT NOT NULL DEFAULT '',
+      zpusob TEXT NOT NULL DEFAULT '',
+      kdy TEXT NOT NULL DEFAULT ''
+    );
   `);
+}
+
+/** Rozhraní ať si obnoví zásobník a značky štítků */
+function oznamZmenu() {
+  try { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('stitky:zmena', null); } catch { /* bez oken */ }
 }
 
 function slozka(): string {
@@ -231,7 +246,238 @@ export async function rozdelAUloz(pdf: Buffer, kody: string[], dopravce: Dopravc
   return { prirazeno, bezPary: komu.filter(c => !c).length, stitku: kusy.length };
 }
 
-/* ---------- tisk u objednávky ---------- */
+/* ---------- podané zásilky ---------- */
+
+/** Zásilky podané přes aplikaci (administrace bez API) — u nich se štítek jen stahuje */
+export function zaznamenejPodani(kody: string[], dopravce: DopravceId, zpusob = ''): void {
+  if (!kody.length) return;
+  schema();
+  const kdy = new Date().toISOString();
+  const st = getDb().prepare(
+    `INSERT INTO podani_obj (code, dopravce, zpusob, kdy) VALUES (?,?,?,?)
+     ON CONFLICT(code) DO UPDATE SET dopravce = excluded.dopravce, zpusob = excluded.zpusob, kdy = excluded.kdy`);
+  for (const c of kody) st.run(c, dopravce, zpusob, kdy);
+}
+
+/**
+ * Je zásilka u dopravce už podaná? Podle toho, co o ní aplikace ví:
+ * podání přes aplikaci, založená zásilka v API, nebo sledovací číslo
+ * v objednávce z e-shopu (podaná jinak — v administraci, modulem e-shopu).
+ */
+export async function jePodana(code: string, dopravce: DopravceId): Promise<boolean> {
+  schema();
+  if (getDb().prepare('SELECT 1 FROM podani_obj WHERE code = ?').get(code)) return true;
+  if (dopravce === 'zasilkovna') {
+    const packeta = await import('./packeta');
+    if (packeta.packetsFor([code]).some(p => p.packetId)) return true;
+  }
+  if (dopravce === 'ppl') {
+    const pplapi = await import('./pplapi');
+    if (pplapi.zasilkyPro([code]).length) return true;
+  }
+  try {
+    return !!getDb().prepare("SELECT tracking FROM shop_orders WHERE code = ? AND tracking <> ''").get(code);
+  } catch { return false; }
+}
+
+/* ---------- zásobník ---------- */
+
+/**
+ * Zásobník: štítky odložené na společný tisk. Patrik (23. 12.): „přidej
+ * možnost štítky postupně načítat do zásobníku a pak vytisknout najednou,
+ * případně tisk ihned". Na arch A4 se pak skládají všechny za sebou.
+ */
+export function zasobnik(): ZasobnikPolozka[] {
+  schema();
+  const rows = getDb().prepare(
+    `SELECT s.*, z.pridano AS pridano FROM stitky_zasobnik z JOIN stitky_obj s ON s.code = z.code ORDER BY z.pridano`
+  ).all() as any[];
+  let jmena: Record<string, string> = {};
+  try {
+    const kody = rows.map(r => String(r.code));
+    if (kody.length) {
+      jmena = Object.fromEntries((getDb().prepare(`SELECT code, name FROM shop_orders WHERE code IN (${kody.map(() => '?').join(',')})`)
+        .all(...kody) as any[]).map(r => [String(r.code), String(r.name ?? '')]));
+    }
+  } catch { jmena = {}; }
+  return rows.filter(r => fs.existsSync(String(r.soubor))).map(r => ({ ...radek(r), pridano: String(r.pridano ?? ''), jmeno: jmena[String(r.code)] ?? '' }));
+}
+
+export const zasobnikPocet = () => zasobnik().length;
+
+/** Do zásobníku jdou jen objednávky, jejichž štítek je v paměti */
+export function pridejDoZasobniku(kody: string[]): string[] {
+  schema();
+  const kdy = new Date().toISOString();
+  const pridane = kody.filter(c => stitekPro(c));
+  const st = getDb().prepare('INSERT OR IGNORE INTO stitky_zasobnik (code, pridano) VALUES (?,?)');
+  for (const c of pridane) st.run(c, kdy);
+  if (pridane.length) oznamZmenu();
+  return pridane;
+}
+
+export function odeberZeZasobniku(kody: string[]): void {
+  schema();
+  const st = getDb().prepare('DELETE FROM stitky_zasobnik WHERE code = ?');
+  for (const c of kody) st.run(c);
+  oznamZmenu();
+}
+
+export function vyprazdniZasobnik(): void {
+  schema();
+  getDb().exec('DELETE FROM stitky_zasobnik');
+  oznamZmenu();
+}
+
+/* ---------- získání a tisk štítků ---------- */
+
+/**
+ * Štítky k objednávkám do paměti — bez tisku.
+ *
+ *  - uložený štítek: hotovo,
+ *  - Zásilkovna: založená zásilka (nebo číslo Z… ze sledovacího čísla
+ *    v e-shopu) → štítek z API; nezaložená → `podat` (nebo s `podat`
+ *    rovnou založit),
+ *  - PPL s API: založená → štítek z API; jinak `podat` / založit,
+ *  - PPL a Balíkovna bez API: podaná (nebo `podano`) → štítky z
+ *    administrace naučeným postupem; jinak `podat`.
+ */
+export async function ziskejStitky(kody: string[], volby: { podat?: boolean; podano?: boolean } = {}):
+  Promise<Pick<StitkyVysledek, 'hotove' | 'podat' | 'chybi'>> {
+  const hotove: string[] = [];
+  const podat: StitkyVysledek['podat'] = [];
+  const chybi: StitkyVysledek['chybi'] = [];
+  const skupiny: Record<DopravceId, string[]> = { zasilkovna: [], ppl: [], balikovna: [] };
+  for (const code of kody) {
+    if (stitekPro(code)) { hotove.push(code); continue; }
+    const d = await dopravceObjednavky(code);
+    if (!d) { chybi.push({ code, proc: 'nepoznám dopravce — přiřaď dopravu v okně Dopravci' }); continue; }
+    skupiny[d].push(code);
+  }
+  const hotovo = (cs: string[]) => cs.forEach(c => { if (stitekPro(c)) hotove.push(c); else if (!chybi.some(x => x.code === c)) chybi.push({ code: c, proc: 'štítek nepřišel' }); });
+
+  /* Zásilkovna */
+  if (skupiny.zasilkovna.length) {
+    const packeta = await import('./packeta');
+    if (!packeta.packetaSetup().hasPassword) skupiny.zasilkovna.forEach(c => chybi.push({ code: c, proc: 'Zásilkovna: chybí API heslo' }));
+    else {
+      const zname = new Set(packeta.packetsFor(skupiny.zasilkovna, true).filter(p => p.packetId).map(p => p.code));
+      const nezname = skupiny.zasilkovna.filter(c => !zname.has(c));
+      if (volby.podat && nezname.length) {
+        const res = await packeta.createPackets(nezname);
+        res.created.forEach(p => zname.add(p.code));
+        res.failed.forEach(f => chybi.push({ code: f.code, proc: f.reason }));
+      } else nezname.forEach(c => podat.push({ code: c, dopravce: 'zasilkovna' }));
+      const ty = skupiny.zasilkovna.filter(c => zname.has(c));
+      if (ty.length) {
+        try { await packeta.labelsPdf(ty, { tisknout: false }); } catch (e: any) { ty.forEach(c => chybi.push({ code: c, proc: String(e?.message ?? e) })); }
+        hotovo(ty);
+      }
+    }
+  }
+
+  /* PPL */
+  const pplPortal: string[] = [];
+  if (skupiny.ppl.length) {
+    const pplapi = await import('./pplapi');
+    if (pplapi.pripraveno()) {
+      const zname = new Set(pplapi.zasilkyPro(skupiny.ppl).map(z => z.code));
+      const nezname = skupiny.ppl.filter(c => !zname.has(c));
+      if (!volby.podat && !volby.podano) nezname.forEach(c => podat.push({ code: c, dopravce: 'ppl' }));
+      if (volby.podano) pplPortal.push(...nezname);
+      const ty = volby.podat ? skupiny.ppl : skupiny.ppl.filter(c => zname.has(c));
+      if (ty.length) {
+        const r = await pplapi.odeslat(ty, [], async () => ({ vytisknuto: 0, soubor: '', poznamka: '' }), {
+          ulozit: (code, pdf, cislo) => { ulozStitek(code, 'ppl', pdf, { cislo, zdroj: 'api' }); }
+        });
+        r.failed.filter(f => ty.includes(f.code)).forEach(f => chybi.push({ code: f.code, proc: f.reason }));
+        hotovo(ty.filter(c => !r.failed.some(f => f.code === c)));
+      }
+    } else pplPortal.push(...skupiny.ppl);
+  }
+
+  /* Administrace bez API (PPL, Balíkovna): podané → štítky naučeným postupem */
+  const postup = await import('./postup');
+  for (const [portal, dopravce, cs] of [['ppl', 'ppl', pplPortal], ['cposta', 'balikovna', skupiny.balikovna]] as const) {
+    if (!cs.length) continue;
+    const podane: string[] = [];
+    for (const c of cs) {
+      if (volby.podano || await jePodana(c, dopravce)) podane.push(c);
+      else podat.push({ code: c, dopravce });
+    }
+    if (!podane.length) continue;
+    try {
+      const r = await postup.stitkyBezPodani(portal, podane, false);
+      if (!r.hotovo) podane.forEach(c => { if (!stitekPro(c)) chybi.push({ code: c, proc: r.poznamka }); });
+      zaznamenejPodani(podane.filter(c => stitekPro(c)), dopravce, 'štítky');
+      hotovo(podane);
+    } catch (e: any) {
+      podane.forEach(c => chybi.push({ code: c, proc: String(e?.message ?? e) }));
+    }
+  }
+  return { hotove: [...new Set(hotove)], podat, chybi: chybi.filter((x, i, a) => a.findIndex(y => y.code === x.code) === i) };
+}
+
+/**
+ * Uložené štítky na tiskárnu — po skupinách podle toho, kam se tisknou.
+ * Štítky různých dopravců na stejný druh archu jdou na jeden arch
+ * (Zásilkovna i PPL na „4 na A4" = jeden list, ne dva načaté).
+ */
+export async function tiskniUlozene(kody: string[], volby: { start?: number; ihned?: boolean } = {}): Promise<TiskVysledek[]> {
+  const tisk = await import('./tisk');
+  const n = tisk.nastaveni();
+  const skupiny = new Map<string, { cil: { kam: 'termo' | 'a4' | 'pdf'; arch?: any }; kody: string[]; pdfs: Buffer[]; dopravce: DopravceId }>();
+  for (const code of kody) {
+    const s = stitekPro(code);
+    if (!s) continue;
+    const c = n.dopravci[s.dopravce];
+    const klic = c.kam === 'a4' ? `a4:${c.arch}` : c.kam;
+    if (!skupiny.has(klic)) skupiny.set(klic, { cil: c.kam === 'a4' ? { kam: 'a4', arch: c.arch } : { kam: c.kam }, kody: [], pdfs: [], dopravce: s.dopravce });
+    const g = skupiny.get(klic)!;
+    g.kody.push(code);
+    g.pdfs.push(fs.readFileSync(s.soubor));
+  }
+  const out: TiskVysledek[] = [];
+  let startPouzit = false;
+  for (const g of skupiny.values()) {
+    const start = g.cil.kam === 'a4' && !startPouzit ? volby.start : undefined;
+    if (g.cil.kam === 'a4') startPouzit = true;
+    out.push(await tisk.vytiskni(await spojPdf(g.pdfs), g.kody.length === 1 ? `Štítek ${g.kody[0]}` : `Štítky ${g.kody.length}×`, g.kody,
+      { dopravce: g.dopravce, cil: g.cil, start, rozlozeni: 'auto', ihned: volby.ihned }));
+  }
+  return out;
+}
+
+function zprava(vysledky: TiskVysledek[], hotove: number, tisk: { zpravaOTisku: (o: TiskVysledek, n: number) => string }): string {
+  if (!vysledky.length) return hotove ? 'Štítky jsou uložené.' : '';
+  return vysledky.map(v => tisk.zpravaOTisku(v, v.vytisknuto || hotove)).join(' ');
+}
+
+/** Tisk štítků k objednávkám — hned (tlačítko u objednávky, výběr) */
+export async function tiskniObjednavky(kody: string[], volby: { start?: number; podat?: boolean; podano?: boolean } = {}): Promise<StitkyVysledek> {
+  const tisk = await import('./tisk');
+  const z = await ziskejStitky(kody, volby);
+  const vysledky = z.hotove.length ? await tiskniUlozene(z.hotove, { start: volby.start, ihned: true }) : [];
+  if (z.hotove.length) odeberZeZasobniku(z.hotove);
+  return { ...z, vysledky, vytisknuto: vysledky.reduce((a, v) => a + v.vytisknuto, 0), zprava: zprava(vysledky, z.hotove.length, tisk) };
+}
+
+/** Štítky k objednávkám do zásobníku — vytisknou se později najednou */
+export async function doZasobniku(kody: string[], volby: { podat?: boolean; podano?: boolean } = {}): Promise<StitkyVysledek> {
+  const z = await ziskejStitky(kody, volby);
+  const pridane = pridejDoZasobniku(z.hotove);
+  return { ...z, vysledky: [], vytisknuto: 0, zprava: pridane.length ? `V zásobníku: ${zasobnikPocet()} štítků.` : '' };
+}
+
+/** Celý zásobník (nebo jeho část) na tiskárnu */
+export async function tiskniZasobnik(volby: { start?: number; kody?: string[] } = {}): Promise<StitkyVysledek> {
+  const tisk = await import('./tisk');
+  const kody = volby.kody?.length ? volby.kody : zasobnik().map(z => z.code);
+  if (!kody.length) return { hotove: [], podat: [], chybi: [], vysledky: [], vytisknuto: 0, zprava: 'Zásobník je prázdný.' };
+  const vysledky = await tiskniUlozene(kody, { start: volby.start, ihned: true });
+  odeberZeZasobniku(kody);
+  return { hotove: kody, podat: [], chybi: [], vysledky, vytisknuto: vysledky.reduce((a, v) => a + v.vytisknuto, 0), zprava: zprava(vysledky, kody.length, tisk) };
+}
 
 /** Dopravce objednávky podle názvu dopravy (jak to nastavení u dopravců říká) */
 export async function dopravceObjednavky(code: string): Promise<DopravceId | null> {
@@ -239,44 +485,16 @@ export async function dopravceObjednavky(code: string): Promise<DopravceId | nul
 }
 
 /**
- * Tisk štítku jedné objednávky.
- *
- *  1. štítek je v paměti → vytiskne se (nic se nestahuje),
- *  2. Zásilkovna / PPL s API → zásilka se založí (je-li třeba), štítek
- *     stáhne, uloží a vytiskne — na pozadí,
- *  3. PPL a Balíkovna bez API → `potreba: 'podani'`: rozhraní spustí
- *     podání přes administraci (naučený postup) jen pro tuhle objednávku.
+ * Štítek jedné objednávky — pro tisk po zabalení. Ten se řídí nastavením
+ * „hned / do zásobníku"; ruční tisk jde přes `tiskniObjednavky`.
  */
 export async function tiskniObjednavku(code: string, start?: number):
   Promise<{ vysledek: TiskVysledek | null; potreba: '' | 'podani'; dopravce: DopravceId | null; zprava: string }> {
   const tisk = await import('./tisk');
-  const ulozeny = stitekPro(code);
-  if (ulozeny) {
-    const out = await tisk.vytiskni(fs.readFileSync(ulozeny.soubor), `Štítek ${code}`, [code],
-      { dopravce: ulozeny.dopravce, start, rozlozeni: '1' });
-    return { vysledek: out, potreba: '', dopravce: ulozeny.dopravce, zprava: tisk.zpravaOTisku(out, 1) };
-  }
-  const dopravce = await dopravceObjednavky(code);
-  if (!dopravce) throw new Error(`U objednávky ${code} nepoznám dopravce — přiřaď její dopravu v okně Dopravci (Balení → Dopravci).`);
-  if (dopravce === 'zasilkovna') {
-    const packeta = await import('./packeta');
-    if (!packeta.packetaSetup().hasPassword) throw new Error('Zásilkovna: chybí API heslo (Nastavení → Doprava a doklady).');
-    if (!packeta.packetsFor([code]).some(p => p.packetId)) {
-      const res = await packeta.createPackets([code]);
-      if (!res.created.length) throw new Error(`Zásilkovna: ${res.failed[0]?.reason ?? 'zásilku se nepodařilo založit'}`);
-    }
-    const r = await packeta.labelsPdf([code], { start });
-    return { vysledek: r.vysledek, potreba: '', dopravce, zprava: r.vysledek ? tisk.zpravaOTisku(r.vysledek, r.count) : 'Štítek nepřišel.' };
-  }
-  if (dopravce === 'ppl') {
-    const pplapi = await import('./pplapi');
-    if (pplapi.pripraveno()) {
-      const r = await pplapi.odeslat([code], [], undefined, { start });
-      if (!r.created.length) throw new Error(`PPL: ${r.failed[0]?.reason ?? r.note ?? 'zásilku se nepodařilo založit'}`);
-      return { vysledek: null, potreba: '', dopravce, zprava: r.printed ? `Štítek PPL ${code} se tiskne.` : (r.note || `Štítek PPL ${code} je uložený.`) };
-    }
-  }
-  return { vysledek: null, potreba: 'podani', dopravce, zprava: '' };
+  const s = stitekPro(code);
+  if (!s) return { vysledek: null, potreba: 'podani', dopravce: await dopravceObjednavky(code), zprava: '' };
+  const [out] = await tiskniUlozene([code], { start, ihned: false });
+  return { vysledek: out ?? null, potreba: '', dopravce: s.dopravce, zprava: out ? tisk.zpravaOTisku(out, 1) : '' };
 }
 
 export const __test = { prirad, skore, norm };

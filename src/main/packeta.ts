@@ -163,9 +163,26 @@ function schema(): void {
   if (!sloupce.some(c => c.name === 'carrier_id')) getDb().exec("ALTER TABLE packeta_packets ADD COLUMN carrier_id TEXT NOT NULL DEFAULT ''");
 }
 
-export function packetsFor(codes: string[]): PacketaPacket[] {
+export function packetsFor(codes: string[], zeSledovani = false): PacketaPacket[] {
   schema();
   if (codes.length === 0) return [];
+  if (zeSledovani) {
+    /*
+     * Zásilky založené mimo aplikaci (modul e-shopu, klientská sekce):
+     * číslo zásilky je ve sledovacím čísle objednávky — „Z 123 4567 890"
+     * je zásilka 1234567890. Dopravce neznáme, štítek se zkusí jeho
+     * a jinak Zásilkovny.
+     */
+    const zname = packetsFor(codes);
+    const chybi = codes.filter(c => !zname.some(p => p.code === c));
+    if (!chybi.length) return zname;
+    const rows = getDb().prepare(`SELECT code, tracking FROM shop_orders WHERE code IN (${chybi.map(() => '?').join(',')})`).all(...chybi) as any[];
+    for (const r of rows) {
+      const m = /^Z?\s*((?:\d\s*){10})$/i.exec(String(r.tracking ?? '').trim());
+      if (m) zname.push({ code: String(r.code), packetId: m[1].replace(/\s+/g, ''), barcode: String(r.tracking), at: '', carrierId: '?' });
+    }
+    return zname;
+  }
   const marks = codes.map(() => '?').join(',');
   return (getDb().prepare(
     `SELECT code, packet_id, barcode, created_at, carrier_id FROM packeta_packets WHERE code IN (${marks})`
@@ -380,7 +397,7 @@ async function stitekDopravce(pass: string, packetId: string): Promise<Buffer> {
 export async function labelsPdf(codes: string[], volby: { start?: number; tisknout?: boolean } = {}):
   Promise<{ file: string | null; count: number; missing: string[]; printed: number; note: string; vysledek: TiskVysledek | null }> {
   const pass = password();
-  const packets = packetsFor(codes).filter(one => one.packetId);
+  const packets = packetsFor(codes, true).filter(one => one.packetId);
   const missing = codes.filter(code => !packets.some(one => one.code === code));
   if (packets.length === 0) return { file: null, count: 0, missing, printed: 0, note: '', vysledek: null };
 

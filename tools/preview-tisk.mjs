@@ -214,13 +214,56 @@ say('klik na políčko 1 = celý arch volný', await page.locator('.arch-volba .
 await page.locator('.arch-volba .btn.primary').click();
 await page.waitForTimeout(400);
 const tiskly = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'stitky:tiskni'));
-say('tiskne se štítek objednávky od políčka 1', JSON.stringify(tiskly) === JSON.stringify([['stitky:tiskni', '022604', 1]]), JSON.stringify(tiskly));
+say('tiskne se štítek objednávky od políčka 1', JSON.stringify(tiskly) === JSON.stringify([['stitky:tiskni', ['022604'], { start: 1 }]]), JSON.stringify(tiskly));
 say('okno s archem zmizí', await page.locator('.arch-volba').count() === 0);
+
+
+/* Zásobník (23. 12.): štítky postupně načítat, vytisknout najednou; i u už podaných */
+const zchip = page.locator('.filter-chip', { hasText: 'Zásobník' });
+say('chip Zásobník ukazuje 1 štítek', await zchip.count() === 1 && /1/.test(await zchip.innerText()));
+say('v řádku „v zásobníku"', await page.locator('.pk-row-stitek.zasobnik').count() === 1);
+await page.evaluate(() => { window.__calls = []; });
+await page.locator('.pk-do-zasobniku').click();
+await page.waitForTimeout(400);
+const doZ = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'stitky:doZasobniku').map(c => c[1]));
+say('u objednávky: štítek do zásobníku', JSON.stringify(doZ) === JSON.stringify([['022604']]), JSON.stringify(doZ));
+say('chip ukazuje 2', /2/.test(await zchip.innerText()));
+/* Balíkovna 022600 bez štítku: aplikace se zeptá, jestli je podaná */
+await page.locator('.pk-row', { hasText: '022600' }).first().click();
+await page.waitForTimeout(300);
+await page.evaluate(() => { window.__calls = []; });
+await page.locator('.pk-stitek').click();
+await page.waitForTimeout(400);
+/* PPL a Balíkovna jdou v náhledu na načatý arch — nejdřív se zeptá, odkud */
+if (await page.locator('.arch-volba').count()) { await page.locator('.arch-volba .btn.primary').click(); await page.waitForTimeout(400); }
+say('nepodaná: dotaz „podat, nebo už podaná"', await page.locator('.pd-dotaz').count() === 1);
+await snap('85-podat-dotaz');
+await page.locator('.pd-dotaz .btn', { hasText: 'Už jsou podané' }).click();
+await page.waitForTimeout(500);
+const podano = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'stitky:tiskni').map(c => [c[1], !!(c[2] && c[2].podano)]));
+say('„už podané" = stáhnout štítek z administrace', JSON.stringify(podano[podano.length - 1]) === JSON.stringify([['022600'], true]), JSON.stringify(podano));
+await zchip.click();
+await page.waitForTimeout(400);
+say('okno Zásobník se 2 štítky', await page.locator('.zs-polozka').count() === 2);
+await snap('86-zasobnik');
+await page.evaluate(() => { window.__calls = []; });
+await page.locator('.zs-modal .btn.primary', { hasText: 'Vytisknout vše' }).click();
+await page.waitForTimeout(500);
+/* Arch A4 je načatý (od 3) — zeptá se, pak tiskne celý zásobník */
+if (await page.locator('.arch-volba').count()) { await page.locator('.arch-volba .btn.primary').click(); await page.waitForTimeout(400); }
+const tZ = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'stitky:tiskniZasobnik').length);
+say('zásobník se vytiskne najednou', tZ === 1);
+say('a vyprázdní se', await page.locator('.zs-polozka').count() === 0);
+const pretekaZs = await page.evaluate(() => [...document.querySelectorAll('.zs-modal, .zs-modal *')].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible').length);
+say('okno Zásobník nepřetéká', pretekaZs === 0, String(pretekaZs));
+await page.locator('.zs-modal .icon-btn[aria-label="Zavřít"]').click();
+await page.waitForTimeout(300);
 
 await chip.click();
 await page.waitForTimeout(400);
 say('okno tiskárny se čtyřmi způsoby', await page.locator('.tk-rezim').count() === 4);
-say('tři dopravci, každý se svým tiskem', await page.locator('.tk-dopravce').count() === 3);
+say('stažené štítky: hned / do zásobníku', await page.locator('.tk-postazeni .tk-seg button').count() === 2);
+say('tři dopravci, každý se svým tiskem', await page.locator('.tk-dopravci .tk-dopravce').count() === 3);
 say('tiskárna A4 s posunem a načatými archy', await page.locator('.tk-a4').count() === 1 && await page.locator('.tk-nacaty').count() === 2);
 await page.evaluate(() => { window.__calls = []; });
 await page.locator('.tk-dopravce', { hasText: 'Zásilkovna' }).locator('.tk-seg button', { hasText: 'Arch A4' }).click();

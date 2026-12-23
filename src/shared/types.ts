@@ -4907,6 +4907,21 @@ export interface DopravaRadek {
 /** Dopravce v síti Zásilkovny (feed carrier.json) */
 export interface PacketaDopravce { id: string; nazev: string; zeme: string; vydejny: boolean; stitekApi: boolean }
 
+/** Štítek v zásobníku — čeká na společný tisk */
+export interface ZasobnikPolozka extends StitekObjednavky { pridano: string; jmeno: string }
+
+/** Výsledek získání / tisku štítků k objednávkám */
+export interface StitkyVysledek {
+  /** Objednávky, jejichž štítek je v paměti (vytištěný, nebo v zásobníku) */
+  hotove: string[];
+  /** Podle aplikace ještě nepodané — rozhraní se zeptá, jestli podat */
+  podat: { code: string; dopravce: 'zasilkovna' | 'ppl' | 'balikovna' }[];
+  chybi: { code: string; proc: string }[];
+  vytisknuto: number;
+  zprava: string;
+  vysledky: TiskVysledek[];
+}
+
 /** Štítek uložený u objednávky (23. 12.) */
 export interface StitekObjednavky {
   code: string;
@@ -4955,6 +4970,8 @@ export interface PostupKrok {
   sloupec?: number;
   prvek?: 'checkbox' | 'bunka';
   pocet?: number;
+  /** Adresa stránky, kde se krok udělal — tisk štítků bez podání začíná tam */
+  url?: string;
 }
 
 export interface PostupStav {
@@ -4969,6 +4986,11 @@ export interface PostupStav {
   stitky: boolean;
   vypnuto: boolean;
   kroky: string[];
+  /**
+   * Tisk štítků u už podaných zásilek: naučený zvlášť, odvozený z podání
+   * (kroky od výběru zásilek), nebo zatím nic — pak se naučí při prvním tisku.
+   */
+  tiskStitku: 'zvlast' | 'z-podani' | '';
 }
 
 export interface PostupVysledek {

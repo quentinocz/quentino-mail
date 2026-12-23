@@ -845,14 +845,18 @@
         ppl: { kam: 'a4', arch: '4xA6', velikost: 'A6', rozlozeni: 'auto' },
         balikovna: { kam: 'a4', arch: '2xA5', velikost: 'A6', rozlozeni: 'auto' }
       },
-      archStart: { '4xA6': 3 } },
+      archStart: { '4xA6': 3 }, poStazeni: 'tisk' },
     /* Štítky u objednávek: jeden stažený, jeden už vytištěný */
     'stitky:stav': {
       '022605': { code: '022605', dopravce: 'zasilkovna', soubor: '/s/022605.pdf', cislo: 'Z 123 4567 890', zdroj: 'api', kdy: '2026-12-23T08:00:00Z', vytisknuto: '' },
       '022604': { code: '022604', dopravce: 'ppl', soubor: '/s/022604.pdf', cislo: '40120', zdroj: 'portál', kdy: '2026-12-23T08:00:00Z', vytisknuto: '2026-12-23T08:05:00Z' }
     },
-    'stitky:tiskni': { vysledek: { vytisknuto: 1, soubor: '/s/x.pdf', rezim: 'a4', poznamka: '', pozice: { arch: '4xA6', od: 3, dalsi: 4, listu: 1 } },
-      potreba: '', dopravce: 'ppl', zprava: 'Tisknu 1 štítek na A4 (arch 4 na A4, od políčka 3).' },
+    'stitky:tiskni': { hotove: ['022604'], podat: [], chybi: [], vytisknuto: 1, zprava: 'Tisknu 1 štítek na A4 (arch 4 na A4, od políčka 3).',
+      vysledky: [{ vytisknuto: 1, soubor: '/s/x.pdf', rezim: 'a4', poznamka: '', pozice: { arch: '4xA6', od: 3, dalsi: 4, listu: 1 } }] },
+    /* Zásobník: jeden štítek Zásilkovny čeká */
+    'stitky:zasobnik': [
+      { code: '022605', dopravce: 'zasilkovna', soubor: '/s/022605.pdf', cislo: 'Z 123 4567 890', zdroj: 'api', kdy: '2026-12-23T08:00:00Z', vytisknuto: '', pridano: '2026-12-23T08:01:00Z', jmeno: 'Jana Nováková' }
+    ],
     'stitky:dopravce': 'ppl',
     /* Dopravci: co aplikace pozná sama a co ne (zahraničí přes Zásilkovnu, Balíkovo přes PPL) */
     'dopravci:seznam': [
@@ -884,7 +888,7 @@
       produkty: { adresa: 'PRIV', adresaDobirka: 'PRID', vydejna: 'SMAR', vydejnaDobirka: 'SMAD', zahranici: 'CONN',
         zahraniciDobirka: 'COND', zahraniciVydejna: 'SMEU', zahraniciVydejnaDobirka: 'SMED' } },
     'postup:stav': { portal: 'ppl', nauceno: true, kroku: 5, kdy: '2026-12-19T13:00:00Z', uspechu: 3, naposled: '2026-12-19T14:00:00Z',
-      chyba: '', stitky: true, vypnuto: false, kroky: ['Vložení souboru', 'Klik: Vlož', 'Klik: Vybrat vše', 'Klik: Tisk etiket', 'Stažení štítků (PDF)'] },
+      chyba: '', stitky: true, vypnuto: false, tiskStitku: 'z-podani', kroky: ['Vložení souboru', 'Klik: Vlož', 'Klik: Vybrat vše', 'Klik: Tisk etiket', 'Stažení štítků (PDF)'] },
     'postup:podat': { hotovo: true, poznamka: 'PPL: podáno 2 zásilky, štítky se tisknou (2).', stitku: 2 },
     'tisk:zkusebni': { vytisknuto: 1, soubor: '/s/t.pdf', rezim: 'system', poznamka: '' },
     'packeta:setup': { hasPassword: true, eshop: 'quentino.cz', carrier: 'Zásilkovna|Zasilkovna|Packeta',
@@ -3107,6 +3111,31 @@
        */
       if (channel === 'media:pick' && window.__mediaPickNeverSent) {
         return Promise.reject(new Error("Error invoking remote method 'media:pick': reply was never sent"));
+      }
+      /* Štítky a zásobník: náhled si stav drží sám */
+      if (channel === 'stitky:tiskni' || channel === 'stitky:doZasobniku') {
+        var kody = args[0] || []; var volby = args[1] || {};
+        var nepodane = kody.filter(function (k) { return k === '022600' && !volby.podano && !volby.podat; });
+        var hotove = kody.filter(function (k) { return nepodane.indexOf(k) < 0; });
+        if (channel === 'stitky:doZasobniku') {
+          hotove.forEach(function (k) {
+            if (!answers['stitky:zasobnik'].some(function (z) { return z.code === k; })) {
+              answers['stitky:zasobnik'].push({ code: k, dopravce: k === '022600' ? 'balikovna' : 'ppl', soubor: '/s/' + k + '.pdf', cislo: '', zdroj: 'portál', kdy: '', vytisknuto: '', pridano: new Date().toISOString(), jmeno: 'Jana Nováková' });
+            }
+          });
+        }
+        return Promise.resolve({ ok: true, data: { hotove: hotove, podat: nepodane.map(function (k) { return { code: k, dopravce: 'balikovna' }; }), chybi: [],
+          vytisknuto: channel === 'stitky:tiskni' ? hotove.length : 0, vysledky: [],
+          zprava: hotove.length ? (channel === 'stitky:tiskni' ? 'Tisknu ' + hotove.length + ' štítky.' : 'V zásobníku: ' + answers['stitky:zasobnik'].length + ' štítků.') : '' } });
+      }
+      if (channel === 'stitky:zeZasobniku' || channel === 'stitky:vyprazdni' || channel === 'stitky:tiskniZasobnik') {
+        var pred = answers['stitky:zasobnik'].length;
+        answers['stitky:zasobnik'] = channel === 'stitky:zeZasobniku'
+          ? answers['stitky:zasobnik'].filter(function (z) { return (args[0] || []).indexOf(z.code) < 0; }) : [];
+        if (channel === 'stitky:tiskniZasobnik') {
+          return Promise.resolve({ ok: true, data: { hotove: [], podat: [], chybi: [], vysledky: [], vytisknuto: pred, zprava: 'Tisknu ' + pred + ' štítků.' } });
+        }
+        return Promise.resolve({ ok: true, data: answers['stitky:zasobnik'].slice() });
       }
       /* Dopravci: přiřazení se v náhledu projeví */
       if (channel === 'dopravci:uloz') {

@@ -641,7 +641,8 @@ export async function labelAfterPacking(messageId: number): Promise<void> {
   if (!order) return;
   const stitky = await import('./stitky');
   const dopravce = await stitky.dopravceObjednavky(code);
-  if (!dopravce || !tisk.tiskneRovnouPro(dopravce)) return;
+  /* Bez tiskárny má smysl jen se zásobníkem — štítek se stáhne a počká */
+  if (!dopravce || (!tisk.tiskneRovnouPro(dopravce) && tisk.nastaveni().poStazeni !== 'zasobnik')) return;
   /* Štítek už je v paměti (zásilka podaná dřív) — jen vytisknout */
   if (stitky.stitekPro(code)) {
     try {

@@ -322,6 +322,10 @@ export const PACKING: HelpTopic = {
       + 'příště podá a stáhne štítky na pozadí. Vypnout nebo naučit znovu jde v okně Tiskárna.',
     'Při učení zaškrtni v seznamu zásilek ty, které tiskneš — proužek ukáže „zásilky ✓“. Příště aplikace zaškrtne '
       + 'řádky právě podávaných objednávek (podle čísla, jména a PSČ), ne ty samé řádky. Formát (jen etiketa, 4 na A4) si pamatuje.',
+    'Štítky i u už podaných zásilek: tlačítko [Štítek] u objednávky, nebo [Zásobník] → vyber objednávky. Když aplikace '
+      + 'o podání neví, zeptá se — „Už jsou podané" stáhne štítek z administrace (tisk štítků se jednou naučí).',
+    '[Zásobník] sbírá štítky na společný tisk (na arch A4 jdou za sebou). V Tiskárně nastav „Stažené štítky: do zásobníku" '
+      + 'a štítky po podání a po zabalení počkají tam; tlačítko u objednávky tiskne vždy hned.',
     'Okno [Dopravci] říká, který druh dopravy veze kdo — zahraniční doprava přes Zásilkovnu (i s jejím dopravcem na adresu), '
       + 'Balíkovo přes PPL. Co aplikace nepozná, ukáže na tlačítku číslem.',
     'Ikona se šipkou vedle faktur zahodí stažené faktury, když se po opravě adresy změnily.'
