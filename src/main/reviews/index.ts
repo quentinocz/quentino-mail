@@ -1,3 +1,4 @@
+import { sOpakovanim, srozumitelne, supabaseFetch } from '../uloziste';
 import vm from 'node:vm';
 import { getSetting, setSetting } from '../db';
 import { decrypt } from '../secure';
@@ -129,7 +130,7 @@ export async function publishReviews(): Promise<string> {
 
   const at = new Date().toISOString();
   const body = JSON.stringify({ version: 1, at, items: wallItems() });
-  const send = () => fetch(objectUrl(s), {
+  const send = () => supabaseFetch(objectUrl(s), {
     method: 'POST',
     headers: {
       apikey: s.key,
@@ -142,18 +143,18 @@ export async function publishReviews(): Promise<string> {
     body
   });
 
-  let res = await send();
+  let res = await sOpakovanim(send);
   if (res.status === 400 || res.status === 404) {
     const text = await res.text();
-    if (/bucket/i.test(text)) {
+    if (/bucket/i.test(text) && !/DatabaseTimeout/i.test(text)) {
       await createBucket(s);
-      res = await send();
+      res = await sOpakovanim(send);
     } else {
-      throw new Error(`Recenze se nepodařilo vystavit: ${res.status} ${text.slice(0, 200)}`);
+      throw new Error(srozumitelne('Recenze se nepodařilo vystavit', res.status, text));
     }
   }
   if (!res.ok) {
-    throw new Error(`Recenze se nepodařilo vystavit: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    throw new Error(srozumitelne('Recenze se nepodařilo vystavit', res.status, await res.text()));
   }
 
   setSetting(PUBLISHED_KEY, at);

@@ -840,6 +840,8 @@ export default function WebTextsModal({ onClose }: { onClose: () => void }) {
   }, [toast]);
 
   useEffect(() => { load(); }, [load]);
+  /* Vystavení na pozadí (po chvilkové chybě úložiště) — hláška zmizí sama */
+  useEffect(() => api.on('webtexts:changed', () => { api.webtexts.state().then(setState).catch(() => {}); }), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };

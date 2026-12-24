@@ -737,6 +737,43 @@ for (const field of ['fromMs', 'toMs', 'product', 'topbar', 'links', 'button',
     /* Opětovné uložení beze změny box nesmaže */
     await webtexts.saveWebPlan(bf);
     check('  a uložení ho nesmaže z webu', !!JSON.parse(ulozeno).plans.find(one => one.id === 'bf' && one.promo && one.promo.code.cz === 'BLACK25'), true);
+
+    /*
+     * Patrik (24. 12.): „Plán se nepodařilo vystavit: 544 {"statusCode":"544",
+     * "error":"DatabaseTimeout"…}". Chvilková chyba úložiště se zkusí znovu
+     * a teprve když nepřestane, ukáže se lidsky — a vystaví se samo později.
+     */
+    const uloziste = require(path.join(DIST, 'uloziste.js'));
+    uloziste.volby.pauzy = [1, 1, 1];
+    const odpoved544 = () => ({ ok: false, status: 544, headers: { get: () => null }, clone() { return this; },
+      text: async () => '{"statusCode":"544","error":"DatabaseTimeout","message":"The connection to the database timed out"}' });
+    let pokusu = 0;
+    global.fetch = async (url, init = {}) => {
+      if (init.method === 'POST') { pokusu++; if (pokusu <= 2) return odpoved544(); ulozeno = String(init.body); return { ok: true, status: 200, text: async () => '' }; }
+      return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+    };
+    const st1 = await webtexts.publishWebTexts();
+    check('544 dvakrát, pak projde: vystaveno bez chyby', [pokusu, st1.error], [3, '']);
+    pokusu = 0;
+    global.fetch = async (url, init = {}) => (init.method === 'POST' ? (pokusu++, odpoved544()) : { ok: true, status: 200, json: async () => ({}), text: async () => '' });
+    const st2 = await webtexts.publishWebTexts();
+    /* Po třetí chybě za sebou jistič projekt na minutu nechá být — čtvrtý pokus se už neposílá */
+    check('pořád 544: po třech pokusech jistič', pokusu, 3);
+    check('  a hláška je lidská, ne JSON', /Supabase teď neodpovídá/.test(st2.error) && !/statusCode/.test(st2.error), true);
+    pokusu = 0;
+    await webtexts.publishWebTexts();
+    check('  dokud jistič drží, do Supabase se nic neposílá', pokusu, 0);
+    uloziste.resetJistice();
+    pokusu = 0;
+    global.fetch = async (url, init = {}) => (init.method === 'POST' ? (pokusu++, pokusu === 1 ? odpoved544() : { ok: true, status: 200, text: async () => '' }) : { ok: true, status: 200, json: async () => ({}), text: async () => '' });
+    const st4 = await webtexts.publishWebTexts();
+    check('jedna chyba jistič nevypne (a úspěch ho vynuluje)', [pokusu, st4.error], [2, '']);
+    pokusu = 0;
+    global.fetch = async (url, init = {}) => (init.method === 'POST'
+      ? (pokusu++, { ok: false, status: 403, headers: { get: () => null }, clone() { return this; }, text: async () => 'Invalid signature' })
+      : { ok: true, status: 200, json: async () => ({}), text: async () => '' });
+    const st3 = await webtexts.publishWebTexts();
+    check('špatný klíč (403) se neopakuje', [pokusu, /403/.test(st3.error)], [1, true]);
     global.fetch = puvodni;
   }
 

@@ -2,6 +2,7 @@
  * Tenký klient nad Supabase REST. Žádná knihovna — jsou to čtyři druhy dotazů
  * a `fetch` na ně stačí.
  */
+import { supabaseFetch } from '../uloziste';
 import { getSecrets } from './config';
 import type { ChatConversation, ChatMessage } from '../../shared/types';
 
@@ -15,7 +16,7 @@ function base(): { url: string; key: string } {
 
 async function rest(path: string, init: RequestInit = {}): Promise<any> {
   const { url, key } = base();
-  const res = await fetch(`${url}/rest/v1/${path}`, {
+  const res = await supabaseFetch(`${url}/rest/v1/${path}`, {
     ...init,
     headers: {
       apikey: key,

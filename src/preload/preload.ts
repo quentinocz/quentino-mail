@@ -187,7 +187,7 @@ const ALLOWED_INVOKE = [
 const ALLOWED_EVENTS = [
   'fotky:zmena', 'fotky:zaloha', 'fotky:pripraveno',
   'sync:state', 'messages:changed', 'folders:changed', 'outbox:changed', 'products:changed',
-  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'stitky:zmena', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
+  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'stitky:zmena', 'webtexts:changed', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
   'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok', 'modely:nove', 'zk:sync-krok', 'zk:synchronizovano',
   'articles:progress', 'articles:changed', 'articles:check',
   'media:progress', 'media:incoming', 'media:watched',

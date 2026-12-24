@@ -1,3 +1,4 @@
+import { sOpakovanim, supabaseFetch } from '../uloziste';
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
@@ -298,22 +299,22 @@ async function zalozKbelik(): Promise<void> {
 }
 
 async function stahni(cesta: string): Promise<Buffer | null> {
-  const res = await fetch(`${adresa(cesta)}?t=${Date.now()}`, { headers: hlavicky() });
+  const res = await sOpakovanim(() => supabaseFetch(`${adresa(cesta)}?t=${Date.now()}`, { headers: hlavicky() }));
   if (res.status === 404 || res.status === 400) return null;
   if (!res.ok) throw new Error(`Stažení ${cesta} se nepovedlo: ${res.status} ${(await res.text()).slice(0, 160)}`);
   return Buffer.from(await res.arrayBuffer());
 }
 
 async function nahraj(cesta: string, data: Buffer, typ: string): Promise<void> {
-  const poslat = () => fetch(adresa(cesta), {
+  const poslat = () => supabaseFetch(adresa(cesta), {
     method: 'POST', headers: { ...hlavicky(typ), 'x-upsert': 'true', 'cache-control': 'no-cache' }, body: new Uint8Array(data)
   });
-  let res = await poslat();
+  let res = await sOpakovanim(poslat);
   if (res.status === 400 || res.status === 404) {
     const text = await res.text();
     if (!/bucket/i.test(text)) throw new Error(`Nahrání ${cesta} se nepovedlo: ${res.status} ${text.slice(0, 160)}`);
     await zalozKbelik();
-    res = await poslat();
+    res = await sOpakovanim(poslat);
   }
   if (!res.ok) throw new Error(`Nahrání ${cesta} se nepovedlo: ${res.status} ${(await res.text()).slice(0, 160)}`);
 }

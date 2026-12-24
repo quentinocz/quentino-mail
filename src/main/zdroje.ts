@@ -1,3 +1,4 @@
+import { supabaseFetch } from './uloziste';
 import { getDb, getSetting, setSetting } from './db';
 import { encrypt, decrypt } from './secure';
 import { webStorage } from './webtexts';
@@ -320,7 +321,7 @@ export async function obnovGa4(vynutit = false): Promise<number> {
 async function supabase(cesta: string): Promise<any> {
   const p = pripojeni();
   if (!p.url || !p.tajny) throw new Error('Měření není nastavené — chybí adresa Supabase nebo tajný klíč.');
-  const res = await fetch(`${p.url}/rest/v1/${cesta}`, { headers: { apikey: p.tajny, Authorization: `Bearer ${p.tajny}` } });
+  const res = await supabaseFetch(`${p.url}/rest/v1/${cesta}`, { headers: { apikey: p.tajny, Authorization: `Bearer ${p.tajny}` } });
   const telo: any = await res.json().catch(() => null);
   if (res.status === 404 || /does not exist|relation|schema cache/i.test(String(telo?.message ?? ''))) {
     throw new Error(`Tabulka ${TABULKA_ZDROJU} v Supabase není — spusť jednou SQL z nastavení měření.`);

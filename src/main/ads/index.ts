@@ -10,6 +10,7 @@
  * Všechny částky jsou v Kč bez DPH: účet v eurech se přepočte kurzem,
  * hodnota konverzí se zbaví DPH podle trhu účtu.
  */
+import { sOpakovanim, srozumitelne, supabaseFetch } from '../uloziste';
 import { BrowserWindow, shell } from 'electron';
 import { getDb, getSetting, setSetting } from '../db';
 import { deviceLabel } from '../device';
@@ -1105,7 +1106,8 @@ export async function publishFeed(): Promise<string> {
   const cfg = getAdsConfig();
   const clean = feedPath(cfg).split('/').map(encodeURIComponent).join('/');
   const url = `${s.url}/storage/v1/object/${encodeURIComponent(s.bucket)}/${clean}`;
-  const res = await fetch(url, {
+  const telo = feedText();
+  const res = await sOpakovanim(() => supabaseFetch(url, {
     method: 'POST',
     headers: {
       apikey: s.key,
@@ -1114,9 +1116,9 @@ export async function publishFeed(): Promise<string> {
       'cache-control': 'max-age=300',
       'x-upsert': 'true'
     },
-    body: feedText()
-  });
-  if (!res.ok) throw new Error(`Feed se nepodařilo vystavit: ${res.status} ${(await res.text()).slice(0, 160)}`);
+    body: telo
+  }));
+  if (!res.ok) throw new Error(srozumitelne('Feed se nepodařilo vystavit', res.status, await res.text()));
   const at = new Date().toISOString();
   setSetting('adsFeedPublished', at);
   emit({ feed: at });

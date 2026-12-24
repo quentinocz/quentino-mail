@@ -1,3 +1,4 @@
+import { sOpakovanim, supabaseFetch } from './uloziste';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -731,7 +732,7 @@ async function put(path: string, body: BodyInit, type: string, cache: string): P
   if (!s.url) throw new Error('Chybí adresa projektu Supabase — nastav ji v Textech na webu.');
   if (!s.key) throw new Error('Chybí servisní klíč (service_role) — bez něj se do úložiště zapsat nedá.');
 
-  const send = () => fetch(objectUrlOf(path), {
+  const send = () => supabaseFetch(objectUrlOf(path), {
     method: 'POST',
     headers: {
       apikey: s.key,
@@ -743,12 +744,12 @@ async function put(path: string, body: BodyInit, type: string, cache: string): P
     body
   });
 
-  let res = await send();
+  let res = await sOpakovanim(send);
   if (res.status === 400 || res.status === 404) {
     const message = await res.text();
     if (/bucket/i.test(message)) {
       await createBucket();
-      res = await send();
+      res = await sOpakovanim(send);
     } else {
       throw new Error(`Nahrání se nepovedlo: ${res.status} ${message.slice(0, 200)}`);
     }

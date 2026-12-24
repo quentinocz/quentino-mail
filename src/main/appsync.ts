@@ -484,6 +484,39 @@ function publishVouchers(): void {
 const POUKAZY = 'poukazy/';
 let cloudBezi = false;
 
+/**
+ * Rejstřík zařízení (24. 12.): `poukazy/zarizeni.json` = kdo deník má
+ * a kdy ho naposled zapsal. Dřív se každou minutu procházel seznam
+ * kbelíku `kabina-prace` — jenže v něm jsou i tisíce souborů kabiny
+ * a výpis velkého kbelíku je pro databázi Supabase nejtěžší operace.
+ * Patrikovy záznamy z úložiště: tři výpisy za půl minuty, všechny 544
+ * (DatabaseTimeout) — a ve stejné chvíli neprošlo ani vystavení textů.
+ * Rejstřík je jeden malý soubor; výpis kbelíku zbyl jen na jednorázový
+ * převod ze starého stavu.
+ */
+const REJSTRIK = `${POUKAZY}zarizeni.json`;
+type Rejstrik = Record<string, { name: string; at: string }>;
+
+async function nactiRejstrik(): Promise<Rejstrik | null> {
+  const b = await stahniZPrace(REJSTRIK);
+  if (!b) return null;
+  try { const v = JSON.parse(b.toString('utf8')); return v && typeof v === 'object' ? v : null; } catch { return null; }
+}
+
+/**
+ * Zapsat se do rejstříku. Dva Macy můžou zapisovat zároveň a jeden by
+ * přepsal druhého — proto se po zápisu ověří, že tam vlastní řádek je.
+ */
+async function zapisDoRejstriku(me: string, at: string): Promise<void> {
+  for (let pokus = 0; pokus < 3; pokus++) {
+    const r = (await nactiRejstrik()) ?? {};
+    r[me] = { name: deviceLabel(), at };
+    await nahrajDoPrace(REJSTRIK, Buffer.from(JSON.stringify(r), 'utf8'), 'application/json');
+    await new Promise(res => setTimeout(res, 700 + Math.random() * 600));
+    if ((await nactiRejstrik())?.[me]?.at === at) return;
+  }
+}
+
 export async function syncVouchersCloud(): Promise<{ changed: number; clashes: number; nahrano: boolean } | null> {
   const s = webStorage();
   if (!s.url || !s.key || cloudBezi) return null;
@@ -492,8 +525,19 @@ export async function syncVouchersCloud(): Promise<{ changed: number; clashes: n
     const me = deviceId();
     let videno: Record<string, number> = {};
     try { videno = JSON.parse(getSetting('supabaseSeen:poukazy', '{}') || '{}'); } catch { videno = {}; }
-    let objekty: { cesta: string; kdy: number }[] = [];
-    try { objekty = await seznamKbeliku(POUKAZY, KBELIK); } catch { objekty = []; /* kbelík ještě není — vznikne nahráním */ }
+    let rejstrik = await nactiRejstrik();
+    if (!rejstrik) {
+      /* Jednorázově ze seznamu kbelíku (deníky z doby před rejstříkem) */
+      let objekty: { cesta: string; kdy: number }[] = [];
+      try { objekty = await seznamKbeliku(POUKAZY, KBELIK); } catch { objekty = []; /* kbelík ještě není — vznikne nahráním */ }
+      rejstrik = {};
+      for (const o of objekty) {
+        const m = /^poukazy\/(.+)\.json\.gz$/.exec(o.cesta);
+        if (m) rejstrik[m[1]] = { name: '', at: new Date(o.kdy || Date.now()).toISOString() };
+      }
+      if (Object.keys(rejstrik).length) await nahrajDoPrace(REJSTRIK, Buffer.from(JSON.stringify(rejstrik), 'utf8'), 'application/json');
+    }
+    const objekty = Object.entries(rejstrik).map(([id, z]) => ({ cesta: `${POUKAZY}${id}.json.gz`, kdy: Date.parse(z?.at ?? '') || 0 }));
     const cizi = objekty.filter(o => o.cesta !== `${POUKAZY}${me}.json.gz` && o.kdy > (videno[o.cesta] ?? 0));
     const journals: VoucherJournal[] = [];
     for (const o of cizi) {
@@ -529,6 +573,7 @@ export async function syncVouchersCloud(): Promise<{ changed: number; clashes: n
     if ((templates.length || codes.length) && otisk !== getSetting('supabaseSeen:poukazyOtisk', '')) {
       const out: VoucherJournal = { device: me, name: deviceLabel(), updatedAt: new Date().toISOString(), templates, codes };
       await nahrajDoPrace(`${POUKAZY}${me}.json.gz`, zlib.gzipSync(Buffer.from(JSON.stringify(out), 'utf8')), 'application/gzip');
+      await zapisDoRejstriku(me, out.updatedAt);
       setSetting('supabaseSeen:poukazyOtisk', otisk);
       nahrano = true;
     }

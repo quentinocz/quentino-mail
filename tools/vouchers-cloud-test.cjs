@@ -97,6 +97,7 @@ require.cache[webtexts] = { id: webtexts, filename: webtexts, loaded: true, expo
 } };
 const kbelik = new Map();
 let stazeni = 0;
+let vypisu = 0;
 global.fetch = async (url, opt = {}) => {
   const u = new URL(url);
   const m = u.pathname.match(/^\/storage\/v1\/object\/(list\/)?([^/]+)\/?(.*)$/);
@@ -106,6 +107,7 @@ global.fetch = async (url, opt = {}) => {
   if (!m) return odpoved(404, 'nic');
   const [, list, bucket, cesta] = m;
   if (list) {
+    vypisu++;
     const { prefix } = JSON.parse(opt.body);
     const out = [];
     for (const [k, v] of kbelik) if (k.startsWith(`${bucket}/${prefix}`)) out.push({ name: k.slice(bucket.length + 1 + prefix.length), id: k, updated_at: v.kdy });
@@ -115,7 +117,7 @@ global.fetch = async (url, opt = {}) => {
   if ((opt.method ?? 'GET') === 'POST') { kbelik.set(klic, { data: Buffer.from(opt.body), kdy: new Date(Date.now() + kbelik.size).toISOString() }); return odpoved(200, {}); }
   const v = kbelik.get(klic);
   if (!v) return odpoved(404, 'not found');
-  stazeni++;
+  if (klic.endsWith('.json.gz')) stazeni++;
   return odpoved(200, v.data);
 };
 
@@ -145,9 +147,13 @@ const cloud = async device => { active = device; return appsync.syncVouchersClou
   check('kód vydaný na telefonu je na počítači vydaný',
     on('pc', () => vouchers.listCodes(T)).find(c => c.code === vydany)?.usedAt != null);
   const pred = stazeni;
+  const vypisuPred = vypisu;
   const r = await cloud('pc');
-  check('bez změn se nic nestahuje ani nenahrává', stazeni === pred && r && !r.nahrano, `stažení ${stazeni - pred}, nahráno ${r && r.nahrano}`);
-  check('každé zařízení má v kbelíku jeden deník', [...kbelik.keys()].filter(k => k.includes('poukazy/')).length === 2, [...kbelik.keys()].join(', '));
+  check('bez změn se žádný deník nestahuje ani nenahrává', stazeni === pred && r && !r.nahrano, `stažení ${stazeni - pred}, nahráno ${r && r.nahrano}`);
+  /* 24. 12.: výpis velkého kbelíku (544 DatabaseTimeout) — v běžném chodu už žádný */
+  check('a kbelík se nevypisuje (jen malý rejstřík zařízení)', vypisu === vypisuPred, `výpisů ${vypisu - vypisuPred}`);
+  check('každé zařízení má v kbelíku jeden deník', [...kbelik.keys()].filter(k => /poukazy\/.*\.json\.gz$/.test(k)).length === 2, [...kbelik.keys()].join(', '));
+  check('v rejstříku jsou obě zařízení', Object.keys(JSON.parse(kbelik.get('kabina-prace/poukazy/zarizeni.json').data.toString())).length === 2);
   /* Hlídání dvojího poslání: kód vydaný k objednávce vidí i druhé zařízení (15. 12.) */
   const po = require(path.join(DIST, 'poukazObjednavky.js'));
   const k2 = on('pc', () => vouchers.takeCode(T, 'jan@novak.cz · obj. 2024017')).code;

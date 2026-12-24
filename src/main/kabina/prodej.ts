@@ -1,3 +1,4 @@
+import { supabaseFetch } from '../uloziste';
 import { getSetting, setSetting } from '../db';
 import { encrypt, decrypt } from '../secure';
 import { pripojeni } from '../zdroje';
@@ -281,7 +282,7 @@ export function prodejProKabinu(): {
 async function sb(cesta: string, init: RequestInit = {}): Promise<any> {
   const p = pripojeni();
   if (!p.url || !p.tajny) throw new Error('Chybí adresa Supabase nebo tajný klíč (Reklamy → Zdroj objednávek, nebo úložiště médií).');
-  const res = await fetch(`${p.url}/rest/v1/${cesta}`, {
+  const res = await supabaseFetch(`${p.url}/rest/v1/${cesta}`, {
     ...init,
     headers: {
       apikey: p.tajny, Authorization: `Bearer ${p.tajny}`, 'Content-Type': 'application/json',

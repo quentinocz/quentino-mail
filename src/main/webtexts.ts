@@ -1,3 +1,5 @@
+import { sOpakovanim, srozumitelne, jePrechodna, ChvilkovaChyba, supabaseFetch } from './uloziste';
+import { BrowserWindow } from 'electron';
 import crypto from 'crypto';
 import { getSetting, setSetting } from './db';
 import { ask } from './ai';
@@ -495,7 +497,7 @@ function objectUrl(s: Secrets): string {
 }
 
 async function createBucket(s: Secrets): Promise<void> {
-  const res = await fetch(`${s.url}/storage/v1/bucket`, {
+  const res = await supabaseFetch(`${s.url}/storage/v1/bucket`, {
     method: 'POST',
     headers: { apikey: s.key, Authorization: `Bearer ${s.key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: s.bucket, name: s.bucket, public: true })
@@ -519,7 +521,7 @@ export async function publish(): Promise<string> {
   if (!s.key) throw new Error('Chybí servisní klíč (service_role) — bez něj se do úložiště zapsat nedá.');
 
   const body = payload();
-  const send = () => fetch(objectUrl(s), {
+  const send = () => supabaseFetch(objectUrl(s), {
     method: 'POST',
     headers: {
       apikey: s.key,
@@ -532,18 +534,28 @@ export async function publish(): Promise<string> {
     body
   });
 
-  let res = await send();
+  /* Chvilkové chyby úložiště (544 DatabaseTimeout, 503, výpadek sítě) se zkusí znovu */
+  const zkus = async () => {
+    try { return await sOpakovanim(send); } catch (e: any) {
+      if (e instanceof ChvilkovaChyba) throw e;
+      throw new ChvilkovaChyba(`Plán se nepodařilo vystavit: síť neodpovídá (${e?.message ?? e}). Za chvíli to zkusím znovu sám.`);
+    }
+  };
+  let res = await zkus();
   if (res.status === 400 || res.status === 404) {
     const text = await res.text();
-    if (/bucket/i.test(text)) {
+    if (/bucket/i.test(text) && !/DatabaseTimeout/i.test(text)) {
       await createBucket(s);
-      res = await send();
+      res = await zkus();
     } else {
-      throw new Error(`Plán se nepodařilo vystavit: ${res.status} ${text.slice(0, 200)}`);
+      const zprava = srozumitelne('Plán se nepodařilo vystavit', res.status, text);
+      throw jePrechodna(res.status, text) ? new ChvilkovaChyba(zprava) : new Error(zprava);
     }
   }
   if (!res.ok) {
-    throw new Error(`Plán se nepodařilo vystavit: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    const text = await res.text();
+    const zprava = srozumitelne('Plán se nepodařilo vystavit', res.status, text);
+    throw jePrechodna(res.status, text) ? new ChvilkovaChyba(zprava) : new Error(zprava);
   }
 
   const at = new Date().toISOString();
@@ -568,7 +580,7 @@ export async function pull(): Promise<string> {
   if (getSetting('webTextsDirty', '0') === '1') {
     return 'V aplikaci je změna, která ještě není na webu — nejdřív ji vystav, pak se natáhne stav z webu.';
   }
-  const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' as any });
+  const res = await supabaseFetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' as any });
   // Soubor ještě není — první publikování ho založí, není to chyba
   if (res.status === 404 || res.status === 400) return '';
   if (!res.ok) throw new Error(`Plán se nepodařilo načíst: ${res.status}`);
@@ -772,19 +784,49 @@ export function webClashes(value: any): WebClash[] {
   return clashes(normalize(value));
 }
 
+/*
+ * Chvilková chyba úložiště (544, 503, síť): plán se zkusí vystavit znovu
+ * na pozadí — za minutu, dvě, pět… Rozhraní se o výsledku dozví událostí
+ * a hláška zmizí sama. Člověk nemusí nic dělat ani hlídat.
+ */
+let opakovani: NodeJS.Timeout | null = null;
+let pokusuNaPozadi = 0;
+const ZA_S = [60, 120, 300, 600, 900, 1800];
+
+function oznamZmenu() {
+  try {
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('webtexts:changed', null);
+  } catch { /* bez oken */ }
+}
+
+function naplanujOpakovani() {
+  if (opakovani || pokusuNaPozadi >= ZA_S.length) return;
+  opakovani = setTimeout(() => {
+    opakovani = null;
+    pokusuNaPozadi++;
+    /* Mezitím vystaveno ručně — není co opakovat */
+    if (getSetting('webTextsDirty', '0') !== '1' && !getSetting('webTextsError', '')) return;
+    void publishSafely().then(oznamZmenu);
+  }, ZA_S[pokusuNaPozadi] * 1000);
+}
+
 async function publishSafely(): Promise<WebTextsState> {
   try {
     await publish();
+    pokusuNaPozadi = 0;
+    if (opakovani) { clearTimeout(opakovani); opakovani = null; }
     return state();
   } catch (e: any) {
     const message = String(e?.message ?? e);
     setSetting('webTextsError', message);
+    if (e instanceof ChvilkovaChyba) naplanujOpakovani();
     return state(message);
   }
 }
 
 /** Ruční pokus znovu — po opravě klíče nebo když byla síť pryč. */
 export async function publishWebTexts(): Promise<WebTextsState> {
+  pokusuNaPozadi = 0;
   return publishSafely();
 }
 

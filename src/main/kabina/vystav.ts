@@ -1,3 +1,4 @@
+import { sOpakovanim, supabaseFetch } from '../uloziste';
 import crypto from 'crypto';
 import fs from 'fs';
 import { getSetting, setSetting } from '../db';
@@ -79,7 +80,7 @@ export async function nahraj(cesta: string, telo: BodyInit, typ: string, cache: 
   if (!s.url) throw new Error('Chybí adresa projektu Supabase — nastav ji v Textech na webu.');
   if (!s.key) throw new Error('Chybí servisní klíč (service_role) — bez něj se do úložiště zapsat nedá.');
 
-  const poslat = () => fetch(adresaObjektu(cesta), {
+  const poslat = () => supabaseFetch(adresaObjektu(cesta), {
     method: 'POST',
     headers: {
       apikey: s.key,
@@ -91,12 +92,12 @@ export async function nahraj(cesta: string, telo: BodyInit, typ: string, cache: 
     body: telo
   });
 
-  let res = await poslat();
+  let res = await sOpakovanim(poslat);
   if (res.status === 400 || res.status === 404) {
     const zprava = await res.text();
     if (/bucket/i.test(zprava)) {
       await zalozKbelik();
-      res = await poslat();
+      res = await sOpakovanim(poslat);
     } else {
       throw new Error(`Nahrání se nepovedlo: ${res.status} ${zprava.slice(0, 200)}`);
     }
@@ -149,11 +150,11 @@ export async function seznamKbeliku(predpona: string, kbelik = webStorage().buck
   while (fronta.length) {
     const slozka = fronta.shift()!;
     for (let offset = 0; ; offset += 1000) {
-      const res = await fetch(`${s.url}/storage/v1/object/list/${encodeURIComponent(kbelik)}`, {
+      const res = await sOpakovanim(() => supabaseFetch(`${s.url}/storage/v1/object/list/${encodeURIComponent(kbelik)}`, {
         method: 'POST',
         headers: { apikey: s.key, Authorization: `Bearer ${s.key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ prefix: slozka, limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } })
-      });
+      }));
       if (!res.ok) throw new Error(`Seznam souborů v úložišti nejde načíst: ${res.status} ${(await res.text()).slice(0, 160)}`);
       const polozky = await res.json() as { name: string; id: string | null; updated_at?: string; created_at?: string }[];
       for (const one of polozky) {

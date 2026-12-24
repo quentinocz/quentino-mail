@@ -10,6 +10,7 @@
  * Po úspěšném zveřejnění se soubor z úložiště maže — Instagram už kopii má
  * a bezplatný tarif je tak pořád skoro prázdný.
  */
+import { sOpakovanim, supabaseFetch } from '../uloziste';
 import fs from 'fs';
 import path from 'path';
 import { getSecrets } from './store';
@@ -62,11 +63,11 @@ export async function upload(data: Buffer, key: string, mime: string): Promise<U
   const s = storage();
   await ensureBucket();
   const url = `${s.storageUrl}/storage/v1/object/${encodeURIComponent(s.storageBucket)}/${key}`;
-  const res = await fetch(url, {
+  const res = await sOpakovanim(() => supabaseFetch(url, {
     method: 'POST',
     headers: headers(s, { 'Content-Type': mime || 'application/octet-stream', 'x-upsert': 'true' }),
     body: new Uint8Array(data)
-  });
+  }));
   if (res.status === 413) {
     throw new Error(
       `Soubor má ${Math.round(data.length / 1024 / 1024)} MB a úložiště víc nedovolí. `
