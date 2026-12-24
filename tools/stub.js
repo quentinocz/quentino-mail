@@ -2124,6 +2124,8 @@
         lastSeen: '2026-08-19T12:00:00Z', idleDays: 5, warn: true }
     ],
     'supabase:ping': { result: [], status: [] },
+    'supabase:vypadky': [],
+    'supabase:zaloha': { soubor: '', tabulky: {}, slozka: '/Users/patrik/iCloud/QuentinoMail-sync/Supabase-zalohy', kdy: '2026-12-24T03:12:00Z' },
     'orderfeed:contact': {
       phone: '+420607043067', name: 'Jana Nováková', orders: 3, via: 'podle e-mailu',
       order: { code: '023687', market: 'cz', status: 'Doručeno', paid: true, paidDate: '2026-08-10',

@@ -626,7 +626,13 @@ export const api = {
     ping: () => call<{
       result: { host: string; uses: string[]; ok: boolean; error?: string }[];
       status: SupabaseStatus[];
-    }>('supabase:ping')
+    }>('supabase:ping'),
+    /** Projekty, které právě hlásí výpadek (522, 544…) a od kdy */
+    vypadky: () => call<{ host: string; od: string; minut: number; ohlaseno: boolean; restart: string }[]>('supabase:vypadky'),
+    /** Denní záloha dat ze Supabase; `ihned` ji udělá hned */
+    zaloha: (ihned?: boolean) => call<{
+      soubor: string; slozka: string; kdy?: string; tabulky: Record<string, number | string>; preskoceno?: string;
+    }>('supabase:zaloha', ihned)
   },
 
   orders: {

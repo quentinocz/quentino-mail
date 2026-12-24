@@ -651,6 +651,8 @@ const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:', '
   'zdroje:'];
 const DESKTOP_ONLY = [
   'app:version',
+  /* Hlídání výpadku a denní záloha Supabase běží na počítači (zdraviSupabase, zalohaSupabase) */
+  'supabase:vypadky', 'supabase:zaloha',
   /*
    * Poukaz koupený v e-shopu (15. 12.): sazba PDF poukazu běží jen na
    * počítači (skryté okno Chromia), takže i pruh u objednávky je zatím jen tam.

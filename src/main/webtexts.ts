@@ -1,4 +1,4 @@
-import { sOpakovanim, srozumitelne, jePrechodna, ChvilkovaChyba, supabaseFetch } from './uloziste';
+import { sOpakovanim, srozumitelne, jePrechodna, ChvilkovaChyba, supabaseFetch, STARE_PRI_VYPADKU } from './uloziste';
 import { BrowserWindow } from 'electron';
 import crypto from 'crypto';
 import { getSetting, setSetting } from './db';
@@ -528,7 +528,7 @@ export async function publish(): Promise<string> {
       Authorization: `Bearer ${s.key}`,
       'Content-Type': 'application/json; charset=utf-8',
       // Prohlížeč si plán stejně drží v paměti; CDN ho může držet minutu
-      'cache-control': 'max-age=60',
+      'cache-control': `max-age=60, ${STARE_PRI_VYPADKU}`,
       'x-upsert': 'true'
     },
     body

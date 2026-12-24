@@ -140,6 +140,14 @@ function AppInner() {
     toast(`Vyšel novější model AI — ${String(p?.text ?? '')}. Přepnout jde v Nastavení → Modely AI.`, 'info');
   }), [toast]);
 
+  /* Supabase leží déle než 5 minut / zase běží (zdraviSupabase.ts) */
+  useEffect(() => api.on('supabase:vypadek', (p: any) => {
+    toast(p?.ok
+      ? `Supabase (${String(p?.host ?? '').split('.')[0]}) zase běží — aplikace dožene, co nestihla.`
+      : `Supabase neodpovídá už ${p?.minut ?? 5} min — texty na webu, chat a kabina teď nejdou. Pomůže restart projektu v administraci Supabase (Settings → General).`,
+      p?.ok ? 'info' : 'error');
+  }), [toast]);
+
   const [chatCeka, setChatCeka] = useState<ChatWaiting | null>(null);
   useEffect(() => {
     api.chat.overview().then(o => setChatUnread(o.unread)).catch(() => {});

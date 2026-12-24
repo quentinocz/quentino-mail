@@ -389,12 +389,14 @@ const TEMPLATE = String.raw`
   var DATA = null;
   var nacitam = null;
 
-  function zCache() {
+  /* iStara: i data starší než TTL — když úložiště zrovna neodpovídá */
+  function zCache(iStara) {
     try {
       var raw = localStorage.getItem(DATA_KLIC);
       if (!raw) return null;
       var ulozene = JSON.parse(raw);
-      if (!ulozene || Date.now() - ulozene.kdy > TTL_MS) return null;
+      if (!ulozene || !ulozene.data || !ulozene.data.produkty) return null;
+      if (!iStara && Date.now() - ulozene.kdy > TTL_MS) return null;
       return ulozene.data;
     } catch (e) { return null; }
   }
@@ -402,16 +404,32 @@ const TEMPLATE = String.raw`
   function nactiData() {
     if (DATA) return Promise.resolve(DATA);
     if (nacitam) return nacitam;
-    var hotove = zCache();
+    var hotove = zCache(false);
     if (hotove) { DATA = hotove; zapamatujMenu(DATA.produkty || []); return Promise.resolve(DATA); }
     nacitam = fetch(ZDROJ, { credentials: "omit" })
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        /* Chyba úložiště (544, 522…) má tělo v JSONu — za data se vydávat nesmí */
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
       .then(function (data) {
+        if (!data || !data.produkty) throw new Error("data kabiny bez produktů");
         DATA = data;
         zapamatujMenu(DATA.produkty || []);
         try { localStorage.setItem(DATA_KLIC, JSON.stringify({ kdy: Date.now(), data: data })); }
         catch (e) { /* plná schránka kabinu nezastaví */ }
         return data;
+      })
+      .catch(function (e) {
+        /*
+         * Výpadek úložiště (24. 12.: Supabase „Database Unhealthy"): starší
+         * uložená data jsou lepší než kabina, která se neotevře. Příště se
+         * zkusí čerstvá znovu.
+         */
+        nacitam = null;
+        var stara = zCache(true);
+        if (stara) { DATA = stara; zapamatujMenu(DATA.produkty || []); return stara; }
+        throw e;
       });
     return nacitam;
   }

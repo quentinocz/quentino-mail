@@ -6007,6 +6007,7 @@ html[data-form-factor="phone"] .ch-app .sidebar-footer { display: none; }
 
 /* Stav projektů Supabase: kdy se který naposledy ozval. */
 .sb-health { margin: 4px 0 16px; }
+.sb-zaloha { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; }
 .sb-row {
   display: flex;
   align-items: flex-start;

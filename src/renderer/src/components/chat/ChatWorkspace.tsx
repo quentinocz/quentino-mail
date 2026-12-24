@@ -139,22 +139,34 @@ export default function ChatWorkspace({ onOpenSettings, onWorkspace, chatUnread,
     }
   }, [toast]);
 
+  /* Při výpadku Supabase by stejná chyba vyskakovala každé čtyři vteřiny —
+     ukáže se jednou a znovu až po úspěšném načtení */
+  const hlasenaChyba = useRef('');
+  const chybaJednou = useCallback((e: any) => {
+    const text = String(e?.message ?? e);
+    if (hlasenaChyba.current === text) return;
+    hlasenaChyba.current = text;
+    toast(text, 'error');
+  }, [toast]);
+
   const loadConvs = useCallback(async () => {
     if (!ready) return;
     try {
       setConvs(await api.chat.conversations(onlyOpen));
+      hlasenaChyba.current = '';
     } catch (e: any) {
-      toast(e.message, 'error');
+      chybaJednou(e);
     }
-  }, [ready, onlyOpen, toast]);
+  }, [ready, onlyOpen, chybaJednou]);
 
   const loadMessages = useCallback(async (id: string) => {
     try {
       setMessages(await api.chat.messages(id));
+      hlasenaChyba.current = '';
     } catch (e: any) {
-      toast(e.message, 'error');
+      chybaJednou(e);
     }
-  }, [toast]);
+  }, [chybaJednou]);
 
   useEffect(() => { loadOverview(); }, [loadOverview]);
   useEffect(() => { loadConvs(); }, [loadConvs]);
@@ -165,18 +177,23 @@ export default function ChatWorkspace({ onOpenSettings, onWorkspace, chatUnread,
   useEdgeBack(() => setActiveId(null), phone && activeId !== null, threadPane);
 
   // Nové zprávy chodí bez upozornění, proto se seznam i vlákno občas přečtou znovu
+  // Schované okno se neptá (šetří databázi chatu) — po návratu se načte hned
   useEffect(() => {
     if (!ready) return;
-    const t = setInterval(loadConvs, 8000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (!document.hidden) loadConvs(); }, 8000);
+    const zpet = () => { if (!document.hidden) loadConvs(); };
+    document.addEventListener('visibilitychange', zpet);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', zpet); };
   }, [ready, loadConvs]);
 
   useEffect(() => {
     if (!activeId) { setMessages([]); return; }
     loadMessages(activeId);
     api.chat.markRead(activeId).then(loadOverview).catch(() => {});
-    const t = setInterval(() => loadMessages(activeId), 4000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (!document.hidden) loadMessages(activeId); }, 4000);
+    const zpet = () => { if (!document.hidden) loadMessages(activeId); };
+    document.addEventListener('visibilitychange', zpet);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', zpet); };
   }, [activeId, loadMessages, loadOverview]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages.length]);

@@ -1,4 +1,4 @@
-import { sOpakovanim, supabaseFetch } from './uloziste';
+import { sOpakovanim, supabaseFetch, STARE_PRI_VYPADKU } from './uloziste';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -759,7 +759,7 @@ async function put(path: string, body: BodyInit, type: string, cache: string): P
 }
 
 export async function publish(): Promise<string> {
-  await put(bannersPath(), payload(), 'application/json; charset=utf-8', 'max-age=60');
+  await put(bannersPath(), payload(), 'application/json; charset=utf-8', `max-age=60, ${STARE_PRI_VYPADKU}`);
   const at = new Date().toISOString();
   setSetting('bannersPublishedAt', at);
   setSetting('bannersDirty', '0');

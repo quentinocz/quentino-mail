@@ -273,7 +273,7 @@ export interface Settings {
 }
 
 /** Na co se upozorňuje — pošta, nebo chat */
-export type NotifyKind = 'mail' | 'chat';
+export type NotifyKind = 'mail' | 'chat' | 'system';
 
 /** Zadání dárkového poukazu */
 export interface VoucherSpec {

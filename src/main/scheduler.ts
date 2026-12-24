@@ -14,6 +14,8 @@ import { processQueue as processIgQueue, refreshTokens as refreshIgTokens, syncS
 import { getSetting } from './db';
 import { pollUnread as pollChatUnread } from './chat';
 import { keepAwake } from './keepalive';
+import { hlidej as hlidejSupabase } from './zdraviSupabase';
+import { hlidej as hlidejZalohu } from './zalohaSupabase';
 import { obnov as obnovZdroje } from './zdroje';
 import { zpracuj as zpracujKabinu } from './kabina/prodej';
 import { OutboxItem } from '../shared/types';
@@ -72,6 +74,11 @@ export function startScheduler() {
   // klidně týden.
   setInterval(() => keepAwake().catch(() => {}), 6 * 60 * 60_000);
   setTimeout(() => keepAwake().catch(() => {}), 60_000);
+
+  // Výpadek Supabase delší než 5 minut → upozornění na telefon a v aplikaci
+  hlidejSupabase();
+  // Denní záloha chatu, zdrojů objednávek a zájemců z kabiny
+  hlidejZalohu();
 
   /*
    * Feedy objednávek.

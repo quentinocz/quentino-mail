@@ -76,6 +76,8 @@ export function topicUrl(server: string, topic: string): string {
 export function wantsNotify(kind: NotifyKind): boolean {
   const s = getSettings();
   if (!s.notifyPhone || !s.notifyTopic) return false;
+  /* Výpadek služeb (Supabase) — chodí vždy, když jsou upozornění zapnutá */
+  if (kind === 'system') return true;
   return kind === 'mail' ? s.notifyPhoneMail : s.notifyPhoneChat;
 }
 
@@ -98,7 +100,7 @@ export async function notifyPhone(
     topic: s.notifyTopic,
     title,
     message,
-    tags: [kind === 'mail' ? 'envelope' : 'speech_balloon'],
+    tags: [kind === 'mail' ? 'envelope' : kind === 'system' ? 'warning' : 'speech_balloon'],
     priority: extra.priority ?? 3,
     click: extra.click
   });

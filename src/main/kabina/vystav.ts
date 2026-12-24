@@ -1,4 +1,4 @@
-import { sOpakovanim, supabaseFetch } from '../uloziste';
+import { sOpakovanim, supabaseFetch, STARE_PRI_VYPADKU } from '../uloziste';
 import crypto from 'crypto';
 import fs from 'fs';
 import { getSetting, setSetting } from '../db';
@@ -347,18 +347,18 @@ export async function vystavKabinu(
    */
   try {
     const fotky = seznamFotek([...data.produkty, ...(data.extra ?? [])].map(p => p.kod), kod => fotkyProduktu(kod, 8));
-    if (fotky) data.fotky = await nahraj(`${CESTA}/fotky.json`, JSON.stringify(fotky), 'application/json; charset=utf-8', 'max-age=300');
+    if (fotky) data.fotky = await nahraj(`${CESTA}/fotky.json`, JSON.stringify(fotky), 'application/json; charset=utf-8', `max-age=300, ${STARE_PRI_VYPADKU}`);
   } catch (e: any) {
     console.warn('[kabina] fotky produktů se nevystavily', e?.message ?? e);
   }
   hlas({ hotovo: celkem - 2, celkem, co: 'Vystavuji seznam' });
   const seznam = JSON.stringify(data);
-  const zdroj = await nahraj(`${CESTA}/data.json`, seznam, 'application/json; charset=utf-8', 'max-age=300');
+  const zdroj = await nahraj(`${CESTA}/data.json`, seznam, 'application/json; charset=utf-8', `max-age=300, ${STARE_PRI_VYPADKU}`);
   bajtu += Buffer.byteLength(seznam);
 
   hlas({ hotovo: celkem - 1, celkem, co: 'Vystavuji kabinu' });
   const telo = kabinaScript({ zdroj, ttl: moznosti.ttl ?? 900 });
-  const skript = await nahraj(`${CESTA}/kabina.js`, telo, 'text/javascript; charset=utf-8', 'max-age=300');
+  const skript = await nahraj(`${CESTA}/kabina.js`, telo, 'text/javascript; charset=utf-8', `max-age=300, ${STARE_PRI_VYPADKU}`);
   bajtu += Buffer.byteLength(telo);
 
   /*

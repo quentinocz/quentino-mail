@@ -7,6 +7,7 @@ import { api } from '../api';
 import type { PplApiNastaveni } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
+import SupabaseZaloha from './SupabaseZaloha';
 import ModelyAi from './ModelyAi';
 import HelpButton from './HelpPanel';
 import UpdateCard from './UpdateCard';
@@ -973,6 +974,9 @@ export default function SettingsModal(p: Props) {
                 * odjinud a co se s tím udělá" — a vlastní záložka kvůli třem
                 * tlačítkům by v nastavení jen přibyla.
                 */}
+              <h4 style={{ margin: '18px 0 6px' }}>Záloha dat ze Supabase</h4>
+              <SupabaseZaloha />
+
               <h4 style={{ margin: '18px 0 6px' }}>Aktualizace aplikace</h4>
               <UpdateCard />
 
@@ -1101,6 +1105,8 @@ export default function SettingsModal(p: Props) {
                 upozornění odejde ve chvíli, kdy zpráva dorazí. Když je počítač vypnutý,
                 zkusí to telefon sám na pozadí, ale systém ho pustí jen párkrát denně.
                 Chat je na tom líp: umí se ozvat přímo ze Supabase, viz níž.
+                Když Supabase (chat, texty na webu, kabina) neodpovídá déle než 5 minut,
+                přijde upozornění s odkazem na restart projektu — a další, až zase běží.
               </div>
 
               {/*

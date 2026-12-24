@@ -63,7 +63,7 @@ import {
   specFromTemplate, listClashes, clearClash
 } from './vouchers';
 import { listOutbox, cancelOutbox, processOutbox } from './scheduler';
-import { getDb } from './db';
+import { getDb, getSetting } from './db';
 import { registerIgIpc } from './instagram/ipc';
 import { registerChatIpc } from './chat/ipc';
 import { ga4Notes } from './ga4notes';
@@ -1292,6 +1292,12 @@ export function registerIpc() {
   handle('live:watch', (kind: string, on: boolean) => { watchLive(kind ?? '', !!on); return true; });
 
   handle('supabase:status', () => keepalive.status());
+  handle('supabase:vypadky', async () => (await import('./zdraviSupabase')).vypadky());
+  handle('supabase:zaloha', async (ihned?: boolean) => {
+    const z = await import('./zalohaSupabase');
+    if (ihned) return { ...(await z.zalohuj(true)), slozka: z.slozkaZaloh() };
+    return { soubor: '', tabulky: {}, slozka: z.slozkaZaloh(), kdy: getSetting('supabaseZalohaKdy', '') || '' };
+  });
   handle('supabase:ping', async () => {
     const result = await keepalive.keepAwake(true);
     return { result, status: keepalive.status() };

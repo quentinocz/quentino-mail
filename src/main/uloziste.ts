@@ -12,6 +12,14 @@
  * teprve pak se ukáže chyba — a lidsky, ne jako JSON.
  */
 
+/**
+ * Doplněk hlavičky `cache-control` pro veřejné soubory na webu (texty,
+ * bannery, recenze, kabina): když úložiště leží, smí CDN i prohlížeč
+ * podat poslední dobrou kopii (`stale-if-error` týden) a po vypršení se
+ * kopie použije hned a čerstvá se stáhne na pozadí (`stale-while-revalidate`).
+ */
+export const STARE_PRI_VYPADKU = 'stale-while-revalidate=86400, stale-if-error=604800';
+
 /** Stavy, které znamenají „zkus to za chvíli", ne „děláš to špatně" */
 const PRECHODNE = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 544, 546]);
 
@@ -103,8 +111,19 @@ export class SupabaseNedostupne extends ChvilkovaChyba {
 const VYPADKOVE = new Set([502, 503, 504, 520, 521, 522, 523, 524, 544, 546]);
 const jistice = new Map<string, { chyb: number; pauzaDo: number; pauza: number }>();
 
+/**
+ * Od kdy projekt hlásí výpadek — jen podle odpovědí serveru (522, 544…),
+ * ne podle chyb sítě: když vypadne internet u nás, Supabase za to nemůže
+ * a upozornění „projekt leží" by bylo planý poplach.
+ */
+const vypadky = new Map<string, number>();
+
+export function vypadkyHostu(): { host: string; od: number }[] {
+  return [...vypadky.entries()].map(([host, od]) => ({ host, od }));
+}
+
 /** Zkoušky: jistič zpátky do klidu */
-export function resetJistice(): void { jistice.clear(); }
+export function resetJistice(): void { jistice.clear(); vypadky.clear(); }
 
 export function stavJistice(host: string) {
   return jistice.get(host) ?? { chyb: 0, pauzaDo: 0, pauza: 0 };
@@ -112,7 +131,8 @@ export function stavJistice(host: string) {
 
 export function zaznamenej(host: string, status: number): void {
   const j = { ...stavJistice(host) };
-  if (status && !VYPADKOVE.has(status)) { jistice.delete(host); return; }
+  if (status && !VYPADKOVE.has(status)) { jistice.delete(host); vypadky.delete(host); return; }
+  if (status && !vypadky.has(host)) vypadky.set(host, Date.now());
   j.chyb++;
   if (j.chyb >= 3) {
     j.pauza = Math.min(600_000, j.pauza ? j.pauza * 2 : 60_000);

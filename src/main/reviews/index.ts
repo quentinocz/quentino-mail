@@ -1,4 +1,4 @@
-import { sOpakovanim, srozumitelne, supabaseFetch } from '../uloziste';
+import { sOpakovanim, srozumitelne, supabaseFetch, STARE_PRI_VYPADKU } from '../uloziste';
 import vm from 'node:vm';
 import { getSetting, setSetting } from '../db';
 import { decrypt } from '../secure';
@@ -137,7 +137,7 @@ export async function publishReviews(): Promise<string> {
       Authorization: `Bearer ${s.key}`,
       'Content-Type': 'application/json; charset=utf-8',
       // Minuta v CDN stačí: recenze se nemění každou chvíli
-      'cache-control': 'max-age=60',
+      'cache-control': `max-age=60, ${STARE_PRI_VYPADKU}`,
       'x-upsert': 'true'
     },
     body
