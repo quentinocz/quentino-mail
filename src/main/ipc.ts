@@ -681,6 +681,8 @@ export function registerIpc() {
   /* ---------- konvertor médií ---------- */
   handle('media:setup', () => media.mediaSetup());
   handle('media:saveSetup', (patch: any) => media.saveMediaSetup(patch ?? {}));
+  /* Výběr souboru pro okno místo <input type="file"> (dialogy.ts) */
+  handle('soubory:vyber', async (volby?: any) => (await import('./dialogy')).vyberSoubory(volby ?? {}));
   handle('media:pick', (kind?: string) => media.pickMedia(kind === 'image' || kind === 'video' ? kind : undefined));
   // Přetažené soubory: z okna přijdou jen cesty, zbytek se zjistí tady
   handle('media:add', (paths: string[]) => media.addMedia(paths ?? []));

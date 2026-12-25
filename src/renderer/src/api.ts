@@ -1005,6 +1005,9 @@ export const api = {
     setup: () => call<MediaSetup>('media:setup'),
     saveSetup: (patch: Partial<MediaSetup>) => call<MediaSetup>('media:saveSetup', patch),
     pick: (kind?: 'image' | 'video') => call<MediaFile[]>('media:pick', kind),
+    /** Systémový výběr souborů s obsahem (místo <input type="file">, viz vyberSoubory.ts) */
+    vyber: (volby: { accept?: string; multiple?: boolean; nazev?: string }) =>
+      call<{ name: string; path: string; type: string; data: Uint8Array }[]>('soubory:vyber', volby),
     /** Přetažené soubory — z okna přijdou jen cesty */
     add: (paths: string[]) => call<MediaFile[]>('media:add', paths),
     read: (file: string) => call<Uint8Array>('media:read', file),

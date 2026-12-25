@@ -7,6 +7,7 @@ import {
   ZK_BARVY, ZK_DRUHY_FOTEK, ZK_KVALITY, ZK_VRSTVY, dilKvality, dilPlochy, doZakladu, vrstvaDef
 } from '@shared/zkusebna';
 import { api } from '../api';
+import { vyberSoubor } from '../vyberSouboru';
 import { useToast } from '../toast';
 import Icon from './Icon';
 import KabinaProdejPanel from './KabinaProdejPanel';
@@ -1520,11 +1521,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
   const pridejFotku = () => {
     if (!ted) return;
     const kodTed = ted.kod;
-    const vstup = document.createElement('input');
-    vstup.type = 'file';
-    vstup.accept = 'image/png,image/jpeg,image/webp';
-    vstup.onchange = () => {
-      const soubor = vstup.files?.[0];
+    void vyberSoubor('image/png,image/jpeg,image/webp', 'Fotky').then(soubor => {
       if (!soubor) return;
       const cteni = new FileReader();
       cteni.onload = async () => {
@@ -1538,8 +1535,7 @@ function SchvalovaniPanel({ pracuje, setPracuje }: { pracuje: string; setPracuje
         setNahravamFotku(false);
       };
       cteni.readAsDataURL(soubor);
-    };
-    vstup.click();
+    }).catch((e: any) => toast(String(e?.message ?? e), 'error'));
   };
   const smazFotku = async (id: string) => {
     if (!ted) return;
@@ -1905,11 +1901,7 @@ function SadaProduktu({ p, onZmena }: {
     ...p.casti.map((c, i) => ({ cast: i, ...c }))
   ].filter(one => one.typ);
   const nahraj = (cast: number) => {
-    const vstup = document.createElement('input');
-    vstup.type = 'file';
-    vstup.accept = 'image/png,image/jpeg,image/webp';
-    vstup.onchange = () => {
-      const soubor = vstup.files?.[0];
+    void vyberSoubor('image/png,image/jpeg,image/webp', 'Fotky').then(soubor => {
       if (!soubor) return;
       const cteni = new FileReader();
       cteni.onload = async () => {
@@ -1928,8 +1920,7 @@ function SadaProduktu({ p, onZmena }: {
         setNahravam(null);
       };
       cteni.readAsDataURL(soubor);
-    };
-    vstup.click();
+    }).catch((e: any) => toast(String(e?.message ?? e), 'error'));
   };
   return (
     <div className="zk-sada">

@@ -653,6 +653,8 @@ const DESKTOP_ONLY = [
   'app:version',
   /* Hlídání výpadku a denní záloha Supabase běží na počítači (zdraviSupabase, zalohaSupabase) */
   'supabase:vypadky', 'supabase:zaloha',
+  /* Systémový výběr souborů (dialogy.ts); v telefonu výběr přes <input type="file"> */
+  'soubory:vyber',
   /*
    * Poukaz koupený v e-shopu (15. 12.): sazba PDF poukazu běží jen na
    * počítači (skryté okno Chromia), takže i pruh u objednávky je zatím jen tam.

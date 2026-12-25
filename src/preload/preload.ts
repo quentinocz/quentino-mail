@@ -148,7 +148,7 @@ const ALLOWED_INVOKE = [
   'banners:preview', 'banners:publish',
   'banners:templates', 'banners:template-save', 'banners:template-drop',
   'banners:template-use', 'banners:template-export', 'banners:template-import',
-  'media:setup', 'media:saveSetup', 'media:pick', 'media:add', 'media:read', 'media:write',
+  'media:setup', 'media:saveSetup', 'media:pick', 'soubory:vyber', 'media:add', 'media:read', 'media:write',
   'media:outDir', 'media:reveal', 'media:ffmpeg', 'media:ffmpegPath', 'media:video', 'media:stop',
   'media:watches', 'media:watchAdd', 'media:watchSave', 'media:watchRemove', 'media:watchNewest',
   'media:watchLog', 'media:watchNote', 'media:writeBeside',

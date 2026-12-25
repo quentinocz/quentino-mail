@@ -128,6 +128,104 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/* ---------- přemýšlení modelů řady 5 ---------- */
+
+/**
+ * Modely od řady 5 si před odpovědí samy „rozmýšlejí" (adaptive thinking
+ * je u nich zapnuté, i když dotaz nic neříká) a **to rozmýšlení se počítá
+ * do `max_tokens`**. Volání psaná pro řadu 4 mají stropy na míru odpovědi
+ * (překlad 2000, chat 600…) — rozmýšlení je vyčerpalo dřív, než model
+ * napsal první znak, a vrátilo se „Odpověď se nevešla do limitu" i u
+ * překladu jediného banneru (Patrik, 25. 12.).
+ *
+ *  - `vypnout`: Sonnet 5, Opus 5 a Haiku 5.5 rozmýšlení vypnout umí
+ *    (`thinking: { type: 'disabled' }`) — chovají se jako řada 4,
+ *  - `malo`: novější (Sonnet/Opus 5.5+, Fable, Mythos) ho vypnout nedovolí;
+ *    ubere se mu úsilí (`output_config.effort`) a strop dostane rezervu,
+ *  - `nic`: řada 4 a starší bez rozmýšlení, posílá se to, co dřív.
+ *
+ * Kdyby API odmítlo (400), aplikace se to naučí a zkusí to bez toho.
+ */
+export type Premysleni = 'nic' | 'vypnout' | 'malo';
+const naucene = new Map<string, Premysleni>();
+
+export function premysleniModelu(model: string): Premysleni {
+  const known = naucene.get(model);
+  if (known) return known;
+  const m = /^claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:-(\d+))?/i.exec(String(model ?? '').trim());
+  if (!m) return 'nic';
+  const rada = m[1].toLowerCase();
+  const major = Number(m[2]);
+  // „-20251001" za názvem je datum, ne verze
+  const minor = m[3] && m[3].length <= 2 ? Number(m[3]) : 0;
+  if (rada === 'fable' || rada === 'mythos') return 'malo';
+  if (major < 5) return 'nic';
+  if (major === 5 && minor === 0 && (rada === 'sonnet' || rada === 'opus')) return 'vypnout';
+  if (rada === 'haiku' && major === 5 && minor === 5) return 'vypnout';
+  return 'malo';
+}
+
+/** Rezerva stropu pro rozmýšlení, které vypnout nejde */
+const REZERVA_NA_PREMYSLENI = 4000;
+
+/**
+ * Tělo dotazu s nastavením rozmýšlení podle modelu. Volající, který
+ * rozmýšlení chce (`thinking` už v těle má), se nechá být.
+ */
+export function sPremyslenim<T extends { model: string; max_tokens: number }>(body: T): T {
+  const b: any = { ...body };
+  if (b.thinking || b.output_config) return b;
+  const rezim = premysleniModelu(b.model);
+  if (rezim === 'vypnout') b.thinking = { type: 'disabled' };
+  if (rezim === 'malo') {
+    b.output_config = { effort: b.max_tokens <= 4096 ? 'low' : 'medium' };
+    b.max_tokens = b.max_tokens + REZERVA_NA_PREMYSLENI;
+  }
+  return b;
+}
+
+/**
+ * API odmítlo nastavení rozmýšlení → zapamatovat a vrátit tělo bez něj.
+ * `null` = chyba nebyla o rozmýšlení.
+ */
+export function bezOdmitnuteho<T extends { model: string; max_tokens: number }>(body: T, puvodni: T, e: any): T | null {
+  const status = e?.status ?? e?.response?.status;
+  const text = String(e?.message ?? '');
+  if (status !== 400) return null;
+  const b: any = body;
+  if (b.thinking?.type === 'disabled' && /thinking/i.test(text)) {
+    naucene.set(b.model, 'malo');
+    return sPremyslenim(puvodni);
+  }
+  if (b.output_config && /output_config|effort/i.test(text)) {
+    naucene.set(b.model, 'nic');
+    return { ...puvodni };
+  }
+  return null;
+}
+
+/** Zkoušky: zapomenout naučené */
+export function __zapomenPremysleni(): void { naucene.clear(); }
+
+/**
+ * `messages.create` s nastavením rozmýšlení (a poučením z odmítnutí).
+ * Pro místa, která volají API sama, ne přes `ask`.
+ */
+export async function vytvor(body: Anthropic.MessageCreateParamsNonStreaming,
+                             opts?: Anthropic.RequestOptions): Promise<Anthropic.Message> {
+  let telo: any = sPremyslenim(body);
+  for (let i = 0; i < 3; i++) {
+    try {
+      return await client().messages.create(telo, opts);
+    } catch (e: any) {
+      const jine = bezOdmitnuteho(telo, body as any, e);
+      if (!jine) throw e;
+      telo = jine;
+    }
+  }
+  return client().messages.create(telo, opts);
+}
+
 /** Od jakého stropu odpovědi se ptá proudem (viz `ask`). */
 const STREAM_FROM = 8192;
 
@@ -155,9 +253,13 @@ export async function ask(model: string, system: string, user: string, maxTokens
    * všem paušálně ubrat kvůli nejstaršímu modelu.
    */
   let ceiling = maxTokens;
+  /* Rozmýšlení podle modelu (viz `sPremyslenim`); odmítnuté se nepočítá jako pokus */
+  let premysleniZnovu = 2;
+  let rozmyslelSe = 0;
   for (let attempt = 0; attempt < attempts; attempt++) {
+    const puvodni = { model, max_tokens: ceiling, system, messages: [{ role: 'user' as const, content: user }] };
+    const body: any = sPremyslenim(puvodni);
     try {
-      const body = { model, max_tokens: ceiling, system, messages: [{ role: 'user' as const, content: user }] };
       /*
        * Dlouhá odpověď jde proudem.
        *
@@ -170,7 +272,7 @@ export async function ask(model: string, system: string, user: string, maxTokens
        * spojení se cestou nepřeruší jako dlouho mlčící dotaz.
        */
       let res;
-      if (ceiling > STREAM_FROM || options.onText) {
+      if (body.max_tokens > STREAM_FROM || options.onText) {
         const stream = client().messages.stream(body, { signal: options.signal });
         if (options.onText) {
           let soFar = '';
@@ -195,6 +297,16 @@ export async function ask(model: string, system: string, user: string, maxTokens
        * z toho takhle pozná, že nemá opakovat totéž, ale rozdělit práci na
        * menší kusy.
        */
+      /*
+       * Strop vyčerpalo rozmýšlení a text skoro žádný: menší dávka by
+       * nepomohla — zkusí se to s dvojnásobným stropem (nejvýš dvakrát).
+       */
+      if (res.stop_reason === 'max_tokens' && text.length < 40 && rozmyslelSe < 2 && ceiling < 32_000) {
+        rozmyslelSe++;
+        ceiling = Math.min(32_000, ceiling * 2 + REZERVA_NA_PREMYSLENI);
+        attempt--;
+        continue;
+      }
       if (res.stop_reason === 'max_tokens') {
         const cut: any = new Error('Odpověď se nevešla do limitu — je potřeba menší dávka.');
         cut.truncated = true;
@@ -208,6 +320,12 @@ export async function ask(model: string, system: string, user: string, maxTokens
       if (e?.name === 'AbortError' || options.signal?.aborted) throw e;
       // Useknutá odpověď se opakováním téhož nespraví — musí se zmenšit dávka
       if (e?.truncated) throw e;
+      // Model nastavení rozmýšlení nebere — naučí se to a zkusí hned znovu
+      if (premysleniZnovu > 0 && bezOdmitnuteho(body, puvodni, e)) {
+        premysleniZnovu--;
+        attempt--;
+        continue;
+      }
       // Model na tak velkou odpověď nestačí: zkusí se s polovinou
       const status = e?.status ?? e?.response?.status;
       if (status === 400 && /max_tokens/i.test(String(e?.message ?? '')) && ceiling > 4096) {

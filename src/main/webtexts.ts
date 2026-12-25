@@ -296,12 +296,55 @@ const TRANSLATE_SYSTEM = [
  */
 export async function translateWeb(texts: string[]): Promise<{ sk: string; en: string }[]> {
   const source = (texts ?? []).map(one => String(one ?? '').trim());
-  const empty = source.map(() => ({ sk: '', en: '' }));
-  if (!source.some(Boolean)) return empty;
+  const out = source.map(() => ({ sk: '', en: '' }));
+  // Prázdné dovnitř, prázdné ven — modelu se vůbec neposílají
+  const plne = source.map((one, i) => i).filter(i => source[i]);
+  if (plne.length === 0) return out;
 
-  const out = await ask(getSettings().draftModel, TRANSLATE_SYSTEM, JSON.stringify(source), 2000);
+  /*
+   * Dávky podle délky: celá sada bannerů s bloky a odkazy je i sto textů
+   * a odpověď ve dvou jazycích by se do jednoho stropu nevešla. Texty
+   * jedné dávky spolu dál drží tón (jdou za sebou, jak byly).
+   */
+  const davky: number[][] = [];
+  let ted: number[] = [];
+  let znaku = 0;
+  for (const i of plne) {
+    if (ted.length && (znaku + source[i].length > DAVKA_ZNAKU || ted.length >= DAVKA_KUSU)) {
+      davky.push(ted); ted = []; znaku = 0;
+    }
+    ted.push(i); znaku += source[i].length;
+  }
+  if (ted.length) davky.push(ted);
+
+  for (const davka of davky) {
+    const hotovo = await prelozDavku(davka.map(i => source[i]));
+    davka.forEach((i, k) => { out[i] = hotovo[k]; });
+  }
+  return out;
+}
+
+const DAVKA_ZNAKU = 1800;
+const DAVKA_KUSU = 30;
+
+/** Useknutá odpověď → dávka se rozpůlí (až po jeden text) */
+async function prelozDavku(texty: string[]): Promise<{ sk: string; en: string }[]> {
+  try {
+    return await jednaDavka(texty);
+  } catch (e: any) {
+    if (!e?.truncated || texty.length < 2) throw e;
+    const pul = Math.ceil(texty.length / 2);
+    return [...await prelozDavku(texty.slice(0, pul)), ...await prelozDavku(texty.slice(pul))];
+  }
+}
+
+async function jednaDavka(source: string[]): Promise<{ sk: string; en: string }[]> {
+  const znaku = source.reduce((n, one) => n + one.length, 0);
+  // Dva jazyky + JSON: zhruba 1,5 tokenu na znak originálu, s rezervou
+  const strop = Math.min(8000, Math.max(2000, 800 + Math.ceil(znaku * 1.5)));
+  const raw = await ask(getSettings().draftModel, TRANSLATE_SYSTEM, JSON.stringify(source), strop);
   // Model odpověď občas zabalí do bloku s kódem — jinak by se JSON nedal načíst
-  const clean = out.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  const clean = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
 
   let parsed: any = null;
   try {
@@ -314,9 +357,8 @@ export async function translateWeb(texts: string[]): Promise<{ sk: string; en: s
       + `místo ${source.length}) — zkus to ještě jednou.`);
   }
   return source.map((one, i) => ({
-    // Prázdné dovnitř, prázdné ven — ať model vrátí cokoli
-    sk: one ? String(parsed[i]?.sk ?? '').trim() : '',
-    en: one ? String(parsed[i]?.en ?? '').trim() : ''
+    sk: String(parsed[i]?.sk ?? '').trim(),
+    en: String(parsed[i]?.en ?? '').trim()
   }));
 }
 

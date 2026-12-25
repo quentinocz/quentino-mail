@@ -7,6 +7,7 @@ import type {
 import { SEGMENT_LABELS, MARKET_LABELS, guessMarket } from '@shared/ads';
 import type { ZdrojePrehled, ZdrojeNastaveni } from '@shared/types';
 import { api } from '../api';
+import { vyberSoubor } from '../vyberSouboru';
 import { useToast } from '../toast';
 import Icon from './Icon';
 import HelpButton from './HelpPanel';
@@ -2476,18 +2477,16 @@ function Settings({ status, onStatus, busy, setBusy }: {
                 <li>Soubor nahraj tady. Aplikace pak ukáže e-mail servisního účtu.</li>
                 <li>V Google Ads: <b>Správce → Přístup a zabezpečení → +</b>, vlož ten e-mail a dej přístup <b>Standardní</b> (bez něj nepůjde Použít, jen čtení).</li>
               </ol>
-              <label className="btn primary ad-file">
-                Nahrát klíč (JSON)
-                <input type="file" accept=".json,application/json" onChange={async e => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
+              <button className="btn primary ad-file" onClick={async () => {
+                try {
+                  const file = await vyberSoubor('.json,application/json', 'Klíč servisního účtu (JSON)');
                   if (!file) return;
-                  try {
-                    onStatus(await api.ads.service(await file.text()));
-                    toast('Klíč uložený — teď přidej servisní účet jako uživatele v Google Ads', 'info');
-                  } catch (err: any) { toast(err.message, 'error'); }
-                }} />
-              </label>
+                  onStatus(await api.ads.service(await file.text()));
+                  toast('Klíč uložený — teď přidej servisní účet jako uživatele v Google Ads', 'info');
+                } catch (err: any) { toast(err.message, 'error'); }
+              }}>
+                Nahrát klíč (JSON)
+              </button>
             </div>
             <details className="ad-adv">
               <summary>Nebo přihlášení přes prohlížeč (OAuth)</summary>

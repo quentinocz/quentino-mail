@@ -1,4 +1,4 @@
-import { client, recordUsage } from '../ai';
+import { recordUsage, vytvor } from '../ai';
 import { getDb, getSetting } from '../db';
 import { getSettings } from '../settings';
 import { ZkVrstvaTyp, sablonaPro, vrstvaDef } from '../../shared/zkusebna';
@@ -90,7 +90,7 @@ type Zeptej = (obrazky: { b64: string; mime: string }[], text: string) => Promis
 
 let zeptej: Zeptej = async (obrazky, text) => {
   const model = getSetting('zkVisionModel', '') || getSettings().draftModel;
-  const res = await client().messages.create({
+  const res = await vytvor({
     model,
     /* U sady se třemi kusy a výčtem vad se 2000 tokenů nevešlo — uříznutá odpověď byla „nečitelná" */
     max_tokens: 4000,

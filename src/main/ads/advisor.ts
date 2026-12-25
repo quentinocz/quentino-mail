@@ -18,7 +18,7 @@
  * Rozhovory se ukládají (chats.ts) a sdílejí mezi Macy.
  */
 import { BrowserWindow } from 'electron';
-import { client, recordUsage } from '../ai';
+import { recordUsage, vytvor } from '../ai';
 import { getSettings } from '../settings';
 import { getDb } from '../db';
 import type { AdsCampaignPlan, AdsChatReply, AdsChatTurn, AdsProposal } from '../../shared/ads';
@@ -558,7 +558,7 @@ async function create(body: any): Promise<any> {
   let last: any = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      return await client().messages.create(body);
+      return await vytvor(body);
     } catch (e: any) {
       last = e;
       const status = e?.status ?? e?.response?.status;

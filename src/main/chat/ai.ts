@@ -5,7 +5,7 @@
  * kontaktní údaje — ale píše se jinak: krátce, bez oslovení a podpisu (ten
  * doplní aplikace) a v jazyce, kterým píše zákazník.
  */
-import { client, recordUsage } from '../ai';
+import { recordUsage, vytvor } from '../ai';
 import { getSettings, listKnowledge } from '../settings';
 import type { ChatMessage } from '../../shared/types';
 
@@ -50,7 +50,7 @@ export async function suggestReply(req: ReplyRequest): Promise<string> {
     '\nNapiš jen text odpovědi, nic jiného.'
   ].filter(Boolean).join('\n');
 
-  const res = await client().messages.create({
+  const res = await vytvor({
     model: s.draftModel,
     max_tokens: 600,
     system,

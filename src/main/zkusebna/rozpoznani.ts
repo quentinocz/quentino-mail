@@ -1,5 +1,5 @@
 import { nativeImage } from 'electron';
-import { client, recordUsage } from '../ai';
+import { recordUsage, vytvor } from '../ai';
 import { getDb, getSetting, setSetting } from '../db';
 import { getSettings } from '../settings';
 import {
@@ -104,7 +104,7 @@ type Zeptej = (fotky: { b64: string; mime: string }[], text: string) => Promise<
 
 let zeptej: Zeptej = async (fotky, text) => {
   const model = getSetting('zkVisionModel', '') || getSettings().draftModel;
-  const res = await client().messages.create({
+  const res = await vytvor({
     model,
     max_tokens: 2500,
     system: SYSTEM,

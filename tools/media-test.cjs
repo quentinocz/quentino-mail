@@ -138,7 +138,7 @@ console.log('\nhlídaná složka:');
  * načítal tak dlouho, až to vzdal.
  */
 console.log('\nzačátek výběru souboru:');
-{
+(async () => {
   const { db } = require('./ptrans/harness.cjs');
   const nastav = (k, v) => db.prepare('INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
   const koren = fs.mkdtempSync(path.join(os.tmpdir(), 'qm-pick-'));
@@ -154,8 +154,64 @@ console.log('\nzačátek výběru souboru:');
   nastav('mediaPickDir', path.join(koren, 'neni'));
   check('neexistující složka se přeskočí', media.startDir() !== path.join(koren, 'neni'), true);
   nastav('mediaPickDir', '');
-  nastav('syncFolder', '');
-}
 
-console.log(failed === 0 ? '\nvše sedí\n' : `\n${failed} nesedí\n`);
-process.exit(failed === 0 ? 0 : 1);
+  /*
+   * Pojistka všech dialogů (Patrik, 25. 12.: „rozbité tlačítko na nahrání
+   * z PC" u bannerů — oprava u článků byla jen u jednoho tlačítka).
+   */
+  console.log('\npojistka dialogů v celé aplikaci:');
+  const electron = require('electron');
+  const volani = [];
+  let vrat = { canceled: false, filePaths: [] };
+  electron.dialog.showOpenDialog = async (...args) => { volani.push(['open', ...args]); return vrat; };
+  electron.dialog.showSaveDialog = async (...args) => { volani.push(['save', ...args]); return { canceled: false, filePath: path.join(fotky, 'x.json') }; };
+  electron.systemPreferences = { setUserDefault: () => {} };
+  const dialogy = require(path.join(DIST, 'dialogy.js'));
+  dialogy.pojistDialogy();
+  dialogy.pojistDialogy();   // podruhé nic neobalí znovu
+  nastav('mediaPickDir', fotky);
+  const okno = { isDestroyed: () => false };
+  await electron.dialog.showOpenDialog(okno, { properties: ['openFile'] });
+  const [, w1, v1] = volani.at(-1);
+  check('výběr bez výchozí složky začne v bezpečné', v1?.defaultPath ?? w1?.defaultPath, fotky);
+  check(process.platform === 'darwin' ? 'na Macu bez přivěšení k oknu' : 'mimo Mac zůstane přivěšený k oknu',
+    process.platform === 'darwin' ? volani.at(-1).length === 2 : w1 === okno, true);
+  {
+    const puvodni = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    await electron.dialog.showOpenDialog(okno, { properties: ['openFile'] });
+    Object.defineProperty(process, 'platform', puvodni);
+    const mac = volani.at(-1);
+    check('na Macu se dialog k oknu nepřivěsí (list zahazoval odpověď)', [mac.length, mac[1]?.defaultPath], [2, fotky]);
+  }
+  await electron.dialog.showOpenDialog(null, { properties: ['openFile'], filters: [{ name: 'X', extensions: ['xml'] }] });
+  const posledni = volani.at(-1);
+  const volbyBezOkna = posledni[posledni.length - 1];
+  check('  (null, volby) neztratí volby', [volbyBezOkna.filters?.[0]?.extensions, volbyBezOkna.defaultPath], [['xml'], fotky]);
+  await electron.dialog.showSaveDialog(okno, { defaultPath: 'quentino-zaloha.json' });
+  const ulozit = volani.at(-1);
+  check('uložení s holým jménem → totéž jméno v bezpečné složce', ulozit[ulozit.length - 1].defaultPath, path.join(fotky, 'quentino-zaloha.json'));
+  await electron.dialog.showSaveDialog({ defaultPath: path.join(sync, 'vlastni.json') });
+  check('  celá cesta zůstane, jak je', volani.at(-1)[1].defaultPath, path.join(sync, 'vlastni.json'));
+
+  const jinde = path.join(koren, 'jinde');
+  fs.mkdirSync(jinde);
+  fs.writeFileSync(path.join(jinde, 'kravata.JPG'), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  vrat = { canceled: false, filePaths: [path.join(jinde, 'kravata.JPG')] };
+  const vybrane = await dialogy.vyberSoubory({ accept: 'image/*,.json', nazev: 'Fotky' });
+  const posl = volani.at(-1);
+  check('výběr pro okno vrátí obsah, jméno a typ', vybrane.map(f => [f.name, f.type, f.data.length]), [['kravata.JPG', 'image/jpeg', 4]]);
+  check('  filtr z accept (image/* + .json)', ['jpg', 'png', 'heic', 'json'].every(p => posl[posl.length - 1].filters[0].extensions.includes(p)), true);
+  check('  a zapamatuje si složku, odkud se vybíralo', dialogy.startDir(), jinde);
+  vrat = { canceled: false, filePaths: [path.join(sync, 'archive', 'a.json')] };
+  await electron.dialog.showOpenDialog({ properties: ['openFile'] });
+  check('  sdílenou složku si nezapamatuje', dialogy.startDir(), jinde);
+  vrat = { canceled: true, filePaths: [] };
+  check('zrušený výběr → nic', (await dialogy.vyberSoubory({})).length, 0);
+  check('accept s MIME typy', dialogy.priponyZAccept('application/json,image/svg+xml,video/*').filter(p => ['json', 'svg', 'mp4', 'mov'].includes(p)).sort(), ['json', 'mov', 'mp4', 'svg']);
+  nastav('mediaPickDir', '');
+  nastav('syncFolder', '');
+
+  console.log(failed === 0 ? '\nvše sedí\n' : `\n${failed} nesedí\n`);
+  process.exit(failed === 0 ? 0 : 1);
+})().catch(e => { console.error(e); process.exit(1); });

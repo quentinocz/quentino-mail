@@ -2365,15 +2365,45 @@ for (const okno of OKNA) {
       plocha: !!drop,
       nadFormularem: !!drop && !!nadpis
         && drop.getBoundingClientRect().top < nadpis.getBoundingClientRect().top,
-      vysoka: drop ? Math.round(drop.getBoundingClientRect().height) : 0,
-      // Plocha musí přijímat i pusť­ení souboru, ne jen kliknutí
-      bereSoubor: !!drop && !!drop.querySelector('input[type="file"]')
+      vysoka: drop ? Math.round(drop.getBoundingClientRect().height) : 0
     };
   });
   say('  fotka se nahrává hned v první záložce, nad texty',
-    poradiEditace.plocha && poradiEditace.nadFormularem && poradiEditace.bereSoubor
-      && poradiEditace.vysoka > 60,
+    poradiEditace.plocha && poradiEditace.nadFormularem && poradiEditace.vysoka > 60,
     `plocha ${poradiEditace.vysoka} px, nad nadpisem ${poradiEditace.nadFormularem}`);
+  /*
+   * Nahrání z počítače (Patrik, 25. 12.: „rozbité tlačítko na nahrání
+   * z PC"). Klik na plochu i na „Vybrat soubor" jde přes systémový výběr
+   * z aplikace (soubory:vyber), ne přes <input type="file"> v okně, a
+   * vybraný soubor dojde až k nahrání.
+   */
+  {
+    const vyber = async kde => {
+      await page.evaluate(() => {
+        window.__calls = [];
+        window.__vyber = [{ name: 'kravata.jpg', type: 'image/jpeg', bytes: [0xff, 0xd8, 0xff, 0xd9] }];
+        document.querySelectorAll('.toast').forEach(t => t.remove());
+      });
+      const chooser = page.waitForEvent('filechooser', { timeout: 1500 }).then(() => true).catch(() => false);
+      await kde.click();
+      await page.waitForTimeout(700);
+      return page.evaluate(async otevrelOkno => ({
+        otevrelOkno,
+        vyber: (window.__calls || []).filter(c => c[0] === 'soubory:vyber').map(c => c[1]?.accept || ''),
+        toast: [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ')
+      }), await chooser);
+    };
+    const plocha = await vyber(page.locator('.bn-drop').first());
+    const tlacitko = await vyber(page.locator('.bn-media-btns .btn').first());
+    const dosloKNahrani = r => /adresu administrace|Fotka je na e-shopu|Převádím|nahr/i.test(r.toast);
+    say('  klik na plochu otevře systémový výběr (ne výběr v okně)',
+      plocha.vyber.length === 1 && /image\/\*/.test(plocha.vyber[0]) && /video\/\*/.test(plocha.vyber[0]) && !plocha.otevrelOkno,
+      JSON.stringify(plocha));
+    say('  „Vybrat soubor" taky — a jen jednou', tlacitko.vyber.length === 1 && !tlacitko.otevrelOkno, JSON.stringify(tlacitko));
+    say('  vybraná fotka dojde k nahrání', dosloKNahrani(plocha) && dosloKNahrani(tlacitko), `${plocha.toast} / ${tlacitko.toast}`);
+    const zbylo = await page.evaluate(() => document.querySelectorAll('input[type="file"]').length);
+    say('  v okně bannerů nezbylo žádné <input type="file">', zbylo === 0, `${zbylo}`);
+  }
   say('  a emoji uvnitř banneru padají', pc.vlocky > 4, `${pc.vlocky} kusů`);
   say('  text leží nad ztmavením fotky',
     pc.poradi.join(',').endsWith('qbn-body'), pc.poradi.join(' → '));

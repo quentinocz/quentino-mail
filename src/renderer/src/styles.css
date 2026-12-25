@@ -11487,7 +11487,7 @@ button.ad-seg.on { border-color: currentColor; }
 .ad-way { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
 .ad-way p { margin: 0; }
 .ad-file { position: relative; align-self: flex-start; cursor: pointer; }
-.ad-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
 .ad-guards .ad-inline input { width: 80px; }
 .ad-chip.info { background: var(--accent-soft); color: var(--accent-dark); }
 .ad-prop.planned { opacity: .92; border-style: dashed; }

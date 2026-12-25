@@ -1,5 +1,6 @@
 import type { ArticleUpload, MediaFile } from '@shared/types';
 import { api } from './api';
+import { vyberVOkne as vyberVOkneObecne } from './vyberSouboru';
 import { toWebp } from './media';
 
 /**
@@ -56,29 +57,11 @@ const PRIPONY = {
   video: ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'webm', 'mpg', 'mpeg', 'wmv']
 };
 
-/**
- * Výběr přes prohlížeč (`<input type="file">`) — pojistka, když systémový
- * dialog z hlavního procesu neodpoví. Cesty k souborům dá Electron
- * (`webUtils.getPathForFile`) a popis souborů pak hlavní proces.
- */
+/** Výběr přes prohlížeč — pojistka, když systémový dialog neodpoví (vyberSouboru.ts) */
 function vyberVOkne(kind?: 'image' | 'video'): Promise<File[]> {
-  return new Promise(resolve => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    input.accept = (kind ? PRIPONY[kind] : [...PRIPONY.image, ...PRIPONY.video]).map(p => `.${p}`).join(',');
-    input.style.display = 'none';
-    let hotovo = false;
-    const konec = (files: File[]) => {
-      if (hotovo) return;
-      hotovo = true;
-      input.remove();
-      resolve(files);
-    };
-    input.addEventListener('change', () => konec([...(input.files ?? [])]));
-    input.addEventListener('cancel', () => konec([]));
-    document.body.appendChild(input);
-    input.click();
+  return vyberVOkneObecne({
+    multiple: true,
+    accept: (kind ? PRIPONY[kind] : [...PRIPONY.image, ...PRIPONY.video]).map(p => `.${p}`).join(',')
   });
 }
 

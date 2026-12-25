@@ -6,7 +6,7 @@
  * (přepis existujícího příspěvku), nebo zadání pro nový příspěvek. Obrázky se
  * modelu posílají s sebou, takže popisek může reagovat na to, co je na fotce.
  */
-import { client, recordUsage } from '../ai';
+import { recordUsage, vytvor } from '../ai';
 import { getSettings, listKnowledge } from '../settings';
 import { getBrand, listMarkets } from './store';
 import type { IgBrand, IgMarket } from '../../shared/types';
@@ -113,7 +113,7 @@ export async function generate(input: GenerateInput): Promise<{ captions: Genera
     { type: 'text', text: prompt }
   ];
 
-  const res = await client().messages.create({
+  const res = await vytvor({
     model,
     max_tokens: 3000,
     messages: [{ role: 'user', content }]

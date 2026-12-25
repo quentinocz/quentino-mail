@@ -6,6 +6,7 @@ import type {
 import { VSTUPNI_PRIPONY } from '@shared/videoedit';
 import { missingTranslations, langList, BANNER_FIELD_LABELS, type BannerGap } from '@shared/bannerlangs';
 import { api } from '../api';
+import { vyberSoubor } from '../vyberSouboru';
 import { toWebp } from '../media';
 import { useToast } from '../toast';
 import { inToolWindow } from '../toolwindows';
@@ -375,7 +376,6 @@ export default function BannersModal({ onClose }: { onClose: () => void }) {
   const [nadPlochou, setNadPlochou] = useState(false);
   /* Nabídka předloh u plusu v pásu dlaždic */
   const [pridat, setPridat] = useState(false);
-  const souborRef = useRef<HTMLInputElement | null>(null);
   const [hrefHint, setHrefHint] = useState('');
   /**
    * Návrhy ikonky k jednomu odkazu.
@@ -705,6 +705,16 @@ export default function BannersModal({ onClose }: { onClose: () => void }) {
       return;
     }
     await uploadImage(file);
+  };
+
+  /* Výběr z počítače: systémový dialog, který nezačíná v iCloudu (vyberSouboru.ts) */
+  const vyberMedium = async () => {
+    try {
+      const file = await vyberSoubor(`image/*,video/*,${VSTUPNI_PRIPONY.map(one => `.${one}`).join(',')}`, 'Fotky a videa');
+      if (file) await vlozMedium(file);
+    } catch (e: any) {
+      toast(String(e?.message ?? e), 'error');
+    }
   };
 
   /**
@@ -1157,15 +1167,12 @@ export default function BannersModal({ onClose }: { onClose: () => void }) {
                       <button className="btn ghost" onClick={() => void exportTemplates()}>
                         <Icon name="download" size={12} /> Záloha do souboru
                       </button>
-                      <label className="btn ghost" style={{ cursor: 'pointer' }}>
+                      <button className="btn ghost" onClick={async () => {
+                        const file = await vyberSoubor('application/json,.json', 'Záloha předloh');
+                        if (file) void importTemplates(file);
+                      }}>
                         <Icon name="upload" size={12} /> Načíst zálohu
-                        <input type="file" accept="application/json,.json" style={{ display: 'none' }}
-                          onChange={e => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            if (file) void importTemplates(file);
-                          }} />
-                      </label>
+                      </button>
                     </div>
                   </>
                 )}
@@ -1616,19 +1623,12 @@ export default function BannersModal({ onClose }: { onClose: () => void }) {
                                 const file = e.dataTransfer?.files?.[0];
                                 if (file) void vlozMedium(file);
                               }}
-                              onClick={() => { if (!busy) souborRef.current?.click(); }}
+                              onClick={() => { if (!busy) void vyberMedium(); }}
                               style={{
                                 backgroundColor: banner.look.bg,
                                 backgroundImage: banner.look.image ? `url("${banner.look.image}")` : undefined,
                                 backgroundPosition: banner.look.focus
                               }}>
-                              <input ref={souborRef} type="file" hidden disabled={!!busy}
-                                accept={`image/*,video/*,${VSTUPNI_PRIPONY.map(one => `.${one}`).join(',')}`}
-                                onChange={e => {
-                                  const file = e.target.files?.[0];
-                                  e.target.value = '';
-                                  if (file) void vlozMedium(file);
-                                }} />
                               {!banner.look.image && !banner.look.video && (
                                 <div className="bn-drop-empty">
                                   <Icon name="image" size={24} />
@@ -1644,7 +1644,7 @@ export default function BannersModal({ onClose }: { onClose: () => void }) {
                             <div className="bn-media-side">
                               <div className="bn-media-btns">
                                 <button className="btn ghost" disabled={!!busy}
-                                  onClick={() => souborRef.current?.click()}>
+                                  onClick={() => void vyberMedium()}>
                                   <Icon name="upload" size={13} />
                                   {banner.look.image || banner.look.video ? ' Vyměnit' : ' Vybrat soubor'}
                                 </button>
@@ -2241,17 +2241,14 @@ export default function BannersModal({ onClose }: { onClose: () => void }) {
                                 * ukazovalo jako „Choose File / No file chosen"
                                 * anglicky a v úzkém sloupci se ořezávalo.
                                 */}
-                              <label className="btn ghost bn-pick"
-                                title="Vlastní ikonka: SVG se vloží rovnou, PNG a WebP se nahrají na e-shop">
+                              <button className="btn ghost bn-pick" disabled={!!busy}
+                                title="Vlastní ikonka: SVG se vloží rovnou, PNG a WebP se nahrají na e-shop"
+                                onClick={async () => {
+                                  const file = await vyberSoubor('image/svg+xml,image/png,image/webp,image/*', 'Ikonka');
+                                  if (file) void uploadLinkImage(i, file);
+                                }}>
                                 <Icon name="upload" size={12} /> Vlastní
-                                <input type="file" accept="image/svg+xml,image/png,image/webp,image/*"
-                                  disabled={!!busy} hidden
-                                  onChange={e => {
-                                    const file = e.target.files?.[0];
-                                    e.target.value = '';
-                                    if (file) void uploadLinkImage(i, file);
-                                  }} />
-                              </label>
+                              </button>
                               {one.image && (
                                 <button className="icon-btn" onClick={() => setLink(i, { image: '' })}
                                   data-tip="Odebrat obrázek" aria-label="Odebrat obrázek">

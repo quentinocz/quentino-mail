@@ -3114,6 +3114,17 @@
       if (channel === 'media:pick' && window.__mediaPickNeverSent) {
         return Promise.reject(new Error("Error invoking remote method 'media:pick': reply was never sent"));
       }
+      /*
+       * Systémový výběr souborů pro okno (dialogy.ts). Náhled si podstrčí,
+       * co „uživatel vybral" (window.__vyber), jinak výběr zrušil.
+       */
+      if (channel === 'soubory:vyber') {
+        var vyber = window.__vyber || [];
+        window.__vyber = null;
+        return Promise.resolve({ ok: true, data: vyber.map(function (f) {
+          return { name: f.name, path: '/Users/p/Downloads/' + f.name, type: f.type || '', data: new Uint8Array(f.bytes || [1, 2, 3]) };
+        }) });
+      }
       /* Štítky a zásobník: náhled si stav drží sám */
       if (channel === 'stitky:tiskni' || channel === 'stitky:doZasobniku') {
         var kody = args[0] || []; var volby = args[1] || {};

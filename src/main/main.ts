@@ -20,6 +20,7 @@ import { previewScheme, servePreview } from './bannerpreview';
 import { kabinaScheme, serveKabina } from './zkusebna/nahled';
 import { spustSynchronizaci as spustSyncKabiny } from './zkusebna';
 import { mediaScheme, serveMedia } from './mediafile';
+import { pojistDialogy } from './dialogy';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -303,6 +304,8 @@ protocol.registerSchemesAsPrivileged([previewScheme(), kabinaScheme(), mediaSche
 
 app.whenReady().then(() => {
   installCrashGuards();
+  /* Výběr souborů nikdy nezačne v iCloudu a na Macu se nepřivěsí k oknu (dialogy.ts) */
+  try { pojistDialogy(); } catch { /* výběr pak poběží postaru */ }
   servePreview();
   serveKabina();
   serveMedia();
