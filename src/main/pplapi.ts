@@ -201,6 +201,7 @@ function zalozene(): Record<string, PplApiZasilka> {
   try { return JSON.parse(getSetting(ZASILKY, '{}') || '{}'); } catch { return {}; }
 }
 function zapamatuj(z: PplApiZasilka) {
+  if (z.shipmentNumber) void import('./sledovani').then(m => m.zaznamenej(z.code, 'ppl', z.shipmentNumber, 'api')).catch(() => {});
   const vse = zalozene();
   vse[z.code] = z;
   /* Stačí posledních pár set */
@@ -359,6 +360,38 @@ export async function odeslat(
     printed = out.vytisknuto; file = out.soubor; note = [out.poznamka, note].filter(Boolean).join(' ');
   }
   return { created, failed, printed, file, note };
+}
+
+/**
+ * Stav zásilek (`GET /shipment?ShipmentNumbers=…`, po 50). Bere se
+ * `shipmentState` a poslední událost z `trackAndTrace` (`lastEventName`,
+ * `lastEventDate`); doručení pozná i ze stavu, kde je „Delivered".
+ */
+export async function sledovani(cisla: string[]): Promise<{ cislo: string; stav: string; text: string; kdy: string; faze: 'delivered' | 'ready' | 'problem' | null }[]> {
+  const out: { cislo: string; stav: string; text: string; kdy: string; faze: 'delivered' | 'ready' | 'problem' | null }[] = [];
+  for (let i = 0; i < cisla.length; i += 50) {
+    const davka = cisla.slice(i, i + 50);
+    const q = [...davka.map(c => `ShipmentNumbers=${encodeURIComponent(c)}`), `Limit=${davka.length}`, 'Offset=0'].join('&');
+    const res = await volej(`/shipment?${q}`);
+    const text = await res.text();
+    if (res.status === 404) { davka.forEach(c => out.push({ cislo: c, stav: '', text: '', kdy: '', faze: null })); continue; }
+    if (!res.ok) throw new Error(`PPL API: stav zásilek (${res.status}) ${chyba(text)}`);
+    let pole: any[] = [];
+    try { const j = JSON.parse(text); pole = Array.isArray(j) ? j : Array.isArray(j?.items) ? j.items : []; } catch { pole = []; }
+    for (const c of davka) {
+      const z = pole.find(x => String(x?.shipmentNumber ?? '') === c);
+      const tt = z?.trackAndTrace ?? {};
+      const udalosti: any[] = Array.isArray(tt.events) ? tt.events : [];
+      const posledni = udalosti.length ? udalosti[udalosti.length - 1] : null;
+      const stav = String(z?.shipmentState ?? '');
+      const text2 = String(tt.lastEventName ?? posledni?.name ?? '').trim();
+      const faze = /deliver(ed)?$|^delivered/i.test(stav) ? 'delivered'
+        : /pickup|parcelshop|accesspoint/i.test(stav) && /ready|stored|deliveredto/i.test(stav) ? 'ready'
+          : /return|cancel|notdeliver|undeliver/i.test(stav) ? 'problem' : null;
+      out.push({ cislo: c, stav: stav === 'None' ? '' : stav, text: text2, kdy: String(tt.lastEventDate ?? posledni?.eventDate ?? ''), faze });
+    }
+  }
+  return out;
 }
 
 /** Ověření přístupu: token a seznam produktů (z něj se vybírají kódy) */

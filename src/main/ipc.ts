@@ -588,6 +588,37 @@ export function registerIpc() {
     pplapi.odeslat(codes ?? [], notes ?? [], undefined, { start: Number(start) || undefined }));
   // Štítky PPL vystavuje jejich administrace — aplikace otevře ten správný seznam
   handle('ppl:labels', () => openPplLabels());
+  /* Balíkovna přes API České pošty (B2B ZSKSService) */
+  handle('balikovna:apiNastaveni', async () => (await import('./cpostapi')).nastaveni());
+  handle('balikovna:apiUloz', async (patch: any) => (await import('./cpostapi')).ulozNastaveni(patch ?? {}));
+  handle('balikovna:apiVyzkouset', async () => (await import('./cpostapi')).vyzkouset());
+  handle('balikovna:apiOdeslat', async (codes: string[], notes?: any[], start?: number) =>
+    (await import('./cpostapi')).odeslat(codes ?? [], notes ?? [], undefined, { start: Number(start) || undefined }));
+
+  /* Sledovací čísla, stav zásilek, import do Upgates */
+  handle('sledovani:seznam', async (dni?: number) => { const m = await import('./sledovani'); m.nactiCisla(); return m.seznam({ dni: Number(dni) || 45 }); });
+  handle('sledovani:prehled', async () => (await import('./sledovani')).prehled());
+  handle('sledovani:nastaveni', async () => (await import('./sledovani')).nastaveni());
+  handle('sledovani:ulozNastaveni', async (patch: any) => (await import('./sledovani')).ulozNastaveni(patch ?? {}));
+  handle('sledovani:zkontroluj', async (vyber?: { code: string; cislo: string }[]) =>
+    (await import('./sledovani')).zkontroluj(Array.isArray(vyber) && vyber.length ? vyber : undefined));
+  handle('sledovani:nastavCislo', async (code: string, cislo: string, dopravce?: string, puvodni?: string) =>
+    (await import('./sledovani')).nastavRucne(String(code ?? ''), String(cislo ?? ''), String(dopravce ?? ''), String(puvodni ?? '')));
+  handle('sledovani:odeber', async (code: string, cislo: string) => { (await import('./sledovani')).odeber(String(code), String(cislo)); return true; });
+  handle('sledovani:doUpgates', async (kody?: string[]) => (await import('./sledovani')).doUpgates(Array.isArray(kody) && kody.length ? kody : undefined));
+  handle('sledovani:csv', async (kody?: string[]) => {
+    const m = await import('./sledovani');
+    const radky = m.kExportu(Array.isArray(kody) && kody.length ? kody : undefined);
+    if (!radky.length) return null;
+    const n = m.nastaveni();
+    const res = await dialog.showSaveDialog(callerWindow()!, {
+      defaultPath: `upgates-sledovaci-cisla-${new Date().toISOString().slice(0, 10)}.csv`,
+      filters: [{ name: 'CSV pro import objednávek v Upgates', extensions: ['csv'] }]
+    });
+    if (res.canceled || !res.filePath) return null;
+    fs.writeFileSync(res.filePath, m.upgatesCsv(radky, n.menitStav ? n.stav : ''));
+    return { soubor: res.filePath, pocet: radky.length };
+  });
 
   /*
    * Poznámky zákazníka u vybraných objednávek. Modul se podle nich ptá,

@@ -6,7 +6,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, StitkyVysledek, ZasobnikPolozka, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, IgProduktFotka, IgSkupina, IgObrazekVysledek,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, StitkyVysledek, ZasobnikPolozka, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, CpostApiNastaveni, CpostApiVysledek, SledovanaZasilka, SledovaniNastaveni, SledovaniPrehled, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -962,7 +962,26 @@ export const api = {
     /** Otevře Podání Online; nahrání a odeslání zůstává na člověku */
     open: () => call<boolean>('balikovna:open'),
     /** Otevře import a vloží do něj soubor, jakmile se políčko objeví */
-    openImport: (file: string) => call<{ filled: boolean; note: string }>('balikovna:import', file)
+    openImport: (file: string) => call<{ filled: boolean; note: string }>('balikovna:import', file),
+    /** API České pošty (B2B): zásilky a štítky na pozadí */
+    apiNastaveni: () => call<CpostApiNastaveni>('balikovna:apiNastaveni'),
+    apiUloz: (patch: Partial<CpostApiNastaveni> & { token?: string; tajne?: string }) => call<CpostApiNastaveni>('balikovna:apiUloz', patch),
+    apiVyzkouset: () => call<string>('balikovna:apiVyzkouset'),
+    apiOdeslat: (codes: string[], notes: ApprovedNote[] = [], start?: number) => call<CpostApiVysledek>('balikovna:apiOdeslat', codes, notes, start)
+  },
+
+  /** Sledovací čísla zásilek, jejich stav a import do Upgates */
+  sledovani: {
+    seznam: (dni = 45) => call<SledovanaZasilka[]>('sledovani:seznam', dni),
+    prehled: () => call<SledovaniPrehled>('sledovani:prehled'),
+    nastaveni: () => call<SledovaniNastaveni>('sledovani:nastaveni'),
+    ulozNastaveni: (patch: Partial<SledovaniNastaveni>) => call<SledovaniNastaveni>('sledovani:ulozNastaveni', patch),
+    zkontroluj: (vyber?: { code: string; cislo: string }[]) =>
+      call<{ zkontrolovano: number; doruceno: number; chyby: number }>('sledovani:zkontroluj', vyber),
+    nastavCislo: (code: string, cislo: string, dopravce = '', puvodni = '') => call<SledovanaZasilka[]>('sledovani:nastavCislo', code, cislo, dopravce, puvodni),
+    odeber: (code: string, cislo: string) => call<boolean>('sledovani:odeber', code, cislo),
+    doUpgates: (kody?: string[]) => call<{ zpusob: 'api' | 'csv'; pocet: number; hotovo: boolean; poznamka: string }>('sledovani:doUpgates', kody),
+    csv: (kody?: string[]) => call<{ soubor: string; pocet: number } | null>('sledovani:csv', kody)
   },
 
   /**

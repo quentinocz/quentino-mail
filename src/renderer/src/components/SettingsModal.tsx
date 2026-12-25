@@ -5,6 +5,7 @@ import type { AccountPublic, AccountConfig, Settings, CategoryRule, Category, Kn
 import { CATEGORY_LABELS } from '@shared/types';
 import { api } from '../api';
 import type { PplApiNastaveni } from '../api';
+import type { CpostApiNastaveni } from '@shared/types';
 import { useToast } from '../toast';
 import Icon from './Icon';
 import SupabaseZaloha from './SupabaseZaloha';
@@ -1416,6 +1417,11 @@ function ShippingField() {
   const [pplApi, setPplApi] = useState<PplApiNastaveni | null>(null);
   const [pplTajne, setPplTajne] = useState('');
   const [pplProdukty, setPplProdukty] = useState<{ code: string; name: string }[]>([]);
+  /* Balíkovna přes API České pošty — token a klíč jen rozepsané */
+  const [cpApi, setCpApi] = useState<CpostApiNastaveni | null>(null);
+  const [cpToken, setCpToken] = useState('');
+  const [cpTajne, setCpTajne] = useState('');
+  const [cpPouzit, setCpPouzit] = useState(true);
   const [zas, setZas] = useState<PacketaSetup | null>(null);
   const [bal, setBal] = useState<BalikovnaSetup | null>(null);
   const [balFields, setBalFields] = useState<{ key: string; label: string; hint: string }[]>([]);
@@ -1429,6 +1435,7 @@ function ShippingField() {
   useEffect(() => {
     api.ppl.setup().then(setPpl).catch(() => {});
     api.ppl.apiNastaveni().then(n => setPplApi(zapnutoProOkno(n))).catch(() => {});
+    api.balikovna.apiNastaveni().then(n => { setCpApi(n); setCpPouzit(n.zapnuto || !(n.maToken && n.maTajne)); }).catch(() => {});
     api.packeta.setup().then(setZas).catch(() => {});
     api.invoices.setup().then(setInv).catch(() => {});
     api.balikovna.setup().then(setBal).catch(() => {});
@@ -1706,6 +1713,81 @@ function ShippingField() {
                 setPplProdukty(out.produkty);
                 toast(out.poznamka, out.chybi.length ? 'error' : undefined);
               })}>Vyzkoušet a načíst produkty</button>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- Balíkovna API (Česká pošta B2B) ---------- */}
+      {cpApi && (
+        <div className="field" style={{ marginTop: 12 }}>
+          <label>Balíkovna — API České pošty (zásilky a štítky na pozadí)</label>
+          <div className="desc">
+            S API se zásilky do Balíkovny (NB) i na adresu (DR) založí a štítky vytisknou bez Podání Online.
+            Api-Token a secretKey si vygeneruješ v Pošta Online (B2B profil). Bez nich jede Balíkovna dál přes
+            naučený postup. Nejdřív zkus testovací server — ostré podání je nevratné a účtuje se.
+          </div>
+          <div className="field-grid">
+            <div className="field"><label>Api-Token</label>
+              <input type="password" value={cpToken} autoComplete="new-password"
+                placeholder={cpApi.maToken ? 'uloženo — nový jen přepíše' : ''} onChange={e => setCpToken(e.target.value)} /></div>
+            <div className="field"><label>secretKey</label>
+              <input type="password" value={cpTajne} autoComplete="new-password"
+                placeholder={cpApi.maTajne ? 'uloženo — nový jen přepíše' : ''} onChange={e => setCpTajne(e.target.value)} /></div>
+            <div className="field"><label>Technologické číslo (customerId)</label>
+              <input value={cpApi.customerId} placeholder="např. M04048"
+                onChange={e => setCpApi(v => v ? { ...v, customerId: e.target.value } : v)} /></div>
+            <div className="field"><label>PSČ podací pošty</label>
+              <input value={cpApi.postCode} onChange={e => setCpApi(v => v ? { ...v, postCode: e.target.value } : v)} /></div>
+            <div className="field"><label>ID CČK (nepovinné)</label>
+              <input value={cpApi.idContract} onChange={e => setCpApi(v => v ? { ...v, idContract: e.target.value } : v)} /></div>
+            <div className="field"><label>Formulář štítku (idForm)</label>
+              <input value={cpApi.idForm ?? ''} placeholder="výchozí České pošty"
+                onChange={e => setCpApi(v => v ? { ...v, idForm: e.target.value.trim() === '' ? null : Number(e.target.value) || null } : v)} /></div>
+          </div>
+          <div className="field-grid">
+            {([['nazev', 'Odesílatel'], ['ulice', 'Ulice a číslo'], ['obec', 'Obec'], ['psc', 'PSČ'], ['telefon', 'Telefon'], ['email', 'E-mail']] as const).map(([k, nazev]) => (
+              <div key={k} className="field"><label>{nazev}</label>
+                <input value={cpApi.odesilatel[k]} onChange={e => setCpApi(v => v ? { ...v, odesilatel: { ...v.odesilatel, [k]: e.target.value } } : v)} /></div>
+            ))}
+          </div>
+          <div className="field-grid">
+            <div className="field"><label>Účet pro dobírky — předčíslí</label>
+              <input value={cpApi.ucet.predcisli} onChange={e => setCpApi(v => v ? { ...v, ucet: { ...v.ucet, predcisli: e.target.value } } : v)} /></div>
+            <div className="field"><label>Číslo účtu</label>
+              <input value={cpApi.ucet.cislo} onChange={e => setCpApi(v => v ? { ...v, ucet: { ...v.ucet, cislo: e.target.value } } : v)} /></div>
+            <div className="field"><label>Kód banky</label>
+              <input value={cpApi.ucet.banka} onChange={e => setCpApi(v => v ? { ...v, ucet: { ...v.ucet, banka: e.target.value } } : v)} /></div>
+            <div className="field"><label>Prefix Balíkovna / na adresu</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input value={cpApi.prefixVydejna} style={{ width: 70 }} onChange={e => setCpApi(v => v ? { ...v, prefixVydejna: e.target.value.toUpperCase() } : v)} />
+                <input value={cpApi.prefixAdresa} style={{ width: 70 }} onChange={e => setCpApi(v => v ? { ...v, prefixAdresa: e.target.value.toUpperCase() } : v)} />
+              </div></div>
+            <div className="field"><label>Doplňkové služby</label>
+              <input value={cpApi.sluzby} placeholder="např. 7+45+S" onChange={e => setCpApi(v => v ? { ...v, sluzby: e.target.value } : v)} /></div>
+            <div className="field"><label>Služba dobírky</label>
+              <input value={cpApi.sluzbaDobirka} onChange={e => setCpApi(v => v ? { ...v, sluzbaDobirka: e.target.value } : v)} /></div>
+          </div>
+          <label className="check-row">
+            <input type="checkbox" checked={cpPouzit} onChange={e => setCpPouzit(e.target.checked)} />
+            používat API (vypnuté = Balíkovna přes Podání Online)
+          </label>
+          <label className="check-row">
+            <input type="checkbox" checked={cpApi.test} onChange={e => setCpApi(v => v ? { ...v, test: e.target.checked } : v)} />
+            testovací server České pošty (zásilky nejsou skutečné)
+          </label>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn primary" disabled={busy === 'cpApi'}
+              onClick={() => run('cpApi', async () => {
+                const n = await api.balikovna.apiUloz({ ...cpApi, zapnuto: cpPouzit, ...(cpToken ? { token: cpToken } : {}), ...(cpTajne ? { tajne: cpTajne } : {}) });
+                setCpApi(n); setCpToken(''); setCpTajne('');
+                toast('Uloženo.');
+              })}>Uložit</button>
+            <button className="btn ghost" disabled={busy === 'cpApiTest' || !((cpApi.maToken || cpToken) && (cpApi.maTajne || cpTajne))}
+              onClick={() => run('cpApiTest', async () => {
+                setCpApi(await api.balikovna.apiUloz({ ...cpApi, zapnuto: cpPouzit, ...(cpToken ? { token: cpToken } : {}), ...(cpTajne ? { tajne: cpTajne } : {}) }));
+                setCpToken(''); setCpTajne('');
+                toast(await api.balikovna.apiVyzkouset());
+              })}>Vyzkoušet přihlášení</button>
           </div>
         </div>
       )}

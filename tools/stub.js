@@ -853,6 +853,29 @@
     },
     'stitky:tiskni': { hotove: ['022604'], podat: [], chybi: [], vytisknuto: 1, zprava: 'Tisknu 1 štítek na A4 (arch 4 na A4, od políčka 3).',
       vysledky: [{ vytisknuto: 1, soubor: '/s/x.pdf', rezim: 'a4', poznamka: '', pozice: { arch: '4xA6', od: 3, dalsi: 4, listu: 1 } }] },
+    /* Balíkovna přes API České pošty (25. 12.) — zatím bez klíčů */
+    'balikovna:apiNastaveni': { zapnuto: false, maToken: false, maTajne: false, test: true, idContract: '', customerId: '', postCode: '',
+      odesilatel: { nazev: 'Quentino s.r.o.', ulice: '', obec: '', psc: '', telefon: '', email: '' }, ucet: { predcisli: '', cislo: '', banka: '' },
+      prefixVydejna: 'NB', prefixAdresa: 'DR', sluzby: '', sluzbaDobirka: '41', idForm: null },
+    /* Sledování zásilek (25. 12.) */
+    'sledovani:prehled': { celkem: 4, naCeste: 1, kVyzvednuti: 1, doruceno: 1, problem: 1, doUpgates: 2 },
+    'sledovani:seznam': [
+      { code: '022605', cislo: 'Z1234567890', dopravce: 'zasilkovna', zdroj: 'api', faze: 'ready', stav: 'Zásilka je připravena k vyzvednutí — Z-BOX Praha 4, Budějovická 1667/64', stavKdy: '24. 12. 2026 10:12',
+        kontrolaKdy: '2026-12-25T08:00:00Z', dorucenoKdy: '', chyba: '', upgatesZpusob: '', upgatesKdy: '', upgatesChyba: '', vytvoreno: '2026-12-23T08:00:00Z',
+        jmeno: 'Jana Nováková', objednano: '2026-12-22', eshopCislo: '', url: 'https://tracking.packeta.com/cs/tracking/search?id=Z1234567890' },
+      { code: '022604', cislo: '40990012345', dopravce: 'ppl', zdroj: 'štítek', faze: 'transit', stav: 'Zásilka je v přepravě', stavKdy: '25. 12. 2026 06:40',
+        kontrolaKdy: '2026-12-25T08:00:00Z', dorucenoKdy: '', chyba: '', upgatesZpusob: 'csv', upgatesKdy: '2026-12-24T12:00:00Z', upgatesChyba: '', vytvoreno: '2026-12-23T07:00:00Z',
+        jmeno: 'Petr Svoboda', objednano: '2026-12-22', eshopCislo: '', url: 'https://www.ppl.cz/vyhledat-zasilku?shipmentId=40990012345' },
+      { code: '022600', cislo: 'NB4201253759E', dopravce: 'balikovna', zdroj: 'api', faze: 'delivered', stav: 'Dodání zásilky — Doručeno', stavKdy: '24. 12. 2026 11:30',
+        kontrolaKdy: '2026-12-25T08:00:00Z', dorucenoKdy: '2026-12-24T11:30:00Z', chyba: '', upgatesZpusob: 'api', upgatesKdy: '2026-12-23T12:00:00Z', upgatesChyba: '', vytvoreno: '2026-12-22T08:00:00Z',
+        jmeno: 'Eva Dvořáková', objednano: '2026-12-21', eshopCislo: '', url: 'https://www.postaonline.cz/trackandtrace/-/zasilka/cislo?parcelNumbers=NB4201253759E' },
+      { code: '022598', cislo: 'Z7654321098', dopravce: 'zasilkovna', zdroj: 'e-shop', faze: 'problem', stav: 'Zásilka se vrací odesílateli — nevyzvednuto', stavKdy: '25. 12. 2026 07:05',
+        kontrolaKdy: '2026-12-25T08:00:00Z', dorucenoKdy: '', chyba: '', upgatesZpusob: '', upgatesKdy: '', upgatesChyba: 'Objednávka neexistuje', vytvoreno: '2026-12-15T08:00:00Z',
+        jmeno: 'Karel Novotný s velmi dlouhým jménem firmy', objednano: '2026-12-14', eshopCislo: '', url: '' }
+    ],
+    'sledovani:nastaveni': { kontrolovat: true, hodin: 3, upgates: 'csv', auto: false, menitStav: false, stav: '', stavId: '', emaily: true, potvrzovat: true, overeno: false, importUrl: '' },
+    'sledovani:zkontroluj': { zkontrolovano: 3, doruceno: 1, chyby: 0 },
+    'sledovani:doUpgates': { zpusob: 'csv', pocet: 2, hotovo: false, poznamka: 'Soubor je vložený (CSV · aktualizovat · jednorázově). Zkontroluj ho a dej „Vytvořit import".' },
     /* Zásobník: jeden štítek Zásilkovny čeká */
     'stitky:zasobnik': [
       { code: '022605', dopravce: 'zasilkovna', soubor: '/s/022605.pdf', cislo: 'Z 123 4567 890', zdroj: 'api', kdy: '2026-12-23T08:00:00Z', vytisknuto: '', pridano: '2026-12-23T08:01:00Z', jmeno: 'Jana Nováková' }

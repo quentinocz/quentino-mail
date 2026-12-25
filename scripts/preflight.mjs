@@ -606,7 +606,7 @@ function checkChannels() {
  * oblasti a dvě data. Na telefonu by se v tom nedalo pracovat a nastavení
  * se stejně vystavuje na web, odkud si ho vezme kdokoli.
  */
-const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:', 'fotky:', 'tisk:', 'stitky:', 'dopravci:', 'postup:',
+const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:', 'fotky:', 'tisk:', 'stitky:', 'dopravci:', 'postup:', 'sledovani:',
   /*
    * Bannery jsou totéž o patro výš: mřížka, tři jazyky, živý náhled ve
    * třech šířkách a nahrávání fotek. Na telefonu se to neobslouží a plán
@@ -727,6 +727,7 @@ const DESKTOP_ONLY = [
   'packeta:create', 'packeta:labels', 'packeta:formats', 'packeta:sendPrint',
   'balikovna:setup', 'balikovna:saveSetup', 'balikovna:fields', 'balikovna:rows',
   'balikovna:export', 'balikovna:open', 'balikovna:import',
+  'balikovna:apiNastaveni', 'balikovna:apiUloz', 'balikovna:apiVyzkouset', 'balikovna:apiOdeslat',
   'logins:list', 'logins:save',
   // Poznámky se schvalují u počítače, odkud se vyváží dopravcům
   'ship:notes'

@@ -126,6 +126,9 @@ const ALLOWED_INVOKE = [
   'postup:stav', 'postup:naucit', 'postup:podat', 'postup:zapomen', 'postup:zapnout',
   'balikovna:setup', 'balikovna:saveSetup', 'balikovna:fields', 'balikovna:rows',
   'balikovna:export', 'balikovna:open', 'balikovna:import',
+  'balikovna:apiNastaveni', 'balikovna:apiUloz', 'balikovna:apiVyzkouset', 'balikovna:apiOdeslat',
+  'sledovani:seznam', 'sledovani:prehled', 'sledovani:nastaveni', 'sledovani:ulozNastaveni', 'sledovani:zkontroluj',
+  'sledovani:nastavCislo', 'sledovani:odeber', 'sledovani:doUpgates', 'sledovani:csv',
   // Trezor sdíleného nastavení (heslo, stav)
   'vault:status', 'vault:set', 'vault:forget', 'vault:reveal',
   // Reklamy: přehled, kampaně, produkty, nastavení a připojení Google Ads
@@ -187,7 +190,7 @@ const ALLOWED_INVOKE = [
 const ALLOWED_EVENTS = [
   'fotky:zmena', 'fotky:zaloha', 'fotky:pripraveno',
   'sync:state', 'messages:changed', 'folders:changed', 'outbox:changed', 'products:changed',
-  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'stitky:zmena', 'webtexts:changed', 'supabase:vypadek', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
+  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'stitky:zmena', 'webtexts:changed', 'supabase:vypadek', 'sledovani:zmena', 'sledovani:upgates', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
   'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok', 'modely:nove', 'zk:sync-krok', 'zk:synchronizovano',
   'articles:progress', 'articles:changed', 'articles:check',
   'media:progress', 'media:incoming', 'media:watched',

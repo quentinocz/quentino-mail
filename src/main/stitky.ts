@@ -81,6 +81,7 @@ export function ulozStitek(code: string, dopravce: DopravceId, pdf: Buffer, info
        cislo = CASE WHEN excluded.cislo <> '' THEN excluded.cislo ELSE stitky_obj.cislo END,
        zdroj = excluded.zdroj, kdy = excluded.kdy, vytisknuto = ''`
   ).run(code, dopravce, soubor, info.cislo ?? '', info.zdroj ?? '', kdy);
+  if (info.cislo) void import('./sledovani').then(m => m.zaznamenej(code, dopravce, info.cislo!, info.zdroj === 'api' ? 'api' : 'štítek')).catch(() => {});
   return { code, dopravce, soubor, cislo: info.cislo ?? '', zdroj: info.zdroj ?? '', kdy, vytisknuto: '' };
 }
 
@@ -238,9 +239,12 @@ export async function rozdelAUloz(pdf: Buffer, kody: string[], dopravce: Dopravc
     komu = prirad(kusy, await objednavkyProStitek(kody));
   }
   const prirazeno: string[] = [];
+  const { cisloZeStitku } = await import('./sledovani');
   for (const code of new Set(komu.filter((c): c is string => !!c))) {
     const moje = kusy.filter((_, i) => komu[i] === code);
-    ulozStitek(code, dopravce, await vyrizni(pdf, moje), { zdroj });
+    /* Sledovací číslo z textu štítku — pro okno Sledování a import do Upgates */
+    const cislo = cisloZeStitku(moje.map(k => k.text).join('\n'), dopravce);
+    ulozStitek(code, dopravce, await vyrizni(pdf, moje), { zdroj, cislo });
     prirazeno.push(code);
   }
   return { prirazeno, bezPary: komu.filter(c => !c).length, stitku: kusy.length };
@@ -274,6 +278,10 @@ export async function jePodana(code: string, dopravce: DopravceId): Promise<bool
   if (dopravce === 'ppl') {
     const pplapi = await import('./pplapi');
     if (pplapi.zasilkyPro([code]).length) return true;
+  }
+  if (dopravce === 'balikovna') {
+    const cpostapi = await import('./cpostapi');
+    if (cpostapi.zasilkyPro([code]).length) return true;
   }
   try {
     return !!getDb().prepare("SELECT tracking FROM shop_orders WHERE code = ? AND tracking <> ''").get(code);
@@ -396,9 +404,29 @@ export async function ziskejStitky(kody: string[], volby: { podat?: boolean; pod
     } else pplPortal.push(...skupiny.ppl);
   }
 
+  /* Balíkovna přes API České pošty — jako PPL */
+  const balPortal: string[] = [];
+  if (skupiny.balikovna.length) {
+    const cpostapi = await import('./cpostapi');
+    if (cpostapi.pripraveno()) {
+      const zname = new Set(cpostapi.zasilkyPro(skupiny.balikovna).map(z => z.code));
+      const nezname = skupiny.balikovna.filter(c => !zname.has(c));
+      if (!volby.podat && !volby.podano) nezname.forEach(c => podat.push({ code: c, dopravce: 'balikovna' }));
+      if (volby.podano) balPortal.push(...nezname);
+      const ty = volby.podat ? skupiny.balikovna : skupiny.balikovna.filter(c => zname.has(c));
+      if (ty.length) {
+        const r = await cpostapi.odeslat(ty, [], async () => ({ vytisknuto: 0, soubor: '', poznamka: '' }), {
+          ulozit: (code, pdf, cislo) => { ulozStitek(code, 'balikovna', pdf, { cislo, zdroj: 'api' }); }
+        });
+        r.failed.filter(f => ty.includes(f.code)).forEach(f => chybi.push({ code: f.code, proc: f.reason }));
+        hotovo(ty.filter(c => !r.failed.some(f => f.code === c)));
+      }
+    } else balPortal.push(...skupiny.balikovna);
+  }
+
   /* Administrace bez API (PPL, Balíkovna): podané → štítky naučeným postupem */
   const postup = await import('./postup');
-  for (const [portal, dopravce, cs] of [['ppl', 'ppl', pplPortal], ['cposta', 'balikovna', skupiny.balikovna]] as const) {
+  for (const [portal, dopravce, cs] of [['ppl', 'ppl', pplPortal], ['cposta', 'balikovna', balPortal]] as const) {
     if (!cs.length) continue;
     const podane: string[] = [];
     for (const c of cs) {

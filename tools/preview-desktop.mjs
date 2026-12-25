@@ -674,6 +674,18 @@ await page.waitForTimeout(250);
   if (je !== 1) problems.push('nastavení PPL API chybí');
 }
 await overflow('nastavení — PPL API'); await snap('22c3-nastaveni-ppl-api');
+/* Balíkovna přes API České pošty (25. 12.) — vedle PPL API */
+await page.evaluate(() => {
+  const head = [...document.querySelectorAll('.field > label')].find(el => el.textContent.includes('Balíkovna — API'));
+  head?.scrollIntoView({ block: 'start' });
+});
+await page.waitForTimeout(250);
+{
+  const je = await page.locator('.field > label', { hasText: 'Balíkovna — API' }).count();
+  console.log(`${'nastavení — Balíkovna API'.padEnd(28)} ${je === 1 ? '✓' : '✗'}`);
+  if (je !== 1) problems.push('nastavení Balíkovna API chybí');
+}
+await overflow('nastavení — Balíkovna API'); await snap('22c4-nastaveni-balikovna-api');
 /*
  * Aktualizace aplikace. Je to jediná obrazovka, kterou člověk uvidí právě
  * jednou za vydání — o to důležitější je, aby z ní bylo na první pohled

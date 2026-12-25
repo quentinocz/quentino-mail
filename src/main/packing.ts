@@ -667,6 +667,20 @@ export async function labelAfterPacking(messageId: number): Promise<void> {
     }
     return;
   }
+  /* Balíkovna přes API České pošty */
+  const cpostapi = await import('./cpostapi');
+  if (cpostapi.pripraveno() && dopravce === 'balikovna') {
+    try {
+      const r = await cpostapi.odeslat([code]);
+      const zprava = r.created.length
+        ? (r.printed ? `Štítek Balíkovny ${code} se tiskne.` : `Zásilka Balíkovny ${code} založená — ${r.note || 'štítek uložen'}.`)
+        : `Zásilku Balíkovny ${code} se nepodařilo založit: ${r.failed[0]?.reason ?? r.note ?? 'neznámý důvod'}`;
+      emit('packing:stitek', { code, ok: !!r.printed, zprava });
+    } catch (e: any) {
+      emit('packing:stitek', { code, ok: false, zprava: `Balíkovna ${code}: ${e?.message ?? e}` });
+    }
+    return;
+  }
   const packeta = await import('./packeta');
   const setup = packeta.packetaSetup();
   if (!setup.hasPassword) return;

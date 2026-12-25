@@ -198,6 +198,33 @@ function remember(code: string, packetId: string, barcode: string, carrierId = '
     `INSERT INTO packeta_packets (code, packet_id, barcode, created_at, carrier_id) VALUES (?,?,?,?,?)
      ON CONFLICT(code) DO UPDATE SET packet_id = excluded.packet_id, barcode = excluded.barcode, carrier_id = excluded.carrier_id`
   ).run(code, packetId, barcode, new Date().toISOString(), carrierId);
+  /* Sledovací číslo k objednávce (okno Sledování, import do Upgates) */
+  void import('./sledovani').then(m => m.zaznamenej(code, 'zasilkovna', barcode || `Z${packetId}`, 'api')).catch(() => {});
+}
+
+/**
+ * Stav zásilky (`packetStatus`): kód stavu, jeho anglický název (`codeText`)
+ * a česká hláška (`statusText`). `null`, když Zásilkovna zásilku nezná.
+ */
+export async function stavZasilky(packetId: string): Promise<{ kod: number; kodText: string; text: string; kdy: string; dopravce: string } | null> {
+  const id = String(packetId ?? '').replace(/\D/g, '');
+  if (!id) return null;
+  let answer = '';
+  try {
+    answer = await call('packetStatus', `<apiPassword>${esc(password())}</apiPassword><packetId>${esc(id)}</packetId>`);
+  } catch (e: any) {
+    if (/packetid|not found|neexist/i.test(String(e?.message ?? ''))) return null;
+    throw e;
+  }
+  const result = pick(answer, 'result') || answer;
+  const kod = Number(pick(result, 'statusCode'));
+  return {
+    kod: Number.isFinite(kod) ? kod : 0,
+    kodText: pick(result, 'codeText'),
+    text: pick(result, 'statusText'),
+    kdy: pick(result, 'dateTime'),
+    dopravce: pick(result, 'carrierName')
+  };
 }
 
 /** Ulice a číslo domu („Dlouhá 12/3a" → „Dlouhá", „12/3a") */

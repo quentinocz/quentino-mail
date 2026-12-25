@@ -328,6 +328,12 @@ export const PACKING: HelpTopic = {
       + 'a štítky po podání a po zabalení počkají tam; tlačítko u objednávky tiskne vždy hned.',
     'Okno [Dopravci] říká, který druh dopravy veze kdo — zahraniční doprava přes Zásilkovnu (i s jejím dopravcem na adresu), '
       + 'Balíkovo přes PPL. Co aplikace nepozná, ukáže na tlačítku číslem.',
+    'Okno [Sledování] ukazuje sledovací čísla zásilek a kde zásilka je (na cestě, k vyzvednutí, doručeno, problém). '
+      + 'Čísla přibývají sama — z API dopravců, ze stažených štítků i z e-shopu; stav se kontroluje sám přes API, jinak ze stránky dopravce.',
+    'V [Sledování] tlačítko [Do Upgates] zapíše čísla k objednávkám: importem CSV v administraci (poprvé potvrdíš ty, '
+      + 'pak to aplikace umí sama) nebo přes Upgates API. V záložce Nastavení zvolíš, jestli se mění i stav objednávky.',
+    'Balíkovna jde přes API České pošty, když v Nastavení → Doprava a doklady vyplníš Api-Token a secretKey — '
+      + 'jinak dál přes Podání Online a naučený postup.',
     'Ikona se šipkou vedle faktur zahodí stažené faktury, když se po opravě adresy změnily.'
   ]
 };

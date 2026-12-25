@@ -259,6 +259,40 @@ say('okno Zásobník nepřetéká', pretekaZs === 0, String(pretekaZs));
 await page.locator('.zs-modal .icon-btn[aria-label="Zavřít"]').click();
 await page.waitForTimeout(300);
 
+/* Sledování zásilek (25. 12.): čísla, kde zásilka je, čísla do Upgates */
+const schip = page.locator('.filter-chip', { hasText: 'Sledování' });
+say('chip Sledování s problémem a čísly pro Upgates', await schip.count() === 1 && /1/.test(await schip.innerText()) && /2/.test(await schip.innerText()), await schip.innerText().catch(() => ''));
+await schip.click();
+await page.waitForTimeout(500);
+say('okno Sledování se 4 zásilkami', await page.locator('.sl-radek:not(.sl-hlava)').count() === 4);
+say('fáze barevně (k vyzvednutí, na cestě, doručeno, problém)',
+  await page.locator('.sl-faze.ready').count() === 1 && await page.locator('.sl-faze.delivered').count() === 1 && await page.locator('.sl-faze.problem').count() === 1);
+await snap('87-sledovani');
+await page.locator('.sl-filtry .filter-chip', { hasText: 'Chybí v Upgates' }).click();
+await page.waitForTimeout(200);
+say('filtr „Chybí v Upgates"', await page.locator('.sl-radek:not(.sl-hlava)').count() === 2);
+await page.evaluate(() => { window.__calls = []; });
+await page.locator('.sl-akce .btn.primary', { hasText: 'Do Upgates' }).click();
+await page.waitForTimeout(400);
+const doU = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'sledovani:doUpgates').length);
+say('Do Upgates zavolá import', doU === 1);
+await page.locator('.sl-radek:not(.sl-hlava)').first().locator('.sl-edit').click();
+await page.waitForTimeout(200);
+await page.locator('.sl-uprava input').fill('Z1234567899');
+await page.evaluate(() => { window.__calls = []; });
+await page.locator('.sl-uprava input').press('Enter');
+await page.waitForTimeout(300);
+const oprava = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'sledovani:nastavCislo').map(c => c.slice(1)));
+say('oprava čísla pošle nové i původní', JSON.stringify(oprava[0]) === JSON.stringify(['022605', 'Z1234567899', '', 'Z1234567890']), JSON.stringify(oprava));
+await page.locator('.sl-tabs .tab', { hasText: 'Nastavení' }).click();
+await page.waitForTimeout(300);
+say('nastavení: CSV / API a co se v objednávce mění', await page.locator('.sl-nastaveni .ig-seg').count() === 2);
+await snap('88-sledovani-nastaveni');
+const pretekaSl = await page.evaluate(() => [...document.querySelectorAll('.sl-modal, .sl-modal *')].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible').length);
+say('okno Sledování nepřetéká', pretekaSl === 0, String(pretekaSl));
+await page.locator('.sl-modal .icon-btn[aria-label="Zavřít"]').click();
+await page.waitForTimeout(300);
+
 await chip.click();
 await page.waitForTimeout(400);
 say('okno tiskárny se čtyřmi způsoby', await page.locator('.tk-rezim').count() === 4);

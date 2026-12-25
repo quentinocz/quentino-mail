@@ -12779,3 +12779,55 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .ar-know-edit { width: 100%; min-height: 58vh; font-size: 12.5px; line-height: 1.5; }
 
 .link-btn { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
+
+/* ---------- Sledování zásilek (Balení → Sledování) ---------- */
+.pk-sled-problem { border-color: #d9534f; }
+.pk-sled-n { margin-left: 5px; background: var(--accent); color: #fff; border-radius: 8px; padding: 0 5px; font-size: 10.5px; font-weight: 700; }
+.pk-sled-n.problem { background: #d9534f; }
+.sl-modal { width: min(980px, calc(100vw - 32px)); }
+.sl-tabs { margin-left: 16px; border-bottom: none; }
+.sl-body { display: flex; flex-direction: column; gap: 12px; }
+.sl-body .desc { margin: 0; }
+.sl-filtry { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sl-n { margin-left: 5px; font-size: 10.5px; font-weight: 700; color: var(--text-3); }
+.filter-chip.on .sl-n { color: inherit; }
+.sl-hledat { width: 240px; max-width: 100%; }
+.sl-seznam { display: flex; flex-direction: column; max-height: 52vh; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+.sl-radek { display: grid; grid-template-columns: 22px minmax(120px, 1.1fr) minmax(170px, 1.4fr) minmax(170px, 1.6fr) 92px 30px; align-items: center; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--border); font-size: 13px; }
+.sl-radek:first-child { border-top: none; }
+.sl-hlava { position: sticky; top: 0; background: var(--panel, var(--bg)); font-size: 11.5px; font-weight: 600; color: var(--text-3); z-index: 1; }
+.sl-obj, .sl-cislo, .sl-stav { display: flex; flex-direction: column; min-width: 0; }
+.sl-cislo { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.sl-cislo a { font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; }
+.sl-cislo small { flex-basis: 100%; }
+.sl-obj small, .sl-cislo small, .sl-stav small { color: var(--text-3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-edit { opacity: .45; }
+.sl-radek:hover .sl-edit { opacity: 1; }
+.sl-uprava { display: flex; gap: 4px; align-items: center; }
+.sl-uprava input { width: 150px; font-family: var(--mono, ui-monospace, monospace); }
+.sl-dopravce { font-size: 10.5px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: var(--bg); color: var(--text-2); white-space: nowrap; }
+.sl-dopravce.zasilkovna { background: #fde8e6; color: #b3261e; }
+.sl-dopravce.ppl { background: #e6eefc; color: #1f4fae; }
+.sl-dopravce.balikovna { background: #fff3d6; color: #8a5a00; }
+.sl-faze { align-self: flex-start; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 7px; background: var(--bg); color: var(--text-2); }
+.sl-faze.transit, .sl-faze.pending { background: #e6eefc; color: #1f4fae; }
+.sl-faze.ready { background: #fff3d6; color: #8a5a00; }
+.sl-faze.delivered { background: #e3f4e8; color: #1e7b3c; }
+.sl-faze.problem { background: #fde8e6; color: #b3261e; }
+.sl-upgates { font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.sl-upgates.ok { color: #1e7b3c; }
+.sl-upgates.ceka { color: var(--text-3); }
+.sl-upgates.chyba { color: #b3261e; }
+.sl-pridat { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sl-pridat input { width: 170px; }
+.sl-akce { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sl-prazdno { padding: 18px 0; text-align: center; }
+.sl-nastaveni .field { margin-bottom: 6px; }
+[data-theme="dark"] .sl-faze.transit, [data-theme="dark"] .sl-faze.pending { background: #1d2a45; color: #9dbbf5; }
+[data-theme="dark"] .sl-faze.ready { background: #3a2f16; color: #f0c56a; }
+[data-theme="dark"] .sl-faze.delivered { background: #173322; color: #84d6a0; }
+[data-theme="dark"] .sl-faze.problem { background: #3d1d1b; color: #f2a19b; }
+@media (max-width: 760px) {
+  .sl-radek { grid-template-columns: 22px 1fr 1fr; }
+  .sl-radek > .sl-stav, .sl-radek > .sl-upgates { grid-column: 2 / span 2; }
+}

@@ -5017,6 +5017,114 @@ export interface PplApiZasilka {
   at: string;
 }
 
+/** Sledovací číslo zásilky a její stav (okno Sledování v Balení) */
+export interface SledovanaZasilka {
+  code: string;
+  cislo: string;
+  dopravce: string;
+  /** api / štítek / e-shop / ručně */
+  zdroj: string;
+  faze: ShipPhase;
+  /** Poslední hláška dopravce */
+  stav: string;
+  stavKdy: string;
+  kontrolaKdy: string;
+  dorucenoKdy: string;
+  chyba: string;
+  /** Jak se číslo dostalo do Upgates: csv / api / eshop (už tam bylo); '' = ještě ne */
+  upgatesZpusob: '' | 'csv' | 'api' | 'eshop';
+  upgatesKdy: string;
+  upgatesChyba: string;
+  vytvoreno: string;
+  jmeno: string;
+  objednano: string;
+  /** Číslo, které má objednávka v e-shopu (feed) */
+  eshopCislo: string;
+  /** Stránka sledování u dopravce */
+  url: string;
+}
+
+export interface SledovaniNastaveni {
+  /** Kontrolovat stav zásilek samo */
+  kontrolovat: boolean;
+  /** Po kolika hodinách se ptát znovu */
+  hodin: number;
+  /** Jak čísla do Upgates: import CSV v administraci, nebo API */
+  upgates: 'csv' | 'api';
+  /** Nová čísla poslat do Upgates samo */
+  auto: boolean;
+  /** Spolu s číslem změnit stav objednávky */
+  menitStav: boolean;
+  /** Název stavu v Upgates (CSV i API) */
+  stav: string;
+  /** ID stavu pro API (má přednost před názvem) */
+  stavId: string;
+  /** API: poslat zákazníkovi e-mail/SMS o změně stavu */
+  emaily: boolean;
+  /** CSV: import potvrdit sám (po prvním ověřeném) */
+  potvrzovat: boolean;
+  /** První import přes okno potvrdil člověk */
+  overeno: boolean;
+  /** Adresa průvodce importem objednávek (zapamatovaná) */
+  importUrl: string;
+}
+
+export interface SledovaniPrehled {
+  celkem: number;
+  naCeste: number;
+  kVyzvednuti: number;
+  doruceno: number;
+  problem: number;
+  /** Čísla, která Upgates ještě nemá */
+  doUpgates: number;
+}
+
+/** Balíkovna / Balík Do ruky přes API České pošty (B2B ZSKSService) */
+export interface CpostApiNastaveni {
+  zapnuto: boolean;
+  maToken: boolean;
+  maTajne: boolean;
+  /** Testovací server b2b-test.postaonline.cz */
+  test: boolean;
+  /** ID CČK složky podavatele (nepovinné) */
+  idContract: string;
+  /** Technologické číslo podavatele (např. M04048) */
+  customerId: string;
+  /** PSČ podací pošty */
+  postCode: string;
+  odesilatel: { nazev: string; ulice: string; obec: string; psc: string; telefon: string; email: string };
+  /** Účet, kam Česká pošta pošle dobírky */
+  ucet: { predcisli: string; cislo: string; banka: string };
+  /** Prefix zásilky do Balíkovny (NB) a na adresu (DR) */
+  prefixVydejna: string;
+  prefixAdresa: string;
+  /** Doplňkové služby (kódy, „+" mezi nimi) */
+  sluzby: string;
+  /** Služba dobírky, přidá se u dobírkových */
+  sluzbaDobirka: string;
+  /** Formulář štítku (idForm); prázdné = výchozí České pošty */
+  idForm: number | null;
+  /** Vlastní adresa serveru (jen zkoušky) */
+  adresa?: string;
+}
+
+export interface CpostApiZasilka {
+  code: string;
+  /** Číslo zásilky České pošty (sledovací číslo) */
+  cislo: string;
+  at: string;
+  /** Upozornění z odpovědi (zásilka přijatá, ale s poznámkou) */
+  upozorneni: string;
+}
+
+export interface CpostApiVysledek {
+  created: CpostApiZasilka[];
+  failed: { code: string; reason: string }[];
+  printed: number;
+  file: string | null;
+  note: string;
+}
+
 export interface PplApiVysledek {
   created: PplApiZasilka[];
   failed: { code: string; reason: string }[];

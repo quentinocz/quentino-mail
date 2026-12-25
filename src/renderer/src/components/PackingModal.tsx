@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   PackingLookup, PackingOrder, PackingProgress, OrderCardItem, OrderNote, ApprovedNote, StitekObjednavky,
-  StitkyVysledek, ZasobnikPolozka
+  StitkyVysledek, ZasobnikPolozka, SledovaniPrehled
 } from '@shared/types';
 import type { ArchId, DopravceId, TiskNastaveni } from '@shared/tisk';
 import { api } from '../api';
@@ -11,6 +11,7 @@ import TiskarnaStitku from './TiskarnaStitku';
 import ArchVolba from './ArchVolba';
 import DopravciOkno, { nepoznane } from './DopravciOkno';
 import ZasobnikOkno from './ZasobnikOkno';
+import SledovaniOkno from './SledovaniOkno';
 import HelpButton from './HelpPanel';
 import CallContact from './CallContact';
 import ZdrojObjednavky from './ZdrojObjednavky';
@@ -709,6 +710,21 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     const kody = jen ?? pplCandidates;
     setBalBusy(true);
     try {
+      /* S API České pošty (Nastavení → Doprava a doklady) jde všechno na pozadí jako u PPL */
+      const apiNast = await api.balikovna.apiNastaveni().catch(() => null);
+      if (apiNast?.zapnuto) {
+        const start = await new Promise<number | undefined | null>(res => sArchem('balikovna', kody.length, 'Štítky Balíkovny', res));
+        if (start === null) return;
+        toast('Balíkovna: zakládám zásilky přes API České pošty…', 'info');
+        const r = await api.balikovna.apiOdeslat(kody, approved, start ?? undefined);
+        if (!r.created.length && !r.failed.length) { toast('Ve výběru není žádná zásilka Balíkovny.', 'info'); return; }
+        toast(`Balíkovna: ${r.created.length} ${r.created.length === 1 ? 'zásilka' : r.created.length < 5 ? 'zásilky' : 'zásilek'}`
+          + (r.printed ? `, štítky se tisknou (${r.printed}).` : r.file ? ` — štítky: ${r.file}` : '.')
+          + (r.note ? ` ${r.note}` : ''), r.created.length ? undefined : 'error');
+        const vadne = r.failed.filter(f => !/jiný dopravce|jiná doprava/i.test(f.reason));
+        if (vadne.length) toast(`Nepovedlo se: ${vadne.map(f => `${f.code} — ${f.reason}`).join(' · ')}`, 'error');
+        return;
+      }
       const out = await api.balikovna.export(kody, approved, false);
       if (!out.file) {
         toast(out.skipped.length > 0
@@ -727,7 +743,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     } finally {
       setBalBusy(false);
     }
-  }, jen), [pplCandidates, toast, askNotes, podatPortalem]);
+  }, jen), [pplCandidates, toast, askNotes, podatPortalem, sArchem]);
 
   /*
    * Štítek u objednávky. Patrik (23. 12.): „u každé objednávky možnost
@@ -757,6 +773,14 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   useEffect(() => { obnovZasobnik(); }, [obnovZasobnik]);
   useEffect(() => api.on('stitky:zmena', () => { obnovZasobnik(); obnovStitky(); }), [obnovZasobnik, obnovStitky]);
   const vZasobniku = useMemo(() => new Set(zasobnik.map(z => z.code)), [zasobnik]);
+
+  /* Sledování zásilek: sledovací čísla, doručení, import do Upgates */
+  const [sledovaniOkno, setSledovaniOkno] = useState(false);
+  const [sledovani, setSledovani] = useState<SledovaniPrehled | null>(null);
+  const obnovSledovani = useCallback(() => { api.sledovani.prehled().then(setSledovani).catch(() => {}); }, []);
+  useEffect(() => { obnovSledovani(); }, [obnovSledovani]);
+  useEffect(() => api.on('sledovani:zmena', () => obnovSledovani()), [obnovSledovani]);
+  useEffect(() => api.on('sledovani:upgates', (r: any) => { if (r?.poznamka && !sledovaniOkno) toast(String(r.poznamka), r.hotovo ? undefined : 'info'); }), [toast, sledovaniOkno]);
 
   /*
    * Objednávky, které podle aplikace ještě nejsou podané — zeptat se:
@@ -1304,6 +1328,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       {notesDialog}
       {tiskarna && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
       {dopravciOkno && <DopravciOkno toast={toast} onClose={() => { setDopravciOkno(false); nactiDopravy(); }} />}
+      {sledovaniOkno && <SledovaniOkno toast={toast} onClose={() => { setSledovaniOkno(false); obnovSledovani(); }} />}
       {zasobnikOkno && (
         <ZasobnikOkno polozky={zasobnik} vybrane={pplCandidates} busy={!!stitekBusy}
           onOdeber={code => { void api.stitky.zeZasobniku([code]).then(setZasobnik); }}
@@ -1543,7 +1568,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
               {/* Balíkovna: Podání Online České pošty, zase souborem a v UTF-8 */}
               <button className="filter-chip" disabled={balBusy || pplCandidates.length === 0}
                 onClick={() => void exportBalikovna()}
-                data-tip="Sestaví CSV pro Podání Online a vloží ho do jejich importu — odeslání zůstává na tobě">
+                data-tip="S API České pošty založí zásilky a vytiskne štítky na pozadí, jinak sestaví CSV pro Podání Online">
                 {balBusy
                   ? <><span className="spinner-inline" /> chystám…</>
                   : <><Icon name="inbox" size={12} /> Balíkovna</>}
@@ -1572,6 +1597,16 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
               <button className={`filter-chip ${zasobnik.length ? 'pk-zasobnik-plny' : ''}`} onClick={() => setZasobnikOkno(true)}
                 data-tip={zasobnik.length ? `V zásobníku ${zasobnik.length} štítků — vytisknout najednou` : 'Zásobník štítků — štítky i už podaných zásilek, tisk najednou'}>
                 <Icon name="layers" size={12} /> Zásobník{zasobnik.length ? <span className="pk-zasobnik-n">{zasobnik.length}</span> : null}
+              </button>
+              {/* Sledování: sledovací čísla, kde zásilky jsou, čísla do Upgates */}
+              <button className={`filter-chip ${sledovani?.problem ? 'pk-sled-problem' : ''}`} onClick={() => setSledovaniOkno(true)}
+                data-tip={sledovani
+                  ? `${sledovani.naCeste} na cestě · ${sledovani.kVyzvednuti} k vyzvednutí · ${sledovani.doruceno} doručeno`
+                    + `${sledovani.problem ? ` · ${sledovani.problem} s problémem` : ''}${sledovani.doUpgates ? ` · ${sledovani.doUpgates} čísel chybí v Upgates` : ''}`
+                  : 'Sledovací čísla zásilek, doručení a import do Upgates'}>
+                <Icon name="truck" size={12} /> Sledování
+                {sledovani?.problem ? <span className="pk-sled-n problem">{sledovani.problem}</span> : null}
+                {sledovani?.doUpgates ? <span className="pk-sled-n">{sledovani.doUpgates}</span> : null}
               </button>
             </div>
           )}

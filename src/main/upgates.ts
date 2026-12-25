@@ -50,6 +50,34 @@ export async function upgatesFetch(pathAndQuery: string): Promise<any> {
   }
 }
 
+/**
+ * Zápis přes Upgates API (PUT/POST). Odpověď 200 ještě neznamená, že se
+ * změna provedla — volající musí číst `updated_yn` a `messages`.
+ * 429 (limit) se jednou zkusí znovu po `Retry-After`.
+ */
+export async function upgatesSend(method: 'PUT' | 'POST', pathAndQuery: string, body: unknown, pokus = 0): Promise<any> {
+  const cfg = getUpgatesConfig();
+  const key = getSetting('upgatesKey');
+  if (!cfg.url || !cfg.login || !key) throw new Error('Upgates API není nastaveno (Nastavení → AI → Upgates)');
+  const auth = Buffer.from(`${cfg.login}:${decrypt(key)}`).toString('base64');
+  const res = await fetch(`${cfg.url}${pathAndQuery}`, {
+    method,
+    headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60_000)
+  });
+  if (res.status === 429 && pokus === 0) {
+    const za = Math.min(60, Number(res.headers.get('retry-after')) || 20);
+    await new Promise(r => setTimeout(r, za * 1000));
+    return upgatesSend(method, pathAndQuery, body, 1);
+  }
+  const text = await res.text();
+  if (res.status === 401 || res.status === 403) throw new Error('Upgates API odmítlo přihlášení nebo zápis — zkontroluj login, klíč a oprávnění k objednávkám');
+  if (res.status === 413) throw new Error('Upgates API: příliš mnoho objednávek naráz (nejvýš 100)');
+  if (!res.ok) throw new Error(`Upgates API: HTTP ${res.status} ${text.slice(0, 200)}`);
+  try { return text ? JSON.parse(text) : null; } catch { return null; }
+}
+
 export async function testUpgates(): Promise<string> {
   const data = await upgatesFetch('/api/v2/status');
   const allowed = (data?.services ?? []).filter((s: any) => s.privilege !== 'deny').length;

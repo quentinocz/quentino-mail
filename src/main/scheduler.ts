@@ -79,6 +79,8 @@ export function startScheduler() {
   hlidejSupabase();
   // Denní záloha chatu, zdrojů objednávek a zájemců z kabiny
   hlidejZalohu();
+  // Sledovací čísla zásilek a jejich stav (doručeno?), import do Upgates
+  void import('./sledovani').then(m => m.hlidej()).catch(() => {});
 
   /*
    * Feedy objednávek.
