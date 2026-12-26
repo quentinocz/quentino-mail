@@ -859,7 +859,12 @@
       var z = function (code, o) {
         return Object.assign({ code: code, dopravce: 'zasilkovna', bezDopravce: '', podano: false, podanoKdy: '', podanoJak: '',
           faktura: 'nestazena', fakturaCislo: '', fakturaKdy: '', fakturaKde: '', stitek: 'zadny', stitekKdy: '',
-          cislo: '', vEshopu: false, vEshopuJak: '', vEshopuKdy: '' }, o);
+          cislo: '', vEshopu: false, vEshopuJak: '', vEshopuKdy: '', sledovani: null }, o);
+      };
+      var sl = function (cislo, faze, stav, kdy, o) {
+        return Object.assign({ cislo: cislo, dopravce: 'zasilkovna', faze: faze, stav: stav, stavKdy: kdy,
+          kontrolaKdy: new Date(Date.now() - 20 * 60e3).toISOString(), dorucenoKdy: faze === 'delivered' ? kdy : '', chyba: '',
+          url: 'https://tracking.packeta.com/cs/?id=' + cislo.replace(/\s+/g, '') }, o);
       };
       return {
         '022605': z('022605', { fakturaCislo: '999111', faktura: 'stazena', podano: true, podanoKdy: '2026-12-23T08:00:00Z',
@@ -867,15 +872,20 @@
         '022604': z('022604', { dopravce: 'ppl', fakturaCislo: '999110', faktura: 'vytistena', fakturaKdy: '2026-12-23T07:58:00Z',
           fakturaKde: 'HP_LaserJet', podano: true, podanoKdy: '2026-12-23T08:00:00Z', podanoJak: 'v administraci dopravce',
           stitek: 'vytisteny', stitekKdy: '2026-12-23T08:05:00Z', cislo: '40120000012', vEshopu: true, vEshopuJak: 'csv', vEshopuKdy: '2026-12-23T09:00:00Z' }),
-        '022603': z('022603', { faktura: 'zadna' }),
+        '022603': z('022603', { faktura: 'zadna', dopravce: null, bezDopravce: 'nevi' }),
         '022600': z('022600', { dopravce: 'balikovna', fakturaCislo: '999100', faktura: 'nestazena' }),
         '022599': z('022599', { fakturaCislo: '999099', faktura: 'pdf', fakturaKdy: '2026-12-25T10:00:00Z', fakturaKde: '/Users/x/Downloads/faktury.pdf',
-          podano: true, podanoJak: 'přes API Zásilkovny', stitek: 'stazeny', stitekKdy: '2026-12-25T10:00:00Z', cislo: 'Z 222 3333 444' }),
-        '022598': z('022598', { dopravce: null, bezDopravce: 'nevi', fakturaCislo: '999098', faktura: 'vytistena', fakturaKdy: '2026-12-24T10:00:00Z', fakturaKde: 'HP_LaserJet' }),
+          podano: true, podanoJak: 'přes API Zásilkovny', stitek: 'stazeny', stitekKdy: '2026-12-25T10:00:00Z', cislo: 'Z 222 3333 444',
+          sledovani: sl('Z 222 3333 444', 'pending', 'Zásilka podána, čeká na převzetí', '2026-12-25T10:05:00Z') }),
+        '022598': z('022598', { dopravce: null, bezDopravce: 'nevi', fakturaCislo: '999098', faktura: 'vytistena', fakturaKdy: '2026-12-24T10:00:00Z', fakturaKde: 'HP_LaserJet',
+          podano: true, podanoJak: 'mimo aplikaci (číslo je v e-shopu)', cislo: '40990012345', vEshopu: true, vEshopuJak: 'eshop',
+          sledovani: sl('40990012345', 'ready', 'Připraveno k vyzvednutí na výdejním místě', new Date(Date.now() - 3 * 3600e3).toISOString(), { dopravce: 'ppl', url: 'https://www.ppl.cz/vyhledat-zasilku?shipmentId=40990012345' }) }),
         '022596': z('022596', { fakturaCislo: '999096', faktura: 'vytistena', podano: true, podanoJak: 'mimo aplikaci (číslo je v e-shopu)',
-          cislo: 'Z 555 6666 777', vEshopu: true, vEshopuJak: 'eshop' }),
+          cislo: 'Z 555 6666 777', vEshopu: true, vEshopuJak: 'eshop',
+          sledovani: sl('Z 555 6666 777', 'transit', 'Zásilka je na cestě k výdejnímu místu', new Date(Date.now() - 50 * 60e3).toISOString()) }),
         '022590': z('022590', { fakturaCislo: '999090', faktura: 'vytistena', podano: true, podanoJak: 'přes API Zásilkovny', stitek: 'vytisteny',
-          stitekKdy: '2026-12-22T10:00:00Z', cislo: 'Z 999 8888 777', vEshopu: true, vEshopuJak: 'api', vEshopuKdy: '2026-12-22T12:00:00Z' }),
+          stitekKdy: '2026-12-22T10:00:00Z', cislo: 'Z 999 8888 777', vEshopu: true, vEshopuJak: 'api', vEshopuKdy: '2026-12-22T12:00:00Z',
+          sledovani: sl('Z 999 8888 777', 'delivered', 'Zásilka vyzvednuta příjemcem', '2026-12-24T15:12:00Z') }),
         '022589': z('022589', { dopravce: null, bezDopravce: 'nepodava', fakturaCislo: '999089', faktura: 'nestazena' })
       };
     })(),

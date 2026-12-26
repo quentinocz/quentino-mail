@@ -353,7 +353,12 @@ export async function zkontroluj(vyber?: { code: string; cislo: string }[], limi
     const ted = Date.now();
     let fronta: any[];
     if (vyber?.length) {
-      fronta = vyber.map(v => getDb().prepare('SELECT * FROM zasilky_sled WHERE code = ? AND cislo = ?').get(v.code, normalizuj(v.cislo))).filter(Boolean);
+      /* Číslo, které aplikace zná odjinud (štítek, e-shop) a ještě ho nesleduje, se nejdřív zapíše */
+      fronta = vyber.map(v => {
+        const najdi = () => getDb().prepare('SELECT * FROM zasilky_sled WHERE code = ? AND cislo = ?').get(v.code, normalizuj(v.cislo));
+        if (!najdi() && normalizuj(v.cislo)) zaznamenej(v.code, dopravcePodleCisla(v.cislo) ?? '', v.cislo, 'štítek');
+        return najdi();
+      }).filter(Boolean);
     } else {
       const od = new Date(ted - 45 * 86_400_000).toISOString();
       fronta = (getDb().prepare("SELECT * FROM zasilky_sled WHERE faze <> 'delivered' AND vytvoreno >= ? AND dopravce <> '' ORDER BY kontrola_kdy ASC").all(od) as any[])

@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { BaleniStav } from '@shared/types';
+import { api } from '../api';
 import Icon from './Icon';
 
 /**
@@ -132,6 +134,163 @@ export function LegendaStavu({ onSkryt }: { onSkryt: () => void }) {
             {t.nazev}
           </span>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Stav objednávky na první pohled (štítek vpravo nahoře v kartě) ---------- */
+
+/**
+ * Patrik (26. 12.): „zamysli se nad celou kartou objednávky… ať jde lépe na
+ * první pohled vidět i stav objednávky, zda je doručena atp."
+ *
+ * Jedno slovo vpravo nahoře v kartě, barvou podle toho, co se s objednávkou
+ * má dít: fialová = práce (zabalit), oranžová = čeká se na někoho
+ * (platba, vyzvednutí), zelená = připraveno, modrá = jede, šedá s fajfkou =
+ * hotovo, červená = problém / storno. U odeslaných rozhoduje dopravce
+ * (sledování), ne e-shop — ten se dozví o doručení pozdě nebo vůbec.
+ */
+export type TonKarty = 'todo' | 'unpaid' | 'packed' | 'pending' | 'transit' | 'ready' | 'delivered' | 'problem' | 'canceled';
+export interface StavKarty { ton: TonKarty; text: string; ikona: string; tip: string }
+
+const denMesic = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${d.getDate()}. ${d.getMonth() + 1}.`;
+};
+
+export function stavKarty(
+  faze: 'unpaid' | 'todo' | 'packed' | 'sent' | 'delivered' | 'canceled',
+  st: BaleniStav | undefined,
+  kusy: { hotovo: number; celkem: number },
+  eshopStav: string | null
+): StavKarty {
+  const sled = st?.sledovani ?? null;
+  const zEshopu = eshopStav ? ` · v e-shopu „${eshopStav}"` : '';
+  const zDopravce = sled?.stav ? ` · dopravce: ${sled.stav}${sled.stavKdy ? ` (${kdy(sled.stavKdy)})` : ''}` : '';
+  if (faze === 'canceled') return { ton: 'canceled', text: 'Storno', ikona: 'ban', tip: `Zrušená, vrácená nebo reklamovaná${zEshopu}` };
+  if (faze === 'unpaid') return { ton: 'unpaid', text: 'Čeká na platbu', ikona: 'clock', tip: `Nezaplacená — nebalit, dokud peníze nedorazí${zEshopu}` };
+  if (faze === 'todo') {
+    if (sled && sled.faze !== 'unknown' && sled.faze !== 'pending') {
+      /* E-shop ještě neví, ale dopravce už zásilku veze */
+      return stavZeSledovani(sled, zEshopu);
+    }
+    return kusy.hotovo > 0
+      ? { ton: 'todo', text: `Balí se ${kusy.hotovo}/${kusy.celkem}`, ikona: 'package', tip: `Rozbalená práce: ${kusy.hotovo} z ${kusy.celkem} ks v krabici${zEshopu}` }
+      : { ton: 'todo', text: 'K zabalení', ikona: 'package', tip: `Zaplacená, čeká na zabalení${zEshopu}` };
+  }
+  if (faze === 'packed') {
+    if (sled && sled.faze !== 'unknown') return stavZeSledovani(sled, zEshopu);
+    return st?.podano
+      ? { ton: 'packed', text: 'Zabaleno, podáno', ikona: 'check', tip: `Zabalená a podaná u dopravce — čeká na předání${zEshopu}` }
+      : { ton: 'packed', text: 'Zabaleno', ikona: 'check', tip: `Zabalená, ještě nepodaná u dopravce${zEshopu}` };
+  }
+  if (sled && sled.faze !== 'unknown') return stavZeSledovani(sled, zEshopu);
+  if (faze === 'delivered') return { ton: 'delivered', text: 'Doručeno', ikona: 'check', tip: `Doručená nebo vyzvednutá${zEshopu}${zDopravce}` };
+  return { ton: 'transit', text: 'Odesláno', ikona: 'truck', tip: `Předaná dopravci; kde je teď, aplikace zatím neví${zEshopu}` };
+}
+
+function stavZeSledovani(sled: NonNullable<BaleniStav['sledovani']>, zEshopu: string): StavKarty {
+  const hlaska = sled.stav ? `Dopravce: ${sled.stav}${sled.stavKdy ? ` (${kdy(sled.stavKdy)})` : ''}` : 'Podle sledování zásilky';
+  switch (sled.faze) {
+    case 'delivered': {
+      const d = denMesic(sled.dorucenoKdy || sled.stavKdy);
+      return { ton: 'delivered', text: d ? `Doručeno ${d}` : 'Doručeno', ikona: 'check', tip: `${hlaska}${zEshopu}` };
+    }
+    case 'ready': return { ton: 'ready', text: 'K vyzvednutí', ikona: 'pin', tip: `Čeká na výdejním místě — ${hlaska}${zEshopu}` };
+    case 'transit': return { ton: 'transit', text: 'Na cestě', ikona: 'truck', tip: `${hlaska}${zEshopu}` };
+    case 'problem': return { ton: 'problem', text: 'Problém', ikona: 'alert', tip: `${hlaska}${zEshopu}` };
+    case 'pending': return { ton: 'pending', text: 'Podáno', ikona: 'truck', tip: `Podaná, dopravce ji ještě nepřevzal — ${hlaska}${zEshopu}` };
+    default: return { ton: 'transit', text: 'Odesláno', ikona: 'truck', tip: `${hlaska}${zEshopu}` };
+  }
+}
+
+/** Krátký řádek ze sledování do karty („Předáno k doručení · dnes 9:12") */
+export function radekSledovani(st: BaleniStav | undefined): string {
+  const sled = st?.sledovani;
+  if (!sled) return st?.podano ? (st.cislo ? `Zásilka ${st.cislo}` : 'Podaná — číslo zatím není') : '';
+  if (sled.stav) return `${sled.stav}${sled.stavKdy ? ` · ${kdy(sled.stavKdy)}` : ''}`;
+  return `Zásilka ${sled.cislo} · stav ještě nezjištěn`;
+}
+
+const NAZEV_FAZE: Record<string, string> = {
+  pending: 'Podáno, čeká na převzetí', transit: 'Na cestě', ready: 'Čeká na vyzvednutí',
+  delivered: 'Doručeno', problem: 'Problém', unknown: 'Stav zatím nezjištěn'
+};
+const DOPRAVCE_NAZEV: Record<string, string> = { zasilkovna: 'Zásilkovna', ppl: 'PPL', balikovna: 'Balíkovna' };
+
+/**
+ * Sledování zásilky v kartě i v detailu: kde zásilka je, poslední hláška
+ * dopravce, odkaz na sledování, „Zjistit teď" a zápis čísla do e-shopu.
+ */
+export function SledovaniInfo({ code, stav, onZmena, onOtevritSledovani, toast }: {
+  code: string;
+  stav: BaleniStav | undefined;
+  onZmena: () => void;
+  onOtevritSledovani: () => void;
+  toast: (text: string, kind?: any) => void;
+}) {
+  const [busy, setBusy] = useState('');
+  const sled = stav?.sledovani ?? null;
+  const cislo = sled?.cislo || stav?.cislo || '';
+  const run = async (klic: string, fn: () => Promise<void>) => {
+    setBusy(klic);
+    try { await fn(); } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(''); onZmena(); }
+  };
+  if (!stav) return <div className="sl-info"><span className="desc">Načítám…</span></div>;
+  if (!cislo) {
+    return (
+      <div className="sl-info" onClick={e => e.stopPropagation()}>
+        <span className="desc">{stav.podano
+          ? 'Zásilka je podaná, ale sledovací číslo aplikace zatím nezná — doplní se ze štítku nebo od dopravce.'
+          : stav.bezDopravce === 'nepodava' ? 'Tahle doprava se dopravci nepodává — sledování není.' : 'Sledovací číslo vznikne při podání zásilky.'}</span>
+        {stav.podano && <button className="btn ghost sl-info-btn" onClick={onOtevritSledovani}><Icon name="package" size={12} /> Sledování…</button>}
+      </div>
+    );
+  }
+  const faze = sled?.faze ?? 'unknown';
+  return (
+    <div className="sl-info" onClick={e => e.stopPropagation()}>
+      <div className="sl-info-hlava">
+        <span className={`sl-info-faze ${faze}`}>{NAZEV_FAZE[faze] ?? faze}</span>
+        <span className="sl-info-cislo" data-tip="Sledovací číslo — klikni a zkopíruje se"
+          onClick={() => { void navigator.clipboard?.writeText(cislo.replace(/\s+/g, '')); toast('Sledovací číslo zkopírováno.'); }}>
+          {DOPRAVCE_NAZEV[sled?.dopravce ?? stav.dopravce ?? ''] ?? ''} <b>{cislo}</b>
+        </span>
+      </div>
+      {sled?.stav
+        ? <div className="sl-info-hlaska">{sled.stav}{sled.stavKdy && <span> · {kdy(sled.stavKdy)}</span>}</div>
+        : <div className="sl-info-hlaska desc">{sled?.chyba ? `Stav se nepodařilo zjistit: ${sled.chyba}` : 'Stav u dopravce zatím nezjištěn.'}</div>}
+      <div className="sl-info-radek">
+        <span className="desc">{sled?.kontrolaKdy ? `zkontrolováno ${kdy(sled.kontrolaKdy)}` : 'zatím nekontrolováno'}</span>
+        <span style={{ flex: 1 }} />
+        <button className="btn ghost sl-info-btn" disabled={!!busy}
+          onClick={() => void run('zjistit', async () => {
+            const r = await api.sledovani.zkontroluj([{ code, cislo }]);
+            toast(r.chyby ? 'Stav se u dopravce nepodařilo zjistit.' : r.doruceno ? 'Doručeno.' : 'Stav zásilky obnoven.', r.chyby ? 'error' : undefined);
+          })}>
+          {busy === 'zjistit' ? <span className="spinner-inline" /> : <Icon name="refresh" size={12} />} Zjistit teď
+        </button>
+        {sled?.url && (
+          <button className="btn ghost sl-info-btn" onClick={() => void api.shell.openUrl(sled.url)} data-tip="Stránka sledování u dopravce">
+            <Icon name="globe" size={12} /> U dopravce
+          </button>
+        )}
+      </div>
+      <div className="sl-info-radek">
+        {stav.vEshopu
+          ? <span className="sl-info-ok"><Icon name="check" size={11} /> Číslo je u objednávky v e-shopu — zákazník ho uvidí</span>
+          : <>
+              <span className="sl-info-chybi"><Icon name="alert" size={11} /> V e-shopu číslo chybí</span>
+              <span style={{ flex: 1 }} />
+              <button className="btn ghost sl-info-btn" disabled={!!busy}
+                onClick={() => void run('upgates', async () => {
+                  const r = await api.sledovani.doUpgates([code]);
+                  toast(r.poznamka || (r.hotovo ? 'Zapsáno do Upgates.' : 'Import do Upgates připraven.'));
+                })}>
+                {busy === 'upgates' ? <span className="spinner-inline" /> : <Icon name="upload" size={12} />} Zapsat do e-shopu
+              </button>
+            </>}
       </div>
     </div>
   );

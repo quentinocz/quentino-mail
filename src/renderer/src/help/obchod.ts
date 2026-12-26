@@ -260,8 +260,12 @@ export const PACKING: HelpTopic = {
       title: 'Zabalit objednávky',
       when: 'Každý den u balicího stolu.',
       steps: [
-        { text: 'Nahoře je vidět fáze objednávek: čeká na platbu → k zabalení → zabaleno → odesláno. '
-            + 'Ve frontě vlevo jsou barevně odlišené.', area: 'find' },
+        { text: 'Nahoře je vidět fáze objednávek: čeká na platbu → k zabalení → zabaleno → odesláno → doručeno. '
+            + 'Klik na fázi ukáže **jen ji**, další klik přidá další, klik na vybranou ji vyjme; [vše] filtr zruší.', area: 'find' },
+        { text: 'Karta objednávky vlevo: nahoře číslo a **stav na první pohled** (K zabalení, Zabaleno, Na cestě, '
+            + 'K vyzvednutí, Doručeno s datem, Problém, Storno — u odeslaných podle dopravce), pod ním zákazník a kdy objednal, '
+            + 'doprava a dobírka, dole čtyři kroky a buď položky, nebo poslední hláška dopravce. Kliknutím na hlášku se '
+            + 'rozbalí sledování: číslo zásilky (klik zkopíruje), [Zjistit teď], [U dopravce] a [Zapsat do e-shopu].', area: 'list' },
         { text: 'Načti čtečkou **číslo faktury** z papíru, nebo ho napiš do hledání — otevře se ta objednávka.', area: 'find' },
         { text: 'Vpravo odškrtávej kusy, jak je dáváš do krabice. Množství větší než 1 a varianta (délka, šířka) '
             + 'jsou zvýrazněné.', area: 'order' },

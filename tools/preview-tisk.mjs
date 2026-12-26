@@ -303,11 +303,58 @@ say('podáno: u koho, kdy, jak', /Podáno u PPL .* — v administraci dopravce/.
 say('číslo, které chybí v e-shopu, je oranžové s radou', /ještě není v e-shopu — Sledování → Do Upgates/.test(await tipRadku('022605', 3))
   && /pozor/.test(await page.locator('.pk-row', { hasText: '022605' }).first().locator('.pk-stavy .pk-stav').nth(3).getAttribute('class')), await tipRadku('022605', 3));
 say('osobní odběr: podání se netýká', /nepodává/.test(await tipRadku('022589', 1)) && /netyka/.test(await page.locator('.pk-row', { hasText: '022589' }).first().locator('.pk-stavy .pk-stav').nth(1).getAttribute('class')));
-say('nepoznaný dopravce: oranžová s radou', /nepozná dopravce/.test(await tipRadku('022598', 1)));
+say('nepoznaný dopravce: oranžová s radou', /nepozná dopravce/.test(await tipRadku('022603', 1)));
 const pretekaRadky = await page.evaluate(() => [...document.querySelectorAll('.pk-row, .pk-row *, .pk-legenda, .pk-legenda *')].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible' && !el.classList.contains('pk-row-carrier') && !el.classList.contains('pk-row-pay')
   /* fajfka hotového kroku schválně vyčnívá z rohu ikonky */
   && !el.classList.contains('pk-stav')).map(el => `${el.className}:${el.scrollWidth}/${el.clientWidth}`));
 say('řádky s ikonkami nepřetékají', pretekaRadky.length === 0, JSON.stringify(pretekaRadky.slice(0, 6)));
+/* Karta objednávky (26. 12.): stav na první pohled, poslední hláška dopravce, sledování po kliknutí */
+const pill = async kod => (await page.locator('.pk-row', { hasText: kod }).first().locator('.pk-pill').innerText()).trim();
+const pilly = { '022590': await pill('022590'), '022596': await pill('022596'), '022598': await pill('022598'),
+  '022589': await pill('022589'), '022603': await pill('022603'), '022600': await pill('022600'), '022599': await pill('022599') };
+say('stav na první pohled (doručeno s datem, na cestě, k vyzvednutí, storno, platba, k zabalení, podáno)',
+  pilly['022590'] === 'Doručeno 24. 12.' && pilly['022596'] === 'Na cestě' && pilly['022598'] === 'K vyzvednutí'
+  && pilly['022589'] === 'Storno' && pilly['022603'] === 'Čeká na platbu' && pilly['022600'] === 'K zabalení' && pilly['022599'] === 'Podáno', JSON.stringify(pilly));
+say('k vyzvednutí má oranžový proužek, doručená šedý', await page.locator('.pk-row.t-ready', { hasText: '022598' }).count() === 1
+  && await page.locator('.pk-row.t-delivered', { hasText: '022590' }).count() === 1);
+const sledBtn = page.locator('.pk-row', { hasText: '022596' }).first().locator('.pk-row-sled');
+say('u odeslané poslední hláška dopravce místo položek', /Zásilka je na cestě k výdejnímu místu/.test(await sledBtn.innerText()));
+say('u práce (k zabalení) položky', /2 pol\. · 3 ks/.test(await page.locator('.pk-row', { hasText: '022600' }).first().locator('.pk-row-kusy').innerText()));
+await sledBtn.click();
+await page.waitForTimeout(250);
+const info = page.locator('.pk-row', { hasText: '022596' }).first().locator('.sl-info');
+say('klik rozbalí sledování (fáze, číslo, hláška, Zjistit teď, u dopravce)', await info.count() === 1
+  && /Na cestě/.test(await info.innerText()) && /Z 555 6666 777/.test(await info.innerText())
+  && /Zjistit teď/.test(await info.innerText()) && /U dopravce/.test(await info.innerText()), await info.innerText());
+await page.evaluate(() => { window.__calls = []; });
+await info.locator('.btn', { hasText: 'Zjistit teď' }).click();
+await page.waitForTimeout(300);
+const zjisteno = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'sledovani:zkontroluj').map(c => c[1]));
+say('Zjistit teď zeptá dopravce jen na tuhle zásilku', JSON.stringify(zjisteno) === JSON.stringify([[{ code: '022596', cislo: 'Z 555 6666 777' }]]), JSON.stringify(zjisteno));
+await page.locator('.pk-list').evaluate(e => { e.scrollTop = 0; });
+await snap('80g-karta-sledovani');
+await sledBtn.click();
+await page.waitForTimeout(200);
+
+/* Filtr fází (26. 12.): klik = ukázat jen tu fázi, další klik přidá, opakovaný vyjme */
+const radky = async () => page.locator('.pk-row').count();
+const vse = await radky();
+await page.locator('.pk-phase.todo').click();
+await page.waitForTimeout(200);
+const jenTodo = await page.evaluate(() => [...document.querySelectorAll('.pk-row')].every(r => r.classList.contains('todo')));
+say('klik na „K zabalení" ukáže jen k zabalení', jenTodo && await radky() < vse, String(await radky()));
+await page.locator('.pk-phase.sent').click();
+await page.waitForTimeout(200);
+const dve = await page.evaluate(() => [...new Set([...document.querySelectorAll('.pk-row')].map(r => ['todo', 'sent'].find(f => r.classList.contains(f)) || 'jiná'))].sort());
+say('další klik přidá „Odesláno"', JSON.stringify(dve) === JSON.stringify(['sent', 'todo']), JSON.stringify(dve));
+await page.locator('.pk-phase.todo').click();
+await page.waitForTimeout(200);
+say('klik na vybranou ji z filtru vyjme', await page.evaluate(() => [...document.querySelectorAll('.pk-row')].every(r => r.classList.contains('sent'))));
+await snap('80h-filtr-fazi');
+await page.locator('.pk-phase-vse').click();
+await page.waitForTimeout(200);
+say('„vše" filtr zruší', await radky() === vse, `${await radky()}/${vse}`);
+
 await page.locator('.pk-list').evaluate(e => { e.scrollTop = 0; });
 await snap('80f-ikonky-stavu');
 await page.locator('.pk-legenda-skryt').click();

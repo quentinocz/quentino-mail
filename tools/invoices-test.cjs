@@ -168,6 +168,15 @@ async function samplePdf(pages, text) {
   check('a řekne se to jasně', __test.whyNot(login), 'místo faktury přišla přihlašovací stránka');
   check('chyba serveru se od odhlášení odliší',
     __test.whyNot({ status: 503, type: '', body: Buffer.from('') }), 'administrace vrátila chybu 503');
+  /* 26. 12.: „odpověď není PDF (text/html; charset=utf-8, 32 B)" — přesměrování skriptem po odhlášení */
+  check('pár bajtů HTML se skriptem = nepřihlášeno (otevře se přihlášení)',
+    /^nepřihlášeno — místo faktury přišlo přesměrování \(„<script>location\.href='\/'<\/script>"\)$/.test(
+      __test.whyNot({ status: 200, type: 'text/html; charset=utf-8', body: Buffer.from("<script>location.href='/'</script>") })), true);
+  check('prázdná HTML odpověď taky', __test.whyNot({ status: 200, type: 'text/html; charset=utf-8', body: Buffer.from('') }),
+    'nepřihlášeno — místo faktury přišlo přesměrování (prázdná stránka)');
+  check('krátký text bez přesměrování řekne, co přišlo',
+    __test.whyNot({ status: 200, type: 'text/html; charset=utf-8', body: Buffer.from('Faktura nebyla nalezena.') }),
+    'odpověď není PDF (text/html; charset=utf-8, 24 B: „Faktura nebyla nalezena.")');
 
   /* ---------- sloučení ---------- */
 
@@ -348,6 +357,15 @@ async function samplePdf(pages, text) {
   ok('odmítnutý tisk se ohlásí', chyba.includes('does not exist'));
   __test.setLp(null);
   invoices.saveInvoiceSetup({ vystup: 'pdf' });
+
+  /* Přesměrování místo faktury: poprvé přihlásit, těsně po přihlášení už naučit adresu znovu (ne přihlašovat dokola) */
+  fs.rmSync(path.join(os.tmpdir(), 'faktury'), { recursive: true, force: true });
+  __test.setFetch(async () => ({ status: 200, type: 'text/html; charset=utf-8', body: Buffer.from("<script>location.href='/'</script>") }));
+  const presm = await invoices.downloadInvoices(['023748']);
+  check('přesměrování → přihlásit se', [presm.needsLogin, presm.needsTemplate], [true, false]);
+  __test.prihlaseno();
+  const poPrihlaseni = await invoices.downloadInvoices(['023748']);
+  check('i po přihlášení přesměrování → naučit adresu znovu', [poPrihlaseni.needsLogin, poPrihlaseni.needsTemplate, /změnila/.test(poPrihlaseni.failed[0]?.reason ?? '')], [false, true, true]);
 
   __test.setFetch(null);
   console.log(failed === 0 ? '\nvše sedí\n' : `\n${failed} nesedí\n`);

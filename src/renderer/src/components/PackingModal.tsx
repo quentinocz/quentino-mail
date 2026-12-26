@@ -9,7 +9,7 @@ import { useToast } from '../toast';
 import Icon from './Icon';
 import TiskarnaStitku from './TiskarnaStitku';
 import TiskFaktur from './TiskFaktur';
-import BaleniStavIkony, { LegendaStavu } from './BaleniStavIkony';
+import BaleniStavIkony, { LegendaStavu, SledovaniInfo, radekSledovani, stavKarty } from './BaleniStavIkony';
 import ArchVolba from './ArchVolba';
 import DopravciOkno, { nepoznane } from './DopravciOkno';
 import ZasobnikOkno from './ZasobnikOkno';
@@ -107,7 +107,14 @@ export function isCod(order: PackingOrder): boolean {
   return /dob[íi]rk|cash\s*on|nachnahme/i.test(order.card.paymentName ?? '');
 }
 
-const LS_HIDDEN = 'packingHiddenPhases';
+/*
+ * Filtr fází (Patrik, 26. 12.): „když kliknu na stav např. K zabalení, tak
+ * zobraz jen k zabalení a po kliknutí na další do filtru přidej další —
+ * teď to funguje naopak a po kliknutí se daný stav schová". Dlaždice teď
+ * vybírají, co se ukáže; nic vybraného = všechno. Nový klíč, ať se stará
+ * „schovaná" množina nevyloží obráceně.
+ */
+const LS_SHOWN = 'packingShownPhases';
 
 function loadSet(key: string): Set<string> {
   try {
@@ -273,7 +280,9 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
    * podívat, co se za ten den odeslalo; kdo chce mít před sebou jen práci,
    * klikne na „K zabalení".
    */
-  const [hidden, setHidden] = useState<Set<string>>(() => loadSet(LS_HIDDEN));
+  const [shown, setShown] = useState<Set<string>>(() => loadSet(LS_SHOWN));
+  /** Je fáze schovaná? (něco je vybrané a tahle ne) */
+  const skryta = (key: string) => shown.size > 0 && !shown.has(key);
   /**
    * Nejstarší napřed je pořadí balení; nejnovější napřed pořadí přehledu.
    *
@@ -383,12 +392,48 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     return () => { clearInterval(t); window.removeEventListener('focus', tick); };
   }, [days, load, loading]);
 
-  /** Fáze u každé objednávky se počítá jednou — čte se z ní na třech místech */
+  /*
+   * Ikonky u objednávek (26. 12.): faktura, podání, štítek, číslo v e-shopu.
+   * Obnovují se se štítky (po každém podání a tisku), po fakturách a po
+   * zavření Sledování; jednou za dvě minuty i samy — import do Upgates
+   * a stahování faktur běží na pozadí.
+   */
+  const [stavy, setStavy] = useState<Record<string, BaleniStav>>({});
+  /*
+   * Pro všechny objednávky v období, ne jen zobrazené: ze sledování se
+   * počítá i fáze (doručeno podle dopravce), a zobrazené by se pak měnily
+   * podle stavů, které se podle zobrazených načítají — kruh.
+   */
+  const kodyVsech = useMemo(() => orders.map(o => o.card.orderNumber ?? '').filter(Boolean), [orders]);
+  const obnovStavy = useCallback(() => {
+    if (phone || !kodyVsech.length) return;
+    api.baleni.stavy(kodyVsech).then(setStavy).catch(() => {});
+  }, [kodyVsech, phone]);
+  useEffect(() => {
+    obnovStavy();
+    const t = setInterval(obnovStavy, 120_000);
+    return () => clearInterval(t);
+  }, [obnovStavy]);
+  /* Faktury se stahují na pozadí po jedné — ikonky se obnoví jednou, až to utichne */
+  const stavyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => api.on('invoices:ready', () => {
+    if (stavyTimer.current) clearTimeout(stavyTimer.current);
+    stavyTimer.current = setTimeout(obnovStavy, 1500);
+  }), [obnovStavy]);
+  /**
+   * Fáze u každé objednávky se počítá jednou — čte se z ní na třech místech.
+   * E-shop přepne „Odesláno" na „Doručeno" až po čase (nebo vůbec); když
+   * dopravce hlásí doručení, platí to hned (26. 12.).
+   */
   const phases = useMemo(() => {
     const map = new Map<number, PackPhase>();
-    for (const one of orders) map.set(one.messageId, phaseOf(one));
+    for (const one of orders) {
+      const f = phaseOf(one);
+      const sled = stavy[one.card.orderNumber ?? '']?.sledovani;
+      map.set(one.messageId, f === 'sent' && sled?.faze === 'delivered' ? 'delivered' : f);
+    }
     return map;
-  }, [orders]);
+  }, [orders, stavy]);
 
   const counts = useMemo(() => {
     const out: Record<string, number> = {};
@@ -412,7 +457,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   const visible = useMemo(() => {
     const list = orders.filter(o => {
       if (o.messageId === pinned) return true;
-      if (hidden.has(phases.get(o.messageId) ?? 'todo')) return false;
+      if (skryta(phases.get(o.messageId) ?? 'todo')) return false;
       return !country || countryOf(o) === country;
     });
     /*
@@ -420,7 +465,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
      * z fronty ven první. Kdo si jen prohlíží, co dnes přišlo, přepne.
      */
     return list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) * (oldestFirst ? 1 : -1));
-  }, [orders, hidden, pinned, phases, oldestFirst, country]);
+  }, [orders, shown, pinned, phases, oldestFirst, country]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
    * Rozdělení do dnů.
@@ -634,28 +679,8 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
    */
   const [stitekBusy, setStitekBusy] = useState('');
   const kodyVidet = useMemo(() => visible.map(o => o.card.orderNumber ?? '').filter(Boolean), [visible]);
-  /*
-   * Ikonky u objednávek (26. 12.): faktura, podání, štítek, číslo v e-shopu.
-   * Obnovují se se štítky (po každém podání a tisku), po fakturách a po
-   * zavření Sledování; jednou za dvě minuty i samy — import do Upgates
-   * a stahování faktur běží na pozadí.
-   */
-  const [stavy, setStavy] = useState<Record<string, BaleniStav>>({});
-  const obnovStavy = useCallback(() => {
-    if (phone || !kodyVidet.length) return;
-    api.baleni.stavy(kodyVidet).then(setStavy).catch(() => {});
-  }, [kodyVidet, phone]);
-  useEffect(() => {
-    obnovStavy();
-    const t = setInterval(obnovStavy, 120_000);
-    return () => clearInterval(t);
-  }, [obnovStavy]);
-  /* Faktury se stahují na pozadí po jedné — ikonky se obnoví jednou, až to utichne */
-  const stavyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => api.on('invoices:ready', () => {
-    if (stavyTimer.current) clearTimeout(stavyTimer.current);
-    stavyTimer.current = setTimeout(obnovStavy, 1500);
-  }), [obnovStavy]);
+  /** Karta, u které je rozbalené sledování zásilky */
+  const [sledOtevreno, setSledOtevreno] = useState<number | null>(null);
   const [legendaSkryta, setLegendaSkryta] = useState(() => localStorage.getItem('packingLegendaSkryta') === '1');
   const obnovStitky = useCallback(() => {
     if (!kodyVidet.length) return;
@@ -888,7 +913,9 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
        * rovnou, ne jen oznámit. „Nepovedlo se" bez další cesty je slepá ulička.
        */
       if (run.needsTemplate) {
-        toast('Aplikace ještě neví, kde faktura v administraci je. Otevři jednu a zapamatuje si to.', 'info');
+        toast(/změnila/.test(run.failed[0]?.reason ?? '')
+          ? 'Administrace fakturu na naučené adrese nevydala ani po přihlášení — adresa se nejspíš změnila. Otevři jednu fakturu, aplikace si novou adresu zapamatuje.'
+          : 'Aplikace ještě neví, kde faktura v administraci je. Otevři jednu a zapamatuje si to.', 'info');
         const learned = await api.invoices.learn();
         if ('error' in learned) toast(learned.error, 'error');
         else {
@@ -928,17 +955,19 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     }
   }, [withInvoice, toast, obnovStavy]);
 
-  /** Klik na dlaždici fázi schová nebo vrátí; s Altem zůstane jen ona */
-  const togglePhase = (key: PackPhase, only = false) => setHidden(prev => {
-    const next = only
-      ? new Set(PHASES.map(one => one.key).filter(one => one !== key) as string[])
-      : new Set(prev);
+  /**
+   * Klik na dlaždici fázi přidá do filtru (ukáže se jen vybrané), další klik
+   * na tutéž ji z filtru vyjme. Se Shiftem zůstane jen ona.
+   */
+  const togglePhase = (key: PackPhase, only = false) => setShown(prev => {
+    const next = only ? new Set<string>([key]) : new Set(prev);
     if (!only) { if (next.has(key)) next.delete(key); else next.add(key); }
-    // Všechno schované by byl prázdný seznam bez vysvětlení — to je chyba, ne filtr
-    if (next.size >= PHASES.length) next.delete(key);
-    saveSet(LS_HIDDEN, next);
+    // Vybrané všechno = žádný filtr
+    if (PHASES.every(one => next.has(one.key))) next.clear();
+    saveSet(LS_SHOWN, next);
     return next;
   });
+  const zrusFiltrFazi = () => { setShown(new Set()); saveSet(LS_SHOWN, new Set()); };
 
   /**
    * Co se otevře samo.
@@ -1062,7 +1091,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       const next = visible[idx + 1] ?? visible[idx - 1] ?? null;
       // Skok na další jen tehdy, když zabalené ze seznamu mizí — jinak by
       // aplikace odskočila jinam, než kam se člověk dívá
-      if (next && hidden.has('packed')) setSelected(next.messageId);
+      if (next && skryta('packed')) setSelected(next.messageId);
     }
   };
 
@@ -1471,19 +1500,27 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
             Fáze místo seznamu stavů. Stavů má e-shop dvacet, ale při balení
             rozhoduje jedna otázka — mám to teď zabalit? — a na tu stačí pět
             skupin. Číslo u každé je zároveň odpověď na „kolik toho ještě je".
-            Klik fázi schová nebo vrátí, klik se Shiftem nechá jen ji.
+            Klik fázi vybere (ukáže se jen ona), další klik přidá další,
+            klik na vybranou ji zase vyjme. Nic vybraného = všechno.
           */}
-          <div className="pk-phases">
-            {PHASES.filter(one => (counts[one.key] ?? 0) > 0).map(one => (
-              <button key={one.key}
-                className={`pk-phase ${one.key} ${hidden.has(one.key) ? 'off' : ''}`}
-                data-tip={`${one.hint}${hidden.has(one.key) ? ' · schované' : ''} — Shift+klik nechá jen tuhle skupinu`}
+          <div className={`pk-phases ${shown.size ? 'filtr' : ''}`}>
+            {PHASES.filter(one => (counts[one.key] ?? 0) > 0 || shown.has(one.key)).map(one => (
+              <button key={one.key} aria-pressed={shown.has(one.key)}
+                className={`pk-phase ${one.key} ${shown.has(one.key) ? 'on' : ''} ${skryta(one.key) ? 'off' : ''}`}
+                data-tip={`${one.hint} — ${shown.has(one.key)
+                  ? 'klik ji z filtru vyjme'
+                  : shown.size ? 'klik ji přidá k zobrazeným' : 'klik ukáže jen tuhle skupinu'} (Shift+klik: jen ona)`}
                 onClick={e => togglePhase(one.key, e.shiftKey)}>
                 <span className="pk-phase-dot" />
                 {one.label}
-                <b>{counts[one.key]}</b>
+                <b>{counts[one.key] ?? 0}</b>
               </button>
             ))}
+            {shown.size > 0 && (
+              <button className="pk-phase-vse" onClick={zrusFiltrFazi} data-tip="Zrušit filtr — ukázat všechny fáze">
+                <Icon name="x" size={11} /> vše
+              </button>
+            )}
           </div>
           <button className="filter-chip" onClick={() => setOldestFirst(!oldestFirst)}
             data-tip="Nejstarší napřed je pořadí balení — co čeká nejdéle, jde z fronty první">
@@ -1781,10 +1818,10 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
             {!loading && visible.length === 0 && (
               <div className="pk-empty">
                 <Icon name="check" size={26} />
-                <div>{hidden.size > 0 ? 'Nic k zobrazení' : 'Nic k balení'}</div>
+                <div>{shown.size > 0 ? 'Nic k zobrazení' : 'Nic k balení'}</div>
                 <div className="pk-empty-sub">
-                  {hidden.size > 0
-                    ? 'Zvolené fáze jsou schované — klikni na dlaždici nahoře a vrátí se.'
+                  {shown.size > 0
+                    ? 'Ve vybraných fázích nic není — přidej další dlaždici nahoře, nebo zruš filtr (vše).'
                     : 'Ve zvoleném období není žádná objednávka.'}
                 </div>
               </div>
@@ -1812,70 +1849,89 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                   const status = o.shop?.status ?? o.card.tracking?.status ?? o.card.live?.status ?? null;
                   const phase = phases.get(o.messageId) ?? 'todo';
                   const cod = isCod(o);
+                  const kod = o.card.orderNumber ?? '';
+                  const st = stavy[kod];
+                  const k = stavKarty(phase, st, { hotovo: packedCount, celkem: totalPieces(items) }, status);
+                  /* Dole vpravo: u práce (zabalit, zaplatit) položky, u odeslaných kde zásilka je */
+                  const sledRadek = phase === 'todo' || phase === 'unpaid' || phase === 'canceled' ? '' : radekSledovani(st);
+                  const otevreno = sledOtevreno === o.messageId;
                   return (
+                    /*
+                     * Karta objednávky (Patrik, 26. 12.: „přeskládej, ať je
+                     * přehledná a jde na první pohled vidět stav, zda je
+                     * doručena… zakomponuj aktuální informaci ze sledování").
+                     *
+                     * Čte se shora dolů jako otázky při balení: KDO a CO
+                     * (číslo, stav vpravo), KOMU (jméno, kdy přišla), JAK
+                     * (země, dopravce, dobírka) a KDE TO JE (čtyři kroky
+                     * a buď položky k zabalení, nebo poslední hláška dopravce,
+                     * která se kliknutím rozbalí).
+                     */
                     <div key={o.messageId} role="button" tabIndex={0}
-                      className={`pk-row ${phase} ${o.messageId === selected ? 'active' : ''} ${o.done ? 'done' : ''} ${picked.has(o.messageId) ? 'picked' : ''}`}
+                      className={`pk-row ${phase} t-${k.ton} ${o.messageId === selected ? 'active' : ''} ${o.done ? 'done' : ''} ${picked.has(o.messageId) ? 'picked' : ''}`}
                       onClick={() => setSelected(o.messageId)}
-                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setSelected(o.messageId); }}>
-                      <div className="pk-row-top">
-                        {/*
-                          Zaškrtávátko je uvnitř řádku, ale klik na něj řádek
-                          neotevírá — jinak by se při vybírání pořád
-                          přepínala rozepsaná objednávka.
-                        */}
-                        <input type="checkbox" className="pk-pick"
-                          checked={picked.has(o.messageId)}
-                          onClick={e => e.stopPropagation()}
-                          onChange={() => togglePick(o.messageId)}
-                          aria-label={`Vybrat objednávku ${numbers(o).main}`} />
-                        <span className="pk-row-num">{numbers(o).main}</span>
-                        {numbers(o).sub && <span className="pk-row-code">obj. {numbers(o).sub}</span>}
-                        {o.done && <Icon name="check" size={13} className="pk-row-done" />}
-                        <span style={{ flex: 1 }} />
-                        <span className="pk-row-age">{relTime(o.date)}</span>
-                      </div>
+                      onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) setSelected(o.messageId); }}>
                       {/*
-                        Jméno a doprava vlevo, vpravo sloupec čtyř ikonek:
-                        faktura · podáno · štítek · číslo v e-shopu.
+                        Zaškrtávátko je uvnitř řádku, ale klik na něj řádek
+                        neotevírá — jinak by se při vybírání pořád
+                        přepínala rozepsaná objednávka.
                       */}
-                      <div className="pk-row-mid">
-                      <div className="pk-row-mid-l">
-                      <div className="pk-row-name">{customerName(o)}</div>
-                      {/*
-                        Doprava a platba přímo v řádku. Podle dopravce se vybírá
-                        štítek a krabice, a dobírka je ta jediná věc, na kterou
-                        se při balení nesmí zapomenout — proto je zvýrazněná.
-                      */}
-                      <div className="pk-row-ship">
-                        {/*
-                          Země drobně vlevo. Do zahraničí jde jiný štítek
-                          i doba — a poznat se to má dřív než z adresy.
-                        */}
-                        {countryOf(o) && countryOf(o) !== 'CZ' && (
-                          <span className="pk-row-land" data-tip={`Doručení do ${countryOf(o)}`}>
-                            {flagOf(countryOf(o))} {countryOf(o)}
+                      <input type="checkbox" className="pk-pick"
+                        checked={picked.has(o.messageId)}
+                        onClick={e => e.stopPropagation()}
+                        onChange={() => togglePick(o.messageId)}
+                        aria-label={`Vybrat objednávku ${numbers(o).main}`} />
+                      <div className="pk-row-body">
+                        <div className="pk-row-top">
+                          <span className="pk-row-num">{numbers(o).main}</span>
+                          {numbers(o).sub && <span className="pk-row-code">obj. {numbers(o).sub}</span>}
+                          <span className="pk-row-flex" />
+                          <span className={`pk-pill ${k.ton}`} data-tip={k.tip}>
+                            <Icon name={k.ikona} size={11} /> {k.text}
                           </span>
-                        )}
-                        {o.card.shipmentName && (
-                          <span className="pk-row-carrier"><Icon name="truck" size={11} /> {o.card.shipmentName}</span>
-                        )}
-                        {cod
-                          ? <span className="pk-row-cod" data-tip="Dobírka — peníze vybírá dopravce">
-                              dobírka {o.card.total ?? ''}
+                        </div>
+                        <div className="pk-row-line">
+                          <span className="pk-row-name">{customerName(o)}</span>
+                          <span className="pk-row-age" data-tip={`Objednáno ${new Date(o.date).toLocaleString('cs-CZ')}`}>{relTime(o.date)}</span>
+                        </div>
+                        {/*
+                          Doprava a platba. Podle dopravce se vybírá štítek
+                          a krabice; dobírka je to jediné, na co se při
+                          balení nesmí zapomenout — proto je zvýrazněná.
+                          Země jen u zahraničí (jiný štítek, jiná doba).
+                        */}
+                        <div className="pk-row-ship">
+                          {countryOf(o) && countryOf(o) !== 'CZ' && (
+                            <span className="pk-row-land" data-tip={`Doručení do ${countryOf(o)}`}>
+                              {flagOf(countryOf(o))} {countryOf(o)}
                             </span>
-                          : o.card.paymentName && <span className="pk-row-pay">{o.card.paymentName}</span>}
-                      </div>
-                      </div>
-                      {!phone && <BaleniStavIkony stav={stavy[o.card.orderNumber ?? '']} />}
-                      </div>
-                      <div className="pk-row-bot">
-                        <span>{items.length} pol. · {totalPieces(items)} ks</span>
-                        {many && <span className="pk-row-many" data-tip="Obsahuje více kusů jedné položky">víc kusů</span>}
-                        {packedCount > 0 && !o.done && (
-                          <span className="pk-row-prog">{packedCount}/{totalPieces(items)} ks</span>
+                          )}
+                          {o.card.shipmentName && (
+                            <span className="pk-row-carrier" data-tip={o.card.shipmentName}><Icon name="truck" size={11} /> {o.card.shipmentName}</span>
+                          )}
+                          {cod
+                            ? <span className="pk-row-cod" data-tip="Dobírka — peníze vybírá dopravce">dobírka {o.card.total ?? ''}</span>
+                            : o.card.paymentName && <span className="pk-row-pay">{o.card.paymentName}</span>}
+                        </div>
+                        <div className="pk-row-bot">
+                          {!phone && <BaleniStavIkony stav={st} />}
+                          {sledRadek && !phone
+                            ? <button type="button" className={`pk-row-sled ${otevreno ? 'on' : ''} ${st?.sledovani?.faze ?? ''}`}
+                                aria-expanded={otevreno}
+                                data-tip={otevreno ? 'Skrýt sledování' : `${sledRadek} — klikni pro podrobnosti, „Zjistit teď" a odkaz na dopravce`}
+                                onClick={e => { e.stopPropagation(); setSledOtevreno(otevreno ? null : o.messageId); }}>
+                                <span className="pk-row-sled-text">{sledRadek}</span>
+                                <Icon name={otevreno ? 'chevUp' : 'chevDown'} size={11} />
+                              </button>
+                            : <span className="pk-row-kusy">
+                                <span>{items.length} pol. · {totalPieces(items)} ks</span>
+                                {many && <span className="pk-row-many" data-tip="Obsahuje více kusů jedné položky">víc kusů</span>}
+                              </span>}
+                        </div>
+                        {otevreno && !phone && (
+                          <SledovaniInfo code={kod} stav={st} toast={toast}
+                            onZmena={obnovStavy} onOtevritSledovani={() => setSledovaniOkno(true)} />
                         )}
-                        <span style={{ flex: 1 }} />
-                        {status && <span className={`pk-row-status ${phase}`} title={status}>{status}</span>}
                       </div>
                     </div>
                   );
@@ -2052,9 +2108,21 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                             orderCode={current.card.orderNumber} compact /></b>
                         </div>
                       )}
-                      {current.card.tracking?.trackingCode && (
+                      {current.card.tracking?.trackingCode && (phone || !stavy[current.card.orderNumber ?? '']) && (
                         <div className="pk-kv"><span>Zásilka</span><b>{current.card.tracking.trackingCode}</b></div>
                       )}
+                      {/* Sledování zásilky i v detailu (26. 12.): kde je, Zjistit teď, u dopravce, zápis do e-shopu */}
+                      {!phone && (() => {
+                        const st = stavy[current.card.orderNumber ?? ''];
+                        if (!st || (!st.podano && !st.sledovani && !st.cislo)) return null;
+                        return (
+                          <div className="pk-sled-detail">
+                            <div className="pk-kv"><span>Sledování</span><b /></div>
+                            <SledovaniInfo code={current.card.orderNumber ?? ''} stav={st} toast={toast}
+                              onZmena={obnovStavy} onOtevritSledovani={() => setSledovaniOkno(true)} />
+                          </div>
+                        );
+                      })()}
                       {/* Odkud zákazník přišel (Reklamy → Objednávky) — jen pro přehled, balení to nemění */}
                       <ZdrojObjednavky code={current.card.orderNumber} market={current.card.lang} podrobne />
                     </div>

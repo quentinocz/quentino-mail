@@ -2304,7 +2304,11 @@ input:focus, textarea:focus, select:focus {
 }
 .pk-phase:hover { border-color: var(--text-3); }
 .pk-phase b { font-variant-numeric: tabular-nums; color: var(--text); }
-.pk-phase.off { opacity: 0.42; text-decoration: line-through; }
+/* Filtr fází (26. 12.): vybraná svítí, ostatní při zapnutém filtru jen zešednou */
+.pk-phase.off { opacity: 0.5; }
+.pk-phase.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark); box-shadow: inset 0 0 0 1px var(--accent); }
+.pk-phase-vse { display: inline-flex; align-items: center; gap: 3px; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--text-3); }
+.pk-phase-vse:hover { color: var(--text); background: var(--panel); }
 .pk-phase-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
 
 .pk-phase.todo .pk-phase-dot { background: var(--accent); }
@@ -12870,8 +12874,6 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .tf-pozor { color: var(--danger, #c0392b); }
 
 /* ---------- Balení: ikonky stavu u objednávek (faktura · podáno · štítek · číslo v e-shopu) ---------- */
-.pk-row-mid { display: flex; align-items: center; gap: 8px; }
-.pk-row-mid-l { flex: 1; min-width: 0; }
 .pk-stavy { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 0 4px 4px 0; margin-bottom: -4px; }
 .pk-stav {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
@@ -12923,3 +12925,91 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .vs-pole { flex-direction: row; align-items: center; gap: 8px; margin: 0; }
 .vs-pole select { min-width: 170px; }
 .vs-cesta { font-size: 11.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+
+
+/* ---------- Karta objednávky v seznamu Balení (26. 12.) ----------
+ * Zaškrtávátko vlastním sloupcem, obsah pod sebou: číslo + stav,
+ * jméno + kdy, doprava, kroky + položky/sledování.
+ */
+.pk-row { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 9px; align-items: start; position: relative; }
+.pk-row > .pk-pick { margin: 3px 0 0; }
+.pk-row-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pk-row-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pk-row-flex { flex: 1; min-width: 4px; }
+.pk-row-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.pk-row-line .pk-row-name { flex: 1; min-width: 0; padding: 0; }
+.pk-row-line .pk-row-age { flex-shrink: 0; }
+.pk-row-ship { padding-bottom: 0; min-width: 0; }
+.pk-row-bot { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; }
+.pk-row-kusy { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; font-size: 11px; color: var(--text-3); }
+
+/* Stav na první pohled */
+.pk-pill {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; max-width: 150px;
+  padding: 2px 8px 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 650; line-height: 16px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: #eceaf2; color: #4b475a;
+}
+.pk-pill.todo { background: #ece6fd; color: #5435c2; }
+.pk-pill.unpaid { background: #fdf0d6; color: #8a5d06; }
+.pk-pill.packed { background: #dcf2e5; color: #147443; }
+.pk-pill.pending, .pk-pill.transit { background: #e2edfc; color: #235fbd; }
+.pk-pill.ready { background: #fff0d4; color: #a0590a; }
+.pk-pill.delivered { background: #eceaf2; color: #3f4a44; }
+.pk-pill.delivered svg { color: #1c9a55; }
+.pk-pill.problem { background: #fde4e1; color: #b3271a; }
+.pk-pill.canceled { background: transparent; color: #c23a2b; box-shadow: inset 0 0 0 1px #efb7b0; }
+
+/* Proužek vlevo podle skutečného stavu (i ze sledování) */
+.pk-row.t-todo { border-left-color: #6c4ae0; }
+.pk-row.t-unpaid { border-left-color: #e09415; }
+.pk-row.t-packed { border-left-color: #199c62; }
+.pk-row.t-pending, .pk-row.t-transit { border-left-color: #2f81d6; }
+.pk-row.t-ready { border-left-color: #e8901c; }
+.pk-row.t-delivered { border-left-color: #b9bdc7; }
+.pk-row.t-problem, .pk-row.t-canceled { border-left-color: #d63b2a; }
+.pk-row.sent { opacity: 1; }
+.pk-row.delivered { opacity: 0.86; }
+
+/* Sledování v kartě: poslední hláška dopravce, kliknutím podrobnosti */
+.pk-row-sled {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0; max-width: 100%;
+  padding: 2px 4px 2px 7px; border-radius: 6px; font-size: 11px; color: var(--text-2); text-align: left;
+}
+.pk-row-sled:hover, .pk-row-sled.on { background: var(--accent-soft); color: var(--text); }
+.pk-row-sled-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pk-row-sled.delivered .pk-row-sled-text { color: #157a45; }
+.pk-row-sled.problem .pk-row-sled-text { color: #b3271a; }
+.pk-row-sled.ready .pk-row-sled-text { color: #a0590a; }
+.pk-row-sled > svg { flex-shrink: 0; color: var(--text-3); }
+
+.sl-info {
+  margin-top: 6px; padding: 8px 9px; border-radius: 8px; background: var(--panel);
+  border: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; cursor: default; font-size: 11.5px;
+}
+.sl-info .desc { margin: 0; font-size: 11px; }
+.sl-info-hlava { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.sl-info-faze { font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #eceaf2; color: #4b475a; font-size: 11px; }
+.sl-info-faze.transit, .sl-info-faze.pending { background: #e2edfc; color: #235fbd; }
+.sl-info-faze.ready { background: #fff0d4; color: #a0590a; }
+.sl-info-faze.delivered { background: #dcf2e5; color: #147443; }
+.sl-info-faze.problem { background: #fde4e1; color: #b3271a; }
+.sl-info-cislo { color: var(--text-2); cursor: copy; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-info-cislo b { font-variant-numeric: tabular-nums; letter-spacing: .02em; color: var(--text); }
+.sl-info-hlaska { color: var(--text); line-height: 1.35; }
+.sl-info-hlaska span { color: var(--text-3); }
+.sl-info-radek { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sl-info-btn { padding: 3px 8px; font-size: 11px; }
+.sl-info-ok { display: inline-flex; align-items: center; gap: 4px; color: #157a45; font-size: 11px; }
+.sl-info-chybi { display: inline-flex; align-items: center; gap: 4px; color: #a35d07; font-size: 11px; font-weight: 600; }
+
+[data-theme="dark"] .pk-pill { background: #2a2636; color: #c9c4d8; }
+[data-theme="dark"] .pk-pill.todo { background: #2b2350; color: #b9a6ff; }
+[data-theme="dark"] .pk-pill.unpaid, [data-theme="dark"] .pk-pill.ready { background: #3a2a12; color: #f2b056; }
+[data-theme="dark"] .pk-pill.packed { background: #173326; color: #6fd39b; }
+[data-theme="dark"] .pk-pill.pending, [data-theme="dark"] .pk-pill.transit { background: #1d2c44; color: #7fb0f5; }
+[data-theme="dark"] .pk-pill.problem { background: #3d1c19; color: #f08a7e; }
+[data-theme="dark"] .pk-row.t-delivered { border-left-color: #3a3648; }
+[data-theme="dark"] .sl-info { background: #1e1a28; }
+[data-theme="dark"] .pk-phase.on { background: #2b2350; }
+.pk-sled-detail .sl-info { margin-top: 2px; }

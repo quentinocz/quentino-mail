@@ -89,7 +89,11 @@ export async function stavy(codes: string[]): Promise<Record<string, BaleniStav>
       cislo,
       vEshopu: !!vEshopuJak,
       vEshopuJak,
-      vEshopuKdy: z?.upgatesKdy ?? ''
+      vEshopuKdy: z?.upgatesKdy ?? '',
+      sledovani: z ? {
+        cislo: z.cislo, dopravce: z.dopravce, faze: z.faze, stav: z.stav, stavKdy: z.stavKdy,
+        kontrolaKdy: z.kontrolaKdy, dorucenoKdy: z.dorucenoKdy, chyba: z.chyba, url: z.url
+      } : null
     };
   }
   return out;

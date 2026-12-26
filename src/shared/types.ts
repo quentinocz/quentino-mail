@@ -5066,6 +5066,20 @@ export interface BaleniStav {
   /** Jak se tam dostalo: csv / api / eshop (bylo tam dřív) */
   vEshopuJak: string;
   vEshopuKdy: string;
+  /** Kde zásilka je podle dopravce (okno Sledování) — null = aplikace ji nesleduje */
+  sledovani: {
+    cislo: string;
+    dopravce: string;
+    faze: ShipPhase;
+    /** Poslední hláška dopravce */
+    stav: string;
+    stavKdy: string;
+    kontrolaKdy: string;
+    dorucenoKdy: string;
+    chyba: string;
+    /** Stránka sledování u dopravce */
+    url: string;
+  } | null;
 }
 
 /** Plán odeslání vybraných objednávek (Balení → Odeslat) */

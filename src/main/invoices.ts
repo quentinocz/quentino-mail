@@ -300,7 +300,19 @@ function whyNot(one: Fetched): string {
   if (one.status >= 500) return `administrace vrátila chybu ${one.status}`;
   if (one.status === 404) return 'na téhle adrese faktura není (404)';
   if (one.status >= 400) return `HTTP ${one.status}`;
-  return `odpověď není PDF (${one.type || 'bez typu'}, ${one.body.length} B)`;
+  /*
+   * Patrik (26. 12.): „Faktury se nestáhly: odpověď není PDF (text/html,
+   * 32 B)". Pár bajtů HTML místo faktury je přesměrování skriptem — po
+   * vypršení přihlášení administrace nepošle přihlašovací stránku, ale jen
+   * `<script>…location…</script>` (nebo prázdnou stránku). Je to tedy
+   * nepřihlášení: otevře se přihlášení a pak se to zkusí znovu.
+   */
+  const ukazka = one.body.subarray(0, 160).toString('utf8').replace(/\s+/g, ' ').trim();
+  if (one.body.length < 2048 && /html|text|^$/.test(one.type)
+    && (!ukazka || /location|window\.|<script|http-equiv=["']?refresh|redirect/i.test(ukazka))) {
+    return `nepřihlášeno — místo faktury přišlo přesměrování${ukazka ? ` („${ukazka.slice(0, 80)}")` : ' (prázdná stránka)'}`;
+  }
+  return `odpověď není PDF (${one.type || 'bez typu'}, ${one.body.length} B${ukazka && one.body.length < 2048 ? `: „${ukazka.slice(0, 80)}"` : ''})`;
 }
 
 /**
@@ -456,6 +468,16 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
       const reason = whyNot(first);
       note(`   ${reason}`);
       const login = /nepřihlášeno|přihlašovací/.test(reason);
+      /*
+       * Přesměrování i těsně po přihlášení = nejde o přihlášení, ale o adresu:
+       * administrace ji změnila. Místo dalšího okna s přihlášením se adresa
+       * faktury naučí znovu (jinak by se přihlašovalo dokola).
+       */
+      if (login && /přesměrování/.test(reason) && Date.now() - posledniPrihlaseni < 15 * 60_000) {
+        failed.push({ code: todo[0].job.code, invoice: todo[0].job.invoice, ok: false, pages: 0,
+          reason: 'ani po přihlášení nepřišla faktura, jen přesměrování — adresa faktury se nejspíš změnila, je potřeba ji naučit znovu' });
+        return { ...empty, failed, needsTemplate: true };
+      }
       if (login) return { ...empty, failed, needsLogin: true };
       failed.push({ code: todo[0].job.code, invoice: todo[0].job.invoice, ok: false, pages: 0, reason });
     } else {
@@ -1000,7 +1022,11 @@ export async function learnInvoiceUrl(timeoutMs = 5 * 60_000):
 }
 
 /** Přihlášení do administrace — otevře okno a nechá to na člověku. */
+/** Kdy se naposledy otevřelo přihlášení do administrace (viz downloadInvoices) */
+let posledniPrihlaseni = 0;
+
 export async function openAdminLogin(): Promise<boolean> {
+  posledniPrihlaseni = Date.now();
   const cfg = getUpgatesConfig();
   if (!cfg.url) throw new Error('Není vyplněná adresa administrace (Nastavení → AI → Upgates).');
   const win = new BrowserWindow({
@@ -1018,6 +1044,8 @@ export async function openAdminLogin(): Promise<boolean> {
 export const __test = {
   fillTemplate, templateFrom, mergePdfs, pool, isPdf, whyNot, strangeNumber,
   setFetch: (fn: ((url: string) => Promise<Fetched>) | null) => { fetcher = fn; },
+  /** Jako by se právě otevřelo přihlášení do administrace */
+  prihlaseno: () => { posledniPrihlaseni = Date.now(); },
   /** Místo `lp` — zkouška nesmí nic poslat na skutečnou tiskárnu */
   setLp: (fn: ((args: string[]) => Promise<void>) | null) => { spustTisk = fn ?? lp; }
 };
