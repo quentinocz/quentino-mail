@@ -271,25 +271,28 @@ export const PACKING: HelpTopic = {
       ]
     },
     {
-      title: 'Faktury a štítky dopravců',
+      title: 'Faktury, odeslání a štítky',
+      when: 'Zaškrtnuté objednávky (nebo všechny zobrazené, když nic zaškrtnuté není) jdou jedním kliknutím.',
       steps: [
-        { text: '[Faktury] stáhne faktury k zobrazeným objednávkám do jednoho PDF k tisku.', area: 'find', target: '.pk-ship' },
-        { text: 'S přístupem k **PPL API** (Nastavení → Doprava a doklady: Client ID a Secret od PPL) založí [PPL] '
-            + 'zásilky a vytiskne štítky rovnou na pozadí, bez administrace.', area: 'find', target: '.pk-ship' },
-        { text: '[PPL] a [Balíkovna] podají zásilky v administraci dopravce. Poprvé se okno otevře a aplikace se '
-            + 'učí: podej a stáhni štítky jako obvykle a klikni nahoře na Hotovo. Příště to proběhne na pozadí '
-            + 'a štítky vyjedou z tiskárny.', area: 'find', target: '.pk-ship' },
-        { text: '[Balíkovna] vloží soubor do Podání Online, [Zásilkovna] zásilky rovnou založí a štítky vytiskne '
-            + '(bez tiskárny štítků je uloží do Stažených).', area: 'find', target: '.pk-ship' },
-        { text: 'Mají-li objednávky poznámku pro dopravce, aplikace se předem zeptá, **kterou** poslat — '
-            + 'každou schvaluješ zvlášť.', area: 'find' }
+        { text: '[Faktury] stáhne faktury do jednoho PDF k tisku. Šipka vedle: Stáhnout znovu (po opravě adresy).', area: 'find', target: '.pk-ship' },
+        { text: '[Odeslat] pošle každou zásilku jejímu dopravci — Zásilkovna, PPL i Balíkovna najednou. Kde je API, '
+            + 'zásilky se založí na pozadí a štítky všech dopravců vyjedou jedním tiskem; bez API se podá v administraci '
+            + 'naučeným postupem. Už podané se znovu neposílají; číslo na tlačítku je, kolik se opravdu odešle.', area: 'find', target: '.pk-ship' },
+        { text: 'Šipka u [Odeslat] nabízí jen jednoho dopravce (s tím, jak se podá a kolik je už podaných) '
+            + 'a upozorní na objednávky, u kterých aplikace nepozná dopravce.', area: 'find', target: '.pk-ship' },
+        { text: '[Štítky] vytiskne štítky vybraných — uložené hned, ostatní stáhne od dopravce. Šipka: štítky jednoho '
+            + 'dopravce, Do zásobníku, Vytisknout zásobník, Tiskárna.', area: 'find', target: '.pk-ship' },
+        { text: 'Mají-li objednávky poznámku pro dopravce, aplikace se předem zeptá v **jednom okně** za všechny dopravce, '
+            + '**kterou** poslat — každou schvaluješ zvlášť.', area: 'find' },
+        { text: 'Poprvé bez API se okno administrace (PPL, Podání Online) otevře a aplikace se učí: podej a stáhni '
+            + 'štítky jako obvykle a klikni nahoře na Hotovo. Příště to proběhne na pozadí.', area: 'find' }
       ]
     },
     {
       title: 'Tiskárna štítků (VEVOR přes USB nebo Bluetooth)',
       when: 'Štítky mají vyjíždět samy, bez dialogu a ukládání souborů.',
       steps: [
-        { text: 'V liště dopravců klikni [Tiskárna]. Přes kabel: nainstaluj ovladač VEVOR a vyber **USB (ovladač)** — '
+        { text: 'Ozubené kolečko v liště → [Tiskárna štítků]. Přes kabel: nainstaluj ovladač VEVOR a vyber **USB (ovladač)** — '
             + 'štítková tiskárna se předvybere sama.', area: 'find', target: '.pk-ship' },
         { text: 'Bez kabelu (Y428BT): **Bluetooth** → [Najít tiskárnu] a vyber ji ze seznamu. Spárování se pamatuje.', area: 'find' },
         { text: '[Zkušební štítek] ověří rozměr 100 × 150 mm, otočení a sytost. Kdyby přes Bluetooth vyšel '
@@ -322,11 +325,11 @@ export const PACKING: HelpTopic = {
       + 'příště podá a stáhne štítky na pozadí. Vypnout nebo naučit znovu jde v okně Tiskárna.',
     'Při učení zaškrtni v seznamu zásilek ty, které tiskneš — proužek ukáže „zásilky ✓“. Příště aplikace zaškrtne '
       + 'řádky právě podávaných objednávek (podle čísla, jména a PSČ), ne ty samé řádky. Formát (jen etiketa, 4 na A4) si pamatuje.',
-    'Štítky i u už podaných zásilek: tlačítko [Štítek] u objednávky, nebo [Zásobník] → vyber objednávky. Když aplikace '
+    'Štítky i u už podaných zásilek: tlačítko [Štítek] u objednávky, nebo vyber objednávky a [Štítky]. Když aplikace '
       + 'o podání neví, zeptá se — „Už jsou podané" stáhne štítek z administrace (tisk štítků se jednou naučí).',
-    '[Zásobník] sbírá štítky na společný tisk (na arch A4 jdou za sebou). V Tiskárně nastav „Stažené štítky: do zásobníku" '
+    'Zásobník (šipka u Štítků) sbírá štítky na společný tisk (na arch A4 jdou za sebou). V Tiskárně nastav „Stažené štítky: do zásobníku" '
       + 'a štítky po podání a po zabalení počkají tam; tlačítko u objednávky tiskne vždy hned.',
-    'Okno [Dopravci] říká, který druh dopravy veze kdo — zahraniční doprava přes Zásilkovnu (i s jejím dopravcem na adresu), '
+    'Okno Dopravci (ozubené kolečko) říká, který druh dopravy veze kdo — zahraniční doprava přes Zásilkovnu (i s jejím dopravcem na adresu), '
       + 'Balíkovo přes PPL. Co aplikace nepozná, ukáže na tlačítku číslem.',
     'Okno [Sledování] ukazuje sledovací čísla zásilek a kde zásilka je (na cestě, k vyzvednutí, doručeno, problém). '
       + 'Čísla přibývají sama — z API dopravců, ze stažených štítků i z e-shopu; stav se kontroluje sám přes API, jinak ze stránky dopravce.',

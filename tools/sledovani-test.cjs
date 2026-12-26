@@ -253,6 +253,19 @@ const odpoved = (status, body, typ = 'application/json') =>
   check('odpověď jako jeden objekt (ne pole) se taky přečte', sled.kExportu().length, 0);
   sled.ulozNastaveni({ menitStav: false, upgates: 'csv' });
 
+  /* ---------- 7b. plán odeslání (Balení → Odeslat) ---------- */
+  console.log('\nplán odeslání:\n');
+  const odeslani = require(path.join(DIST, 'odeslani.js'));
+  obj('99010', '', 'Zásilkovna'); obj('99011', '', 'PPL'); obj('99012', '', 'Osobní odběr');
+  let pl = await odeslani.plan(['99001', '99010', '99002', '99011', '99003', '99012', '99010']);
+  const tvar = p => p.dopravci.map(d => [d.id, d.zpusob, d.kOdeslani, d.podane]);
+  check('podle dopravce: co odeslat a co už je podané', tvar(pl),
+    [['zasilkovna', 'api', ['99010'], ['99001']], ['ppl', 'api', ['99011'], ['99002']], ['balikovna', 'api', ['99003'], []]]);
+  check('objednávka bez poznaného dopravce zvlášť (a nic dvakrát)', [pl.bezDopravce, pl.dopravci[0].kody], [['99012'], ['99001', '99010']]);
+  setSetting('packetaPassword', '');
+  pl = await odeslani.plan(['99010']);
+  check('Zásilkovna bez API hesla: nejde, s důvodem', [pl.dopravci[0].zpusob, /API heslo/.test(pl.dopravci[0].duvod)], ['nelze', true]);
+
   /* ---------- 7. administrace ---------- */
   console.log('\nprůvodce importem objednávek:\n');
   let chromium = null;

@@ -857,6 +857,12 @@
     'balikovna:apiNastaveni': { zapnuto: false, maToken: false, maTajne: false, test: true, idContract: '', customerId: '', postCode: '',
       odesilatel: { nazev: 'Quentino s.r.o.', ulice: '', obec: '', psc: '', telefon: '', email: '' }, ucet: { predcisli: '', cislo: '', banka: '' },
       prefixVydejna: 'NB', prefixAdresa: 'DR', sluzby: '', sluzbaDobirka: '41', idForm: null },
+    /* Plán odeslání (26. 12.): Zásilkovna a Balíkovna přes API, PPL už podané, jedna bez dopravce */
+    'odeslani:plan': { dopravci: [
+      { id: 'zasilkovna', nazev: 'Zásilkovna', zpusob: 'api', duvod: 'přes API', kody: ['022605', '022606'], kOdeslani: ['022606'], podane: ['022605'], seStitkem: ['022605'] },
+      { id: 'ppl', nazev: 'PPL', zpusob: 'administrace', duvod: 'přes administraci na pozadí (naučený postup)', kody: ['022604'], kOdeslani: [], podane: ['022604'], seStitkem: ['022604'] },
+      { id: 'balikovna', nazev: 'Balíkovna', zpusob: 'api', duvod: 'přes API České pošty', kody: ['022600'], kOdeslani: ['022600'], podane: [], seStitkem: [] }
+    ], bezDopravce: ['022601'] },
     /* Sledování zásilek (25. 12.) */
     'sledovani:prehled': { celkem: 4, naCeste: 1, kVyzvednuti: 1, doruceno: 1, problem: 1, doUpgates: 2 },
     'sledovani:seznam': [

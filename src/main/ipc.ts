@@ -678,7 +678,13 @@ export function registerIpc() {
   /* Štítky uložené u objednávek */
   handle('stitky:stav', (codes: string[]) => stitky.stitkyPro(Array.isArray(codes) ? codes.map(String) : []));
   const kodyZ = (codes: unknown) => (Array.isArray(codes) ? codes : [codes]).map(c => String(c ?? '')).filter(Boolean);
-  const volbyZ = (v: any) => ({ start: Number(v?.start) || undefined, podat: !!v?.podat, podano: !!v?.podano });
+  const volbyZ = (v: any) => ({
+    start: Number(v?.start) || undefined, podat: !!v?.podat, podano: !!v?.podano,
+    /* Schválené poznámky zákazníků pro štítek (Balení → Odeslat) */
+    poznamky: Array.isArray(v?.poznamky) ? v.poznamky.filter((p: any) => p?.code && p?.text).map((p: any) => ({ code: String(p.code), text: String(p.text) })) : undefined
+  });
+  /* Plán odeslání: podle dopravce, způsob podání, co už je podané */
+  handle('odeslani:plan', async (codes: string[]) => (await import('./odeslani')).plan(kodyZ(codes)));
   handle('stitky:tiskni', (codes: string[], volby?: any) => stitky.tiskniObjednavky(kodyZ(codes), volbyZ(volby)));
   /* Zásobník: štítky postupně načítat a vytisknout najednou */
   handle('stitky:doZasobniku', (codes: string[], volby?: any) => stitky.doZasobniku(kodyZ(codes), volbyZ(volby)));

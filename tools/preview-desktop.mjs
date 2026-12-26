@@ -1031,8 +1031,8 @@ await overflow('balení — poznámka'); await snap('26e-baleni-poznamka');
   if (!ok) problems.push(`poznámka zákazníka není nad položkami (${JSON.stringify(kde)})`);
   console.log(`${'poznámka je nad položkami'.padEnd(28)} ${ok ? '✓' : '✗'}`);
 }
-// Přesně „PPL", ne „Štítky PPL" — obojí je ve stejné liště
-await page.locator('.pk-ship button', { hasText: /^\s*PPL\s*$/ }).first().click();
+// Odeslat (26. 12.): jedno tlačítko pro všechny dopravce, poznámky v jednom okně
+await page.locator('.pk-ship .sm.accent .sm-main').first().click();
 await page.waitForTimeout(600);
 {
   const ask = await page.locator('.pk-notes-row').count();

@@ -6,7 +6,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, StitkyVysledek, ZasobnikPolozka, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, CpostApiNastaveni, CpostApiVysledek, SledovanaZasilka, SledovaniNastaveni, SledovaniPrehled, IgProduktFotka, IgSkupina, IgObrazekVysledek,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, StitkyVysledek, ZasobnikPolozka, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, CpostApiNastaveni, CpostApiVysledek, SledovanaZasilka, SledovaniNastaveni, SledovaniPrehled, OdeslaniPlan, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -930,10 +930,10 @@ export const api = {
      * podané, vrátí v `podat` — rozhraní se zeptá (`podat: true` založí,
      * `podano: true` = už podané, stáhnout z administrace).
      */
-    tiskni: (codes: string[], volby: { start?: number; podat?: boolean; podano?: boolean } = {}) =>
+    tiskni: (codes: string[], volby: { start?: number; podat?: boolean; podano?: boolean; poznamky?: ApprovedNote[] } = {}) =>
       call<StitkyVysledek>('stitky:tiskni', codes, volby),
     /** Štítky do zásobníku (stáhnou se, vytisknou později najednou) */
-    doZasobniku: (codes: string[], volby: { podat?: boolean; podano?: boolean } = {}) =>
+    doZasobniku: (codes: string[], volby: { podat?: boolean; podano?: boolean; poznamky?: ApprovedNote[] } = {}) =>
       call<StitkyVysledek>('stitky:doZasobniku', codes, volby),
     zasobnik: () => call<ZasobnikPolozka[]>('stitky:zasobnik'),
     zeZasobniku: (codes: string[]) => call<ZasobnikPolozka[]>('stitky:zeZasobniku', codes),
@@ -968,6 +968,11 @@ export const api = {
     apiUloz: (patch: Partial<CpostApiNastaveni> & { token?: string; tajne?: string }) => call<CpostApiNastaveni>('balikovna:apiUloz', patch),
     apiVyzkouset: () => call<string>('balikovna:apiVyzkouset'),
     apiOdeslat: (codes: string[], notes: ApprovedNote[] = [], start?: number) => call<CpostApiVysledek>('balikovna:apiOdeslat', codes, notes, start)
+  },
+
+  /** Odeslání vybraných objednávek: podle dopravce, způsob, co už je podané */
+  odeslani: {
+    plan: (codes: string[]) => call<OdeslaniPlan>('odeslani:plan', codes)
   },
 
   /** Sledovací čísla zásilek, jejich stav a import do Upgates */

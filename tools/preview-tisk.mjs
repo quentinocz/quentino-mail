@@ -157,15 +157,63 @@ const say = (label, cond, note = '') => {
 await click('.ig-switch button', { hasText: 'Funkce' });
 await click('.ws-menu-item', { hasText: 'Balení objednávek' });
 await page.waitForTimeout(600);
-const chip = page.locator('.filter-chip', { hasText: 'Tiskárna' });
-say('v balení je tlačítko tiskárny', await chip.count() === 1);
-say('svítí, že se tiskne rovnou', await page.locator('.filter-chip.pk-tisk-ok').count() === 1);
+/*
+ * Lišta Balení (26. 12.): Faktury, Odeslat a Štítky jako rozdělená tlačítka,
+ * tiskárna a dopravci pod ozubeným kolečkem.
+ */
+const nast = page.locator('.pk-nast');
+const zMenu = async text => { await page.locator('.dm-pop .dm-item', { hasText: text }).first().click(); await page.waitForTimeout(400); };
+say('v balení je tlačítko nastavení (tiskárna, dopravci)', await nast.count() === 1);
+say('svítí, že se tiskne rovnou', await page.locator('.pk-nast.pk-tisk-ok').count() === 1);
+const lista = await page.evaluate(() => [...document.querySelectorAll('.pk-ship .sm .sm-label')].map(e => e.textContent.trim()));
+say('tři akce: Faktury, Odeslat, Štítky', lista.length === 3 && /^Faktury/.test(lista[0]) && /^Odeslat/.test(lista[1]) && /^Štítky/.test(lista[2]), JSON.stringify(lista));
+say('žádná tlačítka po dopravcích', await page.locator('.pk-ship .filter-chip', { hasText: /^\s*(PPL|Balíkovna|Zásilkovna|Štítky PPL)\s*$/ }).count() === 0);
+const odeslatBtn = page.locator('.sm.accent .sm-main');
+await page.waitForTimeout(500);
+say('Odeslat počítá jen nepodané (2)', /Odeslat\s*2/.test(await odeslatBtn.innerText()), await odeslatBtn.innerText());
+await page.locator('.sm.accent .sm-arrow').click();
+await page.waitForTimeout(300);
+const polozky = await page.locator('.sm-pop .dm-item').allInnerTexts();
+say('šipka: dopravci s počty a způsobem', polozky.some(t => /Zásilkovna — 1/.test(t) && /přes API/.test(t)) && polozky.some(t => /PPL — 0/.test(t)) && polozky.some(t => /Balíkovna — 1/.test(t)), JSON.stringify(polozky.slice(0, 3)));
+say('PPL bez nepodaných je vypnuté', await page.locator('.sm-pop .dm-item', { hasText: 'PPL — 0' }).isDisabled());
+say('upozorní na objednávku bez dopravce', polozky.some(t => /Bez dopravce — 1/.test(t)));
+await snap('80b-odeslat-nabidka');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+await page.evaluate(() => { window.__calls = []; });
+await odeslatBtn.click();
+await page.waitForTimeout(500);
+say('poznámky všech dopravců v jednom okně', await page.locator('.pk-notes-row').count() > 0);
+await page.locator('.modal-foot .btn.primary').click();
+await page.waitForTimeout(400);
+if (await page.locator('.arch-volba').count()) { await page.locator('.arch-volba .btn.primary').click(); await page.waitForTimeout(400); }
+await page.waitForTimeout(400);
+const odeslano = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'stitky:tiskni').map(c => [c[1], !!(c[2] && c[2].podat), Array.isArray(c[2] && c[2].poznamky)]));
+say('Odeslat: Zásilkovna i Balíkovna jedním voláním, s poznámkami', JSON.stringify(odeslano) === JSON.stringify([[['022606', '022600'], true, true]]), JSON.stringify(odeslano));
+await page.evaluate(() => { window.__calls = []; });
+await page.locator('.sm.accent .sm-arrow').click();
+await page.waitForTimeout(300);
+await zMenu('Balíkovna — 1');
+if (await page.locator('.pk-notes-row').count()) { await page.locator('.modal-foot .btn.primary').click(); await page.waitForTimeout(400); }
+if (await page.locator('.arch-volba').count()) { await page.locator('.arch-volba .btn.primary').click(); await page.waitForTimeout(400); }
+await page.waitForTimeout(400);
+const jenBal = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'stitky:tiskni').map(c => c[1]));
+say('ze šipky jen jeden dopravce', JSON.stringify(jenBal) === JSON.stringify([['022600']]), JSON.stringify(jenBal));
+await page.locator('.pk-ship .sm').nth(2).locator('.sm-arrow').click();
+await page.waitForTimeout(300);
+const stitkyMenu = await page.locator('.sm-pop .dm-item').allInnerTexts();
+say('šipka u Štítků: dopravci, zásobník, tiskárna', stitkyMenu.some(t => /Zásilkovna — 2/.test(t) && /1 v paměti/.test(t)) && stitkyMenu.some(t => /Do zásobníku/.test(t)) && stitkyMenu.some(t => /Tiskárna/.test(t)), JSON.stringify(stitkyMenu));
+await snap('80c-stitky-nabidka');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+const pretekaLista = await page.evaluate(() => [...document.querySelectorAll('.pk-ship, .pk-ship *')].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible').length);
+say('lišta nepřetéká', pretekaLista === 0, String(pretekaLista));
 
 /* Dopravci (23. 12.): nepoznané druhy dopravy se ukážou na chipu a v okně se přiřadí */
-const dchip = page.locator('.filter-chip', { hasText: 'Dopravci' });
-say('chip Dopravci upozorní na 2 nepoznané', await dchip.count() === 1 && (await dchip.innerText()).includes('2'), await dchip.innerText());
-await dchip.click();
-await page.waitForTimeout(400);
+say('nastavení upozorní na 2 nepoznané dopravy', (await nast.innerText()).includes('2'), await nast.innerText());
+await nast.click();
+await page.waitForTimeout(200);
+await zMenu('Dopravci');
 say('okno Dopravci se všemi druhy dopravy', await page.locator('.dp-radek').count() === 7);
 say('nepoznané nahoře', /Doručení na adresu – Slovensko|Osobní odběr/.test(await page.locator('.dp-radek').first().innerText()));
 say('Balíkovo pozná jako PPL (podle názvu)', /Samo: PPL/.test(await page.locator('.dp-radek', { hasText: 'Balíkovo' }).locator('select').first().locator('option').first().innerText()));
@@ -219,8 +267,8 @@ say('okno s archem zmizí', await page.locator('.arch-volba').count() === 0);
 
 
 /* Zásobník (23. 12.): štítky postupně načítat, vytisknout najednou; i u už podaných */
-const zchip = page.locator('.filter-chip', { hasText: 'Zásobník' });
-say('chip Zásobník ukazuje 1 štítek', await zchip.count() === 1 && /1/.test(await zchip.innerText()));
+const zchip = page.locator('.pk-ship .sm').nth(2).locator('.pk-zasobnik-n');
+say('Štítky ukazují 1 štítek v zásobníku', await zchip.count() === 1 && /1/.test(await zchip.innerText()));
 say('v řádku „v zásobníku"', await page.locator('.pk-row-stitek.zasobnik').count() === 1);
 await page.evaluate(() => { window.__calls = []; });
 await page.locator('.pk-do-zasobniku').click();
@@ -242,8 +290,9 @@ await page.locator('.pd-dotaz .btn', { hasText: 'Už jsou podané' }).click();
 await page.waitForTimeout(500);
 const podano = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'stitky:tiskni').map(c => [c[1], !!(c[2] && c[2].podano)]));
 say('„už podané" = stáhnout štítek z administrace', JSON.stringify(podano[podano.length - 1]) === JSON.stringify([['022600'], true]), JSON.stringify(podano));
-await zchip.click();
-await page.waitForTimeout(400);
+await page.locator('.pk-ship .sm').nth(2).locator('.sm-arrow').click();
+await page.waitForTimeout(200);
+await zMenu('Otevřít zásobník');
 say('okno Zásobník se 2 štítky', await page.locator('.zs-polozka').count() === 2);
 await snap('86-zasobnik');
 await page.evaluate(() => { window.__calls = []; });
@@ -293,8 +342,9 @@ say('okno Sledování nepřetéká', pretekaSl === 0, String(pretekaSl));
 await page.locator('.sl-modal .icon-btn[aria-label="Zavřít"]').click();
 await page.waitForTimeout(300);
 
-await chip.click();
-await page.waitForTimeout(400);
+await nast.click();
+await page.waitForTimeout(200);
+await zMenu('Tiskárna štítků');
 say('okno tiskárny se čtyřmi způsoby', await page.locator('.tk-rezim').count() === 4);
 say('stažené štítky: hned / do zásobníku', await page.locator('.tk-postazeni .tk-seg button').count() === 2);
 say('tři dopravci, každý se svým tiskem', await page.locator('.tk-dopravci .tk-dopravce').count() === 3);

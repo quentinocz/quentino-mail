@@ -12831,3 +12831,31 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
   .sl-radek { grid-template-columns: 22px 1fr 1fr; }
   .sl-radek > .sl-stav, .sl-radek > .sl-upgates { grid-column: 2 / span 2; }
 }
+
+/* ---------- Rozdělené tlačítko (Balení: Faktury / Odeslat / Štítky) ---------- */
+.sm { position: relative; display: inline-flex; align-items: stretch; flex-shrink: 0; }
+.sm > .sm-main, .sm > .sm-arrow {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 600; color: var(--text-2);
+  background: #fff; border: 1px solid var(--border); transition: all .12s; cursor: pointer;
+}
+.sm > .sm-main { padding: 4px 10px 4px 11px; border-radius: 20px 0 0 20px; border-right-width: 0; }
+.sm > .sm-arrow { padding: 4px 8px 4px 6px; border-radius: 0 20px 20px 0; position: relative; }
+.sm > .sm-arrow::before { content: ''; position: absolute; left: 0; top: 5px; bottom: 5px; width: 1px; background: var(--border); }
+.sm > button:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
+.sm > .sm-main:disabled { opacity: .5; cursor: default; }
+.sm.open > .sm-arrow { background: var(--accent-soft); }
+.sm .sm-label b { font-weight: 700; margin-left: 2px; }
+.sm.accent > .sm-main, .sm.accent > .sm-arrow { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sm.accent > .sm-arrow::before { background: rgba(255, 255, 255, .45); }
+.sm.accent > button:hover:not(:disabled) { filter: brightness(1.06); color: #fff; }
+.sm.accent > .sm-main:disabled { opacity: .55; }
+.sm.accent .spinner-inline { border-color: rgba(255, 255, 255, .4); border-top-color: #fff; }
+.sm-pop { min-width: 300px; }
+.sm-nadpis { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); padding: 8px 10px 2px; }
+.sm-nadpis:first-child { padding-top: 4px; }
+.pk-ship-scope { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+.pk-nast { padding: 4px 8px; }
+.pk-notes-dopravce { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--text-3); }
+[data-theme="dark"] .sm > .sm-main, [data-theme="dark"] .sm > .sm-arrow { background: #241f31; }
+[data-theme="dark"] .sm.accent > .sm-main, [data-theme="dark"] .sm.accent > .sm-arrow { background: var(--accent); }

@@ -5017,6 +5017,30 @@ export interface PplApiZasilka {
   at: string;
 }
 
+/** Plán odeslání vybraných objednávek (Balení → Odeslat) */
+export interface OdeslaniDopravce {
+  id: 'zasilkovna' | 'ppl' | 'balikovna';
+  nazev: string;
+  /** api = na pozadí přes API, administrace = naučený postup, nelze = chybí přístup */
+  zpusob: 'api' | 'administrace' | 'nelze';
+  /** Jak (nebo proč ne) — věta pro nabídku */
+  duvod: string;
+  /** Všechny objednávky dopravce ve výběru */
+  kody: string[];
+  /** Ještě nepodané — ty se odešlou */
+  kOdeslani: string[];
+  /** Už podané — znovu se neposílají */
+  podane: string[];
+  /** Se štítkem v paměti */
+  seStitkem: string[];
+}
+
+export interface OdeslaniPlan {
+  dopravci: OdeslaniDopravce[];
+  /** Objednávky, u kterých aplikace nepozná dopravce */
+  bezDopravce: string[];
+}
+
 /** Sledovací číslo zásilky a její stav (okno Sledování v Balení) */
 export interface SledovanaZasilka {
   code: string;

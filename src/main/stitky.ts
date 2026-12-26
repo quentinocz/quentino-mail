@@ -350,7 +350,7 @@ export function vyprazdniZasobnik(): void {
  *  - PPL a Balíkovna bez API: podaná (nebo `podano`) → štítky z
  *    administrace naučeným postupem; jinak `podat`.
  */
-export async function ziskejStitky(kody: string[], volby: { podat?: boolean; podano?: boolean } = {}):
+export async function ziskejStitky(kody: string[], volby: { podat?: boolean; podano?: boolean; poznamky?: { code: string; text: string }[] } = {}):
   Promise<Pick<StitkyVysledek, 'hotove' | 'podat' | 'chybi'>> {
   const hotove: string[] = [];
   const podat: StitkyVysledek['podat'] = [];
@@ -372,7 +372,7 @@ export async function ziskejStitky(kody: string[], volby: { podat?: boolean; pod
       const zname = new Set(packeta.packetsFor(skupiny.zasilkovna, true).filter(p => p.packetId).map(p => p.code));
       const nezname = skupiny.zasilkovna.filter(c => !zname.has(c));
       if (volby.podat && nezname.length) {
-        const res = await packeta.createPackets(nezname);
+        const res = await packeta.createPackets(nezname, volby.poznamky ?? []);
         res.created.forEach(p => zname.add(p.code));
         res.failed.forEach(f => chybi.push({ code: f.code, proc: f.reason }));
       } else nezname.forEach(c => podat.push({ code: c, dopravce: 'zasilkovna' }));
@@ -395,7 +395,7 @@ export async function ziskejStitky(kody: string[], volby: { podat?: boolean; pod
       if (volby.podano) pplPortal.push(...nezname);
       const ty = volby.podat ? skupiny.ppl : skupiny.ppl.filter(c => zname.has(c));
       if (ty.length) {
-        const r = await pplapi.odeslat(ty, [], async () => ({ vytisknuto: 0, soubor: '', poznamka: '' }), {
+        const r = await pplapi.odeslat(ty, volby.poznamky ?? [], async () => ({ vytisknuto: 0, soubor: '', poznamka: '' }), {
           ulozit: (code, pdf, cislo) => { ulozStitek(code, 'ppl', pdf, { cislo, zdroj: 'api' }); }
         });
         r.failed.filter(f => ty.includes(f.code)).forEach(f => chybi.push({ code: f.code, proc: f.reason }));
@@ -415,7 +415,7 @@ export async function ziskejStitky(kody: string[], volby: { podat?: boolean; pod
       if (volby.podano) balPortal.push(...nezname);
       const ty = volby.podat ? skupiny.balikovna : skupiny.balikovna.filter(c => zname.has(c));
       if (ty.length) {
-        const r = await cpostapi.odeslat(ty, [], async () => ({ vytisknuto: 0, soubor: '', poznamka: '' }), {
+        const r = await cpostapi.odeslat(ty, volby.poznamky ?? [], async () => ({ vytisknuto: 0, soubor: '', poznamka: '' }), {
           ulozit: (code, pdf, cislo) => { ulozStitek(code, 'balikovna', pdf, { cislo, zdroj: 'api' }); }
         });
         r.failed.filter(f => ty.includes(f.code)).forEach(f => chybi.push({ code: f.code, proc: f.reason }));
@@ -482,7 +482,7 @@ function zprava(vysledky: TiskVysledek[], hotove: number, tisk: { zpravaOTisku: 
 }
 
 /** Tisk štítků k objednávkám — hned (tlačítko u objednávky, výběr) */
-export async function tiskniObjednavky(kody: string[], volby: { start?: number; podat?: boolean; podano?: boolean } = {}): Promise<StitkyVysledek> {
+export async function tiskniObjednavky(kody: string[], volby: { start?: number; podat?: boolean; podano?: boolean; poznamky?: { code: string; text: string }[] } = {}): Promise<StitkyVysledek> {
   const tisk = await import('./tisk');
   const z = await ziskejStitky(kody, volby);
   const vysledky = z.hotove.length ? await tiskniUlozene(z.hotove, { start: volby.start, ihned: true }) : [];
@@ -491,7 +491,7 @@ export async function tiskniObjednavky(kody: string[], volby: { start?: number; 
 }
 
 /** Štítky k objednávkám do zásobníku — vytisknou se později najednou */
-export async function doZasobniku(kody: string[], volby: { podat?: boolean; podano?: boolean } = {}): Promise<StitkyVysledek> {
+export async function doZasobniku(kody: string[], volby: { podat?: boolean; podano?: boolean; poznamky?: { code: string; text: string }[] } = {}): Promise<StitkyVysledek> {
   const z = await ziskejStitky(kody, volby);
   const pridane = pridejDoZasobniku(z.hotove);
   return { ...z, vysledky: [], vytisknuto: 0, zprava: pridane.length ? `V zásobníku: ${zasobnikPocet()} štítků.` : '' };
