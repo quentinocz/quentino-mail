@@ -1630,7 +1630,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                 const doZasobniku = tiskNast?.poStazeni === 'zasobnik';
                 const kamStitky = doZasobniku ? 'odloží do zásobníku' : 'hned vytiskne';
                 return <>
-                  <SplitMenu tone="accent" icon="send" busy={!!odesilam} className="pk-podat"
+                  <SplitMenu tone="accent" icon="truck" busy={!!odesilam} className="pk-podat"
                     label={odesilam ? `Podání: ${odesilam}` : <>Podat zásilky <b>{kOdeslani}</b></>}
                     disabled={!kOdeslani} onClick={() => void odeslat()}
                     tip={kOdeslani
@@ -1671,7 +1671,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                       }
                     ]} />
 
-                  <SplitMenu icon="tag" busy={stitekBusy === '*'} className="pk-stitky"
+                  <SplitMenu icon="barcode" busy={stitekBusy === '*'} className="pk-stitky"
                     label={<>Vytisknout štítky <b>{kodyDopravcu.length}</b></>}
                     disabled={!kodyDopravcu.length} onClick={() => void tiskniStitky(kodyDopravcu)}
                     badge={zasobnik.length ? <span className="pk-zasobnik-n" data-tip={`V zásobníku čeká ${zasobnik.length} štítků`}>{zasobnik.length}</span> : null}
@@ -1716,7 +1716,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                   ? `Kde jsou podané zásilky: ${sledovani.naCeste} na cestě · ${sledovani.kVyzvednuti} k vyzvednutí · ${sledovani.doruceno} doručeno`
                     + `${sledovani.problem ? ` · ${sledovani.problem} s problémem` : ''}${sledovani.doUpgates ? ` · ${sledovani.doUpgates} sledovacích čísel chybí v Upgates` : ''}`
                   : 'Kde jsou podané zásilky, doručení a sledovací čísla do Upgates'}>
-                <Icon name="truck" size={12} /> Sledování
+                <Icon name="package" size={12} /> Sledování
                 {sledovani?.problem ? <span className="pk-sled-n problem">{sledovani.problem}</span> : null}
                 {sledovani?.doUpgates ? <span className="pk-sled-n">{sledovani.doUpgates}</span> : null}
               </button>

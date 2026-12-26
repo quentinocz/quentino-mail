@@ -10,7 +10,10 @@ import Icon from './Icon';
  * bylo jasné, co znázorňují".
  *
  * Pořadí je stejné jako tlačítka v liště (Faktury → Podat → Štítky →
- * Sledování) a ikony taky: dokument, odeslání, visačka, čárový kód. Barva
+ * Sledování) a ikony taky: dokument, nákladák (dopravce), čárový kód
+ * (štítek), krabice (zásilka, kterou zákazník sleduje). Patrik (26. 12.):
+ * „štítek dává větší smysl jako čárový kód… dopravce nějaký nákladák
+ * a sledování zásilky zase nějaká krabice". Barva
  * říká stav, stejně u všech čtyř: přerušovaný rámeček = ještě ne, modrá =
  * stažené, čeká na tisk, fialová = v zásobníku, zelená s fajfkou = hotovo,
  * oranžová s vykřičníkem = chybí, je potřeba něco udělat. Bublina u každé
@@ -27,9 +30,9 @@ export interface StavIkona {
 
 export const DRUHY: { klic: StavIkona['klic']; ikona: string; nazev: string }[] = [
   { klic: 'faktura', ikona: 'fileText', nazev: 'Faktura' },
-  { klic: 'podano', ikona: 'send', nazev: 'Podáno' },
-  { klic: 'stitek', ikona: 'tag', nazev: 'Štítek' },
-  { klic: 'eshop', ikona: 'barcode', nazev: 'Číslo v e-shopu' }
+  { klic: 'podano', ikona: 'truck', nazev: 'Podáno dopravci' },
+  { klic: 'stitek', ikona: 'barcode', nazev: 'Štítek' },
+  { klic: 'eshop', ikona: 'package', nazev: 'Sledování v e-shopu' }
 ];
 
 export const TONY: { ton: StavTon; nazev: string; tip: string }[] = [
@@ -63,13 +66,13 @@ export function ikonyStavu(st: BaleniStav | undefined): StavIkona[] {
     vytistena: { ton: 'hotovo' as const, text: `Faktura${s(st.fakturaCislo)}: vytištěná${s(kdy(st.fakturaKdy))}${st.fakturaKde ? ` na ${st.fakturaKde}` : ''}` }
   }[st.faktura]) };
 
-  const podano: StavIkona = { klic: 'podano', ikona: 'send', ...(
+  const podano: StavIkona = { klic: 'podano', ikona: 'truck', ...(
     st.podano ? { ton: 'hotovo' as const, text: `Podáno${u}${s(kdy(st.podanoKdy))}${st.podanoJak ? ` — ${st.podanoJak}` : ''}` }
       : nepodava ? { ton: 'netyka' as const, text: 'Podání: tahle doprava se dopravci nepodává (osobní odběr nebo jiný dopravce)' }
         : st.bezDopravce === 'nevi' ? { ton: 'pozor' as const, text: 'Podání: aplikace nepozná dopravce — přiřaď druh dopravy (ozubené kolečko → Dopravci)' }
           : { ton: 'ne' as const, text: `Podání: ještě nepodaná${u}` }) };
 
-  const stitek: StavIkona = { klic: 'stitek', ikona: 'tag', ...(
+  const stitek: StavIkona = { klic: 'stitek', ikona: 'barcode', ...(
     st.stitek === 'vytisteny' ? { ton: 'hotovo' as const, text: `Štítek: vytištěný${s(kdy(st.stitekKdy))}` }
       : st.stitek === 'zasobnik' ? { ton: 'zasobnik' as const, text: 'Štítek: stažený, čeká v zásobníku na společný tisk' }
         : st.stitek === 'stazeny' ? { ton: 'pripraveno' as const, text: `Štítek: stažený${s(kdy(st.stitekKdy))}, ještě nevytištěný` }
@@ -77,7 +80,7 @@ export function ikonyStavu(st: BaleniStav | undefined): StavIkona[] {
             : st.podano ? { ton: 'ne' as const, text: 'Štítek: aplikace ho zatím nemá — Vytisknout štítky ho stáhne od dopravce' }
               : { ton: 'ne' as const, text: 'Štítek: zatím žádný — vznikne při podání' }) };
 
-  const eshop: StavIkona = { klic: 'eshop', ikona: 'barcode', ...(
+  const eshop: StavIkona = { klic: 'eshop', ikona: 'package', ...(
     st.vEshopu ? { ton: 'hotovo' as const, text: `Sledovací číslo${s(st.cislo)} je v e-shopu (${JAK_ESHOP[st.vEshopuJak] ?? 'zapsané'}${st.vEshopuKdy ? ` ${kdy(st.vEshopuKdy)}` : ''})` }
       : st.cislo ? { ton: 'pozor' as const, text: `Sledovací číslo ${st.cislo} ještě není v e-shopu — Sledování → Do Upgates` }
         : nepodava ? { ton: 'netyka' as const, text: 'Sledovací číslo: netýká se (zásilka se nepodává)' }

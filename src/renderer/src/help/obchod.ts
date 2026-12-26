@@ -291,7 +291,7 @@ export const PACKING: HelpTopic = {
             + 'nejdřív nabídne podat. Šipka: štítky jen jednoho dopravce, **Odložit do zásobníku**, **Vytisknout zásobník**, '
             + 'Tiskárna štítků.', area: 'find', target: '.pk-ship' },
         { text: 'Ozubené kolečko vpravo: Tiskárna štítků, Tisk faktur a Dopravci na jednom místě.', area: 'find', target: '.pk-nast' },
-        { text: 'U každé objednávky vpravo čtyři ikonky: **faktura · podáno · štítek · číslo v e-shopu**. Přerušovaný rámeček = '
+        { text: 'U každé objednávky vpravo čtyři ikonky: **dokument = faktura · nákladák = podáno dopravci · čárový kód = štítek · krabice = sledovací číslo v e-shopu**. Přerušovaný rámeček = '
             + 'ještě ne, modrá = stažené (čeká na tisk), fialová = štítek v zásobníku, zelená s fajfkou = hotovo, oranžová '
             + 's vykřičníkem = něco chybí. Najetím myší se ukáže podrobnost (kdy, na jakou tiskárnu, jaké číslo). Legenda je '
             + 'nad seznamem; skrytá jde vrátit z ozubeného kolečka.', area: 'list', target: '.pk-stavy' },

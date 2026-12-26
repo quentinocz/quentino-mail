@@ -294,7 +294,7 @@ say('v seznamu ikonka štítku u každé objednávky', stitekIkony.length >= 9 &
 say('vytištěný štítek je zelený', stitekIkony.filter(c => / hotovo/.test(c)).length === 2, JSON.stringify(stitekIkony));
 /* Ikonky stavu (26. 12.): faktura · podáno · štítek · číslo v e-shopu, legenda nad seznamem */
 say('legenda: co je která ikonka a co barva', await page.locator('.pk-legenda').count() === 1
-  && /Faktura.*Podáno.*Štítek.*Číslo v e-shopu/s.test(await page.locator('.pk-legenda').innerText())
+  && /Faktura.*Podáno dopravci.*Štítek.*Sledování v e-shopu/s.test(await page.locator('.pk-legenda').innerText())
   && /ještě ne.*staženo.*v zásobníku.*hotovo.*chybí/s.test(await page.locator('.pk-legenda').innerText()), await page.locator('.pk-legenda').innerText());
 say('u každé objednávky čtyři ikonky', await page.evaluate(() => [...document.querySelectorAll('.pk-row .pk-stavy')].every(e => e.querySelectorAll(':scope > .pk-stav').length === 4)));
 const tipRadku = async (kod, i) => page.locator('.pk-row', { hasText: kod }).first().locator('.pk-stavy .pk-stav').nth(i).getAttribute('data-tip');
