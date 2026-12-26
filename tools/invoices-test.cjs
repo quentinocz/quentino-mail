@@ -291,6 +291,64 @@ async function samplePdf(pages, text) {
   check('s cizím číslem se nestahuje nic', [asked.length, cizi.ok], [0, 0]);
   ok('a řekne se proč', (cizi.failed[0]?.reason ?? '').includes('cizí číslo'));
 
+  /*
+   * Tisk faktur (26. 12.): vlastní tiskárna, nezávislá na štítcích.
+   * Rovnou na tiskárnu = bez dialogu k uložení; `lp` dostane tiskárnu
+   * faktur, kopie, A4 přizpůsobené stránce a oboustranný tisk.
+   */
+  const vychozi = invoices.invoiceSetup();
+  check('bez nastavení se faktury ukládají jako PDF', [vychozi.vystup, vychozi.tiskarna, vychozi.kopie, vychozi.oboustranne, vychozi.ulozitKopii],
+    ['pdf', '', 1, false, true]);
+  check('„na tiskárnu" bez vybrané tiskárny zůstane PDF', invoices.saveInvoiceSetup({ vystup: 'tiskarna' }).vystup, 'pdf');
+  const nast = invoices.saveInvoiceSetup({ vystup: 'tiskarna', tiskarna: 'HP_LaserJet', kopie: 2, oboustranne: true, ulozitKopii: false });
+  check('nastavení tisku faktur se uloží', [nast.vystup, nast.tiskarna, nast.kopie, nast.oboustranne, nast.ulozitKopii],
+    ['tiskarna', 'HP_LaserJet', 2, true, false]);
+  check('kopie se drží v rozumných mezích', invoices.saveInvoiceSetup({ kopie: 40 }).kopie, 9);
+  invoices.saveInvoiceSetup({ kopie: 2 });
+  check('vzor adresy faktury zůstal (nastavení tisku ho nepřepíše)', invoices.invoiceSetup().template, 'https://x/f/{invoice}.pdf?invoice_id=1446');
+  const stitkyTiskarna = require(path.join(DIST, 'tisk.js')).nastaveni().tiskarna;
+  check('tiskárna štítků se nastavením faktur nemění', stitkyTiskarna === 'HP_LaserJet', false);
+
+  invoices.saveInvoiceSetup({ template: 'https://x/f/{invoice}.pdf', mode: 'template' });
+  fs.rmSync(path.join(os.tmpdir(), 'faktury'), { recursive: true, force: true });
+  __test.setFetch(async url => ({ status: 200, type: 'application/pdf', body: await samplePdf(1, url) }));
+  const tisky = [];
+  __test.setLp(async args => { tisky.push(args); });
+  let dialogu = 0;
+  electron.dialog.showSaveDialog = async () => { dialogu++; return { canceled: true }; };
+  const vytisk = await invoices.downloadInvoices(['023748', '023749']);
+  if (process.platform === 'win32') {
+    ok('Windows: PDF se otevře k tisku', vytisk.poznamka);
+  } else {
+    check('rovnou na tiskárnu: bez dialogu', dialogu, 0);
+    check('vytištěno na tiskárnu faktur', [vytisk.vytisknuto, vytisk.tiskarna, vytisk.ok, vytisk.pages], [true, 'HP_LaserJet', 2, 2]);
+    const a = tisky[0] || [];
+    check('lp: tiskárna faktur a 2 kopie', [a[a.indexOf('-d') + 1], a[a.indexOf('-n') + 1]], ['HP_LaserJet', '2']);
+    ok('lp: A4 přizpůsobené stránce', a.includes('media=A4') && a.includes('fit-to-page'));
+    ok('lp: oboustranně', a.includes('sides=two-sided-long-edge'));
+    check('bez „uložit kopii" se nic neukládá', vytisk.file, null);
+  }
+  invoices.saveInvoiceSetup({ ulozitKopii: true, oboustranne: false });
+  tisky.length = 0;
+  const sKopii = await invoices.downloadInvoices(['023748']);
+  if (process.platform !== 'win32') {
+    ok('s kopií leží PDF i na disku', sKopii.file && fs.existsSync(sKopii.file));
+    ok('jednostranně', (tisky[0] || []).includes('sides=one-sided'));
+    if (sKopii.file) fs.rmSync(sKopii.file, { force: true });
+  }
+  /* Šipka „Jen uložit jako PDF" — tentokrát dialog, žádný tisk */
+  tisky.length = 0;
+  dialogu = 0;
+  await invoices.downloadInvoices(['023748'], { vystup: 'pdf' });
+  check('„jen PDF" se zeptá na uložení a netiskne', [dialogu, tisky.length], [1, 0]);
+  /* Tiskárna odmítne → chyba nahoru, ne tiché „hotovo" */
+  __test.setLp(async () => { throw new Error('Tiskárna faktur: lp: The printer or class does not exist.'); });
+  let chyba = '';
+  try { await invoices.downloadInvoices(['023748']); } catch (e) { chyba = e.message; }
+  ok('odmítnutý tisk se ohlásí', chyba.includes('does not exist'));
+  __test.setLp(null);
+  invoices.saveInvoiceSetup({ vystup: 'pdf' });
+
   __test.setFetch(null);
   console.log(failed === 0 ? '\nvše sedí\n' : `\n${failed} nesedí\n`);
   process.exit(failed === 0 ? 0 : 1);

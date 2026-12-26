@@ -829,7 +829,10 @@
     'invoices:setup': { template: 'https://eshop.admin.s1.upgates.com/manager/invoices/pdf/default/{invoice}/',
       adminHome: 'https://eshop.admin.s1.upgates.com/manager/', mode: 'detail',
       detailUrl: 'https://eshop.admin.s1.upgates.com/orders/edit-order/default/{id}/',
-      parallel: 4, openAfter: true },
+      parallel: 4, openAfter: true, vystup: 'pdf', tiskarna: '', kopie: 1, oboustranne: false, ulozitKopii: true },
+    'invoices:zkusebni': { vytisknuto: true, poznamka: '' },
+    'invoices:download': { file: null, ok: 9, pages: 11, failed: [], needsLogin: false, needsTemplate: false,
+      vytisknuto: true, tiskarna: 'HP_LaserJet', poznamka: '' },
     'invoices:ready': { ready: 6, total: 9 },
     'invoices:forget': { removed: 6 },
     'invoices:prefetch': { ready: 9, fetched: 3, stopped: null },
@@ -3188,6 +3191,12 @@
       }
       if (channel === 'dopravci:upgates') {
         return Promise.resolve({ ok: true, data: { pocet: 7, poznamka: 'Z Upgates načteno 7 druhů dopravy.', seznam: answers['dopravci:seznam'] } });
+      }
+      /* Tisk faktur: uložení nastavení se v náhledu projeví (bez tiskárny zůstane PDF jako v aplikaci) */
+      if (channel === 'invoices:saveSetup') {
+        var inv = Object.assign(answers['invoices:setup'], args[0] || {});
+        if (!inv.tiskarna) inv.vystup = 'pdf';
+        return Promise.resolve({ ok: true, data: JSON.parse(JSON.stringify(inv)) });
       }
       /* Tiskárna: uložení nastavení a načatého archu se v náhledu projeví */
       if (channel === 'tisk:ulozNastaveni' || channel === 'tisk:nastavStart') {

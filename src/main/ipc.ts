@@ -564,7 +564,9 @@ export function registerIpc() {
   handle('invoices:learn', () => learnInvoiceUrl());
   handle('invoices:login', () => openAdminLogin());
   handle('invoices:since', (days: number) => jobsSince(days ?? 7));
-  handle('invoices:download', (codes: string[]) => downloadInvoices(codes ?? []));
+  handle('invoices:download', (codes: string[], vystup?: string) =>
+    downloadInvoices(codes ?? [], { vystup: vystup === 'pdf' || vystup === 'tiskarna' ? vystup : undefined }));
+  handle('invoices:zkusebni', async () => (await import('./invoices')).zkusebniFaktura());
   handle('invoices:detail', () => invoicesLastDetail());
   // Stahování dopředu: u tiskárny se nemá čekat na síť
   handle('invoices:prefetch', (codes: string[]) => prefetchInvoices(codes ?? []));

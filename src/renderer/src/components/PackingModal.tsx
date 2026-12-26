@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   PackingLookup, PackingOrder, PackingProgress, OrderCardItem, OrderNote, ApprovedNote, StitekObjednavky,
-  StitkyVysledek, ZasobnikPolozka, SledovaniPrehled, OdeslaniPlan
+  StitkyVysledek, ZasobnikPolozka, SledovaniPrehled, OdeslaniPlan, InvoiceSetup
 } from '@shared/types';
 import type { ArchId, DopravceId, TiskNastaveni } from '@shared/tisk';
 import { api } from '../api';
 import { useToast } from '../toast';
 import Icon from './Icon';
 import TiskarnaStitku from './TiskarnaStitku';
+import TiskFaktur from './TiskFaktur';
 import ArchVolba from './ArchVolba';
 import DopravciOkno, { nepoznane } from './DopravciOkno';
 import ZasobnikOkno from './ZasobnikOkno';
@@ -253,6 +254,9 @@ interface Props {
 
 /** „1 už podaná se přeskočí", „3 už podané…", „7 už podaných…" */
 const uzPodane = (n: number) => `${n} už ${n === 1 ? 'podaná' : n < 5 ? 'podané' : 'podaných'} se přeskočí`;
+/** Skloňování podle počtu: 1 uložený, 2 uložené, 5 uložených */
+const tvar = (n: number, jeden: string, dva: string, pet: string) => `${n} ${n === 1 ? jeden : n >= 2 && n <= 4 ? dva : pet}`;
+const nepoznanych = (n: number) => `${tvar(n, 'druh', 'druhy', 'druhů')} dopravy aplikace nepozná — přiřaď ${n === 1 ? 'ho' : 'je'}.`;
 
 export default function PackingModal({ onClose, onOpenMessage, openOrder }: Props) {
   // Ve vlastním okně nekreslíme ovládání okna — to má okno svoje
@@ -500,6 +504,14 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     return () => { alive = false; clearTimeout(timer); };
   }, [withInvoice, phone]);
   useEffect(() => api.on('invoices:ready', p => setInvReady((p as { ready: number }).ready)), []);
+
+  /* Tisk faktur (26. 12.): vlastní tiskárna, nezávislá na štítcích */
+  const [tiskFaktur, setTiskFaktur] = useState(false);
+  const [invNast, setInvNast] = useState<InvoiceSetup | null>(null);
+  const nactiInvNast = useCallback(() => { api.invoices.setup().then(setInvNast).catch(() => {}); }, []);
+  useEffect(() => { if (!phone) nactiInvNast(); }, [phone, nactiInvNast]);
+  /** Faktury jdou rovnou na tiskárnu (je zapnuto a vybraná) */
+  const invNaTiskarnu = invNast?.vystup === 'tiskarna' && !!invNast.tiskarna;
 
   /**
    * Objednávky, na které míří Odeslat, Štítky i Faktury: zaškrtnuté,
@@ -769,12 +781,12 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       const skupiny = vybrani.filter(d => d.kOdeslani.length && d.zpusob !== 'nelze')
         .map(d => ({ ...d, kody: d.kOdeslani }));
       vybrani.filter(d => d.kOdeslani.length && d.zpusob === 'nelze')
-        .forEach(d => toast(`${d.nazev}: ${d.kOdeslani.length}× nejde odeslat — ${d.duvod}.`, 'error'));
+        .forEach(d => toast(`${d.nazev}: ${d.kOdeslani.length}× nejde podat — ${d.duvod}.`, 'error'));
       if (!skupiny.length) {
         const podane = vybrani.reduce((n, d) => n + d.podane.length, 0);
-        toast(podane ? `Všechny vybrané zásilky už jsou podané (${podane}) — štítky vytiskneš tlačítkem Štítky.`
+        toast(podane ? `Všechny vybrané zásilky už jsou podané (${podane}) — štítky vytiskneš tlačítkem Vytisknout štítky.`
           : p.bezDopravce.length && !volby.jen ? `U ${p.bezDopravce.length} objednávek aplikace nepozná dopravce — přiřaď je v Dopravcích.`
-            : 'Není co odeslat.', 'info');
+            : 'Není co podat.', 'info');
         return;
       }
       setOdesilam('poznámky…');
@@ -804,7 +816,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
         if (r.zprava) zprav.push(r.zprava);
         if (r.chybi.length) toast(`Nepovedlo se: ${r.chybi.map(c => `${c.code} — ${c.proc}`).join(' · ')}`, 'error');
       }
-      if (zprav.length) toast(`Odesláno: ${zprav.join(' · ')}`);
+      if (zprav.length) toast(`Podáno: ${zprav.join(' · ')}`);
 
       /* Bez API: administrace dopravce (naučený postup) */
       for (const d of skupiny.filter(x => x.zpusob === 'administrace')) {
@@ -814,7 +826,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
         else if (d.id === 'balikovna') await podatBalikovnaPortal(d.kody, moje);
       }
       const preskoceno = vybrani.reduce((n, d) => n + d.podane.length, 0);
-      if (preskoceno) toast(`Už podané se znovu neposílaly (${preskoceno}).`, 'info');
+      if (preskoceno) toast(`Už podané se znovu nepodávaly (${preskoceno}).`, 'info');
     } catch (e: any) {
       toast(e.message, 'error');
     } finally {
@@ -839,12 +851,13 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     await odeslat({ kody, rezim: d.rezim });
   }, [podatDotaz, zpracujStitky, odeslat]);
 
-  const grabInvoices = useCallback(async () => {
+  /** Faktury: stáhnout, spojit do jednoho PDF a podle nastavení vytisknout, nebo uložit */
+  const grabInvoices = useCallback(async (vystup?: 'pdf' | 'tiskarna') => {
     if (withInvoice.length === 0) return;
     setInvoicing(true);
     setInvDone({ done: 0, total: withInvoice.length });
     try {
-      const run = await api.invoices.download(withInvoice);
+      const run = await api.invoices.download(withInvoice, vystup);
       /*
        * Dvě zvláštní odpovědi, dvě různé opravy — a obě má smysl nabídnout
        * rovnou, ne jen oznámit. „Nepovedlo se" bez další cesty je slepá ulička.
@@ -867,6 +880,13 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
         toast(run.failed[0]?.reason ? `Faktury se nestáhly: ${run.failed[0].reason}` : 'Nestáhla se žádná faktura.', 'error');
         return;
       }
+      const nepovedlo = run.failed.length > 0 ? `, ${run.failed.length} se nepovedlo` : '';
+      if (run.vytisknuto) {
+        toast(`${run.ok} faktur (${run.pages} stran) jde na tiskárnu ${run.tiskarna}${nepovedlo}.`
+          + `${run.file ? ' Kopie PDF je ve Stažených.' : ''}`, run.failed.length ? 'info' : undefined);
+        return;
+      }
+      if (run.poznamka) { toast(run.poznamka, 'info'); return; }
       if (!run.file) { toast('Uložení zrušeno.', 'info'); return; }
       toast(
         run.failed.length > 0
@@ -1238,7 +1258,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       <div className="modal" style={{ width: 'min(640px, 94vw)' }}>
         <div className="modal-head">
           <span className="modal-title"><Icon name="pen" size={15} /> Poznámky od zákazníků</span>
-          <button className="icon-btn" aria-label="Zrušit odeslání" onClick={() => noteAsk.zrusit()}><Icon name="x" size={16} /></button>
+          <button className="icon-btn" aria-label="Zrušit podání" onClick={() => noteAsk.zrusit()}><Icon name="x" size={16} /></button>
         </div>
         <div className="modal-body">
           <p className="desc">
@@ -1295,7 +1315,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
         </div>
         <div className="modal-foot">
           <button className="btn ghost" onClick={() => noteAsk.zrusit()}>Zrušit</button>
-          <button className="btn ghost" onClick={() => noteAsk.run([])}>Odeslat bez poznámek</button>
+          <button className="btn ghost" onClick={() => noteAsk.run([])}>Podat bez poznámek</button>
           <button
             className="btn primary"
             onClick={() => noteAsk.run(noteAsk.notes
@@ -1305,8 +1325,8 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
             {(() => {
               const picked = noteAsk.notes.filter(one => notePicked[one.code]).length;
               return picked === noteAsk.notes.length
-                ? 'Přidat poznámky'
-                : picked === 0 ? 'Odeslat bez poznámek' : `Přidat vybrané (${picked})`;
+                ? 'Podat s poznámkami'
+                : picked === 0 ? 'Podat bez poznámek' : `Podat s vybranými poznámkami (${picked})`;
             })()}
           </button>
         </div>
@@ -1318,6 +1338,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       {notesDialog}
       {tiskarna && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
+      {tiskFaktur && <TiskFaktur toast={toast} onClose={() => { setTiskFaktur(false); nactiInvNast(); }} />}
       {dopravciOkno && <DopravciOkno toast={toast} onClose={() => { setDopravciOkno(false); nactiDopravy(); }} />}
       {sledovaniOkno && <SledovaniOkno toast={toast} onClose={() => { setSledovaniOkno(false); obnovSledovani(); }} />}
       {zasobnikOkno && (
@@ -1512,35 +1533,65 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                 (Patrik, 26. 12.: „sjednotit ta tlačítka… dropdown po
                 dopravcích… to samé se štítky".)
               */}
-              <span className="pk-ship-scope" data-tip={picked.size ? 'Akce platí pro zaškrtnuté objednávky' : 'Nic není zaškrtnuté — akce platí pro všechny zobrazené'}>
-                {picked.size ? `${picked.size} vybraných` : 'všechny zobrazené'}
+              {/*
+                Popisky (Patrik, 26. 12.: „popisy tlačítek lépe promysli, aby
+                opravdu bylo jasné co dělají"): na tlačítku sloveso a co
+                vznikne, v bublině celý postup krok za krokem, v nabídce
+                pod šipkou jen jiné varianty téhož a nastavení.
+              */}
+              <span className="pk-ship-scope" data-tip={picked.size ? 'Tlačítka vpravo pracují jen se zaškrtnutými objednávkami' : 'Nic není zaškrtnuté — tlačítka vpravo pracují se všemi objednávkami v seznamu'}>
+                {picked.size ? `Pro ${picked.size} vybraných:` : 'Pro všechny zobrazené:'}
               </span>
-              <SplitMenu icon="fileText" busy={invoicing}
-                label={invoicing ? (invDone ? `Faktury ${invDone.done}/${invDone.total}` : 'Faktury…') : <>Faktury <b>{withInvoice.length}</b></>}
+              <SplitMenu icon={invNaTiskarnu ? 'printer' : 'fileText'} busy={invoicing} className="pk-faktury"
+                label={invoicing
+                  ? (invDone ? `Faktury ${invDone.done}/${invDone.total}` : 'Faktury…')
+                  : <>{invNaTiskarnu ? 'Vytisknout faktury' : 'Faktury do PDF'} <b>{withInvoice.length}</b></>}
                 badge={!invoicing && invReady > 0 ? (invReady >= withInvoice.length
                   ? <Icon name="check" size={11} />
-                  : <span className="pk-inv-ready">{invReady} hotovo</span>) : null}
+                  : <span className="pk-inv-ready">{invReady} staženo</span>) : null}
                 disabled={withInvoice.length === 0} onClick={() => void grabInvoices()}
                 tip={withInvoice.length === 0
                   ? 'K žádné z objednávek zatím není vystavená faktura'
-                  : invReady >= withInvoice.length
-                    ? 'Všechny faktury jsou stažené — tisk bude okamžitý'
-                    : `Stáhne faktury do jednoho PDF k tisku (${invReady} už je po ruce)`}
-                menuTip="Další možnosti faktur"
-                items={[{
-                  label: 'Stáhnout znovu', icon: 'refresh',
-                  hint: 'Zahodí stažené faktury (třeba po opravě adresy) — příště se stáhnou znovu.',
-                  onClick: () => {
-                    api.invoices.forget([])
-                      .then(out => {
-                        setInvReady(0);
-                        toast(out.removed > 0
-                          ? `Zahozeno ${out.removed} stažených faktur — příště se stáhnou znovu.`
-                          : 'Mezisklad byl prázdný.');
-                      })
-                      .catch(e => toast(e.message, 'error'));
+                  : `${invNaTiskarnu
+                    ? `Faktury ${withInvoice.length} objednávek spojí do jednoho PDF a pošle rovnou na tiskárnu ${invNast!.tiskarna}`
+                      + `${invNast!.kopie > 1 ? ` (${invNast!.kopie}×)` : ''}${invNast!.oboustranne ? ', oboustranně' : ''} — bez dialogu.`
+                    : `Faktury ${withInvoice.length} objednávek spojí do jednoho PDF a zeptá se, kam ho uložit. Rovnou na tiskárnu: šipka → Nastavení tisku faktur.`}`
+                    + (invReady >= withInvoice.length ? ' Všechny jsou předem stažené — bude to hned.' : invReady ? ` Předem staženo ${invReady}, zbytek se stáhne z administrace.` : '')}
+                menuTip="Faktury jinak, nastavení tisku faktur"
+                items={[
+                  { nadpis: 'Tentokrát jinak' },
+                  invNaTiskarnu ? {
+                    label: 'Jen uložit jako PDF', icon: 'download',
+                    hint: 'Nevytiskne — zeptá se, kam PDF s fakturami uložit.',
+                    disabled: !withInvoice.length, onClick: () => void grabInvoices('pdf')
+                  } : invNast?.tiskarna ? {
+                    label: `Vytisknout na ${invNast.tiskarna}`, icon: 'printer',
+                    hint: 'Tentokrát rovnou na tiskárnu faktur, bez ukládání.',
+                    disabled: !withInvoice.length, onClick: () => void grabInvoices('tiskarna')
+                  } : null,
+                  {
+                    label: 'Zahodit stažené faktury', icon: 'refresh',
+                    hint: 'Když se faktura v administraci opravila: předem stažené kopie se zahodí a příště se stáhnou znovu.',
+                    onClick: () => {
+                      api.invoices.forget([])
+                        .then(out => {
+                          setInvReady(0);
+                          toast(out.removed > 0
+                            ? `Zahozeno ${out.removed} stažených faktur — příště se stáhnou znovu.`
+                            : 'Žádné stažené faktury nebyly.');
+                        })
+                        .catch(e => toast(e.message, 'error'));
+                    }
+                  },
+                  { nadpis: 'Nastavení' },
+                  {
+                    label: 'Nastavení tisku faktur…', icon: 'settings',
+                    hint: invNaTiskarnu
+                      ? `Tiskne se na ${invNast!.tiskarna}. Jiná tiskárna, kopie, oboustranně.`
+                      : 'Tiskárna faktur (jiná než pro štítky), kopie, oboustranně — nebo jen PDF.',
+                    onClick: () => setTiskFaktur(true)
                   }
-                }]} />
+                ]} />
 
               {(() => {
                 const dopravci = plan?.dopravci ?? [];
@@ -1549,17 +1600,20 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                 const kodyDopravcu = dopravci.flatMap(d => d.kody);
                 const vPameti = dopravci.reduce((n, d) => n + d.seStitkem.length, 0);
                 const souhrn = dopravci.filter(d => d.kOdeslani.length)
-                  .map(d => `${d.nazev} ${d.kOdeslani.length} (${d.zpusob === 'api' ? 'API' : d.zpusob === 'nelze' ? 'nejde' : 'administrace'})`).join(' · ');
+                  .map(d => `${d.nazev} ${d.kOdeslani.length} ${d.zpusob === 'api' ? 'přes API' : d.zpusob === 'nelze' ? '(nejde)' : 'v administraci'}`).join(', ');
+                const doZasobniku = tiskNast?.poStazeni === 'zasobnik';
+                const kamStitky = doZasobniku ? 'odloží do zásobníku' : 'hned vytiskne';
                 return <>
-                  <SplitMenu tone="accent" icon="send" busy={!!odesilam}
-                    label={odesilam ? `Odesílám ${odesilam}` : <>Odeslat <b>{kOdeslani}</b></>}
+                  <SplitMenu tone="accent" icon="send" busy={!!odesilam} className="pk-podat"
+                    label={odesilam ? `Podání: ${odesilam}` : <>Podat zásilky <b>{kOdeslani}</b></>}
                     disabled={!kOdeslani} onClick={() => void odeslat()}
                     tip={kOdeslani
-                      ? `Každá zásilka jde svému dopravci: ${souhrn}${podane ? ` · ${uzPodane(podane)}` : ''}`
-                      : podane ? `Všechny už jsou podané (${podane})` : 'Ve výběru není co odeslat'}
-                    menuTip="Odeslat jen jednoho dopravce"
+                      ? `Založí zásilky u dopravců, každou u toho, kdo ji veze — ${souhrn} — a jejich štítky ${kamStitky}.`
+                        + `${podane ? ` ${uzPodane(podane)}.` : ''}`
+                      : podane ? `Všechny už jsou podané (${podane}) — štítky vytiskneš vedle.` : 'Ve výběru není co podat'}
+                    menuTip="Podat jen u jednoho dopravce, štítky jinam, dopravci"
                     items={[
-                      { nadpis: 'Jen jeden dopravce' },
+                      { nadpis: 'Podat jen u jednoho dopravce' },
                       ...(dopravci.length ? dopravci.map(d => ({
                         label: `${d.nazev} — ${d.kOdeslani.length}`,
                         icon: d.zpusob === 'api' ? 'zap' : d.zpusob === 'nelze' ? 'ban' : 'globe',
@@ -1568,38 +1622,49 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                         disabled: !d.kOdeslani.length || d.zpusob === 'nelze',
                         onClick: () => void odeslat({ jen: [d.id] })
                       })) : [{ label: 'Ve výběru nejsou zásilky', disabled: true, onClick: () => {} }]),
+                      { nadpis: 'Tentokrát jinak' },
+                      doZasobniku ? {
+                        label: `Podat, štítky hned vytisknout — ${kOdeslani}`, icon: 'printer',
+                        hint: 'Štítky tentokrát nepůjdou do zásobníku, ale rovnou na tiskárnu.',
+                        disabled: !kOdeslani, onClick: () => void odeslat({ rezim: 'tisk' })
+                      } : {
+                        label: `Podat, štítky do zásobníku — ${kOdeslani}`, icon: 'layers',
+                        hint: 'Zásilky se založí, štítky počkají v zásobníku na společný tisk (třeba celý arch).',
+                        disabled: !kOdeslani, onClick: () => void odeslat({ rezim: 'zasobnik' })
+                      },
                       { nadpis: 'Dopravci' },
                       plan?.bezDopravce.length ? {
-                        label: `Bez dopravce — ${plan.bezDopravce.length}`, icon: 'alert',
-                        hint: 'U těchto objednávek aplikace nepozná, kdo je veze. Přiřaď druh dopravy.',
+                        label: `${plan.bezDopravce.length}× bez dopravce — přiřadit…`, icon: 'alert',
+                        hint: 'U těchto objednávek aplikace nepozná, kdo je veze, a nepodá je. Přiřaď jejich druh dopravy dopravci.',
                         onClick: () => setDopravciOkno(true)
                       } : null,
                       {
-                        label: 'Dopravci…', icon: 'truck',
-                        hint: neznamychDoprav ? `${neznamychDoprav} druhů dopravy aplikace nepozná — přiřaď je.` : 'Který druh dopravy veze Zásilkovna, PPL nebo Balíkovna.',
+                        label: 'Kdo veze který druh dopravy…', icon: 'truck',
+                        hint: neznamychDoprav ? nepoznanych(neznamychDoprav) : 'Který druh dopravy z e-shopu veze Zásilkovna, PPL nebo Balíkovna.',
                         onClick: () => setDopravciOkno(true)
                       }
                     ]} />
 
-                  <SplitMenu icon="printer" busy={stitekBusy === '*'}
-                    label={<>Štítky <b>{kodyDopravcu.length}</b></>}
+                  <SplitMenu icon="printer" busy={stitekBusy === '*'} className="pk-stitky"
+                    label={<>Vytisknout štítky <b>{kodyDopravcu.length}</b></>}
                     disabled={!kodyDopravcu.length} onClick={() => void tiskniStitky(kodyDopravcu)}
-                    badge={zasobnik.length ? <span className="pk-zasobnik-n" data-tip={`V zásobníku ${zasobnik.length} štítků`}>{zasobnik.length}</span> : null}
+                    badge={zasobnik.length ? <span className="pk-zasobnik-n" data-tip={`V zásobníku čeká ${zasobnik.length} štítků`}>{zasobnik.length}</span> : null}
                     tip={kodyDopravcu.length
-                      ? `Vytiskne štítky: ${vPameti} uložených hned, ostatní stáhne od dopravce${tiskRovnou ? '' : ' (tiskárna není nastavená — uloží se PDF)'}`
+                      ? `Vytiskne štítky už podaných zásilek — ${tvar(vPameti, 'uložený', 'uložené', 'uložených')} hned, ostatní stáhne od dopravce. Nepodané nejdřív nabídne podat. `
+                        + (tiskRovnou ? 'Jde na tiskárnu štítků.' : 'Tiskárna štítků není nastavená — uloží se PDF.')
                       : 'Ve výběru nejsou zásilky'}
-                    menuTip="Štítky jednoho dopravce, zásobník, tiskárna"
+                    menuTip="Štítky jednoho dopravce, zásobník, tiskárna štítků"
                     items={[
-                      { nadpis: 'Jen jeden dopravce' },
+                      { nadpis: 'Jen jednoho dopravce' },
                       ...dopravci.map(d => ({
                         label: `${d.nazev} — ${d.kody.length}`, icon: 'printer',
-                        hint: `${d.seStitkem.length} v paměti${d.kody.length > d.seStitkem.length ? `, ${d.kody.length - d.seStitkem.length} se stáhne` : ''}`,
+                        hint: `${tvar(d.seStitkem.length, 'uložený', 'uložené', 'uložených')}${d.kody.length > d.seStitkem.length ? `, ${d.kody.length - d.seStitkem.length} se stáhne` : ''}`,
                         disabled: !d.kody.length, onClick: () => void tiskniStitky(d.kody)
                       })),
-                      { nadpis: 'Zásobník' },
+                      { nadpis: `Zásobník${zasobnik.length ? ` — čeká ${zasobnik.length}` : ''}` },
                       {
-                        label: `Do zásobníku — ${kodyDopravcu.length}`, icon: 'plus',
-                        hint: 'Stáhne štítky a odloží je na společný tisk.',
+                        label: `Odložit do zásobníku — ${kodyDopravcu.length}`, icon: 'plus',
+                        hint: 'Štítky stáhne, ale nevytiskne — počkají a vytiskneš je později najednou (třeba celý arch).',
                         disabled: !kodyDopravcu.length, onClick: () => void zpracujStitky(kodyDopravcu, 'zasobnik')
                       },
                       {
@@ -1607,14 +1672,14 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                         hint: 'Všechny odložené štítky jedním tiskem (na načatý arch za sebou).',
                         disabled: !zasobnik.length, onClick: () => void tiskniZasobnik()
                       },
-                      { label: 'Otevřít zásobník…', icon: 'layers', hint: 'Co v zásobníku čeká, odebrat, vyprázdnit.', onClick: () => setZasobnikOkno(true) },
-                      { nadpis: 'Tisk' },
+                      { label: 'Co je v zásobníku…', icon: 'layers', hint: 'Seznam odložených štítků — odebrat jednotlivé, vyprázdnit.', onClick: () => setZasobnikOkno(true) },
+                      { nadpis: 'Nastavení' },
                       {
-                        label: 'Tiskárna…', icon: 'settings',
+                        label: 'Tiskárna štítků…', icon: 'settings',
                         hint: tiskRovnou ? 'Štítky jdou rovnou na tiskárnu — formáty, arch A4, zkušební štítek.' : 'Tiskárna není nastavená — štítky se ukládají jako PDF.',
                         onClick: () => setTiskarna(true)
                       },
-                      { label: 'Štítky PPL v administraci', icon: 'globe', hint: 'Otevře seznam zásilek v administraci PPL.', onClick: () => { void api.ppl.openLabels(); } }
+                      { label: 'Otevřít štítky v administraci PPL', icon: 'globe', hint: 'Seznam zásilek přímo na webu PPL (mimo aplikaci).', onClick: () => { void api.ppl.openLabels(); } }
                     ]} />
                 </>;
               })()}
@@ -1622,17 +1687,17 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
               {/* Sledování: sledovací čísla, kde zásilky jsou, čísla do Upgates */}
               <button className={`filter-chip ${sledovani?.problem ? 'pk-sled-problem' : ''}`} onClick={() => setSledovaniOkno(true)}
                 data-tip={sledovani
-                  ? `${sledovani.naCeste} na cestě · ${sledovani.kVyzvednuti} k vyzvednutí · ${sledovani.doruceno} doručeno`
-                    + `${sledovani.problem ? ` · ${sledovani.problem} s problémem` : ''}${sledovani.doUpgates ? ` · ${sledovani.doUpgates} čísel chybí v Upgates` : ''}`
-                  : 'Sledovací čísla zásilek, doručení a import do Upgates'}>
+                  ? `Kde jsou podané zásilky: ${sledovani.naCeste} na cestě · ${sledovani.kVyzvednuti} k vyzvednutí · ${sledovani.doruceno} doručeno`
+                    + `${sledovani.problem ? ` · ${sledovani.problem} s problémem` : ''}${sledovani.doUpgates ? ` · ${sledovani.doUpgates} sledovacích čísel chybí v Upgates` : ''}`
+                  : 'Kde jsou podané zásilky, doručení a sledovací čísla do Upgates'}>
                 <Icon name="truck" size={12} /> Sledování
                 {sledovani?.problem ? <span className="pk-sled-n problem">{sledovani.problem}</span> : null}
                 {sledovani?.doUpgates ? <span className="pk-sled-n">{sledovani.doUpgates}</span> : null}
               </button>
 
-              {/* Nastavení balení: tiskárna a dopravci (u nepoznané dopravy svítí číslo) */}
+              {/* Nastavení balení: tiskárny a dopravci (u nepoznané dopravy svítí číslo) */}
               <DropMenu className={`filter-chip pk-nast ${neznamychDoprav ? 'pk-dopravci-pozor' : ''} ${tiskRovnou ? 'pk-tisk-ok' : ''}`} icon="settings" align="right"
-                title="Tiskárna štítků a dopravci"
+                title="Nastavení balení: tiskárna štítků, tisk faktur, dopravci"
                 label={neznamychDoprav ? <span className="pk-dopravci-n">{neznamychDoprav}</span> : ''}
                 items={[
                   {
@@ -1641,8 +1706,13 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                     onClick: () => setTiskarna(true)
                   },
                   {
+                    label: 'Tisk faktur', icon: 'fileText',
+                    hint: invNaTiskarnu ? `Faktury jdou rovnou na ${invNast!.tiskarna}.` : 'Zatím do PDF — nastav tiskárnu faktur (jinou než pro štítky).',
+                    onClick: () => setTiskFaktur(true)
+                  },
+                  {
                     label: 'Dopravci', icon: 'truck',
-                    hint: neznamychDoprav ? `${neznamychDoprav} druhů dopravy aplikace nepozná — přiřaď je.` : 'Který druh dopravy veze Zásilkovna, PPL nebo Balíkovna.',
+                    hint: neznamychDoprav ? nepoznanych(neznamychDoprav) : 'Který druh dopravy z e-shopu veze Zásilkovna, PPL nebo Balíkovna.',
                     onClick: () => setDopravciOkno(true)
                   }
                 ]} />

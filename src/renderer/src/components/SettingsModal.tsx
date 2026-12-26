@@ -1564,7 +1564,11 @@ function ShippingField() {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button className="btn primary" disabled={busy === 'invSave'}
               onClick={() => run('invSave', async () => {
-                setInv(await api.invoices.saveSetup(inv));
+                /* Jen pole z tohohle formuláře — tisk faktur (tiskárna, kopie) se nastavuje v Balení a nesmí se přepsat starou kopií */
+                setInv(await api.invoices.saveSetup({
+                  template: inv.template, adminHome: inv.adminHome, mode: inv.mode,
+                  detailUrl: inv.detailUrl, parallel: inv.parallel, openAfter: inv.openAfter
+                }));
                 toast('Uloženo.');
               })}>Uložit</button>
             <button className="btn ghost" disabled={busy === 'invLearn'}
@@ -1581,6 +1585,7 @@ function ShippingField() {
                 onChange={e => setInv(v => v ? { ...v, openAfter: e.target.checked } : v)} />
               otevřít po stažení
             </label>
+            <span className="ig-muted" data-tip="Balení → šipka u Faktur → Nastavení tisku faktur">tiskárna faktur: v Balení</span>
             <span className="ig-muted">stahovat naráz:&nbsp;</span>
             <input type="number" min={1} max={8} value={inv.parallel} style={{ width: 60 }}
               onChange={e => setInv(v => v ? { ...v, parallel: Number(e.target.value) || 4 } : v)} />

@@ -166,17 +166,21 @@ const zMenu = async text => { await page.locator('.dm-pop .dm-item', { hasText: 
 say('v balení je tlačítko nastavení (tiskárna, dopravci)', await nast.count() === 1);
 say('svítí, že se tiskne rovnou', await page.locator('.pk-nast.pk-tisk-ok').count() === 1);
 const lista = await page.evaluate(() => [...document.querySelectorAll('.pk-ship .sm .sm-label')].map(e => e.textContent.trim()));
-say('tři akce: Faktury, Odeslat, Štítky', lista.length === 3 && /^Faktury/.test(lista[0]) && /^Odeslat/.test(lista[1]) && /^Štítky/.test(lista[2]), JSON.stringify(lista));
+say('tři akce se slovesem: Faktury do PDF, Podat zásilky, Vytisknout štítky', lista.length === 3 && /^Faktury do PDF/.test(lista[0]) && /^Podat zásilky/.test(lista[1]) && /^Vytisknout štítky/.test(lista[2]), JSON.stringify(lista));
+say('před tlačítky je, na co platí', /^Pro (všechny zobrazené|\d+ vybraných):$/.test(await page.locator('.pk-ship-scope').innerText()), await page.locator('.pk-ship-scope').innerText());
+const tipy = await page.evaluate(() => [...document.querySelectorAll('.pk-ship .sm .sm-main')].map(e => e.getAttribute('data-tip') || ''));
+say('bubliny popíšou postup (co vznikne a kam)', /spojí do jednoho PDF/.test(tipy[0]) && /Založí zásilky u dopravců/.test(tipy[1]) && /štítky/.test(tipy[1]) && /Vytiskne štítky už podaných/.test(tipy[2]), JSON.stringify(tipy));
 say('žádná tlačítka po dopravcích', await page.locator('.pk-ship .filter-chip', { hasText: /^\s*(PPL|Balíkovna|Zásilkovna|Štítky PPL)\s*$/ }).count() === 0);
 const odeslatBtn = page.locator('.sm.accent .sm-main');
 await page.waitForTimeout(500);
-say('Odeslat počítá jen nepodané (2)', /Odeslat\s*2/.test(await odeslatBtn.innerText()), await odeslatBtn.innerText());
+say('Podat počítá jen nepodané (2)', /Podat zásilky\s*2/.test(await odeslatBtn.innerText()), await odeslatBtn.innerText());
 await page.locator('.sm.accent .sm-arrow').click();
 await page.waitForTimeout(300);
 const polozky = await page.locator('.sm-pop .dm-item').allInnerTexts();
 say('šipka: dopravci s počty a způsobem', polozky.some(t => /Zásilkovna — 1/.test(t) && /přes API/.test(t)) && polozky.some(t => /PPL — 0/.test(t)) && polozky.some(t => /Balíkovna — 1/.test(t)), JSON.stringify(polozky.slice(0, 3)));
 say('PPL bez nepodaných je vypnuté', await page.locator('.sm-pop .dm-item', { hasText: 'PPL — 0' }).isDisabled());
-say('upozorní na objednávku bez dopravce', polozky.some(t => /Bez dopravce — 1/.test(t)));
+say('upozorní na objednávku bez dopravce', polozky.some(t => /1× bez dopravce — přiřadit/.test(t)));
+say('šipka nabídne podat se štítky jinam (zásobník)', polozky.some(t => /Podat, štítky do zásobníku/.test(t)), JSON.stringify(polozky));
 await snap('80b-odeslat-nabidka');
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
@@ -189,7 +193,7 @@ await page.waitForTimeout(400);
 if (await page.locator('.arch-volba').count()) { await page.locator('.arch-volba .btn.primary').click(); await page.waitForTimeout(400); }
 await page.waitForTimeout(400);
 const odeslano = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'stitky:tiskni').map(c => [c[1], !!(c[2] && c[2].podat), Array.isArray(c[2] && c[2].poznamky)]));
-say('Odeslat: Zásilkovna i Balíkovna jedním voláním, s poznámkami', JSON.stringify(odeslano) === JSON.stringify([[['022606', '022600'], true, true]]), JSON.stringify(odeslano));
+say('Podat: Zásilkovna i Balíkovna jedním voláním, s poznámkami', JSON.stringify(odeslano) === JSON.stringify([[['022606', '022600'], true, true]]), JSON.stringify(odeslano));
 await page.evaluate(() => { window.__calls = []; });
 await page.locator('.sm.accent .sm-arrow').click();
 await page.waitForTimeout(300);
@@ -202,12 +206,54 @@ say('ze šipky jen jeden dopravce', JSON.stringify(jenBal) === JSON.stringify([[
 await page.locator('.pk-ship .sm').nth(2).locator('.sm-arrow').click();
 await page.waitForTimeout(300);
 const stitkyMenu = await page.locator('.sm-pop .dm-item').allInnerTexts();
-say('šipka u Štítků: dopravci, zásobník, tiskárna', stitkyMenu.some(t => /Zásilkovna — 2/.test(t) && /1 v paměti/.test(t)) && stitkyMenu.some(t => /Do zásobníku/.test(t)) && stitkyMenu.some(t => /Tiskárna/.test(t)), JSON.stringify(stitkyMenu));
+say('šipka u Štítků: dopravci, zásobník, tiskárna', stitkyMenu.some(t => /Zásilkovna — 2/.test(t) && /1 uložený/.test(t)) && stitkyMenu.some(t => /Odložit do zásobníku/.test(t)) && stitkyMenu.some(t => /Tiskárna štítků/.test(t)), JSON.stringify(stitkyMenu));
 await snap('80c-stitky-nabidka');
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 const pretekaLista = await page.evaluate(() => [...document.querySelectorAll('.pk-ship, .pk-ship *')].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible').length);
 say('lišta nepřetéká', pretekaLista === 0, String(pretekaLista));
+
+/*
+ * Tisk faktur (26. 12.): vlastní tiskárna, jiná než pro štítky. Šipka u
+ * Faktur → Nastavení tisku faktur; po zapnutí tlačítko říká „Vytisknout
+ * faktury" a tiskne se bez dialogu.
+ */
+await page.locator('.pk-faktury .sm-arrow').click();
+await page.waitForTimeout(300);
+const fakMenu = await page.locator('.sm-pop .dm-item').allInnerTexts();
+say('šipka u Faktur: zahodit stažené a nastavení tisku', fakMenu.some(t => /Zahodit stažené faktury/.test(t)) && fakMenu.some(t => /Nastavení tisku faktur/.test(t)), JSON.stringify(fakMenu));
+await zMenu('Nastavení tisku faktur');
+say('okno Tisk faktur', await page.locator('.tf-modal').count() === 1);
+await page.evaluate(() => { window.__calls = []; });
+await page.locator('.tf-modal .tk-rezim', { hasText: 'Rovnou na tiskárnu' }).click();
+await page.waitForTimeout(400);
+const ulozFak = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'invoices:saveSetup').map(c => c[1]));
+say('rovnou na tiskárnu nabídne běžnou výchozí (ne štítkovou)', ulozFak.length === 1 && ulozFak[0].vystup === 'tiskarna' && ulozFak[0].tiskarna === 'HP_LaserJet', JSON.stringify(ulozFak));
+const volbyFak = await page.locator('.tf-modal select[aria-label="Tiskárna faktur"] option').allInnerTexts();
+say('štítková tiskárna je v seznamu až na konci a označená', /štítková, na faktury se nehodí/.test(volbyFak[volbyFak.length - 1]) && /HP LaserJet/.test(volbyFak[0]), JSON.stringify(volbyFak));
+await page.locator('.tf-modal .check-row', { hasText: 'oboustranně' }).locator('input').check();
+await page.waitForTimeout(200);
+await snap('80d-tisk-faktur');
+const pretekaTf = await page.evaluate(() => [...document.querySelectorAll('.tf-modal, .tf-modal *')].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible').length);
+say('okno Tisk faktur nepřetéká', pretekaTf === 0, String(pretekaTf));
+await page.locator('.tf-modal .icon-btn[aria-label="Zavřít"]').click();
+await page.waitForTimeout(500);
+const fakBtn = page.locator('.pk-faktury .sm-main');
+await page.locator('.pk-faktury .sm-main').hover();
+await page.waitForTimeout(700);
+await snap('80e-faktury-tlacitko');
+say('tlačítko teď říká Vytisknout faktury', /^Vytisknout faktury/.test(await page.locator('.pk-faktury .sm-label').innerText()), await page.locator('.pk-faktury .sm-label').innerText());
+say('bublina řekne, na kterou tiskárnu', /rovnou na tiskárnu HP_LaserJet, oboustranně/.test(await fakBtn.getAttribute('data-tip')), await fakBtn.getAttribute('data-tip'));
+await page.evaluate(() => { window.__calls = []; });
+await fakBtn.click();
+await page.waitForTimeout(500);
+const stazeni = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'invoices:download').map(c => c[2] ?? null));
+say('tisk faktur podle nastavení (bez vynucení PDF)', JSON.stringify(stazeni) === '[null]', JSON.stringify(stazeni));
+await page.locator('.pk-faktury .sm-arrow').click();
+await page.waitForTimeout(300);
+await zMenu('Jen uložit jako PDF');
+const jenPdf = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'invoices:download').map(c => c[2] ?? null));
+say('šipka: tentokrát jen PDF', JSON.stringify(jenPdf) === '[null,"pdf"]', JSON.stringify(jenPdf));
 
 /* Dopravci (23. 12.): nepoznané druhy dopravy se ukážou na chipu a v okně se přiřadí */
 say('nastavení upozorní na 2 nepoznané dopravy', (await nast.innerText()).includes('2'), await nast.innerText());
@@ -292,7 +338,7 @@ const podano = await page.evaluate(() => (window.__calls || []).filter(c => c[0]
 say('„už podané" = stáhnout štítek z administrace', JSON.stringify(podano[podano.length - 1]) === JSON.stringify([['022600'], true]), JSON.stringify(podano));
 await page.locator('.pk-ship .sm').nth(2).locator('.sm-arrow').click();
 await page.waitForTimeout(200);
-await zMenu('Otevřít zásobník');
+await zMenu('Co je v zásobníku');
 say('okno Zásobník se 2 štítky', await page.locator('.zs-polozka').count() === 2);
 await snap('86-zasobnik');
 await page.evaluate(() => { window.__calls = []; });

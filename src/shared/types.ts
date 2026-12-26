@@ -2841,6 +2841,10 @@ export interface InvoiceRun {
   needsLogin: boolean;
   /** Adresa faktury se ještě nenaučila */
   needsTemplate: boolean;
+  /** Šly faktury rovnou na tiskárnu (nastavení Tisk faktur) */
+  vytisknuto?: boolean;
+  tiskarna?: string;
+  poznamka?: string;
 }
 
 export interface InvoiceSetup {
@@ -2860,6 +2864,14 @@ export interface InvoiceSetup {
   detailUrl: string;
   parallel: number;
   openAfter: boolean;
+  /** Kam faktury: rovnou na tiskárnu (bez dialogu), nebo PDF k uložení */
+  vystup: 'pdf' | 'tiskarna';
+  /** Tiskárna faktur — klidně jiná než pro štítky */
+  tiskarna: string;
+  kopie: number;
+  oboustranne: boolean;
+  /** Při tisku uložit i PDF do Stažených */
+  ulozitKopii: boolean;
 }
 
 /** Závěr k jednomu řádku rozboru návštěvnosti — nebo k celé sestavě. */

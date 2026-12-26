@@ -1,5 +1,6 @@
 import { BrowserWindow, session, dialog, app, shell } from 'electron';
 import * as fs from 'fs';
+import { execFile } from 'child_process';
 import * as path from 'path';
 import { PDFDocument } from 'pdf-lib';
 import { getDb, getSetting, setSetting } from './db';
@@ -43,6 +44,8 @@ const HOME_KEY = 'invoiceAdminHome';
 const MODE_KEY = 'invoiceMode';
 /** Adresa detailu objednávky se značkou {id} nebo {code} */
 const DETAIL_KEY = 'invoiceDetailUrl';
+/* Tisk faktur (Patrik, 26. 12.): rovnou na tiskárnu, jinou než pro štítky */
+const TISK_KEY = 'invoicePrint';
 
 /* ---------- co se naposledy dělo ---------- */
 
@@ -75,7 +78,21 @@ export function invoiceSetup(): InvoiceSetup {
     mode: getSetting(MODE_KEY, 'template') === 'detail' ? 'detail' : 'template',
     detailUrl: getSetting(DETAIL_KEY, '')!,
     parallel: Math.min(8, Math.max(1, Number(getSetting(PAR_KEY, '4')) || 4)),
-    openAfter: getSetting(OPEN_KEY, '1') !== '0'
+    openAfter: getSetting(OPEN_KEY, '1') !== '0',
+    ...tiskFaktur()
+  };
+}
+
+/** Kam faktury: na tiskárnu (bez dialogu), nebo PDF k uložení */
+function tiskFaktur(): Pick<InvoiceSetup, 'vystup' | 'tiskarna' | 'kopie' | 'oboustranne' | 'ulozitKopii'> {
+  let v: any = {};
+  try { v = JSON.parse(getSetting(TISK_KEY, '') || '{}'); } catch { v = {}; }
+  return {
+    vystup: v.vystup === 'tiskarna' && v.tiskarna ? 'tiskarna' : 'pdf',
+    tiskarna: String(v.tiskarna ?? ''),
+    kopie: Math.min(9, Math.max(1, Number(v.kopie) || 1)),
+    oboustranne: !!v.oboustranne,
+    ulozitKopii: v.ulozitKopii !== false
   };
 }
 
@@ -86,6 +103,15 @@ export function saveInvoiceSetup(next: Partial<InvoiceSetup>): InvoiceSetup {
   if (next.detailUrl !== undefined) setSetting(DETAIL_KEY, next.detailUrl.trim());
   if (next.parallel !== undefined) setSetting(PAR_KEY, String(Math.min(8, Math.max(1, next.parallel))));
   if (next.openAfter !== undefined) setSetting(OPEN_KEY, next.openAfter ? '1' : '0');
+  if (next.vystup !== undefined || next.tiskarna !== undefined || next.kopie !== undefined
+    || next.oboustranne !== undefined || next.ulozitKopii !== undefined) {
+    let v: any = {};
+    try { v = JSON.parse(getSetting(TISK_KEY, '') || '{}'); } catch { v = {}; }
+    for (const k of ['vystup', 'tiskarna', 'kopie', 'oboustranne', 'ulozitKopii'] as const) {
+      if (next[k] !== undefined) v[k] = next[k];
+    }
+    setSetting(TISK_KEY, JSON.stringify(v));
+  }
   return invoiceSetup();
 }
 
@@ -333,7 +359,56 @@ export async function mergePdfs(parts: { name: string; body: Buffer }[]):
  * když projde, spustí se zbytek. Když je člověk odhlášený, pozná se to na
  * první, ne po sto marných pokusech.
  */
-export async function downloadInvoices(codes: string[]): Promise<InvoiceRun> {
+/**
+ * Faktury na tiskárnu: A4, přizpůsobit stránce, kopie, oboustranně.
+ * Mac a Linux tisknou tiše přes CUPS (`lp`); Windows tichý tisk PDF bez
+ * cizího programu neumí — PDF se otevře k tisku.
+ */
+export async function tiskniPdf(pdf: Buffer, nazev: string, t = tiskFaktur()): Promise<{ vytisknuto: boolean; poznamka: string }> {
+  const tmp = path.join(app.getPath('temp'), `${nazev}-${Date.now()}.pdf`);
+  fs.writeFileSync(tmp, pdf);
+  if (process.platform === 'win32') {
+    await shell.openPath(tmp);
+    return { vytisknuto: false, poznamka: 'Na Windows se PDF otevře — vytiskni ho z prohlížeče PDF.' };
+  }
+  try {
+    await spustTisk(['-d', t.tiskarna, '-n', String(t.kopie), '-o', 'media=A4', '-o', 'fit-to-page',
+      '-o', `sides=${t.oboustranne ? 'two-sided-long-edge' : 'one-sided'}`, '-t', nazev, tmp]);
+    return { vytisknuto: true, poznamka: '' };
+  } finally {
+    setTimeout(() => fs.rm(tmp, () => {}), 120_000);
+  }
+}
+
+let spustTisk = lp;
+function lp(args: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile('lp', args, (err, _out, stderr) => {
+      if (err) reject(new Error(`Tiskárna faktur: ${String(stderr || err.message).trim()}`));
+      else resolve();
+    });
+  });
+}
+
+/** Zkušební stránka na tiskárnu faktur — ověří tiskárnu, okraje a oboustranný tisk */
+export async function zkusebniFaktura(): Promise<{ vytisknuto: boolean; poznamka: string }> {
+  const t = tiskFaktur();
+  if (!t.tiskarna) throw new Error('Není vybraná tiskárna faktur.');
+  const { StandardFonts, rgb } = await import('pdf-lib');
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  for (let i = 1; i <= (t.oboustranne ? 2 : 1); i++) {
+    const page = doc.addPage([595.28, 841.89]);
+    page.drawRectangle({ x: 28, y: 28, width: 539.28, height: 785.89, borderColor: rgb(0.3, 0.3, 0.3), borderWidth: 1 });
+    page.drawText(`Quentino App - zkusebni stranka faktur (${i}/${t.oboustranne ? 2 : 1})`, { x: 56, y: 780, size: 16, font });
+    page.drawText(`Tiskarna: ${t.tiskarna.replace(/[^\x20-\x7e]/g, '?')}`, { x: 56, y: 752, size: 11, font });
+    page.drawText(`Kopie: ${t.kopie} - oboustranne: ${t.oboustranne ? 'ano' : 'ne'}`, { x: 56, y: 734, size: 11, font });
+    page.drawText('Ramecek je 1 cm od okraje papiru - musi byt videt cely.', { x: 56, y: 700, size: 11, font });
+  }
+  return tiskniPdf(Buffer.from(await doc.save()), 'quentino-zkusebni-faktura', { ...t, kopie: 1 });
+}
+
+export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' | 'tiskarna' } = {}): Promise<InvoiceRun> {
   lastDetail = [];
   // O tisk si člověk řekl — i to, co se na pozadí nepovedlo, se zkusí znovu
   skipUntilRestart.clear();
@@ -427,6 +502,24 @@ export async function downloadInvoices(codes: string[]): Promise<InvoiceRun> {
   note(`sloučeno ${parts.length - merged.bad.length} faktur, ${merged.pages} stran`);
 
   const stamp = new Date().toISOString().slice(0, 10);
+  const ok = parts.length - merged.bad.length;
+
+  /* Rovnou na tiskárnu faktur (bez dialogu); kopie PDF do Stažených, je-li zapnutá */
+  const vystup = volby.vystup ?? setup.vystup;
+  if (vystup === 'tiskarna' && setup.tiskarna) {
+    let file: string | null = null;
+    if (setup.ulozitKopii) {
+      const cas = new Date().toTimeString().slice(0, 5).replace(':', '');
+      file = path.join(app.getPath('downloads'), `faktury-${stamp}-${cas}.pdf`);
+      fs.writeFileSync(file, merged.pdf);
+    }
+    const t = await tiskniPdf(merged.pdf, `faktury-${stamp}`, setup);
+    return {
+      file, ok, pages: merged.pages, failed, needsLogin: false, needsTemplate: false,
+      vytisknuto: t.vytisknuto, tiskarna: setup.tiskarna, poznamka: t.poznamka
+    };
+  }
+
   const res = await dialog.showSaveDialog(callerWindow()!, {
     defaultPath: path.join(app.getPath('downloads'), `faktury-${stamp}.pdf`),
     filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -437,7 +530,7 @@ export async function downloadInvoices(codes: string[]): Promise<InvoiceRun> {
 
   return {
     file: res.filePath,
-    ok: parts.length - merged.bad.length,
+    ok,
     pages: merged.pages,
     failed,
     needsLogin: false,
@@ -863,5 +956,7 @@ export async function openAdminLogin(): Promise<boolean> {
 
 export const __test = {
   fillTemplate, templateFrom, mergePdfs, pool, isPdf, whyNot, strangeNumber,
-  setFetch: (fn: ((url: string) => Promise<Fetched>) | null) => { fetcher = fn; }
+  setFetch: (fn: ((url: string) => Promise<Fetched>) | null) => { fetcher = fn; },
+  /** Místo `lp` — zkouška nesmí nic poslat na skutečnou tiskárnu */
+  setLp: (fn: ((args: string[]) => Promise<void>) | null) => { spustTisk = fn ?? lp; }
 };

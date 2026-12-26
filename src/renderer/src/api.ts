@@ -828,7 +828,9 @@ export const api = {
     login: () => call<boolean>('invoices:login'),
     since: (days: number) => call<InvoiceJob[]>('invoices:since', days),
     /** Stáhne faktury k daným objednávkám a uloží je jako jeden PDF k tisku */
-    download: (codes: string[]) => call<InvoiceRun>('invoices:download', codes),
+    download: (codes: string[], vystup?: 'pdf' | 'tiskarna') => call<InvoiceRun>('invoices:download', codes, vystup),
+    /** Zkušební stránka na tiskárnu faktur */
+    zkusebni: () => call<{ vytisknuto: boolean; poznamka: string }>('invoices:zkusebni'),
     detail: () => call<string>('invoices:detail'),
     /** Stáhne chybějící faktury na pozadí, ať je tisk okamžitý */
     prefetch: (codes: string[]) =>
