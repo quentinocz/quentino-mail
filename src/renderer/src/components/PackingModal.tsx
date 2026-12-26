@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   PackingLookup, PackingOrder, PackingProgress, OrderCardItem, OrderNote, ApprovedNote, StitekObjednavky,
-  StitkyVysledek, ZasobnikPolozka, SledovaniPrehled, OdeslaniPlan, InvoiceSetup
+  StitkyVysledek, ZasobnikPolozka, SledovaniPrehled, OdeslaniPlan, InvoiceSetup, BaleniStav
 } from '@shared/types';
 import type { ArchId, DopravceId, TiskNastaveni } from '@shared/tisk';
 import { api } from '../api';
@@ -9,6 +9,7 @@ import { useToast } from '../toast';
 import Icon from './Icon';
 import TiskarnaStitku from './TiskarnaStitku';
 import TiskFaktur from './TiskFaktur';
+import BaleniStavIkony, { LegendaStavu } from './BaleniStavIkony';
 import ArchVolba from './ArchVolba';
 import DopravciOkno, { nepoznane } from './DopravciOkno';
 import ZasobnikOkno from './ZasobnikOkno';
@@ -633,10 +634,34 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
    */
   const [stitekBusy, setStitekBusy] = useState('');
   const kodyVidet = useMemo(() => visible.map(o => o.card.orderNumber ?? '').filter(Boolean), [visible]);
+  /*
+   * Ikonky u objednávek (26. 12.): faktura, podání, štítek, číslo v e-shopu.
+   * Obnovují se se štítky (po každém podání a tisku), po fakturách a po
+   * zavření Sledování; jednou za dvě minuty i samy — import do Upgates
+   * a stahování faktur běží na pozadí.
+   */
+  const [stavy, setStavy] = useState<Record<string, BaleniStav>>({});
+  const obnovStavy = useCallback(() => {
+    if (phone || !kodyVidet.length) return;
+    api.baleni.stavy(kodyVidet).then(setStavy).catch(() => {});
+  }, [kodyVidet, phone]);
+  useEffect(() => {
+    obnovStavy();
+    const t = setInterval(obnovStavy, 120_000);
+    return () => clearInterval(t);
+  }, [obnovStavy]);
+  /* Faktury se stahují na pozadí po jedné — ikonky se obnoví jednou, až to utichne */
+  const stavyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => api.on('invoices:ready', () => {
+    if (stavyTimer.current) clearTimeout(stavyTimer.current);
+    stavyTimer.current = setTimeout(obnovStavy, 1500);
+  }), [obnovStavy]);
+  const [legendaSkryta, setLegendaSkryta] = useState(() => localStorage.getItem('packingLegendaSkryta') === '1');
   const obnovStitky = useCallback(() => {
     if (!kodyVidet.length) return;
     api.stitky.stav(kodyVidet).then(setStitkyObj).catch(() => {});
-  }, [kodyVidet]);
+    obnovStavy();
+  }, [kodyVidet, obnovStavy]);
   useEffect(() => { obnovStitky(); }, [obnovStitky]);
   useEffect(() => api.on('tisk:hotovo', () => { obnovStitky(); nactiTisk(); }), [obnovStitky, nactiTisk]);
   useEffect(() => api.on('packing:stitek', () => obnovStitky()), [obnovStitky]);
@@ -899,8 +924,9 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
     } finally {
       setInvoicing(false);
       setInvDone(null);
+      obnovStavy();
     }
-  }, [withInvoice, toast]);
+  }, [withInvoice, toast, obnovStavy]);
 
   /** Klik na dlaždici fázi schová nebo vrátí; s Altem zůstane jen ona */
   const togglePhase = (key: PackPhase, only = false) => setHidden(prev => {
@@ -1340,7 +1366,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       {tiskarna && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
       {tiskFaktur && <TiskFaktur toast={toast} onClose={() => { setTiskFaktur(false); nactiInvNast(); }} />}
       {dopravciOkno && <DopravciOkno toast={toast} onClose={() => { setDopravciOkno(false); nactiDopravy(); }} />}
-      {sledovaniOkno && <SledovaniOkno toast={toast} onClose={() => { setSledovaniOkno(false); obnovSledovani(); }} />}
+      {sledovaniOkno && <SledovaniOkno toast={toast} onClose={() => { setSledovaniOkno(false); obnovSledovani(); obnovStavy(); }} />}
       {zasobnikOkno && (
         <ZasobnikOkno polozky={zasobnik} vybrane={pplCandidates} busy={!!stitekBusy}
           onOdeber={code => { void api.stitky.zeZasobniku([code]).then(setZasobnik); }}
@@ -1645,7 +1671,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                       }
                     ]} />
 
-                  <SplitMenu icon="printer" busy={stitekBusy === '*'} className="pk-stitky"
+                  <SplitMenu icon="tag" busy={stitekBusy === '*'} className="pk-stitky"
                     label={<>Vytisknout štítky <b>{kodyDopravcu.length}</b></>}
                     disabled={!kodyDopravcu.length} onClick={() => void tiskniStitky(kodyDopravcu)}
                     badge={zasobnik.length ? <span className="pk-zasobnik-n" data-tip={`V zásobníku čeká ${zasobnik.length} štítků`}>{zasobnik.length}</span> : null}
@@ -1714,7 +1740,12 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                     label: 'Dopravci', icon: 'truck',
                     hint: neznamychDoprav ? nepoznanych(neznamychDoprav) : 'Který druh dopravy z e-shopu veze Zásilkovna, PPL nebo Balíkovna.',
                     onClick: () => setDopravciOkno(true)
-                  }
+                  },
+                  legendaSkryta ? {
+                    label: 'Ukázat legendu ikonek', icon: 'help',
+                    hint: 'Nad seznamem: co znamenají ikonky faktura · podáno · štítek · číslo v e-shopu a jejich barvy.',
+                    onClick: () => { setLegendaSkryta(false); localStorage.removeItem('packingLegendaSkryta'); }
+                  } : null
                 ]} />
             </div>
           )}
@@ -1741,6 +1772,9 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
 
         <div className="pk-body">
           <div className="pk-list">
+            {!phone && !legendaSkryta && orders.length > 0 && (
+              <LegendaStavu onSkryt={() => { setLegendaSkryta(true); localStorage.setItem('packingLegendaSkryta', '1'); }} />
+            )}
             {loading && orders.length === 0 && (
               <div className="pk-empty"><span className="spinner-inline" /> Procházím objednávky…</div>
             )}
@@ -1800,6 +1834,12 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                         <span style={{ flex: 1 }} />
                         <span className="pk-row-age">{relTime(o.date)}</span>
                       </div>
+                      {/*
+                        Jméno a doprava vlevo, vpravo sloupec čtyř ikonek:
+                        faktura · podáno · štítek · číslo v e-shopu.
+                      */}
+                      <div className="pk-row-mid">
+                      <div className="pk-row-mid-l">
                       <div className="pk-row-name">{customerName(o)}</div>
                       {/*
                         Doprava a platba přímo v řádku. Podle dopravce se vybírá
@@ -1825,6 +1865,9 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                             </span>
                           : o.card.paymentName && <span className="pk-row-pay">{o.card.paymentName}</span>}
                       </div>
+                      </div>
+                      {!phone && <BaleniStavIkony stav={stavy[o.card.orderNumber ?? '']} />}
+                      </div>
                       <div className="pk-row-bot">
                         <span>{items.length} pol. · {totalPieces(items)} ks</span>
                         {many && <span className="pk-row-many" data-tip="Obsahuje více kusů jedné položky">víc kusů</span>}
@@ -1832,19 +1875,6 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                           <span className="pk-row-prog">{packedCount}/{totalPieces(items)} ks</span>
                         )}
                         <span style={{ flex: 1 }} />
-                        {(() => {
-                          const st = stitkyObj[o.card.orderNumber ?? ''];
-                          if (!st) return null;
-                          if (vZasobniku.has(st.code)) {
-                            return <span className="pk-row-stitek zasobnik" data-tip="Štítek čeká v zásobníku na společný tisk"><Icon name="layers" size={10} /> v zásobníku</span>;
-                          }
-                          return (
-                            <span className={`pk-row-stitek ${st.vytisknuto ? 'tisk' : ''}`}
-                              data-tip={st.vytisknuto ? `Štítek vytištěný ${relTime(st.vytisknuto)}` : 'Štítek je stažený, ještě nevytištěný'}>
-                              <Icon name={st.vytisknuto ? 'check' : 'printer'} size={10} /> štítek
-                            </span>
-                          );
-                        })()}
                         {status && <span className={`pk-row-status ${phase}`} title={status}>{status}</span>}
                       </div>
                     </div>

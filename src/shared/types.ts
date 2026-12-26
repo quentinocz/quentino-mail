@@ -5029,6 +5029,45 @@ export interface PplApiZasilka {
   at: string;
 }
 
+/** Výběr souborů z počítače (Nastavení → Sync → Výběr souborů) */
+export interface VyberNastaveni {
+  zacatek: 'plocha' | 'stazene' | 'obrazky' | 'dokumenty' | 'domov' | 'vlastni';
+  cesta: string;
+  rezim: 'samostatne' | 'panel';
+  slozka: string;
+  denik: string;
+}
+
+/**
+ * Kde objednávka je na cestě z balírny — ikonky v seznamu Balení
+ * (Patrik, 26. 12.): faktura, podání u dopravce, štítek, sledovací
+ * číslo v e-shopu.
+ */
+export interface BaleniStav {
+  code: string;
+  dopravce: 'zasilkovna' | 'ppl' | 'balikovna' | null;
+  /** Proč dopravce chybí: nic se nepodává (osobní odběr, jiný dopravce) / aplikace nepozná */
+  bezDopravce: '' | 'nepodava' | 'nevi';
+  podano: boolean;
+  podanoKdy: string;
+  /** Odkud se ví, že je podaná: API, administrace, štítek, e-shop */
+  podanoJak: string;
+  faktura: 'zadna' | 'nestazena' | 'stazena' | 'pdf' | 'vytistena';
+  fakturaCislo: string;
+  fakturaKdy: string;
+  /** Tiskárna (vytištěná) nebo soubor (PDF) */
+  fakturaKde: string;
+  stitek: 'zadny' | 'stazeny' | 'zasobnik' | 'vytisteny';
+  stitekKdy: string;
+  /** Sledovací číslo, které aplikace zná ('' = zatím žádné) */
+  cislo: string;
+  /** Číslo už je u objednávky v e-shopu */
+  vEshopu: boolean;
+  /** Jak se tam dostalo: csv / api / eshop (bylo tam dřív) */
+  vEshopuJak: string;
+  vEshopuKdy: string;
+}
+
 /** Plán odeslání vybraných objednávek (Balení → Odeslat) */
 export interface OdeslaniDopravce {
   id: 'zasilkovna' | 'ppl' | 'balikovna';

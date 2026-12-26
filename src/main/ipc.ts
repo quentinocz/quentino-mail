@@ -242,7 +242,7 @@ export function registerIpc() {
       filters: [{ name: 'JSON', extensions: ['json'] }]
     });
     if (res.canceled || res.filePaths.length === 0) return null;
-    const data = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8'));
+    const data = JSON.parse((await (await import('./dialogy')).nactiVybrany(res.filePaths[0])).toString('utf8'));
     // Zamčenou zálohu si odložíme a počkáme, až uživatel doplní heslo
     if (configNeedsPassphrase(data)) {
       pendingImport = data;
@@ -270,7 +270,7 @@ export function registerIpc() {
     });
     if (res.canceled || res.filePaths.length === 0) return null;
     const p = res.filePaths[0];
-    const content = fs.readFileSync(p, 'utf8').slice(0, 100_000);
+    const content = (await (await import('./dialogy')).nactiVybrany(p)).toString('utf8').slice(0, 100_000);
     return { title: path.basename(p).replace(/\.[^.]+$/, ''), content };
   });
 
@@ -678,6 +678,7 @@ export function registerIpc() {
   handle('dopravci:upgates', async () => { const r = await dopravci.nactiZUpgates(); return { ...r, seznam: dopravci.seznam() }; });
   handle('dopravci:packeta', (obnovit?: boolean) => dopravci.packetaDopravci(!!obnovit));
   /* Štítky uložené u objednávek */
+  handle('baleni:stavy', async (codes: string[]) => (await import('./baleniStav')).stavy(Array.isArray(codes) ? codes.map(String) : []));
   handle('stitky:stav', (codes: string[]) => stitky.stitkyPro(Array.isArray(codes) ? codes.map(String) : []));
   const kodyZ = (codes: unknown) => (Array.isArray(codes) ? codes : [codes]).map(c => String(c ?? '')).filter(Boolean);
   const volbyZ = (v: any) => ({
@@ -722,6 +723,17 @@ export function registerIpc() {
   handle('media:saveSetup', (patch: any) => media.saveMediaSetup(patch ?? {}));
   /* Výběr souboru pro okno místo <input type="file"> (dialogy.ts) */
   handle('soubory:vyber', async (volby?: any) => (await import('./dialogy')).vyberSoubory(volby ?? {}));
+  /* Výběr souborů z počítače: kde začne, kudy se otevírá, vyzkoušet, deník (26. 12.) */
+  handle('soubory:nastaveni', async () => (await import('./dialogy')).vyberNastaveni());
+  handle('soubory:ulozNastaveni', async (patch: any) => (await import('./dialogy')).ulozVyberNastaveni(patch ?? {}));
+  handle('soubory:zacatek', async () => (await import('./dialogy')).vyberZacatek());
+  handle('soubory:zkusit', async () => (await import('./dialogy')).zkusVyber());
+  handle('soubory:denik', async () => {
+    const { vyberNastaveni } = await import('./dialogy');
+    const soubor = vyberNastaveni().denik;
+    if (soubor && fs.existsSync(soubor)) shell.showItemInFolder(soubor);
+    return soubor;
+  });
   handle('media:pick', (kind?: string) => media.pickMedia(kind === 'image' || kind === 'video' ? kind : undefined));
   // Přetažené soubory: z okna přijdou jen cesty, zbytek se zjistí tady
   handle('media:add', (paths: string[]) => media.addMedia(paths ?? []));
@@ -1235,12 +1247,12 @@ export function registerIpc() {
     return res.canceled || res.filePaths.length === 0 ? null : res.filePaths[0];
   });
   // Náhled lokálního obrázku v UI (logo podpisu) — data URI kvůli CSP
-  handle('files:readAsDataUrl', (p: string) => {
+  handle('files:readAsDataUrl', async (p: string) => {
     const ext = path.extname(p).toLowerCase().slice(1);
     const mime: Record<string, string> = {
       png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp'
     };
-    const buf = fs.readFileSync(p);
+    const buf = await (await import('./dialogy')).nactiVybrany(p);
     if (buf.length > 5 * 1024 * 1024) throw new Error('Obrázek je příliš velký (max 5 MB)');
     return `data:${mime[ext] ?? 'application/octet-stream'};base64,${buf.toString('base64')}`;
   });

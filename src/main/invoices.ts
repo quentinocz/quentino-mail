@@ -443,8 +443,8 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
    * objednávek, takže při tisku jich většina bývá po ruce a čeká se jen na
    * ty zbylé — což je celý smysl toho stahování dopředu.
    */
-  const parts: { name: string; body: Buffer }[] = cached
-    .map(one => ({ name: one.job.invoice || one.job.code, body: one.body }));
+  const parts: { name: string; body: Buffer; code: string }[] = cached
+    .map(one => ({ name: one.job.invoice || one.job.code, body: one.body, code: one.job.code }));
   const todo = ready;
   note(`z meziskladu ${parts.length}, stáhnout ${todo.length}`);
 
@@ -459,7 +459,7 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
       if (login) return { ...empty, failed, needsLogin: true };
       failed.push({ code: todo[0].job.code, invoice: todo[0].job.invoice, ok: false, pages: 0, reason });
     } else {
-      parts.push({ name: todo[0].job.invoice || todo[0].job.code, body: first.body });
+      parts.push({ name: todo[0].job.invoice || todo[0].job.code, body: first.body, code: todo[0].job.code });
       toCache(todo[0].job, first.body);
     }
 
@@ -480,7 +480,7 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
 
     for (const { one, out } of got) {
       if (isPdf(out)) {
-        parts.push({ name: one.job.invoice || one.job.code, body: out.body });
+        parts.push({ name: one.job.invoice || one.job.code, body: out.body, code: one.job.code });
         toCache(one.job, out.body);
       } else {
         const reason = whyNot(out);
@@ -503,6 +503,7 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
 
   const stamp = new Date().toISOString().slice(0, 10);
   const ok = parts.length - merged.bad.length;
+  const okKody = parts.filter(p => !merged.bad.some(b => b.name === p.name)).map(p => p.code);
 
   /* Rovnou na tiskárnu faktur (bez dialogu); kopie PDF do Stažených, je-li zapnutá */
   const vystup = volby.vystup ?? setup.vystup;
@@ -514,6 +515,7 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
       fs.writeFileSync(file, merged.pdf);
     }
     const t = await tiskniPdf(merged.pdf, `faktury-${stamp}`, setup);
+    zapisFaktury(okKody, t.vytisknuto ? 'tisk' : 'pdf', t.vytisknuto ? setup.tiskarna : (file ?? 'otevřeno k tisku'));
     return {
       file, ok, pages: merged.pages, failed, needsLogin: false, needsTemplate: false,
       vytisknuto: t.vytisknuto, tiskarna: setup.tiskarna, poznamka: t.poznamka
@@ -526,6 +528,7 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
   });
   if (res.canceled || !res.filePath) return { ...empty, failed };
   fs.writeFileSync(res.filePath, merged.pdf);
+  zapisFaktury(okKody, 'pdf', res.filePath);
   if (setup.openAfter) void shell.openPath(res.filePath);
 
   return {
@@ -657,6 +660,64 @@ function cacheDir(): string {
   const dir = path.join(app.getPath('userData'), 'faktury');
   fs.mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+/* ---------- co se s fakturou stalo (ikonky u objednávek v Balení) ---------- */
+
+let fakturyObj = false;
+function schemaFaktur(): void {
+  if (fakturyObj) return;
+  getDb().exec(`CREATE TABLE IF NOT EXISTS faktury_obj (
+    code TEXT PRIMARY KEY,
+    vytisknuto TEXT NOT NULL DEFAULT '',
+    tiskarna TEXT NOT NULL DEFAULT '',
+    ulozeno TEXT NOT NULL DEFAULT '',
+    soubor TEXT NOT NULL DEFAULT ''
+  )`);
+  fakturyObj = true;
+}
+
+/** Zapamatovat, že faktury šly na tiskárnu, nebo do PDF */
+function zapisFaktury(kody: string[], jak: 'tisk' | 'pdf', kam: string): void {
+  try {
+    schemaFaktur();
+    const ted = new Date().toISOString();
+    const st = jak === 'tisk'
+      ? getDb().prepare(`INSERT INTO faktury_obj (code, vytisknuto, tiskarna) VALUES (?, ?, ?)
+          ON CONFLICT(code) DO UPDATE SET vytisknuto = excluded.vytisknuto, tiskarna = excluded.tiskarna`)
+      : getDb().prepare(`INSERT INTO faktury_obj (code, ulozeno, soubor) VALUES (?, ?, ?)
+          ON CONFLICT(code) DO UPDATE SET ulozeno = excluded.ulozeno, soubor = excluded.soubor`);
+    for (const k of kody) st.run(k, ted, kam);
+  } catch { /* stav je doplněk, tisk kvůli němu nesmí spadnout */ }
+}
+
+/**
+ * Stav faktury u objednávek: není vystavená / nestažená / stažená /
+ * uložená do PDF / vytištěná. Vytištěná = šla z aplikace rovnou na
+ * tiskárnu; co se tiskne z uloženého PDF, aplikace nevidí.
+ */
+export function stavFaktur(codes: string[]): Record<string, { cislo: string; stav: 'zadna' | 'nestazena' | 'stazena' | 'pdf' | 'vytistena'; kdy: string; kde: string }> {
+  const out: Record<string, { cislo: string; stav: 'zadna' | 'nestazena' | 'stazena' | 'pdf' | 'vytistena'; kdy: string; kde: string }> = {};
+  if (!codes.length) return out;
+  schemaFaktur();
+  const zaznam = new Map<string, any>();
+  for (let i = 0; i < codes.length; i += 400) {
+    const kus = codes.slice(i, i + 400);
+    for (const r of getDb().prepare(`SELECT * FROM faktury_obj WHERE code IN (${kus.map(() => '?').join(',')})`).all(...kus) as any[]) zaznam.set(String(r.code), r);
+  }
+  for (const job of jobsFor(codes)) {
+    if (out[job.code]?.cislo) continue;
+    const z = zaznam.get(job.code);
+    if (!job.invoice) { out[job.code] = { cislo: '', stav: 'zadna', kdy: '', kde: '' }; continue; }
+    if (z?.vytisknuto && (!z.ulozeno || z.vytisknuto >= z.ulozeno)) {
+      out[job.code] = { cislo: job.invoice, stav: 'vytistena', kdy: String(z.vytisknuto), kde: String(z.tiskarna) };
+    } else if (z?.ulozeno) {
+      out[job.code] = { cislo: job.invoice, stav: 'pdf', kdy: String(z.ulozeno), kde: String(z.soubor) };
+    } else {
+      out[job.code] = { cislo: job.invoice, stav: fs.existsSync(cacheFile(job)) ? 'stazena' : 'nestazena', kdy: '', kde: '' };
+    }
+  }
+  return out;
 }
 
 /** Název souboru z čísla faktury — bez lomítek a diakritiky, ať projde všude. */

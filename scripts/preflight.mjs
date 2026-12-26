@@ -719,7 +719,7 @@ const DESKTOP_ONLY = [
    * Faktury se stahují z okna administrace a slučují do PDF k tisku —
    * telefon nemá ani okno, ani tiskárnu.
    */
-  'invoices:setup', 'invoices:saveSetup', 'invoices:learn', 'invoices:login', 'invoices:zkusebni',
+  'invoices:setup', 'invoices:saveSetup', 'invoices:learn', 'invoices:login', 'invoices:zkusebni', 'soubory:nastaveni', 'soubory:ulozNastaveni', 'soubory:zacatek', 'soubory:zkusit', 'soubory:denik', 'baleni:stavy',
   'invoices:since', 'invoices:download', 'invoices:detail', 'invoices:prefetch', 'invoices:ready', 'invoices:forget',
   'ppl:setup', 'ppl:saveSetup', 'ppl:rows', 'ppl:export', 'ppl:import', 'ppl:labels',
   'packeta:setup', 'packeta:saveSetup', 'packeta:test', 'packeta:packets',

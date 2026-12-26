@@ -146,9 +146,10 @@ export function addMedia(paths: string[]): MediaFile[] {
   return (paths ?? []).map(describe).filter(Boolean) as MediaFile[];
 }
 
-/** Obsah souboru pro převod v okně. */
-export function readMedia(file: string): Uint8Array {
-  return new Uint8Array(fs.readFileSync(file));
+/** Obsah souboru pro převod v okně — čte se na pozadí, ať aplikace nezamrzne (i u souboru z iCloudu) */
+export async function readMedia(file: string): Promise<Uint8Array> {
+  const { nactiVybrany } = await import('./dialogy');
+  return new Uint8Array(await nactiVybrany(file));
 }
 
 export async function pickOutDir(): Promise<string> {

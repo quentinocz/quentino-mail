@@ -12,6 +12,7 @@ import SupabaseZaloha from './SupabaseZaloha';
 import ModelyAi from './ModelyAi';
 import HelpButton from './HelpPanel';
 import UpdateCard from './UpdateCard';
+import VyberSouboruNastaveni from './VyberSouboruNastaveni';
 import { buildBrandSignature, DEFAULT_SIG_CONFIG } from '../signature';
 
 type Tab = 'accounts' | 'persons' | 'ai' | 'knowledge' | 'rules' | 'sync' | 'phone';
@@ -980,6 +981,12 @@ export default function SettingsModal(p: Props) {
 
               <h4 style={{ margin: '18px 0 6px' }}>Aktualizace aplikace</h4>
               <UpdateCard />
+
+              {/* Výběr souborů z počítače: kde začne (Patrik, 26. 12.: „otevírat picker třeba na plochu") */}
+              {typeof (window as any).api?.pathFor === 'function' && (<>
+                <h4 style={{ margin: '18px 0 6px' }}>Výběr souborů z počítače</h4>
+                <VyberSouboruNastaveni />
+              </>)}
 
               {/*
                 * Kde jsou uložená hesla. Patří to k aktualizacím, protože

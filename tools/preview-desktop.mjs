@@ -459,19 +459,20 @@ for (const [index, jmeno] of [[2, '11c-clanky-odkazy-zadani'], [3, '11d-clanky-o
   await overflow(`články — ${jmeno}`); await snap(jmeno);
 }
 /*
- * Výběr fotky, když systémový dialog neodpoví („reply was never sent"):
- * okno nabídne výběr samo a vybraný soubor jde dál k převodu.
+ * Výběr fotky, když systémový výběr selže (26. 12.): okno už neotevírá
+ * vlastní výběr (`<input type=file>` otevíral tentýž zasekávající se panel),
+ * ukáže srozumitelnou chybu a nic dalšího nespustí. Na Macu výběr běží
+ * v samostatném procesu (dialogy.ts), takže tahle cesta je jen pojistka.
  */
 {
   await page.evaluate(() => { window.__mediaPickNeverSent = true; window.__calls = []; });
-  const chooser = page.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null);
+  const chooser = page.waitForEvent('filechooser', { timeout: 2500 }).catch(() => null);
   await page.locator('.ar-step .ar-sec-head .btn', { hasText: 'Nahrát z počítače' }).first().click();
   const fc = await chooser;
-  if (fc) await fc.setFiles({ name: 'kravata.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
-  await page.waitForTimeout(600);
-  const volani = await page.evaluate(() => (window.__calls || []).map(c => c[0] + (c[0] === 'media:add' ? ':' + JSON.stringify(c[1]) : '')));
-  const ok = !!fc && fc.isMultiple() && volani.some(v => v.startsWith('media:add:') && v.includes('kravata.jpg'));
-  console.log(`${'výběr fotky bez dialogu'.padEnd(28)} ${ok ? '✓' : '✗'} ${ok ? '' : JSON.stringify({ chooser: !!fc, volani: volani.slice(0, 6) })}`);
+  await page.waitForTimeout(400);
+  const toast = await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | '));
+  const ok = !fc && /never sent|reply/i.test(toast);
+  console.log(`${'výběr: chyba bez druhého panelu'.padEnd(28)} ${ok ? '✓' : '✗'} ${ok ? '' : JSON.stringify({ chooser: !!fc, toast })}`);
   await page.evaluate(() => { window.__mediaPickNeverSent = false; });
   await page.waitForTimeout(800);
 }
@@ -704,6 +705,21 @@ await page.waitForTimeout(250);
     console.log(`${label.padEnd(28)} ${ok ? '✓' : '✗'}${note ? ` (${note})` : ''}`);
   const text = await page.locator('.modal-body').innerText();
   rekni('nastavení umí aktualizace', /Aktualizace aplikace/.test(text));
+  /* Výběr souborů (26. 12.): začíná vždy ve stejné složce (výchozí Plocha), samostatně */
+  rekni('výběr souborů: začátek na Ploše', /Výběr souborů z počítače/.test(text)
+    && await page.locator('select[aria-label="Kde výběr souboru začne"]').inputValue() === 'plocha'
+    && /\/Desktop/.test(await page.locator('.vs-cesta').innerText()));
+  await page.evaluate(() => { window.__calls = []; });
+  await page.locator('select[aria-label="Kde výběr souboru začne"]').selectOption('stazene');
+  await page.waitForTimeout(300);
+  rekni('  přepnutí na Stažené se uloží', /Downloads/.test(await page.locator('.vs-cesta').innerText())
+    && await page.evaluate(() => (window.__calls || []).some(c => c[0] === 'soubory:ulozNastaveni' && c[1].zacatek === 'stazene')));
+  await page.locator('.vs-karta .btn', { hasText: 'Vyzkoušet výběr' }).click();
+  await page.waitForTimeout(400);
+  rekni('  vyzkoušet výběr řekne, jak dopadl', /Výběr \(samostatný proces\) odpověděl za 2,4 s: kravata\.jpg/.test(await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' '))));
+  await page.evaluate(() => document.querySelector('.vs-karta')?.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(200);
+  await snap('42b-vyber-souboru');
   rekni('  a slibuje klid od Gatekeepru', /nemusíš nic\s+potvrzovat/i.test(text));
   await page.locator('.modal-body .btn', { hasText: 'Zkontrolovat teď' }).click();
   await page.waitForTimeout(600);

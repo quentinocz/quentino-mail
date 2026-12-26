@@ -26,7 +26,7 @@ import type {
   CleanupItem, CleanupScan,
   ProductDetail, ScanHit, CatalogSuggestion, StockinSession, StockinItem, StockinPlanRow, SkippedRow, LabelLayout,
   RollLabel, ZplPlan, LiveStatus, LiveOffer, ShorthandRow, ShorthandView,
-  InvoiceSetup, InvoiceJob, InvoiceRun, PplSetup, PplRow, PplExport,
+  InvoiceSetup, BaleniStav, VyberNastaveni, InvoiceJob, InvoiceRun, PplSetup, PplRow, PplExport,
   PacketaSetup, PacketaPacket, PacketaResult, BalikovnaSetup, BalikovnaExport, PortalLogin, OrderNote, OrderNotes, ApprovedNote,
   WebPlan, WebClash, WebSeason, WebTextsConfig, WebTextsState, WebBadge, WebCarrier, StavModelu,
   BannerSet, BannerClash, BannersState, BannerTemplate,
@@ -840,6 +840,10 @@ export const api = {
     /** Vyhodí stažené faktury — po opravě adresy se musí stáhnout znovu */
     forget: (codes: string[] = []) => call<{ removed: number }>('invoices:forget', codes)
   },
+  baleni: {
+    /** Ikonky u objednávek: faktura, podání, štítek, sledovací číslo v e-shopu */
+    stavy: (codes: string[]) => call<Record<string, BaleniStav>>('baleni:stavy', codes)
+  },
 
   /**
    * Zásilky pro PPL.
@@ -1034,6 +1038,12 @@ export const api = {
     /** Systémový výběr souborů s obsahem (místo <input type="file">, viz vyberSoubory.ts) */
     vyber: (volby: { accept?: string; multiple?: boolean; nazev?: string }) =>
       call<{ name: string; path: string; type: string; data: Uint8Array }[]>('soubory:vyber', volby),
+    /** Výběr souborů: kde začne, kudy se otevírá (Nastavení → Sync) */
+    vyberNastaveni: () => call<VyberNastaveni>('soubory:nastaveni'),
+    ulozVyberNastaveni: (patch: Partial<VyberNastaveni>) => call<VyberNastaveni>('soubory:ulozNastaveni', patch),
+    vyberZacatek: () => call<VyberNastaveni>('soubory:zacatek'),
+    zkusVyber: () => call<{ vysledek: string; sekund: number; zpusob: string }>('soubory:zkusit'),
+    vyberDenik: () => call<string>('soubory:denik'),
     /** Přetažené soubory — z okna přijdou jen cesty */
     add: (paths: string[]) => call<MediaFile[]>('media:add', paths),
     read: (file: string) => call<Uint8Array>('media:read', file),

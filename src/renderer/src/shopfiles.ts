@@ -73,11 +73,8 @@ function vyberVOkne(kind?: 'image' | 'video'): Promise<File[]> {
  * v okně — místo hlášky, se kterou nejde nic dělat.
  */
 export async function pickForArticle(kind?: 'image' | 'video'): Promise<MediaFile[]> {
-  try {
-    return await api.media.pick(kind);
-  } catch (e: any) {
-    if (!/reply was never sent|never sent|nezareagoval/i.test(String(e?.message ?? e))) throw e;
-  }
+  /* Počítač: jen systémový výběr z hlavního procesu (dialogy.ts) — výběr v okně by se zasekl stejně */
+  if (typeof (window as any).api?.pathFor === 'function') return await api.media.pick(kind);
   const files = await vyberVOkne(kind);
   if (files.length === 0) return [];
   const paths = api.cestySouboru(files);

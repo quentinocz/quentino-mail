@@ -266,6 +266,19 @@ const odpoved = (status, body, typ = 'application/json') =>
   pl = await odeslani.plan(['99010']);
   check('Zásilkovna bez API hesla: nejde, s důvodem', [pl.dopravci[0].zpusob, /API heslo/.test(pl.dopravci[0].duvod)], ['nelze', true]);
 
+  /* ---------- 7c. ikonky u objednávek v Balení ---------- */
+  console.log('\nikonky stavu (faktura · podáno · štítek · číslo v e-shopu):\n');
+  const baleniStav = require(path.join(DIST, 'baleniStav.js'));
+  db.prepare("UPDATE shop_orders SET invoice = '2600111' WHERE code = '99001'").run();
+  const st = await baleniStav.stavy(['99001', '99004', '99010', '99012', '99099']);
+  check('podaná přes API Zásilkovny, číslo zná a výše se zapsalo do Upgates přes API', [st['99001'].podano, st['99001'].podanoJak, st['99001'].cislo, st['99001'].vEshopu, st['99001'].vEshopuJak],
+    [true, 'přes API Zásilkovny', 'Z1234567890', true, 'api']);
+  check('číslo už v e-shopu (z feedu) = podaná mimo aplikaci a v e-shopu je', [st['99004'].podano, st['99004'].vEshopu, st['99004'].vEshopuJak], [true, true, 'eshop']);
+  check('nepodaná: dopravce známý, nic dalšího', [st['99010'].podano, st['99010'].dopravce, st['99010'].bezDopravce, st['99010'].stitek, st['99010'].cislo], [false, 'zasilkovna', '', 'zadny', '']);
+  check('osobní odběr se nepodává', [st['99012'].dopravce, st['99012'].bezDopravce], [null, 'nepodava']);
+  check('faktura: vystavená, ještě nestažená / bez faktury', [st['99001'].faktura, st['99001'].fakturaCislo, st['99010'].faktura], ['nestazena', '2600111', 'zadna']);
+  check('neznámá objednávka nespadne', [st['99099'].podano, st['99099'].bezDopravce], [false, 'nevi']);
+
   /* ---------- 7. administrace ---------- */
   console.log('\nprůvodce importem objednávek:\n');
   let chromium = null;

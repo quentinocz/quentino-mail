@@ -288,6 +288,20 @@ export async function jePodana(code: string, dopravce: DopravceId): Promise<bool
   } catch { return false; }
 }
 
+/** Záznamy o podání (kdo, jak, kdy) — pro ikonky u objednávek */
+export function podaniPro(codes: string[]): Record<string, { dopravce: string; zpusob: string; kdy: string }> {
+  schema();
+  const out: Record<string, { dopravce: string; zpusob: string; kdy: string }> = {};
+  for (let i = 0; i < codes.length; i += 400) {
+    const kus = codes.slice(i, i + 400);
+    if (!kus.length) continue;
+    for (const r of getDb().prepare(`SELECT * FROM podani_obj WHERE code IN (${kus.map(() => '?').join(',')})`).all(...kus) as any[]) {
+      out[String(r.code)] = { dopravce: String(r.dopravce ?? ''), zpusob: String(r.zpusob ?? ''), kdy: String(r.kdy ?? '') };
+    }
+  }
+  return out;
+}
+
 /* ---------- zásobník ---------- */
 
 /**

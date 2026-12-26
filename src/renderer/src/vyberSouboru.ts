@@ -17,14 +17,14 @@ export async function vyberSoubory(volby: { accept?: string; multiple?: boolean;
    * v kliknutí: po čekání na odpověď by iOS výběr bez dotyku nepustil.
    */
   if (!naPocitaci()) return vyberVOkne(volby);
-  try {
-    const vybrane = await api.media.vyber(volby);
-    return vybrane.map(one => new File([one.data as BlobPart], one.name, { type: one.type }));
-  } catch (e: any) {
-    // Neznámý kanál (telefon) nebo neodpovídající dialog → výběr v okně
-    if (!/kanál|channel|never sent|nezareagoval|na iPhonu|soubory:vyber/i.test(String(e?.message ?? e))) throw e;
-  }
-  return vyberVOkne(volby);
+  /*
+   * Na počítači jen přes hlavní proces (na Macu samostatný proces s výběrem,
+   * dialogy.ts). Výběr v okně (`<input type="file">`) tu záměrně není ani
+   * jako pojistka: otevírá tentýž systémový panel uvnitř aplikace, který se
+   * zasekával — pojistka by jen zopakovala tu samou chybu.
+   */
+  const vybrane = await api.media.vyber(volby);
+  return vybrane.map(one => new File([one.data as BlobPart], one.name, { type: one.type }));
 }
 
 /** Desktop: preload Electronu dává `pathFor`, obal aplikace v telefonu ne */

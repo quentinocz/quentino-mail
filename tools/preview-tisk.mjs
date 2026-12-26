@@ -288,8 +288,35 @@ await page.locator('.dp-modal .icon-btn[aria-label="Zavřít"]').click();
 await page.waitForTimeout(300);
 
 /* Štítek u objednávky (23. 12.): v řádku je vidět, že je uložený, v detailu tlačítko */
-say('v seznamu dva uložené štítky', await page.locator('.pk-row-stitek').count() === 2, String(await page.locator('.pk-row-stitek').count()));
-say('vytištěný je odlišený', await page.locator('.pk-row-stitek.tisk').count() === 1);
+/* Štítek v řádku je teď ikonka (26. 12.) — 4. řádek: zelená = vytištěný, modrá = stažený, fialová = zásobník */
+const stitekIkony = await page.evaluate(() => [...document.querySelectorAll('.pk-row .pk-stavy')].map(e => e.children[2]?.className || ''));
+say('v seznamu ikonka štítku u každé objednávky', stitekIkony.length >= 9 && stitekIkony.every(c => /pk-stav/.test(c)), JSON.stringify(stitekIkony));
+say('vytištěný štítek je zelený', stitekIkony.filter(c => / hotovo/.test(c)).length === 2, JSON.stringify(stitekIkony));
+/* Ikonky stavu (26. 12.): faktura · podáno · štítek · číslo v e-shopu, legenda nad seznamem */
+say('legenda: co je která ikonka a co barva', await page.locator('.pk-legenda').count() === 1
+  && /Faktura.*Podáno.*Štítek.*Číslo v e-shopu/s.test(await page.locator('.pk-legenda').innerText())
+  && /ještě ne.*staženo.*v zásobníku.*hotovo.*chybí/s.test(await page.locator('.pk-legenda').innerText()), await page.locator('.pk-legenda').innerText());
+say('u každé objednávky čtyři ikonky', await page.evaluate(() => [...document.querySelectorAll('.pk-row .pk-stavy')].every(e => e.querySelectorAll(':scope > .pk-stav').length === 4)));
+const tipRadku = async (kod, i) => page.locator('.pk-row', { hasText: kod }).first().locator('.pk-stavy .pk-stav').nth(i).getAttribute('data-tip');
+say('vytištěná faktura řekne kdy a kde', /Faktura 999110: vytištěná .*na HP_LaserJet/.test(await tipRadku('022604', 0)), await tipRadku('022604', 0));
+say('podáno: u koho, kdy, jak', /Podáno u PPL .* — v administraci dopravce/.test(await tipRadku('022604', 1)), await tipRadku('022604', 1));
+say('číslo, které chybí v e-shopu, je oranžové s radou', /ještě není v e-shopu — Sledování → Do Upgates/.test(await tipRadku('022605', 3))
+  && /pozor/.test(await page.locator('.pk-row', { hasText: '022605' }).first().locator('.pk-stavy .pk-stav').nth(3).getAttribute('class')), await tipRadku('022605', 3));
+say('osobní odběr: podání se netýká', /nepodává/.test(await tipRadku('022589', 1)) && /netyka/.test(await page.locator('.pk-row', { hasText: '022589' }).first().locator('.pk-stavy .pk-stav').nth(1).getAttribute('class')));
+say('nepoznaný dopravce: oranžová s radou', /nepozná dopravce/.test(await tipRadku('022598', 1)));
+const pretekaRadky = await page.evaluate(() => [...document.querySelectorAll('.pk-row, .pk-row *, .pk-legenda, .pk-legenda *')].filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible' && !el.classList.contains('pk-row-carrier') && !el.classList.contains('pk-row-pay')
+  /* fajfka hotového kroku schválně vyčnívá z rohu ikonky */
+  && !el.classList.contains('pk-stav')).map(el => `${el.className}:${el.scrollWidth}/${el.clientWidth}`));
+say('řádky s ikonkami nepřetékají', pretekaRadky.length === 0, JSON.stringify(pretekaRadky.slice(0, 6)));
+await page.locator('.pk-list').evaluate(e => { e.scrollTop = 0; });
+await snap('80f-ikonky-stavu');
+await page.locator('.pk-legenda-skryt').click();
+await page.waitForTimeout(200);
+say('legenda jde skrýt', await page.locator('.pk-legenda').count() === 0);
+await page.locator('.pk-nast').click();
+await page.waitForTimeout(200);
+await zMenu('Ukázat legendu ikonek');
+say('a z ozubeného kolečka zase ukázat', await page.locator('.pk-legenda').count() === 1);
 await page.locator('.pk-row', { hasText: '022604' }).first().click();
 await page.waitForTimeout(300);
 const btn = page.locator('.pk-stitek');
@@ -315,7 +342,7 @@ say('okno s archem zmizí', await page.locator('.arch-volba').count() === 0);
 /* Zásobník (23. 12.): štítky postupně načítat, vytisknout najednou; i u už podaných */
 const zchip = page.locator('.pk-ship .sm').nth(2).locator('.pk-zasobnik-n');
 say('Štítky ukazují 1 štítek v zásobníku', await zchip.count() === 1 && /1/.test(await zchip.innerText()));
-say('v řádku „v zásobníku"', await page.locator('.pk-row-stitek.zasobnik').count() === 1);
+say('v řádku štítek „v zásobníku" (fialový)', await page.locator('.pk-row .pk-stavy .pk-stav.zasobnik').count() >= 1);
 await page.evaluate(() => { window.__calls = []; });
 await page.locator('.pk-do-zasobniku').click();
 await page.waitForTimeout(400);

@@ -111,7 +111,7 @@ const ALLOWED_INVOKE = [
   'stockin:rename', 'stockin:delete', 'stockin:plan', 'stockin:sendWindow',
   'stockin:sendApi', 'stockin:apiCheck', 'stockin:confirm',
   // Faktury se stahují z administrace v okně — to má jen počítač
-  'invoices:zkusebni', 'invoices:setup', 'invoices:saveSetup', 'invoices:learn', 'invoices:login',
+  'invoices:zkusebni', 'soubory:nastaveni', 'soubory:ulozNastaveni', 'soubory:zacatek', 'soubory:zkusit', 'soubory:denik', 'baleni:stavy', 'invoices:setup', 'invoices:saveSetup', 'invoices:learn', 'invoices:login',
   'invoices:since', 'invoices:download', 'invoices:detail', 'invoices:prefetch', 'invoices:ready', 'invoices:forget',
   // Zásilky pro PPL: soubor i import do jejich administrace dělá počítač
   'ppl:setup', 'ppl:saveSetup', 'ppl:rows', 'ppl:export', 'ppl:import', 'ppl:labels',

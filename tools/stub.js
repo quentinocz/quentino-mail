@@ -831,6 +831,10 @@
       detailUrl: 'https://eshop.admin.s1.upgates.com/orders/edit-order/default/{id}/',
       parallel: 4, openAfter: true, vystup: 'pdf', tiskarna: '', kopie: 1, oboustranne: false, ulozitKopii: true },
     'invoices:zkusebni': { vytisknuto: true, poznamka: '' },
+    /* Výběr souborů z počítače (26. 12.): začíná vždy na Ploše, samostatně */
+    'soubory:nastaveni': { zacatek: 'plocha', cesta: '', rezim: 'samostatne', slozka: '/Users/patrik/Desktop',
+      denik: '/Users/patrik/Library/Logs/Quentino App/vyber-souboru.log' },
+    'soubory:zkusit': { vysledek: 'kravata.jpg', sekund: 2.4, zpusob: 'samostatný proces' },
     'invoices:download': { file: null, ok: 9, pages: 11, failed: [], needsLogin: false, needsTemplate: false,
       vytisknuto: true, tiskarna: 'HP_LaserJet', poznamka: '' },
     'invoices:ready': { ready: 6, total: 9 },
@@ -850,6 +854,31 @@
       },
       archStart: { '4xA6': 3 }, poStazeni: 'tisk' },
     /* Štítky u objednávek: jeden stažený, jeden už vytištěný */
+    /* Ikonky u objednávek v Balení (26. 12.): každý stav aspoň jednou */
+    'baleni:stavy': (function () {
+      var z = function (code, o) {
+        return Object.assign({ code: code, dopravce: 'zasilkovna', bezDopravce: '', podano: false, podanoKdy: '', podanoJak: '',
+          faktura: 'nestazena', fakturaCislo: '', fakturaKdy: '', fakturaKde: '', stitek: 'zadny', stitekKdy: '',
+          cislo: '', vEshopu: false, vEshopuJak: '', vEshopuKdy: '' }, o);
+      };
+      return {
+        '022605': z('022605', { fakturaCislo: '999111', faktura: 'stazena', podano: true, podanoKdy: '2026-12-23T08:00:00Z',
+          podanoJak: 'přes API Zásilkovny', stitek: 'zasobnik', stitekKdy: '2026-12-23T08:00:00Z', cislo: 'Z 123 4567 890' }),
+        '022604': z('022604', { dopravce: 'ppl', fakturaCislo: '999110', faktura: 'vytistena', fakturaKdy: '2026-12-23T07:58:00Z',
+          fakturaKde: 'HP_LaserJet', podano: true, podanoKdy: '2026-12-23T08:00:00Z', podanoJak: 'v administraci dopravce',
+          stitek: 'vytisteny', stitekKdy: '2026-12-23T08:05:00Z', cislo: '40120000012', vEshopu: true, vEshopuJak: 'csv', vEshopuKdy: '2026-12-23T09:00:00Z' }),
+        '022603': z('022603', { faktura: 'zadna' }),
+        '022600': z('022600', { dopravce: 'balikovna', fakturaCislo: '999100', faktura: 'nestazena' }),
+        '022599': z('022599', { fakturaCislo: '999099', faktura: 'pdf', fakturaKdy: '2026-12-25T10:00:00Z', fakturaKde: '/Users/x/Downloads/faktury.pdf',
+          podano: true, podanoJak: 'přes API Zásilkovny', stitek: 'stazeny', stitekKdy: '2026-12-25T10:00:00Z', cislo: 'Z 222 3333 444' }),
+        '022598': z('022598', { dopravce: null, bezDopravce: 'nevi', fakturaCislo: '999098', faktura: 'vytistena', fakturaKdy: '2026-12-24T10:00:00Z', fakturaKde: 'HP_LaserJet' }),
+        '022596': z('022596', { fakturaCislo: '999096', faktura: 'vytistena', podano: true, podanoJak: 'mimo aplikaci (číslo je v e-shopu)',
+          cislo: 'Z 555 6666 777', vEshopu: true, vEshopuJak: 'eshop' }),
+        '022590': z('022590', { fakturaCislo: '999090', faktura: 'vytistena', podano: true, podanoJak: 'přes API Zásilkovny', stitek: 'vytisteny',
+          stitekKdy: '2026-12-22T10:00:00Z', cislo: 'Z 999 8888 777', vEshopu: true, vEshopuJak: 'api', vEshopuKdy: '2026-12-22T12:00:00Z' }),
+        '022589': z('022589', { dopravce: null, bezDopravce: 'nepodava', fakturaCislo: '999089', faktura: 'nestazena' })
+      };
+    })(),
     'stitky:stav': {
       '022605': { code: '022605', dopravce: 'zasilkovna', soubor: '/s/022605.pdf', cislo: 'Z 123 4567 890', zdroj: 'api', kdy: '2026-12-23T08:00:00Z', vytisknuto: '' },
       '022604': { code: '022604', dopravce: 'ppl', soubor: '/s/022604.pdf', cislo: '40120', zdroj: 'portál', kdy: '2026-12-23T08:00:00Z', vytisknuto: '2026-12-23T08:05:00Z' }
@@ -3191,6 +3220,11 @@
       }
       if (channel === 'dopravci:upgates') {
         return Promise.resolve({ ok: true, data: { pocet: 7, poznamka: 'Z Upgates načteno 7 druhů dopravy.', seznam: answers['dopravci:seznam'] } });
+      }
+      if (channel === 'soubory:ulozNastaveni') {
+        var vs = Object.assign(answers['soubory:nastaveni'], args[0] || {});
+        vs.slozka = vs.zacatek === 'stazene' ? '/Users/patrik/Downloads' : vs.zacatek === 'vlastni' ? vs.cesta : '/Users/patrik/Desktop';
+        return Promise.resolve({ ok: true, data: JSON.parse(JSON.stringify(vs)) });
       }
       /* Tisk faktur: uložení nastavení se v náhledu projeví (bez tiskárny zůstane PDF jako v aplikaci) */
       if (channel === 'invoices:saveSetup') {
