@@ -176,6 +176,21 @@ console.log('\nzačátek výběru souboru:');
   electron.dialog.showSaveDialog = async (...args) => { volani.push(['save', ...args]); return { canceled: false, filePath: path.join(fotky, 'x.json') }; };
   electron.systemPreferences = { setUserDefault: () => {} };
   const dialogy = require(path.join(DIST, 'dialogy.js'));
+  /*
+   * Skutečný osascript se v testu nespouští nikdy (27. 12.). Na Macu by
+   * jinak otevřel opravdové okno Finderu a odpověď by šla mimo atrapu
+   * Electronu — test pak spadl na „undefined is not iterable". Atrapa se
+   * chová jako stroj bez osascriptu (ENOENT → Electronův panel), tedy na
+   * Macu stejně jako na Linuxu; samostatný proces se zkouší níž s vlastní
+   * atrapou.
+   */
+  const bezOsascriptu = () => dialogy.__test.setSpoustec((argv, hotovo) => {
+    const e = new Error('spawn /usr/bin/osascript ENOENT (v testu se nespouští)');
+    e.code = 'ENOENT';
+    setTimeout(() => hotovo(e, '', ''), 0);
+    return { kill() {} };
+  });
+  bezOsascriptu();
   dialogy.pojistDialogy();
   dialogy.pojistDialogy();   // podruhé nic neobalí znovu
   nastav('mediaPickDir', fotky);
@@ -283,7 +298,7 @@ console.log('\nzačátek výběru souboru:');
       return dialogy.vyberSoubory({ accept: 'image/*', nazev: 'Fotky' }); })();
     check('výběr pro okno (bannery, kabina) jde touž cestou a vrátí obsah', vyberOsa.map(f => [f.name, f.data.length]), [['kravata.JPG', 4]]);
     Object.defineProperty(process, 'platform', puvodni);
-    dialogy.__test.setSpoustec(null);
+    bezOsascriptu();
   }
   /*
    * Skript pro osascript (JavaScript for Automation) se tu spustí s atrapou
