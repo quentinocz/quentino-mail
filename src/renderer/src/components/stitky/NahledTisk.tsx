@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Rozvrzeni, StitekFormat } from '@shared/stitkyProduktu';
 import { policekNaArchu } from '@shared/stitkyProduktu';
 import { api } from '../../api';
@@ -25,7 +25,7 @@ const sklonuj = (n: number, a: string, b: string, c: string) => `${n} ${n === 1 
  * Náhled vybraného štítku ve skutečných proporcích, výběr formátu, arch
  * A4 (odkud je volný) a tisk. Stejný panel pro štítky produktů i volné.
  */
-export default function NahledTisk({ formaty, formatId, onFormat, polozky, aktivni, a4Start, onPripravit, onHotovo, toast }: {
+export default function NahledTisk({ formaty, formatId, onFormat, polozky, aktivni, a4Start, onPripravit, onHotovo, toast, uprava }: {
   formaty: StitekFormat[];
   formatId: string;
   onFormat: (id: string) => void;
@@ -37,6 +37,8 @@ export default function NahledTisk({ formaty, formatId, onFormat, polozky, aktiv
   onPripravit?: () => Promise<Record<string, string>>;
   onHotovo: (a4Dalsi?: number) => void;
   toast: (text: string, kind?: any) => void;
+  /** Ruční úpravy rozložení pod náhledem (dostanou rozvržení, které je vidět) */
+  uprava?: (roz: Rozvrzeni | null, f: StitekFormat) => ReactNode;
 }) {
   const f = formaty.find(x => x.id === formatId) ?? formaty[0];
   const platno = useRef<HTMLCanvasElement>(null);
@@ -118,9 +120,16 @@ export default function NahledTisk({ formaty, formatId, onFormat, polozky, aktiv
       {roz && roz.vynechano.length > 0 && (
         <div className="sp-varovani" role="status">
           <Icon name="alert" size={12} />
-          <span>Na tenhle rozměr se nevešlo: <b>{roz.vynechano.join(', ')}</b>. Zvol větší štítek, nebo obsah zkrať.</span>
+          <span>Na tenhle rozměr se nevešlo: <b>{roz.vynechano.join(', ')}</b>. Zvol větší štítek, zmenši písmo v Rozložení, nebo obsah zkrať.</span>
         </div>
       )}
+      {roz && roz.zkraceno.length > 0 && (
+        <div className="sp-varovani" role="status">
+          <Icon name="alert" size={12} />
+          <span>Zkrácené (…): <b>{roz.zkraceno.join(', ')}</b>. Zmenši jeho písmo v Rozložení, přesuň QR, nebo zvol větší štítek.</span>
+        </div>
+      )}
+      {uprava?.(roz, f)}
 
       {f.druh === 'a4' && f.a4 && (
         <div className="sp-arch">

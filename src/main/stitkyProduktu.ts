@@ -16,7 +16,7 @@ import path from 'path';
 import { app, nativeImage, shell } from 'electron';
 import { PDFDocument } from 'pdf-lib';
 import { getDb, getSetting, setSetting } from './db';
-import {
+import { normalizujRozlozeni,
   A4, FORMATY, StitekFormat, StitekObsah, VolnyObsah, VYCHOZI_VOLNE, normalizujFormat, normalizujObsah,
   policekNaArchu, poziceNaArchu
 } from '../shared/stitkyProduktu';
@@ -293,7 +293,7 @@ function oznacPouzite(tabulka: 'stitky_produktu' | 'stitky_volne', pocty: Record
 function volnyZRadku(r: any): StitekVolnyUlozeny {
   let o: any = {};
   try { o = JSON.parse(r.obsah || '{}'); } catch { o = {}; }
-  const obsah: VolnyObsah = { text: String(o.text ?? ''), podtext: String(o.podtext ?? ''), logo: o.logo !== false };
+  const obsah: VolnyObsah = { text: String(o.text ?? ''), podtext: String(o.podtext ?? ''), logo: o.logo !== false, rozlozeni: normalizujRozlozeni(o.rozlozeni) };
   return { id: String(r.id), nazev: String(r.nazev), obsah, format: String(r.format || ''), pouzito: String(r.pouzito || ''), tisku: Number(r.tisku) || 0 };
 }
 
@@ -305,7 +305,8 @@ export function volne(): StitekVolnyUlozeny[] {
 export function ulozVolny(v: { id?: string; nazev?: string; obsah: VolnyObsah; format?: string }): StitekVolnyUlozeny {
   schema();
   const ted = new Date().toISOString();
-  const obsah: VolnyObsah = { text: String(v.obsah?.text ?? '').slice(0, 200), podtext: String(v.obsah?.podtext ?? '').slice(0, 200), logo: v.obsah?.logo !== false };
+  const obsah: VolnyObsah = { text: String(v.obsah?.text ?? '').slice(0, 200), podtext: String(v.obsah?.podtext ?? '').slice(0, 200), logo: v.obsah?.logo !== false,
+    rozlozeni: normalizujRozlozeni(v.obsah?.rozlozeni) };
   const nazev = String(v.nazev ?? '').trim() || obsah.text.split('\n')[0].slice(0, 40) || 'Volný štítek';
   const id = v.id && getDb().prepare('SELECT 1 FROM stitky_volne WHERE id = ?').get(v.id) ? v.id : novyId();
   getDb().prepare(

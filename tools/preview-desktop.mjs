@@ -263,6 +263,37 @@ await page.waitForTimeout(400);
   if (poZavreni) problems.push('bublina o čekajícím zákazníkovi nejde zavřít');
 }
 
+/*
+ * Nabídka Funkce v nízkém okně (Patrik, 27. 12.): vyjela pod spodek okna
+ * a poslední položky se nedaly zobrazit. Musí končit nad spodkem okna a
+ * zbytek se posune uvnitř — až k poslední položce.
+ */
+await page.setViewportSize({ width: 1100, height: 560 });
+await page.waitForTimeout(300);
+await click('.ig-switch button', { hasText: 'Funkce' });
+{
+  const m = await page.evaluate(async () => {
+    const menu = document.querySelector('.ws-menu');
+    if (!menu) return null;
+    const r = menu.getBoundingClientRect();
+    const posun = menu.scrollHeight > menu.clientHeight + 1;
+    menu.scrollTop = menu.scrollHeight;
+    await new Promise(res => setTimeout(res, 100));
+    const posledni = [...menu.querySelectorAll('.ws-menu-item')].pop().getBoundingClientRect();
+    const vyska = [...menu.querySelectorAll('.ws-menu-item')].map(b => b.getBoundingClientRect().height);
+    return { dole: Math.round(r.bottom), okno: innerHeight, posun, posledniDole: Math.round(posledni.bottom), menuDole: Math.round(r.bottom),
+      nejnizsi: Math.round(Math.min(...vyska)) };
+  });
+  const ok = m && m.dole <= m.okno && m.posun && m.posledniDole <= m.menuDole + 1 && m.nejnizsi >= 30;
+  console.log(`${'Funkce v nízkém okně'.padEnd(28)} ${ok ? '✓' : '✗'} ${JSON.stringify(m)}`);
+  if (!ok) problems.push(`nabídka Funkce v nízkém okně: ${JSON.stringify(m)}`);
+  await snap('00-funkce-nizke-okno');
+}
+// Zavřít (klik na Funkce nabídku přepíná), ať další krok začíná od zavřené
+if (await page.locator('.ws-menu').count()) await click('.ig-switch button', { hasText: 'Funkce' });
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.waitForTimeout(300);
+
 // Překlady se otevírají z nabídky Funkce — v panelu už samostatnou položku nemají
 await click('.ig-switch button', { hasText: 'Funkce' });
 await click('.ws-menu-item', { hasText: 'Produkty a překlady' });

@@ -208,6 +208,52 @@ export function peceSvg(id: string, tah = 1.6): string {
     + '</svg>';
 }
 
+/* ---------- rozložení (ruční úpravy) ---------- */
+
+/** Kam s QR kódem: automaticky, ve vlastním sloupci vpravo, v rohu (text nad ním přes celou šířku), dole */
+export type QrPoloha = 'auto' | 'vpravo' | 'vpravoDole' | 'vlevoDole' | 'dole';
+export type ZarovnaniVolba = 'auto' | 'vlevo' | 'stred';
+export type VelikostKlic = 'logo' | 'nazev' | 'velikost' | 'pece' | 'material' | 'vyrobeno' | 'text' | 'kod' | 'qr' | 'podtext';
+
+export interface StitekRozlozeni {
+  qr: QrPoloha;
+  zarovnani: ZarovnaniVolba;
+  /** Velikost prvku proti automatice: 1 = automaticky, 0,6–1,8 */
+  velikosti: Partial<Record<VelikostKlic, number>>;
+}
+
+export const VYCHOZI_ROZLOZENI: StitekRozlozeni = { qr: 'auto', zarovnani: 'auto', velikosti: {} };
+
+export const QR_POLOHY: { id: QrPoloha; nazev: string; popis: string }[] = [
+  { id: 'auto', nazev: 'Automaticky', popis: 'Aplikace zkusí všechna rozložení a vybere to, kde se vejde nejvíc a největším písmem' },
+  { id: 'vpravo', nazev: 'Vpravo', popis: 'QR ve vlastním sloupci vpravo, text vedle něj' },
+  { id: 'vpravoDole', nazev: 'Vpravo dole', popis: 'QR v pravém dolním rohu — logo a název nad ním přes celou šířku' },
+  { id: 'vlevoDole', nazev: 'Vlevo dole', popis: 'QR v levém dolním rohu — logo a název nad ním přes celou šířku' },
+  { id: 'dole', nazev: 'Dole', popis: 'QR pod textem uprostřed (na kulatém štítku vždycky)' }
+];
+
+export const VELIKOST_NAZVY: Record<VelikostKlic, string> = {
+  logo: 'Logo', nazev: 'Název', velikost: 'Velikost', pece: 'Prací symboly', material: 'Materiál',
+  vyrobeno: 'Vyrobeno v', text: 'Vlastní text', kod: 'Kód', qr: 'QR kód', podtext: 'Menší text'
+};
+export const MERITKO_MIN = 0.6;
+export const MERITKO_MAX = 1.8;
+
+export function normalizujRozlozeni(v: any): StitekRozlozeni {
+  const o = v && typeof v === 'object' ? v : {};
+  const velikosti: Partial<Record<VelikostKlic, number>> = {};
+  for (const k of Object.keys(VELIKOST_NAZVY) as VelikostKlic[]) {
+    const n = Number(o.velikosti?.[k]);
+    if (!Number.isFinite(n) || Math.abs(n - 1) < 0.001) continue;
+    velikosti[k] = Math.round(Math.min(MERITKO_MAX, Math.max(MERITKO_MIN, n)) * 100) / 100;
+  }
+  return {
+    qr: QR_POLOHY.some(q => q.id === o.qr) ? o.qr : 'auto',
+    zarovnani: o.zarovnani === 'vlevo' || o.zarovnani === 'stred' ? o.zarovnani : 'auto',
+    velikosti
+  };
+}
+
 /* ---------- obsah štítku ---------- */
 
 export interface StitekObsah {
@@ -228,10 +274,13 @@ export interface StitekObsah {
   qr: boolean;
   /** Kód produktu / varianty drobně na štítek */
   kod: boolean;
+  /** Ruční úpravy rozložení (poloha QR, zarovnání, velikosti) */
+  rozlozeni: StitekRozlozeni;
 }
 
 export const PRAZDNY_OBSAH: StitekObsah = {
-  nazev: '', zobrazNazev: true, velikost: '', material: [], pece: [], vyrobeno: '', text: '', logo: true, qr: true, kod: false
+  nazev: '', zobrazNazev: true, velikost: '', material: [], pece: [], vyrobeno: '', text: '', logo: true, qr: true, kod: false,
+  rozlozeni: VYCHOZI_ROZLOZENI
 };
 
 export function normalizujObsah(v: any): StitekObsah {
@@ -246,7 +295,8 @@ export function normalizujObsah(v: any): StitekObsah {
     text: String(o.text ?? '').slice(0, 400),
     logo: o.logo !== false,
     qr: o.qr !== false,
-    kod: !!o.kod
+    kod: !!o.kod,
+    rozlozeni: normalizujRozlozeni(o.rozlozeni)
   };
 }
 
@@ -257,6 +307,8 @@ export interface VolnyObsah {
   /** Menší text pod ním */
   podtext: string;
   logo: boolean;
+  /** Zarovnání a velikosti (logo, text, podtext) — nepovinné */
+  rozlozeni?: StitekRozlozeni;
 }
 
 export const VYCHOZI_VOLNE: { nazev: string; obsah: VolnyObsah }[] = [
@@ -264,6 +316,7 @@ export const VYCHOZI_VOLNE: { nazev: string; obsah: VolnyObsah }[] = [
   { nazev: 'Veselé Vánoce', obsah: { text: 'Veselé Vánoce', podtext: 'a šťastný nový rok', logo: true } },
   { nazev: 'S láskou zabaleno', obsah: { text: 'S láskou zabaleno', podtext: '', logo: true } }
 ];
+
 
 /* ---------- rozvržení ---------- */
 
@@ -277,8 +330,12 @@ export type Prvek =
 
 export interface Rozvrzeni {
   prvky: Prvek[];
-  /** Co se na štítek nevešlo (srozumitelně) */
+  /** Co se na štítek nevešlo vůbec (srozumitelně) */
   vynechano: string[];
+  /** Co se vešlo jen zkrácené („…") */
+  zkraceno: string[];
+  /** Kam se dal QR (u „automaticky" to, co aplikace vybrala); null = bez QR */
+  qr: Exclude<QrPoloha, 'auto'> | null;
   /** Bezpečná oblast (kam se tiskne) — pro náhled */
   oblast: { x: number; y: number; w: number; h: number };
 }
@@ -302,12 +359,42 @@ interface Vstup {
 
 /** Nejmenší písmo, které je z termotiskárny (203 dpi) ještě čitelné: ~5 bodů */
 const MIN_PISMO = 1.75;
+/** Menší QR už čtečka v telefonu z termotisku spolehlivě nepřečte */
+const QR_MIN = 8;
+
+/**
+ * Měření s pamětí. Šířka textu roste s velikostí písma lineárně, takže se
+ * každý řetězec změří jednou (na velikosti 10) a dál se jen násobí —
+ * rozvržení zkouší desítky variant a bez toho by se plátno měřilo
+ * statisíckrát.
+ */
+const pameti = new WeakMap<Merka, Map<string, number>>();
+function sPameti(m: Merka): Merka {
+  let mapa = pameti.get(m);
+  if (!mapa) { mapa = new Map(); pameti.set(m, mapa); }
+  const p = mapa;
+  return (text, vel, vaha, mono) => {
+    const klic = `${vaha}${mono ? 'm' : ''}|${text}`;
+    let w = p.get(klic);
+    if (w === undefined) {
+      w = m(text, 10, vaha, mono);
+      if (p.size > 50_000) p.clear();
+      p.set(klic, w);
+    }
+    return (w * vel) / 10;
+  };
+}
 
 /** Zalomení textu do řádků dané šířky; nejvýš `max` řádků (poslední se zkrátí „…") */
 export function zalom(text: string, sirka: number, vel: number, vaha: number, merka: Merka, max: number, mono = false): string[] {
+  return zalomInfo(text, sirka, vel, vaha, merka, max, mono).radky;
+}
+
+function zalomInfo(text: string, sirka: number, vel: number, vaha: number, merka: Merka, max: number, mono = false): { radky: string[]; zkraceno: boolean } {
   const slova = String(text).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
-  const radky: string[] = [];
+  let radky: string[] = [];
   let radek = '';
+  let zkraceno = false;
   for (const slovo of slova) {
     const zkus = radek ? `${radek} ${slovo}` : slovo;
     if (merka(zkus, vel, vaha, mono) <= sirka || !radek) radek = zkus;
@@ -315,6 +402,7 @@ export function zalom(text: string, sirka: number, vel: number, vaha: number, me
   }
   if (radek) radky.push(radek);
   if (radky.length > max) {
+    zkraceno = true;
     const zbytek = radky.slice(max - 1).join(' ');
     radky.length = max - 1;
     let posledni = zbytek;
@@ -322,169 +410,77 @@ export function zalom(text: string, sirka: number, vel: number, vaha: number, me
     radky.push(`${posledni}…`);
   }
   /* Jedno dlouhé slovo širší než řádek: zkrátit */
-  return radky.map(r => {
+  radky = radky.map(r => {
     let x = r;
-    while (x.length > 1 && merka(x, vel, vaha, mono) > sirka) x = `${x.slice(0, -2)}…`;
+    while (x.length > 1 && merka(x, vel, vaha, mono) > sirka) { x = `${x.slice(0, -2)}…`; zkraceno = true; }
     return x;
   });
+  return { radky, zkraceno };
 }
 
+/* ---------- bloky ---------- */
+
+interface Mira {
+  h: number;
+  zkraceno: boolean;
+  nejde?: boolean;
+  /** Písmo proti tomu, jaké by blok měl při tomhle měřítku (1 = plné; menší = blok se zmenšil sám, aby se vešel) */
+  pomer?: number;
+}
 interface Blok {
   klic: string;
   /** Čím menší, tím důležitější (vyhazuje se od nejméně důležitého) */
   priorita: number;
   nazev: string;
-  /** Výška bloku při měřítku k a šířce sloupce w; prvky se vysází od y */
-  vyska: (k: number, w: number) => number;
+  /** Výška bloku při měřítku k a šířce sloupce w (a jestli se text zkrátil) */
+  mer: (k: number, w: number) => Mira;
   vysad: (k: number, x: number, y: number, w: number, zarovnani: 'start' | 'middle') => Prvek[];
 }
 
-/**
- * Rozvržení štítku produktu nebo volného štítku.
- *
- * Postup: podle tvaru a rozměru se zvolí kostra (na šířku s QR vpravo, na
- * výšku pod sebou, kruh s textem uprostřed, nebo drobný štítek v jednom
- * řádku). Do ní se skládají bloky od nejdůležitějšího; když se při
- * nejmenším čitelném písmu nevejdou, vypadne ten nejméně důležitý a řekne
- * se to nahlas („nevešlo se: materiál"). Volné místo se rozdělí mezi bloky,
- * ať štítek nevypadá nalepený nahoru.
- */
-export function rozvrhni(f: Pick<StitekFormat, 'sirka' | 'vyska' | 'tvar'>, v: Vstup): Rozvrzeni {
-  const W = f.sirka;
-  const H = f.vyska;
-  const kruh = f.tvar === 'kruh';
-  const mensi = Math.min(W, H);
-  /* Okraj roste se štítkem: na 100 × 150 by 4 mm působily natěsno */
-  const okraj = kruh ? 0 : Math.min(6, Math.max(1, mensi * 0.07));
-  /* Kruh: vepsaný čtverec (to, co se vejde) */
-  const oblast = kruh
-    ? { x: W / 2 - (W * 0.72) / 2, y: H / 2 - (H * 0.72) / 2, w: W * 0.72, h: H * 0.72 }
-    : { x: okraj, y: okraj, w: W - 2 * okraj, h: H - 2 * okraj };
-  const m = v.merka;
-  const zakl = Math.max(MIN_PISMO, Math.min(5.2, mensi * 0.085));
-
-  const prvky: Prvek[] = [];
-  const vynechano: string[] = [];
-
-  /* ---------- volný štítek ---------- */
-  if (v.volny) {
-    const o = v.volny;
-    const bloky: Blok[] = [];
-    if (o.logo && v.logoPomer > 0) bloky.push(logoBlok(4, v.logoPomer, zakl * 1.9));
-    if (o.text.trim()) bloky.push(textBlok('text', 'text', 1, o.text, zakl * 2.2, 700, 3, m, 0.01));
-    if (o.podtext.trim()) bloky.push(textBlok('podtext', 'podtext', 2, o.podtext, zakl * 1.05, 400, 3, m));
-    if (!bloky.length) return { prvky: [], vynechano: [], oblast };
-    const out = sloupec(bloky, oblast, 'middle', vynechano);
-    return { prvky: out, vynechano, oblast };
-  }
-
-  const o = v.obsah ?? PRAZDNY_OBSAH;
-  const pece = seradPece(o.pece);
-  const material = o.material.filter(Boolean);
-  const maQr = o.qr && !!v.kod;
-
-  /* ---------- drobný štítek (20 × 10): jeden řádek ---------- */
-  if (mensi < 15 && !kruh) {
-    let x = oblast.x;
-    const qrVel = Math.min(oblast.h, 8.5);
-    if (maQr && qrVel >= 6) {
-      prvky.push({ typ: 'qr', x, y: oblast.y + (oblast.h - qrVel) / 2, vel: qrVel });
-      x += qrVel + 1.2;
-    } else if (o.qr && v.kod) vynechano.push('QR kód (štítek je moc malý)');
-    const zbyva = oblast.x + oblast.w - x;
-    const hlavni = o.velikost || (o.zobrazNazev ? o.nazev : '') || (o.kod ? v.kod ?? '' : '');
-    if (hlavni) {
-      let vel = Math.min(oblast.h * 0.62, 4.2);
-      while (vel > MIN_PISMO && m(hlavni, vel, 700) > zbyva) vel -= 0.1;
-      const t = zalom(hlavni, zbyva, vel, 700, m, 1)[0] ?? '';
-      const druhy = o.velikost && o.kod && v.kod ? v.kod : '';
-      const velDruhy = Math.max(MIN_PISMO, vel * 0.55);
-      const celkem = vel * 0.8 + (druhy ? velDruhy + 0.6 : 0);
-      const y0 = oblast.y + (oblast.h - celkem) / 2 + vel * 0.8;
-      prvky.push({ typ: 'text', x, y: y0, text: t, vel, vaha: 700, zarovnani: 'start' });
-      if (druhy) prvky.push({ typ: 'text', x, y: y0 + 0.6 + velDruhy * 0.8, text: zalom(druhy, zbyva, velDruhy, 400, m, 1, true)[0], vel: velDruhy, vaha: 400, zarovnani: 'start', pismo: 'mono', barva: 'seda' });
-    }
-    for (const [ano, co] of [[pece.length, 'prací symboly'], [material.length, 'materiál'], [!!o.vyrobeno, 'Vyrobeno v'], [!!o.text.trim(), 'vlastní text'],
-      [o.logo && v.logoPomer > 0, 'logo'], [o.zobrazNazev && !!o.nazev && !!o.velikost, 'název']] as [unknown, string][]) {
-      if (ano) vynechano.push(co);
-    }
-    return { prvky, vynechano, oblast };
-  }
-
-  /* ---------- bloky obsahu ---------- */
-  const bloky: Blok[] = [];
-  const naSirku = !kruh && W / H >= 1.25;
-  if (o.logo && v.logoPomer > 0) bloky.push(logoBlok(6, v.logoPomer, zakl * (naSirku ? 1.25 : 1.7)));
-  if (o.zobrazNazev && o.nazev.trim()) bloky.push(textBlok('nazev', 'název', 2, o.nazev, zakl * 1.15, 700, 2, m));
-  if (o.velikost.trim()) bloky.push(textBlok('velikost', 'velikost', 1, o.velikost, zakl * (naSirku ? 1.5 : 2.1), 700, 1, m, -0.01));
-  if (pece.length) bloky.push(peceBlok(3, pece, zakl * 1.75));
-  if (material.length) bloky.push(textBlok('material', 'materiál', 4, material.join(' · '), zakl * 0.95, 600, 3, m));
-  if (o.vyrobeno.trim()) bloky.push(textBlok('vyrobeno', 'Vyrobeno v', 7, o.vyrobeno, zakl * 0.82, 400, 2, m, 0.04, 'seda'));
-  if (o.text.trim()) bloky.push(textBlok('text', 'vlastní text', 8, o.text, zakl * 0.88, 400, 4, m));
-  if (o.kod && v.kod) bloky.push(textBlok('kod', 'kód', 9, v.kod, zakl * 0.78, 400, 1, m, 0, 'seda', true));
-
-  if (naSirku) {
-    /* QR vpravo přes celou výšku (nejvýš třetina šířky), vlevo sloupec */
-    let sloupecW = oblast.w;
-    if (maQr) {
-      const qrVel = Math.min(oblast.h, oblast.w * 0.36, 32);
-      if (qrVel >= 7) {
-        prvky.push({ typ: 'qr', x: oblast.x + oblast.w - qrVel, y: oblast.y + (oblast.h - qrVel) / 2, vel: qrVel });
-        sloupecW = oblast.w - qrVel - Math.max(1.5, mensi * 0.05);
-      } else vynechano.push('QR kód');
-    }
-    prvky.push(...sloupec(bloky, { x: oblast.x, y: oblast.y, w: sloupecW, h: oblast.h }, 'start', vynechano));
-    return { prvky, vynechano, oblast };
-  }
-
-  /* Na výšku a kruh: pod sebou na střed, QR dole */
-  if (maQr) {
-    const qrMax = kruh ? oblast.w * 0.3 : Math.min(oblast.w * 0.42, oblast.h * 0.26, 40);
-    bloky.push({
-      klic: 'qr', priorita: 5, nazev: 'QR kód',
-      vyska: k => Math.max(7, qrMax * Math.min(1, 0.6 + k * 0.4)),
-      vysad: (k, x, y, w) => {
-        const vel = Math.max(7, qrMax * Math.min(1, 0.6 + k * 0.4));
-        return [{ typ: 'qr', x: x + (w - vel) / 2, y, vel }];
-      }
-    });
-  }
-  prvky.push(...sloupec(bloky, oblast, 'middle', vynechano));
-  return { prvky, vynechano, oblast };
-}
-
-/* ---------- bloky ---------- */
+const RADKOVANI = 1.16;
 
 function textBlok(klic: string, nazev: string, priorita: number, text: string, vel0: number, vaha: 400 | 600 | 700,
   maxRadku: number, m: Merka, prolozeni = 0, barva?: 'seda', mono = false): Blok {
-  /*
-   * Velikost písma: podle měřítka, ale nejdelší slovo se musí vejít na
-   * řádek — jinak by se „Děkujeme" na kulatém štítku useklo. Velké nápisy
-   * se proto zmenší na šířku, malé texty se zalomí.
-   */
   const slova = String(text).split(/\s+/).filter(Boolean);
-  const vel = (k: number, w: number) => {
-    let v = Math.max(MIN_PISMO, vel0 * k);
-    const nejdelsi = Math.max(0, ...slova.map(s => m(s, v, vaha, mono)));
-    if (nejdelsi > w) v = Math.max(MIN_PISMO, v * (w / nejdelsi) * 0.98);
-    return v;
+  const pamet = new Map<string, { v: number; radky: string[]; zkraceno: boolean; pomer: number }>();
+  /*
+   * Písmo podle měřítka; nejdelší slovo se musí vejít na řádek. Když by se
+   * text musel zkrátit „…", zkusí se nejdřív o kousek menší písmo jen u
+   * tohohle bloku (do 78 %) — dlouhý název se tak radši zmenší, než aby
+   * z něj zmizel konec.
+   */
+  const rozloz = (k: number, w: number) => {
+    const klicP = `${k}|${Math.round(w * 100)}`;
+    const hotovo = pamet.get(klicP);
+    if (hotovo) return hotovo;
+    const plne = Math.max(MIN_PISMO, vel0 * k);
+    let v0 = plne;
+    const nejdelsi = Math.max(0, ...slova.map(s => m(s, v0, vaha, mono)));
+    if (nejdelsi > w) v0 = Math.max(MIN_PISMO, v0 * (w / nejdelsi) * 0.98);
+    let vysledek: { v: number; radky: string[]; zkraceno: boolean; pomer: number } | null = null;
+    for (const f of [1, 0.92, 0.85, 0.78]) {
+      const v = Math.max(MIN_PISMO, v0 * f);
+      if (f < 1 && v >= v0 - 1e-9) break;
+      const r = zalomInfo(text, w, v, vaha, m, maxRadku, mono);
+      if (!vysledek) vysledek = { v, ...r, pomer: v / plne };
+      if (!r.zkraceno) { vysledek = { v, ...r, pomer: v / plne }; break; }
+    }
+    pamet.set(klicP, vysledek!);
+    return vysledek!;
   };
-  const radky = (k: number, w: number) => zalom(text, w, vel(k, w), vaha, m, maxRadku, mono);
-  const radkovani = 1.16;
   return {
     klic, priorita, nazev,
-    vyska: (k, w) => {
-      const n = radky(k, w).length;
-      const v = vel(k, w);
-      return v * (0.78 + (n - 1) * radkovani) + v * 0.22;
+    mer: (k, w) => {
+      const r = rozloz(k, w);
+      return { h: r.v * (1 + (r.radky.length - 1) * RADKOVANI), zkraceno: r.zkraceno, pomer: r.pomer };
     },
     vysad: (k, x, y, w, zarovnani) => {
-      const v = vel(k, w);
-      return radky(k, w).map((t, i) => ({
+      const r = rozloz(k, w);
+      return r.radky.map((t, i) => ({
         typ: 'text' as const,
         x: zarovnani === 'middle' ? x + w / 2 : x,
-        y: y + v * (0.78 + i * radkovani),
-        text: t, vel: v, vaha, zarovnani, prolozeni: prolozeni || undefined, barva, pismo: mono ? 'mono' as const : undefined
+        y: y + r.v * (0.78 + i * RADKOVANI),
+        text: t, vel: r.v, vaha, zarovnani, prolozeni: prolozeni || undefined, barva, pismo: mono ? 'mono' as const : undefined
       }));
     }
   };
@@ -499,7 +495,7 @@ function logoBlok(priorita: number, pomer: number, vyska0: number): Blok {
   };
   return {
     klic: 'logo', priorita, nazev: 'logo',
-    vyska: (k, w) => rozmer(k, w).h,
+    mer: (k, w) => ({ h: rozmer(k, w).h, zkraceno: false, nejde: w < 5 }),
     vysad: (k, x, y, w, zarovnani) => {
       const r = rozmer(k, w);
       return [{ typ: 'logo', x: zarovnani === 'middle' ? x + (w - r.sirka) / 2 : x, y, w: r.sirka, h: r.h }];
@@ -519,7 +515,7 @@ function peceBlok(priorita: number, ids: string[], vel0: number): Blok {
   };
   return {
     klic: 'pece', priorita, nazev: 'prací symboly',
-    vyska: (k, w) => { const r = rozmer(k, w); return r.radku * r.vel + (r.radku - 1) * r.mezera; },
+    mer: (k, w) => { const r = rozmer(k, w); return { h: r.radku * r.vel + (r.radku - 1) * r.mezera, zkraceno: false, nejde: w < 3 }; },
     vysad: (k, x, y, w, zarovnani) => {
       const r = rozmer(k, w);
       const out: Prvek[] = [];
@@ -537,43 +533,384 @@ function peceBlok(priorita: number, ids: string[], vel0: number): Blok {
   };
 }
 
+/** QR jako blok v toku (poloha „dole" a kulatý štítek) */
+function qrBlok(priorita: number, qMax: number): Blok {
+  const vel = (k: number) => Math.max(QR_MIN, qMax * Math.min(1, 0.6 + k * 0.4));
+  return {
+    klic: 'qr', priorita, nazev: 'QR kód',
+    mer: (k, w) => ({ h: vel(k), zkraceno: false, nejde: vel(k) > w + 0.01 }),
+    vysad: (k, x, y, w, zarovnani) => [{ typ: 'qr', x: zarovnani === 'middle' ? x + (w - vel(k)) / 2 : x, y, vel: vel(k) }]
+  };
+}
+
+/* ---------- tok bloků v ploše ---------- */
+
 /**
- * Bloky pod sebou do oblasti. Měřítko písma se zmenšuje, dokud se všechno
- * nevejde; při nejmenším čitelném písmu vypadne nejméně důležitý blok.
- * Volné místo se rozdělí do mezer (nejvýš 3 mm), zbytek nahoru a dolů.
+ * Plocha, do které se bloky skládají shora dolů. `pruh(a, b)` řekne, jak
+ * široký pruh je volný pro blok mezi výškami a–b: u obdélníku celá šířka,
+ * vedle QR v rohu jen to, co zbude, u kruhu tětiva (uprostřed je štítek
+ * širší než nahoře a dole).
  */
-function sloupec(vstup: Blok[], ob: { x: number; y: number; w: number; h: number }, zarovnani: 'start' | 'middle', vynechano: string[]): Prvek[] {
-  let bloky = [...vstup];
-  const mezeraZakl = Math.max(0.6, Math.min(1.8, ob.h * 0.035));
-  /*
-   * Velké štítky (100 × 150, 4 na A4) by se základním písmem vyplnily jen
-   * z poloviny a obsah by se ztratil uprostřed. Měřítko proto smí růst až
-   * na 1,9 — ale jen dokud obsah zabere nejvýš čtyři pětiny výšky, ať
-   * kolem zůstane vzduch a štítek nepůsobí přeplácaně.
-   */
-  /* Měřítka po krocích celých čísel, ať 1 a 0,5 opravdu padnou (žádné 0,4999…) */
-  const meritka = [...Array.from({ length: 18 }, (_, i) => (190 - i * 5) / 100), ...Array.from({ length: 26 }, (_, i) => (100 - i * 2) / 100)];
-  while (bloky.length) {
-    for (const k of meritka) {
-      const vysky = bloky.map(b => b.vyska(k, ob.w));
-      const mezera = mezeraZakl * Math.max(0.7, Math.min(1.4, k));
-      const celkem = vysky.reduce((a, b) => a + b, 0) + mezera * (bloky.length - 1);
-      if (celkem <= (k > 1.001 ? ob.h * 0.8 : ob.h + 0.01)) {
-        const volno = ob.h - celkem;
-        const navic = bloky.length > 1 && k <= 1 ? Math.min(3, volno / (bloky.length + 1)) : 0;
-        let y = ob.y + (volno - navic * (bloky.length - 1)) / 2;
-        const out: Prvek[] = [];
-        bloky.forEach((b, i) => {
-          out.push(...b.vysad(k, ob.x, y, ob.w, zarovnani));
-          y += vysky[i] + mezera + navic;
-        });
-        return out;
-      }
+interface Plocha {
+  y0: number;
+  y1: number;
+  pruh: (a: number, b: number) => { x: number; w: number };
+}
+interface Umisteni { b: Blok; x: number; y: number; w: number }
+interface Tok {
+  u: Umisteni[];
+  start: number;
+  dole: number;
+  zkraceno: string[];
+  nejde: boolean;
+  /** Body za bloky, které se musely samy zmenšit (zúžený sloupec vedle QR apod.) */
+  smrsteni: number;
+}
+
+function tok(bloky: Blok[], p: Plocha, k: number, start: number, mezera: number, zar: 'start' | 'middle'): Tok {
+  let y = start;
+  const u: Umisteni[] = [];
+  const zkraceno: string[] = [];
+  let smrsteni = 0;
+  let nejde = start < p.y0 - 0.01;
+  for (const b of bloky) {
+    let w = p.pruh(y, y).w;
+    let m = b.mer(k, w);
+    /* Blok může sahat do užšího pruhu (vedle QR, ke kraji kruhu): změřit znovu */
+    for (let i = 0; i < 5 && w > 0.5; i++) {
+      const r = p.pruh(y, y + m.h);
+      if (r.w >= w - 1e-6) break;
+      w = r.w;
+      m = b.mer(k, w);
     }
-    /* Nevejde se ani při nejmenším písmu: pryč s nejméně důležitým */
-    const nejmene = bloky.reduce((a, b) => (b.priorita > a.priorita ? b : a));
-    vynechano.push(nejmene.nazev);
-    bloky = bloky.filter(b => b !== nejmene);
+    const fin = p.pruh(y, y + m.h);
+    if (w <= 0.5 || m.nejde || fin.w < w - 1e-6 || y + m.h > p.y1 + 0.01) nejde = true;
+    if (m.zkraceno) zkraceno.push(b.klic);
+    /* Zmenšení o 10 % u důležitého bloku ≈ stejně zlé jako menší písmo všude o pár procent */
+    if (m.pomer !== undefined && m.pomer < 0.999) smrsteni += (1 - m.pomer) * (POKUTA_ZKRACENI[b.klic] ?? 30) * 1.2;
+    u.push({ b, x: zar === 'middle' ? fin.x + (fin.w - w) / 2 : fin.x, y, w });
+    y += m.h + mezera;
   }
-  return [];
+  return { u, start, dole: bloky.length ? y - mezera : start, zkraceno, nejde, smrsteni };
+}
+
+/** Kruh: obsah na střed — začátek se dopočítá, protože šířky závisí na výšce */
+function tokNaStred(bloky: Blok[], p: Plocha, k: number, mezera: number, zar: 'start' | 'middle'): Tok {
+  const stred = (p.y0 + p.y1) / 2;
+  let s = p.y0 + (p.y1 - p.y0) * 0.2;
+  let t = tok(bloky, p, k, s, mezera, zar);
+  for (let i = 0; i < 5; i++) {
+    const s2 = Math.max(p.y0, stred - (t.dole - t.start) / 2);
+    if (Math.abs(s2 - s) < 0.05) break;
+    s = s2;
+    t = tok(bloky, p, k, s, mezera, zar);
+  }
+  return t;
+}
+
+/* ---------- hledání nejlepšího rozvržení ---------- */
+
+type Varianta = Exclude<QrPoloha, 'auto'> | 'bez';
+
+interface Navrh {
+  varianta: Varianta;
+  bloky: Blok[];
+  plocha: Plocha;
+  /** QR mimo tok (v rohu / ve sloupci) */
+  qr: { x: number; y: number; vel: number } | null;
+  /** Podíl QR proti největšímu možnému (větší je lepší, ale až po písmu) */
+  qrPodil: number;
+  zar: 'start' | 'middle';
+  kruh: boolean;
+  /** Drobná přednost (pořadí variant) při jinak stejném výsledku */
+  prednost: number;
+}
+
+/** Jak moc vadí, když se blok zkrátí „…" (proti zmenšení písma o 1 % = 1 bod) */
+const POKUTA_ZKRACENI: Record<string, number> = {
+  velikost: 80, hlavni: 70, nazev: 60, material: 50, podtext: 30, vyrobeno: 30, text: 25, kod: 20
+};
+const pokuta = (t: Tok) => t.zkraceno.reduce((n, k) => n + (POKUTA_ZKRACENI[k] ?? 30), 0);
+
+/** Měřítka písma od největšího: nad 1 jen u velkých štítků (obsah pak nejvýš na 80 % výšky) */
+const MERITKA = [
+  ...Array.from({ length: 18 }, (_, i) => (190 - i * 5) / 100),
+  ...Array.from({ length: 26 }, (_, i) => (100 - i * 2) / 100)
+];
+
+interface Kandidat { n: Navrh; k: number; t: Tok; skore: number }
+
+function zkusK(n: Navrh, k: number, mezeraZakl: number): Tok | null {
+  const mezera = mezeraZakl * Math.max(0.7, Math.min(1.4, k));
+  const t = n.kruh ? tokNaStred(n.bloky, n.plocha, k, mezera, n.zar) : tok(n.bloky, n.plocha, k, n.plocha.y0, mezera, n.zar);
+  if (t.nejde) return null;
+  if (k > 1.001 && t.dole - t.start > (n.plocha.y1 - n.plocha.y0) * 0.8) return null;
+  return t;
+}
+
+/**
+ * Nejlepší měřítko pro návrh: nejdřív největší, při kterém se všechno vejde
+ * na výšku; když se tam něco zkrátí, zkusí se menší písmo — a vybere se to,
+ * kde je součet „zmenšení + zkrácení" nejmenší. Zkrácený název proto
+ * vyhraje jen tehdy, když by se jinak muselo zmenšit úplně všechno.
+ */
+function nejlepsiK(n: Navrh, mezeraZakl: number): Kandidat | null {
+  const ok = (i: number) => zkusK(n, MERITKA[i], mezeraZakl);
+  let lo = 0;
+  let hi = MERITKA.length - 1;
+  if (!ok(hi)) return null;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (ok(mid)) hi = mid; else lo = mid + 1;
+  }
+  let nej: Kandidat | null = null;
+  for (let i = lo; i < MERITKA.length; i += (i === lo ? 1 : 2)) {
+    const t = ok(i);
+    if (!t) continue;
+    const k = MERITKA[i];
+    const skore = 100 * Math.min(k, 1.3) + 8 * n.qrPodil - pokuta(t) - t.smrsteni + n.prednost;
+    if (!nej || skore > nej.skore) nej = { n, k, t, skore };
+    if (!t.zkraceno.length) break;
+  }
+  return nej;
+}
+
+/** Volné místo: mezi bloky (nejvýš 3 mm navíc), zbytek nahoru a dolů — pokud se tím nic nezhorší */
+function dorovnej(c: Kandidat, mezeraZakl: number): Tok {
+  const { n, k, t } = c;
+  const mezera = mezeraZakl * Math.max(0.7, Math.min(1.4, k));
+  const vyska = n.plocha.y1 - n.plocha.y0;
+  const obsah = t.dole - t.start;
+  const pocet = n.bloky.length;
+  const extraMax = k <= 1.001 && pocet > 1 ? Math.max(0, Math.min(3, (vyska - obsah) / (pocet + 1))) : 0;
+  for (const extra of [extraMax, extraMax / 2, 0]) {
+    const mz = mezera + extra;
+    const t2 = n.kruh
+      ? tokNaStred(n.bloky, n.plocha, k, mz, n.zar)
+      : tok(n.bloky, n.plocha, k, n.plocha.y0 + Math.max(0, (vyska - obsah - extra * (pocet - 1)) / 2), mz, n.zar);
+    if (!t2.nejde && pokuta(t2) <= pokuta(t) && t2.dole <= n.plocha.y1 + 0.01) return t2;
+  }
+  return t;
+}
+
+function vysadit(c: Kandidat, t: Tok): Prvek[] {
+  const out: Prvek[] = [];
+  for (const u of t.u) out.push(...u.b.vysad(c.k, u.x, u.y, u.w, c.n.zar));
+  if (c.n.qr) out.push({ typ: 'qr', ...c.n.qr });
+  return out;
+}
+
+/**
+ * Rozvržení štítku produktu nebo volného štítku.
+ *
+ * Aplikace zkusí všechna rozumná rozložení (QR ve sloupci vpravo, QR v rohu
+ * s názvem přes celou šířku nad ním, QR dole; u kruhu text po tětivách) a
+ * u každého největší písmo, při kterém se všechno vejde. Vyhraje to, kde se
+ * vejde nejvíc, nic se nezkrátí a písmo je největší. Teprve když se něco
+ * nevejde ani při nejmenším čitelném písmu, vypadne nejméně důležitý údaj
+ * a řekne se to nahlas („nevešlo se: materiál").
+ *
+ * Ruční úpravy (obsah.rozlozeni): poloha QR, zarovnání a velikost
+ * jednotlivých prvků proti automatice.
+ */
+export function rozvrhni(f: Pick<StitekFormat, 'sirka' | 'vyska' | 'tvar'>, v: Vstup): Rozvrzeni {
+  const W = f.sirka;
+  const H = f.vyska;
+  const kruh = f.tvar === 'kruh';
+  const mensi = Math.min(W, H);
+  /* Okraj roste se štítkem: na 100 × 150 by 4 mm působily natěsno */
+  const okraj = kruh ? 0 : Math.min(6, Math.max(1, mensi * 0.07));
+  const oblast = kruh
+    ? { x: W / 2 - (W * 0.72) / 2, y: H / 2 - (H * 0.72) / 2, w: W * 0.72, h: H * 0.72 }
+    : { x: okraj, y: okraj, w: W - 2 * okraj, h: H - 2 * okraj };
+  const m = sPameti(v.merka);
+  const zakl = Math.max(MIN_PISMO, Math.min(5.2, mensi * 0.085));
+  const mezeraZakl = Math.max(0.6, Math.min(1.8, (kruh ? H * 0.8 : oblast.h) * 0.035));
+  const rozl = v.volny ? normalizujRozlozeni(v.volny.rozlozeni) : v.obsah ? v.obsah.rozlozeni ?? VYCHOZI_ROZLOZENI : VYCHOZI_ROZLOZENI;
+  const s = (klic: VelikostKlic) => rozl.velikosti?.[klic] ?? 1;
+
+  /* Plochy */
+  const R = W / 2 - Math.max(1.5, W * 0.06);
+  const plochaKruh: Plocha = {
+    y0: H / 2 - R, y1: H / 2 + R,
+    pruh: (a, b) => {
+      const d = Math.max(Math.abs(a - H / 2), Math.abs(b - H / 2));
+      const pul = d >= R ? 0 : Math.sqrt(R * R - d * d) * 0.97;
+      return { x: W / 2 - pul, w: 2 * pul };
+    }
+  };
+  const plochaCela: Plocha = { y0: oblast.y, y1: oblast.y + oblast.h, pruh: () => ({ x: oblast.x, w: oblast.w }) };
+  const mezeraQr = Math.max(1.5, mensi * 0.05);
+  const naSirku = !kruh && W / H >= 1.25;
+  const naVysku = !kruh && H / W >= 1.25;
+  const zarovnani = (vychozi: 'start' | 'middle'): 'start' | 'middle' =>
+    kruh ? 'middle' : rozl.zarovnani === 'vlevo' ? 'start' : rozl.zarovnani === 'stred' ? 'middle' : vychozi;
+
+  /* ---------- volný štítek ---------- */
+  if (v.volny) {
+    const o = v.volny;
+    const bloky: Blok[] = [];
+    if (o.logo && v.logoPomer > 0) bloky.push(logoBlok(4, v.logoPomer, zakl * 1.9 * s('logo')));
+    if (o.text.trim()) bloky.push(textBlok('hlavni', 'text', 1, o.text, zakl * 2.2 * s('text'), 700, 3, m, 0.01));
+    if (o.podtext.trim()) bloky.push(textBlok('podtext', 'podtext', 2, o.podtext, zakl * 1.05 * s('podtext'), 400, 3, m));
+    const vynechano: string[] = [];
+    let zbyva = bloky;
+    while (zbyva.length) {
+      const n: Navrh = { varianta: 'bez', bloky: zbyva, plocha: kruh ? plochaKruh : plochaCela, qr: null, qrPodil: 0, zar: zarovnani('middle'), kruh, prednost: 0 };
+      const c = nejlepsiK(n, mezeraZakl);
+      if (c) {
+        const t = dorovnej(c, mezeraZakl);
+        return { prvky: vysadit(c, t), vynechano, zkraceno: t.zkraceno.map(k => zbyva.find(b => b.klic === k)?.nazev ?? k), qr: null, oblast };
+      }
+      const nejmene = zbyva.reduce((a, b) => (b.priorita > a.priorita ? b : a));
+      vynechano.push(nejmene.nazev);
+      zbyva = zbyva.filter(b => b !== nejmene);
+    }
+    return { prvky: [], vynechano, zkraceno: [], qr: null, oblast };
+  }
+
+  const o = v.obsah ?? PRAZDNY_OBSAH;
+  const pece = seradPece(o.pece);
+  const material = o.material.filter(Boolean);
+
+  /* ---------- drobný štítek (20 × 10): jeden řádek ---------- */
+  if (mensi < 15 && !kruh) return drobny(o, v, m, oblast, pece, material);
+
+  /* ---------- bloky obsahu (v pořadí shora dolů) ---------- */
+  const textove = (naSirkuV: boolean): Blok[] => {
+    const b: Blok[] = [];
+    if (o.logo && v.logoPomer > 0) b.push(logoBlok(6, v.logoPomer, zakl * (naSirkuV ? 1.25 : 1.7) * s('logo')));
+    if (o.zobrazNazev && o.nazev.trim()) b.push(textBlok('nazev', 'název', 2, o.nazev, zakl * 1.15 * s('nazev'), 700, 3, m));
+    if (o.velikost.trim()) b.push(textBlok('velikost', 'velikost', 1, o.velikost, zakl * (naSirkuV ? 1.5 : 2.1) * s('velikost'), 700, 1, m, -0.01));
+    if (pece.length) b.push(peceBlok(3, pece, zakl * 1.75 * s('pece')));
+    if (material.length) b.push(textBlok('material', 'materiál', 4, material.join(' · '), zakl * 0.95 * s('material'), 600, 3, m));
+    if (o.vyrobeno.trim()) b.push(textBlok('vyrobeno', 'Vyrobeno v', 7, o.vyrobeno, zakl * 0.82 * s('vyrobeno'), 400, 2, m, 0.04, 'seda'));
+    if (o.text.trim()) b.push(textBlok('text', 'vlastní text', 8, o.text, zakl * 0.88 * s('text'), 400, 4, m));
+    if (o.kod && v.kod) b.push(textBlok('kod', 'kód', 9, v.kod, zakl * 0.78 * s('kod'), 400, 1, m, 0, 'seda', true));
+    return b;
+  };
+
+  /* Která rozložení zkusit */
+  const chceQr = o.qr && !!v.kod;
+  const sQr = s('qr');
+  const varianty: Varianta[] = !chceQr ? ['bez']
+    : kruh ? ['dole']
+    : rozl.qr !== 'auto' ? [rozl.qr]
+    : naSirku ? ['vpravo', 'vpravoDole']
+    : naVysku ? ['dole', 'vpravoDole']
+    : ['vpravo', 'vpravoDole', 'dole'];
+
+  const navrhy = (vyhozene: Set<string>, sQrem: boolean): Navrh[] => {
+    const out: Navrh[] = [];
+    const filtr = (b: Blok[]) => b.filter(x => !vyhozene.has(x.klic));
+    const vars: Varianta[] = sQrem ? varianty : ['bez'];
+    vars.forEach((va, poradi) => {
+      const prednost = (vars.length - poradi) * 0.3;
+      if (va === 'bez') {
+        out.push({ varianta: 'bez', bloky: filtr(textove(naSirku)), plocha: kruh ? plochaKruh : plochaCela, qr: null, qrPodil: 0,
+          zar: zarovnani(naSirku ? 'start' : 'middle'), kruh, prednost });
+        return;
+      }
+      if (kruh || va === 'dole') {
+        const qMax = Math.min(kruh ? R * 0.5 : Math.min(oblast.w * 0.42, oblast.h * 0.3, 40) * sQr, kruh ? R : Math.min(oblast.w, oblast.h * 0.5));
+        const qMaxS = kruh ? Math.min(R * 0.5 * sQr, R) : qMax;
+        for (const qf of [1, 0.86, 0.72]) {
+          const q = qMaxS * qf;
+          if (q < QR_MIN) { if (qf === 1) out.push(...[]); continue; }
+          out.push({ varianta: 'dole', bloky: [...filtr(textove(false)), qrBlok(5, q)], plocha: kruh ? plochaKruh : plochaCela, qr: null, qrPodil: qf,
+            zar: zarovnani('middle'), kruh, prednost });
+        }
+        return;
+      }
+      const qMax = va === 'vpravo'
+        ? Math.min(Math.min(oblast.h, oblast.w * 0.36, 32) * sQr, oblast.h, oblast.w * 0.5)
+        : Math.min(Math.min(oblast.h * 0.7, oblast.w * 0.42, 32) * sQr, oblast.h, oblast.w * 0.55);
+      for (const qf of [1, 0.86, 0.72, 0.6]) {
+        const q = qMax * qf;
+        if (q < QR_MIN) continue;
+        let qr: { x: number; y: number; vel: number };
+        let plocha: Plocha;
+        const uzky = { w: oblast.w - q - mezeraQr };
+        if (va === 'vpravo') {
+          qr = { x: oblast.x + oblast.w - q, y: oblast.y + (oblast.h - q) / 2, vel: q };
+          plocha = { y0: oblast.y, y1: oblast.y + oblast.h, pruh: () => ({ x: oblast.x, w: uzky.w }) };
+        } else {
+          const qy = oblast.y + oblast.h - q;
+          const vlevo = va === 'vlevoDole';
+          qr = { x: vlevo ? oblast.x : oblast.x + oblast.w - q, y: qy, vel: q };
+          plocha = {
+            y0: oblast.y, y1: oblast.y + oblast.h,
+            pruh: (_a, b) => (b > qy - mezeraQr * 0.6
+              ? { x: vlevo ? oblast.x + q + mezeraQr : oblast.x, w: uzky.w }
+              : { x: oblast.x, w: oblast.w })
+          };
+        }
+        out.push({ varianta: va, bloky: filtr(textove(naSirku || va === 'vpravo')), plocha, qr, qrPodil: qf, zar: zarovnani('start'), kruh, prednost });
+      }
+    });
+    return out;
+  };
+
+  /* Hledání; když se nevejde nic, vypadne nejméně důležitý údaj */
+  const vynechano: string[] = [];
+  const vyhozene = new Set<string>();
+  let sQrem = chceQr;
+  const vsechny = textove(naSirku);
+  for (let pokus = 0; pokus < 12; pokus++) {
+    let nej: Kandidat | null = null;
+    for (const n of navrhy(vyhozene, sQrem)) {
+      const c = nejlepsiK(n, mezeraZakl);
+      if (c && (!nej || c.skore > nej.skore)) nej = c;
+    }
+    if (nej) {
+      const t = dorovnej(nej, mezeraZakl);
+      return {
+        prvky: vysadit(nej, t), vynechano,
+        zkraceno: t.zkraceno.map(k => vsechny.find(b => b.klic === k)?.nazev ?? k),
+        qr: nej.n.varianta === 'bez' ? null : nej.n.varianta, oblast
+      };
+    }
+    /* Nejméně důležitý ze zbylých (QR má prioritu 5) */
+    const zbyle = vsechny.filter(b => !vyhozene.has(b.klic)).map(b => ({ klic: b.klic, priorita: b.priorita, nazev: b.nazev }));
+    if (sQrem) zbyle.push({ klic: 'qr', priorita: 5, nazev: 'QR kód' });
+    if (!zbyle.length) break;
+    const nejmene = zbyle.reduce((a, b) => (b.priorita > a.priorita ? b : a));
+    vynechano.push(nejmene.nazev);
+    if (nejmene.klic === 'qr') sQrem = false; else vyhozene.add(nejmene.klic);
+  }
+  return { prvky: [], vynechano, zkraceno: [], qr: null, oblast };
+}
+
+/** Drobný štítek (20 × 10): QR a jeden hlavní údaj v řádku, ostatní se vyjmenuje */
+function drobny(o: StitekObsah, v: Vstup, m: Merka, oblast: Rozvrzeni['oblast'], pece: string[], material: string[]): Rozvrzeni {
+  const prvky: Prvek[] = [];
+  const vynechano: string[] = [];
+  const zkraceno: string[] = [];
+  let x = oblast.x;
+  const qrVel = Math.min(oblast.h, 8.5);
+  const maQr = o.qr && !!v.kod;
+  if (maQr && qrVel >= 6) {
+    prvky.push({ typ: 'qr', x, y: oblast.y + (oblast.h - qrVel) / 2, vel: qrVel });
+    x += qrVel + 1.2;
+  } else if (maQr) vynechano.push('QR kód (štítek je moc malý)');
+  const zbyva = oblast.x + oblast.w - x;
+  const hlavni = o.velikost || (o.zobrazNazev ? o.nazev : '') || (o.kod ? v.kod ?? '' : '');
+  if (hlavni) {
+    let vel = Math.min(oblast.h * 0.62, 4.2) * (o.rozlozeni?.velikosti?.velikost ?? 1);
+    vel = Math.min(vel, oblast.h * 0.8);
+    while (vel > MIN_PISMO && m(hlavni, vel, 700) > zbyva) vel -= 0.1;
+    const r = zalomInfo(hlavni, zbyva, vel, 700, m, 1);
+    if (r.zkraceno) zkraceno.push(o.velikost ? 'velikost' : 'název');
+    const druhy = o.velikost && o.kod && v.kod ? v.kod : '';
+    const velDruhy = Math.max(MIN_PISMO, vel * 0.55);
+    const celkem = vel * 0.8 + (druhy ? velDruhy + 0.6 : 0);
+    const y0 = oblast.y + (oblast.h - celkem) / 2 + vel * 0.8;
+    prvky.push({ typ: 'text', x, y: y0, text: r.radky[0] ?? '', vel, vaha: 700, zarovnani: 'start' });
+    if (druhy) prvky.push({ typ: 'text', x, y: y0 + 0.6 + velDruhy * 0.8, text: zalom(druhy, zbyva, velDruhy, 400, m, 1, true)[0], vel: velDruhy, vaha: 400, zarovnani: 'start', pismo: 'mono', barva: 'seda' });
+  }
+  for (const [ano, co] of [[pece.length, 'prací symboly'], [material.length, 'materiál'], [!!o.vyrobeno, 'Vyrobeno v'], [!!o.text.trim(), 'vlastní text'],
+    [o.logo && v.logoPomer > 0, 'logo'], [o.zobrazNazev && !!o.nazev && !!o.velikost, 'název']] as [unknown, string][]) {
+    if (ano) vynechano.push(co);
+  }
+  return { prvky, vynechano, zkraceno, qr: maQr && qrVel >= 6 ? 'vlevoDole' : null, oblast };
 }

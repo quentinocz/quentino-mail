@@ -3250,7 +3250,7 @@
         var R = [
           { kod: 'KRAV-145', produkt: 'KRAV', nazev: 'Hedvábná kravata modrá', varianta: 'Délka: 145cm', velikost: '145 cm', sklad: 3, obrazek: null, ulozenych: 1 },
           { kod: 'KRAV-150', produkt: 'KRAV', nazev: 'Hedvábná kravata modrá', varianta: 'Délka: 150cm', velikost: '150 cm', sklad: 4, obrazek: null, ulozenych: 0 },
-          { kod: 'MOT', produkt: 'MOT', nazev: 'Motýlek černý saténový', varianta: '', velikost: '', sklad: 2, obrazek: null, ulozenych: 0 }
+          { kod: 'MOT', produkt: 'MOT', nazev: 'Královsky modrý pánský motýlek matný', varianta: '', velikost: '', sklad: 2, obrazek: null, ulozenych: 0 }
         ];
         var U = window.__stitky2U = window.__stitky2U || [{ id: 's1', kod: 'KRAV-145', produkt: 'KRAV', nazev: 'Štítek 24. 12. 2026',
           obsah: { nazev: 'Hedvábná kravata modrá', zobrazNazev: true, velikost: '145 cm', material: ['100 % hedvábí'], pece: ['prani-rucni', 'beleni-ne', 'buben-ne', 'zehleni-1', 'cisteni-p'], vyrobeno: 'Vyrobeno v Česku', text: '', logo: true, qr: true, kod: false },

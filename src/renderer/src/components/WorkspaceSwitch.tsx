@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import ChatWaitingBubble from './ChatWaitingBubble';
 import type { ChatWaiting } from '@shared/types';
@@ -279,8 +279,28 @@ export function FunctionsMenu({ activeTool, onPick, highlightInstagram = false, 
   const openTools = useOpenTools();
   const tools = AI_TOOLS.filter(tool => !(phone && tool.desktopOnly));
 
+  /*
+   * Nabídka nesmí přesáhnout spodek okna (Patrik, 27. 12.: v menším okně
+   * se poslední položky nedaly zobrazit — nabídka vyjela pod okraj a
+   * posunout se nedala). Výška se proto spočítá od místa, kde nabídka
+   * začíná, ke spodku okna; co se nevejde, posune se uvnitř nabídky.
+   */
+  const ref = useRef<HTMLDivElement>(null);
+  const [vyska, setVyska] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const spocitej = () => {
+      const el = ref.current;
+      if (!el) return;
+      const nahore = el.getBoundingClientRect().top;
+      setVyska(Math.max(160, Math.floor(window.innerHeight - nahore - 12)));
+    };
+    spocitej();
+    window.addEventListener('resize', spocitej);
+    return () => window.removeEventListener('resize', spocitej);
+  }, []);
+
   return (
-    <div className={`ws-menu ${className}`}>
+    <div ref={ref} className={`ws-menu ${className}`} style={vyska ? { maxHeight: vyska } : undefined}>
       {tools.map((tool, index) => (
         <Fragment key={tool.id}>
           {index > 0 && tools[index - 1].group !== tool.group ? <hr className="ws-sep" /> : null}

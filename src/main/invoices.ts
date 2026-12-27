@@ -247,13 +247,26 @@ export function jobsFor(codes: string[]): InvoiceJob[] {
   const rows = d.prepare(
     `SELECT code, market, invoice, created_at, name FROM shop_orders WHERE code IN (${marks}) ORDER BY invoice, code`
   ).all(...codes) as any[];
-  return rows.map(row => ({
-    code: String(row.code ?? ''),
-    market: String(row.market ?? 'cz'),
-    invoice: String(row.invoice ?? ''),
-    name: String(row.name ?? ''),
-    adminId: adminOrderId(String(row.code ?? ''))
-  }));
+  /*
+   * Jedna objednávka = jedna faktura (Patrik, 27. 12.: „některé faktury
+   * (asi SK) vkládá do PDF dvakrát za sebou"). Tabulka objednávek má klíč
+   * kód + trh a slovenská objednávka bývá ve feedu CZ i SK — dva řádky,
+   * dvě stažení, dvě kopie v PDF. Bere se jeden řádek na kód (ten
+   * s fakturou).
+   */
+  const podleKodu = new Map<string, InvoiceJob>();
+  for (const row of rows) {
+    const job: InvoiceJob = {
+      code: String(row.code ?? ''),
+      market: String(row.market ?? 'cz'),
+      invoice: String(row.invoice ?? ''),
+      name: String(row.name ?? ''),
+      adminId: adminOrderId(String(row.code ?? ''))
+    };
+    const byl = podleKodu.get(job.code);
+    if (!byl || (!byl.invoice && job.invoice)) podleKodu.set(job.code, job);
+  }
+  return [...podleKodu.values()];
 }
 
 /** Objednávky za období — podklad pro „stáhni faktury za poslední týden". */
@@ -287,6 +300,163 @@ async function grab(url: string): Promise<Fetched> {
   return { status: res.status, type: String(res.headers.get('content-type') ?? ''), body };
 }
 
+/* ---------- stažení „jako kliknutí" (skryté okno administrace) ---------- */
+
+/**
+ * Patrik (27. 12.): „Faktury se nestáhly: odpověď není PDF (text/html,
+ * 32 B: <div class="window-popup"></div>)".
+ *
+ * Administrace pozná, jak se na adresu přišlo. Při učení člověk fakturu
+ * otevřel kliknutím — prohlížeč poslal navigaci (`Sec-Fetch-Mode:
+ * navigate`, `Sec-Fetch-Dest: document`, Referer z administrace) a přišel
+ * PDF. `session.fetch` z aplikace ale jde jako `no-cors` / `empty` bez
+ * Refereru, a na takový dotaz administrace vrátí jen prázdnou skořápku
+ * vyskakovacího okna. Stejná adresa, jiná odpověď.
+ *
+ * Proto se faktura v takovém případě stáhne ve skrytém okně téhož
+ * přihlášeného sezení: okno stojí na administraci a na fakturu přejde
+ * jako po kliknutí. Odpověď se přečte přes protokol DevTools (Fetch) —
+ * celé tělo, ať je to PDF, přihlašovací stránka nebo cokoli jiného —
+ * a navigace se pak zruší, takže se nic nevykresluje ani neukládá.
+ * Když to jednou pomůže, jde se tudy rovnou (nastavení `invoiceGrab`).
+ */
+const GRAB_KEY = 'invoiceGrab';
+let oknoGrab: ((url: string) => Promise<Fetched>) | null = null;
+
+interface OknoFaktur { win: BrowserWindow; volne: boolean; pripraveno: Promise<void> }
+const oknaFaktur: OknoFaktur[] = [];
+const cekaNaOkno: ((o: OknoFaktur) => void)[] = [];
+let zavritOkna: ReturnType<typeof setTimeout> | null = null;
+
+function noveOknoFaktur(): OknoFaktur {
+  const win = new BrowserWindow({
+    show: false, width: 1000, height: 760,
+    webPreferences: { partition: PARTITION, sandbox: true }
+  });
+  const o: OknoFaktur = { win, volne: false, pripraveno: Promise.resolve() };
+  /* Stránka administrace, ze které se na fakturu „klikne" (Referer, same-origin) */
+  o.pripraveno = win.loadURL(adminHome()).then(() => undefined, () => undefined);
+  win.on('closed', () => {
+    const i = oknaFaktur.indexOf(o);
+    if (i >= 0) oknaFaktur.splice(i, 1);
+  });
+  return o;
+}
+
+async function pujcOkno(): Promise<OknoFaktur> {
+  if (zavritOkna) { clearTimeout(zavritOkna); zavritOkna = null; }
+  const volne = oknaFaktur.find(o => o.volne && !o.win.isDestroyed());
+  if (volne) { volne.volne = false; return volne; }
+  if (oknaFaktur.length < Math.min(3, invoiceSetup().parallel)) {
+    const o = noveOknoFaktur();
+    oknaFaktur.push(o);
+    return o;
+  }
+  return await new Promise(resolve => cekaNaOkno.push(resolve));
+}
+
+function vratOkno(o: OknoFaktur): void {
+  if (o.win.isDestroyed()) return;
+  const dalsi = cekaNaOkno.shift();
+  if (dalsi) { dalsi(o); return; }
+  o.volne = true;
+  if (zavritOkna) clearTimeout(zavritOkna);
+  /* Po minutě bez faktury se okna zavřou */
+  zavritOkna = setTimeout(() => {
+    for (const one of [...oknaFaktur]) if (one.volne && !one.win.isDestroyed()) one.win.destroy();
+    zavritOkna = null;
+  }, 60_000);
+}
+
+async function grabOknem(url: string): Promise<Fetched> {
+  if (oknoGrab) return oknoGrab(url);
+  let o: OknoFaktur | null = null;
+  try {
+    o = await pujcOkno();
+    await o.pripraveno;
+    return await precistNavigaci(o.win, url);
+  } catch (error) {
+    return { status: 0, type: '', body: Buffer.from(`okno administrace: ${String((error as Error).message)}`) };
+  } finally {
+    if (o) vratOkno(o);
+  }
+}
+
+/** Přejde v okně na adresu jako po kliknutí a vrátí odpověď (bez vykreslení) */
+async function precistNavigaci(win: BrowserWindow, url: string): Promise<Fetched> {
+  const dbg = win.webContents.debugger;
+  if (!dbg.isAttached()) dbg.attach('1.3');
+  await dbg.sendCommand('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] });
+  try {
+    return await new Promise<Fetched>((resolve) => {
+      let hotovo = false;
+      const konec = (f: Fetched) => {
+        if (hotovo) return;
+        hotovo = true;
+        clearTimeout(casovac);
+        dbg.removeListener('message', zprava);
+        resolve(f);
+      };
+      const casovac = setTimeout(() => konec({ status: 0, type: '', body: Buffer.from('administrace fakturu do 30 s nevydala') }), 30_000);
+      const zprava = async (_e: unknown, metoda: string, p: any) => {
+        if (metoda !== 'Fetch.requestPaused') return;
+        const status = Number(p.responseStatusCode ?? 0);
+        /* Přesměrování nechat proběhnout — rozhoduje až konečná odpověď */
+        if (status >= 300 && status < 400) {
+          await dbg.sendCommand('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {});
+          return;
+        }
+        const typ = String((p.responseHeaders ?? []).find((h: any) => String(h.name).toLowerCase() === 'content-type')?.value ?? '');
+        let body = Buffer.alloc(0);
+        try {
+          const t = await dbg.sendCommand('Fetch.getResponseBody', { requestId: p.requestId });
+          body = Buffer.from(t.body ?? '', t.base64Encoded ? 'base64' : 'utf8');
+        } catch { /* bez těla — rozhodne whyNot podle stavu */ }
+        /* Navigace se zruší: okno zůstane na administraci pro další fakturu */
+        await dbg.sendCommand('Fetch.failRequest', { requestId: p.requestId, errorReason: 'Aborted' }).catch(() => {});
+        konec({ status, type: typ, body });
+      };
+      dbg.on('message', zprava);
+      win.webContents.executeJavaScript(`location.href = ${JSON.stringify(url)}`).catch(() => {
+        void win.webContents.loadURL(url, { httpReferrer: adminHome() }).catch(() => {});
+      });
+    });
+  } finally {
+    await dbg.sendCommand('Fetch.disable').catch(() => {});
+  }
+}
+
+/**
+ * Prázdná skořápka místo stránky: pár set bajtů HTML bez `<html>`/`<body>`
+ * (`<div class="window-popup"></div>`) — odpověď pro dotaz, který
+ * administrace nebrala jako otevření stránky.
+ */
+function jeSkorapka(one: Fetched): boolean {
+  if (isPdf(one) || one.status >= 400 || one.status === 0) return false;
+  if (one.body.length > 4096 || !/html|text|^$/.test(one.type)) return false;
+  const text = one.body.toString('utf8');
+  return !/<html|<body|<input[^>]+type=["']?password/i.test(text);
+}
+
+/**
+ * Stažení faktury (nebo detailu objednávky): nejdřív obyčejně, a když
+ * administrace pošle jen skořápku, jako kliknutí ve skrytém okně.
+ */
+async function ziskej(url: string): Promise<Fetched> {
+  if (getSetting(GRAB_KEY, '') === 'okno') return grabOknem(url);
+  const prvni = await grab(url);
+  if (!jeSkorapka(prvni)) return prvni;
+  note(`   obyčejný dotaz vrátil jen skořápku (${prvni.body.length} B) — zkouším jako kliknutí v okně administrace`);
+  const druhy = await grabOknem(url);
+  note(`   okno → ${druhy.status} ${druhy.type} ${druhy.body.length} B`);
+  if (isPdf(druhy) || (!jeSkorapka(druhy) && druhy.status > 0 && druhy.status < 400)) {
+    /* Pomohlo to: příště rovnou oknem (do dalšího učení adresy) */
+    if (isPdf(druhy)) setSetting(GRAB_KEY, 'okno');
+    return druhy;
+  }
+  return druhy.status ? druhy : prvni;
+}
+
 /** PDF se pozná podle prvních čtyř bajtů, ne podle hlavičky — ta umí lhát. */
 function isPdf(one: Fetched): boolean {
   return one.body.length > 4 && one.body.subarray(0, 4).toString('latin1') === '%PDF';
@@ -308,6 +478,9 @@ function whyNot(one: Fetched): string {
    * nepřihlášení: otevře se přihlášení a pak se to zkusí znovu.
    */
   const ukazka = one.body.subarray(0, 160).toString('utf8').replace(/\s+/g, ' ').trim();
+  if (/window-popup/i.test(ukazka) && one.body.length < 4096) {
+    return 'administrace místo faktury poslala jen prázdné vyskakovací okno (window-popup) — adresa faktury se nejspíš změnila';
+  }
   if (one.body.length < 2048 && /html|text|^$/.test(one.type)
     && (!ukazka || /location|window\.|<script|http-equiv=["']?refresh|redirect/i.test(ukazka))) {
     return `nepřihlášeno — místo faktury přišlo přesměrování${ukazka ? ` („${ukazka.slice(0, 80)}")` : ' (prázdná stránka)'}`;
@@ -462,12 +635,21 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
 
   if (todo.length > 0) {
     // Zkouška na první chybějící faktuře: přihlášení se řeší jednou, ne stokrát
-    const first = await grab(todo[0].url).catch(error => ({ status: 0, type: '', body: Buffer.from(String((error as Error).message)) }));
+    const first = await ziskej(todo[0].url).catch(error => ({ status: 0, type: '', body: Buffer.from(String((error as Error).message)) }));
     note(`1. ${todo[0].url} → ${first.status} ${first.type} ${first.body.length} B`);
     if (!isPdf(first)) {
       const reason = whyNot(first);
       note(`   ${reason}`);
       const login = /nepřihlášeno|přihlašovací/.test(reason);
+      /*
+       * Ani jako kliknutí v okně nepřišla faktura, jen skořápka okna: adresa
+       * vede na okno administrace, ne na PDF. Naučit znovu.
+       */
+      if (/window-popup/.test(reason)) {
+        failed.push({ code: todo[0].job.code, invoice: todo[0].job.invoice, ok: false, pages: 0,
+          reason: 'administrace na naučené adrese posílá jen prázdné okno, ne fakturu — adresa se změnila, je potřeba ji naučit znovu' });
+        return { ...empty, failed, needsTemplate: true };
+      }
       /*
        * Přesměrování i těsně po přihlášení = nejde o přihlášení, ale o adresu:
        * administrace ji změnila. Místo dalšího okna s přihlášením se adresa
@@ -491,7 +673,7 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
     const got = await pool(todo.slice(1), setup.parallel, async one => {
       let out: Fetched;
       try {
-        out = await grab(one.url);
+        out = await ziskej(one.url);
       } catch (error) {
         out = { status: 0, type: '', body: Buffer.from(String((error as Error).message)) };
       }
@@ -513,6 +695,11 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
   }
 
   if (parts.length === 0) return { ...empty, failed };
+
+  /* Pojistka: tatáž faktura (číslo) jen jednou, i kdyby přišla dvakrát */
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (parts.findIndex(p => p.name === parts[i].name) !== i) parts.splice(i, 1);
+  }
 
   // Pořadí podle čísla faktury: v šanonu i na tiskárně jdou za sebou
   parts.sort((a, b) => a.name.localeCompare(b.name, 'cs', { numeric: true }));
@@ -650,7 +837,7 @@ async function urlFor(job: InvoiceJob, setup: InvoiceSetup): Promise<{ url: stri
 
   let page: Fetched;
   try {
-    page = await grab(detail);
+    page = await ziskej(detail);
   } catch (error) {
     return { url: '', reason: `detail objednávky se nenačetl: ${String((error as Error).message)}` };
   }
@@ -820,7 +1007,7 @@ export async function prefetchInvoices(codes: string[]): Promise<{ ready: number
       if (!url) { skipUntilRestart.add(job.code); continue; }
       let out: Fetched;
       try {
-        out = await grab(url);
+        out = await ziskej(url);
       } catch (error) {
         stopped = String((error as Error).message);
         break;
@@ -828,7 +1015,7 @@ export async function prefetchInvoices(codes: string[]): Promise<{ ready: number
       if (!isPdf(out)) {
         const reason = whyNot(out);
         // Odhlášení platí pro všechny; chybějící faktura jen pro tuhle jednu
-        if (/nepřihlášeno|přihlašovací/.test(reason)) { stopped = reason; break; }
+        if (/nepřihlášeno|přihlašovací|window-popup/.test(reason)) { stopped = reason; break; }
         skipUntilRestart.add(job.code);
         note(`× ${url} → ${reason}`);
         continue;
@@ -988,6 +1175,8 @@ export async function learnInvoiceUrl(timeoutMs = 5 * 60_000):
         return;
       }
       setSetting(TPL_KEY, guess.template);
+      /* Nová adresa: jak se na ni chodí, se zjistí znovu */
+      setSetting(GRAB_KEY, '');
 
       /*
        * Zbylá čísla v adrese.
@@ -1044,6 +1233,10 @@ export async function openAdminLogin(): Promise<boolean> {
 export const __test = {
   fillTemplate, templateFrom, mergePdfs, pool, isPdf, whyNot, strangeNumber,
   setFetch: (fn: ((url: string) => Promise<Fetched>) | null) => { fetcher = fn; },
+  /** Místo skrytého okna administrace */
+  setOkno: (fn: ((url: string) => Promise<Fetched>) | null) => { oknoGrab = fn; },
+  jeSkorapka,
+  grabOknem,
   /** Jako by se právě otevřelo přihlášení do administrace */
   prihlaseno: () => { posledniPrihlaseni = Date.now(); },
   /** Místo `lp` — zkouška nesmí nic poslat na skutečnou tiskárnu */

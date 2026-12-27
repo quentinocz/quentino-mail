@@ -367,6 +367,61 @@ async function samplePdf(pages, text) {
   const poPrihlaseni = await invoices.downloadInvoices(['023748']);
   check('i po přihlášení přesměrování → naučit adresu znovu', [poPrihlaseni.needsLogin, poPrihlaseni.needsTemplate, /změnila/.test(poPrihlaseni.failed[0]?.reason ?? '')], [false, true, true]);
 
+  /*
+   * Patrik (27. 12.): „odpověď není PDF (text/html, 32 B:
+   * <div class="window-popup"></div>)". Obyčejný dotaz dostane jen skořápku
+   * vyskakovacího okna; jako kliknutí v okně administrace přijde PDF.
+   * Pak se už chodí rovnou oknem.
+   */
+  console.log('\nskořápka okna místo faktury:\n');
+  const ulozeno = path.join(os.tmpdir(), 'faktury-okno-test.pdf');
+  electron.dialog.showSaveDialog = async () => ({ canceled: false, filePath: ulozeno });
+  const { getSetting, setSetting } = require(path.join(DIST, 'db.js'));
+  setSetting('invoiceGrab', '');
+  fs.rmSync(path.join(os.tmpdir(), 'faktury'), { recursive: true, force: true });
+  const skorapka = { status: 200, type: 'text/html; charset=utf-8', body: Buffer.from('<div class="window-popup"></div>') };
+  ok('skořápka se pozná', __test.jeSkorapka(skorapka));
+  ok('celá stránka ani PDF skořápka nejsou', !__test.jeSkorapka({ status: 200, type: 'text/html', body: Buffer.from('<html><body>admin</body></html>') })
+    && !__test.jeSkorapka({ status: 200, type: 'application/pdf', body: await samplePdf(1, 'x') }));
+  const obycejne = [];
+  const oknem = [];
+  __test.setFetch(async url => { obycejne.push(url); return skorapka; });
+  __test.setOkno(async url => { oknem.push(url); return { status: 200, type: 'application/pdf', body: await samplePdf(1, url) }; });
+  const zOkna = await invoices.downloadInvoices(['023748', '023750']);
+  check('faktury přišly přes okno administrace', [zOkna.ok, zOkna.failed.length, oknem.length], [2, 0, 2]);
+  check('a příště se jde rovnou oknem', getSetting('invoiceGrab', ''), 'okno');
+  obycejne.length = 0;
+  fs.rmSync(path.join(os.tmpdir(), 'faktury'), { recursive: true, force: true });
+  await invoices.downloadInvoices(['023749']);
+  check('  (obyčejný dotaz se už nezkouší)', obycejne.length, 0);
+
+  setSetting('invoiceGrab', '');
+  fs.rmSync(path.join(os.tmpdir(), 'faktury'), { recursive: true, force: true });
+  __test.setOkno(async () => skorapka);
+  const porad = await invoices.downloadInvoices(['023748']);
+  check('skořápka i v okně → naučit adresu znovu, ne „není PDF"', [porad.needsTemplate, porad.needsLogin, /naučit znovu/.test(porad.failed[0]?.reason ?? '')], [true, false, true]);
+  __test.setOkno(async () => ({ status: 200, type: 'text/html', body: Buffer.from('<html><body><form><input type="password"></form></body></html>') }));
+  const prihlasit = await invoices.downloadInvoices(['023748']);
+  check('v okně přihlašovací stránka → přihlásit', prihlasit.needsLogin, true);
+  __test.setOkno(null);
+
+  /*
+   * Patrik (27. 12.): „některé faktury (asi SK) vkládá do PDF dvakrát za
+   * sebou" — v přiloženém PDF dvakrát Faktúra 024332. Objednávka je
+   * v tabulce pod dvěma trhy (klíč kód + trh), takže se stáhla dvakrát.
+   */
+  console.log('\nobjednávka pod dvěma trhy:\n');
+  db.prepare('INSERT OR REPLACE INTO shop_orders (code, market, invoice, created_at, name) VALUES (?,?,?,?,?)').run('024332', 'cz', '024332', `${today}T09:00:00`, 'Horváth');
+  db.prepare('INSERT OR REPLACE INTO shop_orders (code, market, invoice, created_at, name) VALUES (?,?,?,?,?)').run('024332', 'sk', '024332', `${today}T09:00:00`, 'Horváth');
+  check('jedna objednávka = jedna úloha', invoices.jobsFor(['024332']).length, 1);
+  fs.rmSync(path.join(os.tmpdir(), 'faktury'), { recursive: true, force: true });
+  setSetting('invoiceGrab', '');
+  const stazeno = [];
+  __test.setFetch(async url => { stazeno.push(url); return { status: 200, type: 'application/pdf', body: await samplePdf(1, url) }; });
+  const jedna = await invoices.downloadInvoices(['024332', '023748']);
+  check('každá faktura v PDF jednou', [jedna.ok, jedna.pages, stazeno.filter(u => u.includes('024332')).length], [2, 2, 1]);
+  fs.rmSync(ulozeno, { force: true });
+
   __test.setFetch(null);
   console.log(failed === 0 ? '\nvše sedí\n' : `\n${failed} nesedí\n`);
   process.exit(failed === 0 ? 0 : 1);

@@ -107,7 +107,7 @@ await overflow('seznam');
 
 /* ---------- editor ---------- */
 await click('.sp-polozka', { hasText: 'Motýlek' });
-say('nový štítek: název produktu předvyplněný', (await page.locator('.sp-editor input[placeholder="Název produktu"]').inputValue()) === 'Motýlek černý saténový');
+say('nový štítek: název produktu předvyplněný', (await page.locator('.sp-editor input[placeholder="Název produktu"]').inputValue()) === 'Královsky modrý pánský motýlek matný');
 await click('.sp-cip', { hasText: '100 % hedvábí' });
 // Prací symboly: jeden z každé skupiny — druhý klik ve skupině přepne
 await click('.sp-pece button[aria-label="Ruční praní"]');
@@ -188,6 +188,40 @@ for (const id of ['t-40x30', 't-50x30', 't-20x10', 't-45x70', 't-100x150', 't-50
   await page.waitForTimeout(350);
   await page.locator('.sp-platno-box').screenshot({ path: path.join(SHOTS, `galerie-${id}.png`) });
 }
+
+/*
+ * Rozložení (Patrik, 27. 12.): na 40 × 30 se dlouhý název motýlku uřízl
+ * „Královsky modrý pánsk…". Teď se musí vejít celý, a ručně jde QR
+ * přesunout dolů (název pak přes celou šířku) a zvětšit písmo.
+ */
+await click('.sp-polozka', { hasText: 'motýlek' });
+await page.selectOption('select[aria-label="Formát štítku"]', 't-40x30');
+await page.waitForTimeout(400);
+const varovani = await page.locator('.sp-nahled .sp-varovani').allInnerTexts();
+say('40 × 30: dlouhý název celý, nic zkrácené ani vynechané', varovani.length === 0, JSON.stringify(varovani));
+await snap('9a-stitky-40x30-auto');
+if (!(await page.locator('.sp-rozlozeni.otevreno').count())) await click('.sp-rozlozeni-hlava');
+say('rozložení: pět poloh QR', await page.locator('.sp-qr-volba').count() === 5);
+say('  u automatiky je vidět, co aplikace vybrala', /QR (vpravo|vpravo dole|dole)/.test(await page.locator('.sp-rozlozeni-shrnuti').innerText()));
+await click('.sp-qr-volba', { hasText: 'Vpravo dole' });
+await click('.sp-velikost-radek', { hasText: 'Název' }).catch(() => {});
+await click('button[aria-label="Větší: Název"]');
+await click('button[aria-label="Větší: Název"]');
+const shrnuti = await page.locator('.sp-rozlozeni-shrnuti').innerText();
+say('QR vpravo dole a název 120 % ve shrnutí', /vpravo dole/.test(shrnuti) && /název 120 %/.test(shrnuti), shrnuti);
+say('velikost u názvu ukazuje 120 %', (await page.locator('.sp-velikost-radek', { hasText: 'Název' }).locator('output').innerText()) === '120 %');
+await snap('9b-stitky-rozlozeni');
+await overflow('rozložení');
+await page.evaluate(() => { window.__calls = []; });
+await click('.sp-obsah-ulozit .btn', { hasText: 'Uložit' });
+{
+  const u = await calls('stitky2:uloz');
+  const r = u[0]?.[1]?.obsah?.rozlozeni;
+  say('rozložení se uloží se štítkem', r && r.qr === 'vpravoDole' && r.velikosti?.nazev === 1.2, JSON.stringify(r));
+}
+await click('.sp-rozlozeni-pata .sp-odkaz', { hasText: 'automatiku' });
+say('zpět na automatiku', /automaticky/.test(await page.locator('.sp-rozlozeni-shrnuti').innerText()));
+await click('.sp-rozlozeni-hlava');
 
 /* ---------- volné štítky ---------- */
 await click('.sp-zalozky button', { hasText: 'Volné štítky' });

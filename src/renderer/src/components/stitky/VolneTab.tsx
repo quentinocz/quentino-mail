@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { StitekVolnyUlozeny, StitkyNastaveni } from '@shared/types';
-import type { StitekFormat, VolnyObsah } from '@shared/stitkyProduktu';
+import type { StitekFormat, VelikostKlic, VolnyObsah } from '@shared/stitkyProduktu';
 import { rozvrhni } from '@shared/stitkyProduktu';
 import { api } from '../../api';
 import Icon from '../Icon';
 import NahledTisk from './NahledTisk';
+import RozlozeniPanel from './RozlozeniPanel';
 import { merkaPlatno } from '../../stitky/kresli';
 
 /**
@@ -122,7 +123,12 @@ export default function VolneTab({ nastaveni, formaty, formatId, onFormat, logo,
             const sid = zmeneno || !id ? await uloz() : id;
             return { [id ?? 'novy']: sid };
           }}
-          onHotovo={dalsi => { if (dalsi) onA4Dalsi(formatId, dalsi); void nacti(); }} />
+          onHotovo={dalsi => { if (dalsi) onA4Dalsi(formatId, dalsi); void nacti(); }}
+          uprava={(roz, f) => (obsah.text.trim() || obsah.podtext.trim()) && (
+            <RozlozeniPanel volny rozlozeni={obsah.rozlozeni} onChange={rozlozeni => zmen({ rozlozeni })} roz={roz} kruh={f.tvar === 'kruh'}
+              prvky={([['logo', obsah.logo && !!logo], ['text', !!obsah.text.trim()], ['podtext', !!obsah.podtext.trim()]] as [VelikostKlic, boolean][])
+                .filter(([, ano]) => ano).map(([k]) => k)} />
+          )} />
       </section>
     </div>
   );

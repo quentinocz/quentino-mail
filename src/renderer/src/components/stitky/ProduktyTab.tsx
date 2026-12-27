@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StitekProdukt, StitekUlozeny, StitkyNaskladneni, StitkyNastaveni } from '@shared/types';
 import type { StitekFormat, StitekObsah } from '@shared/stitkyProduktu';
+import type { VelikostKlic } from '@shared/stitkyProduktu';
 import { PRAZDNY_OBSAH, normalizujObsah, rozvrhni } from '@shared/stitkyProduktu';
 import { api } from '../../api';
 import Icon from '../Icon';
 import ObsahEditor from './ObsahEditor';
 import NahledTisk, { type TiskPolozka } from './NahledTisk';
+import RozlozeniPanel from './RozlozeniPanel';
 import { merkaPlatno } from '../../stitky/kresli';
 
 export interface Polozka {
@@ -137,14 +139,14 @@ export default function ProduktyTab({ polozky, setPolozky, vybrana, setVybrana, 
 
   const naVsechny = (jenNove: boolean) => {
     if (!akt) return;
-    const { material, pece, vyrobeno, text, logo: l, qr, kod } = akt.obsah;
+    const { material, pece, vyrobeno, text, logo: l, qr, kod, rozlozeni } = akt.obsah;
     let n = 0;
     setPolozky(prev => prev.map(p => {
       if (p.radek.kod === akt.radek.kod || (jenNove && p.puvod === 'ulozeny')) return p;
       n++;
-      return { ...p, obsah: { ...p.obsah, material, pece, vyrobeno, text, logo: l, qr, kod }, zmeneno: true };
+      return { ...p, obsah: { ...p.obsah, material, pece, vyrobeno, text, logo: l, qr, kod, rozlozeni }, zmeneno: true };
     }));
-    setTimeout(() => toast(n ? `Materiál, péče a ostatní nastaveno u ${sklonuj(n, 'položky', 'položek', 'položek')}.` : 'Není na koho to použít.'), 0);
+    setTimeout(() => toast(n ? `Materiál, péče, rozložení a ostatní nastaveno u ${sklonuj(n, 'položky', 'položek', 'položek')}.` : 'Není na koho to použít.'), 0);
   };
 
   /* QR texty (odkaz na produkt s variantou) pro všechny v seznamu */
@@ -375,7 +377,15 @@ export default function ProduktyTab({ polozky, setPolozky, vybrana, setVybrana, 
         <div className="sp-krok"><span>3</span> Náhled a tisk</div>
         <NahledTisk formaty={formaty} formatId={formatId} onFormat={onFormat} polozky={tiskPolozky} aktivni={index}
           a4Start={nastaveni.a4Start} onPripravit={pripravit} toast={toast}
-          onHotovo={dalsi => { if (dalsi) onA4Dalsi(formatId, dalsi); }} />
+          onHotovo={dalsi => { if (dalsi) onA4Dalsi(formatId, dalsi); }}
+          uprava={(roz, f) => akt && (
+            <RozlozeniPanel rozlozeni={akt.obsah.rozlozeni} onChange={rozlozeni => zmenObsah({ rozlozeni })} roz={roz} kruh={f.tvar === 'kruh'}
+              prvky={([
+                ['logo', akt.obsah.logo && !!logo], ['nazev', akt.obsah.zobrazNazev && !!akt.obsah.nazev.trim()], ['velikost', !!akt.obsah.velikost.trim()],
+                ['pece', akt.obsah.pece.length > 0], ['material', akt.obsah.material.length > 0], ['vyrobeno', !!akt.obsah.vyrobeno.trim()],
+                ['text', !!akt.obsah.text.trim()], ['kod', akt.obsah.kod], ['qr', akt.obsah.qr]
+              ] as [VelikostKlic, boolean][]).filter(([, ano]) => ano).map(([k]) => k)} />
+          )} />
         {polozky.length > 1 && akt && (
           <div className="sp-listovat">
             <button className="icon-btn" disabled={index === 0} onClick={() => setVybrana(polozky[index - 1].radek.kod)} aria-label="Předchozí štítek"><Icon name="chevLeft" size={14} /></button>

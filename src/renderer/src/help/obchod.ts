@@ -439,6 +439,17 @@ export const STITKY: HelpTopic = {
       ]
     },
     {
+      title: 'Upravit rozložení a velikost písma',
+      steps: [
+        { text: 'Automaticky aplikace zkusí všechna rozložení (QR vpravo, QR v rohu s názvem přes celou šířku, QR dole) '
+            + 'a vybere to, kde se vejde všechno a největším písmem.', area: 'tisk' },
+        { text: 'Pod náhledem otevři [Rozložení a velikost písma]: kam s QR kódem, zarovnání a u každého údaje '
+            + '− / + proti automatice (60–180 %).', area: 'tisk' },
+        { text: 'Úpravy se uloží se štítkem a platí na všech rozměrech. Když se něco nevejde nebo zkrátí, '
+            + 'náhled to napíše — [vše zpět na automatiku] vrátí výchozí stav.', area: 'tisk' }
+      ]
+    },
+    {
       title: 'Arch A4 a načatý arch',
       steps: [
         { text: 'U formátů A4 je pod náhledem arch — klikni na políčko, odkud je volný. Příště aplikace začne '
