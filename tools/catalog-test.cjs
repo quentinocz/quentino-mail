@@ -45,7 +45,8 @@ db.exec(`
 
 const products = require(path.join(DIST, 'products.js'));
 const stockin = require(path.join(DIST, 'stockin.js'));
-const labels = require(path.join(DIST, 'labels.js'));
+// Štítky mají od 26. 12. vlastní okno; řádky k tisku skládá stitkyProduktu
+const stitky = require(path.join(DIST, 'stitkyProduktu.js'));
 
 let failed = 0;
 function check(label, got, want) {
@@ -222,17 +223,17 @@ check('produkt bez variant je nemá',
  */
 console.log('\nštítky na jednu variantu:\n');
 check('kód varianty dá jeden štítek',
-  labels.labelItems(['PS120SM-120'], 1).map(i => [i.code, i.count]), [['PS120SM-120', 1]]);
+  stitky.radkyPro(['PS120SM-120']).map(r => r.kod), ['PS120SM-120']);
 check('a nese název produktu i délku',
-  labels.labelItems(['PS120SM-120'], 1).map(i => [i.title, i.label]), [['Kšandy Slim', 'Délka: 120cm']]);
+  stitky.radkyPro(['PS120SM-120']).map(r => [r.nazev, r.varianta, r.velikost]), [['Kšandy Slim', 'Délka: 120cm', '120 cm']]);
 check('kód produktu se rozepíše na všechny',
-  labels.labelItems(['PS120SM'], 1).map(i => i.code), ['PS120SM-110', 'PS120SM-120']);
+  stitky.radkyPro(['PS120SM']).map(r => r.kod), ['PS120SM-110', 'PS120SM-120']);
 // Zásoba je ta z rychlého feedu výš, ne ta z prvního načtení katalogu
 check('počet podle skladu bere zásobu varianty',
-  labels.labelItems(['PS120SM-120'], 1, true).map(i => i.count), [4]);
+  stitky.radkyPro(['PS120SM-120']).map(r => r.sklad), [4]);
 // Produkt i jeho varianta ve výběru najednou: štítek jen jednou
 check('varianta se nezdvojí',
-  labels.labelItems(['PS120SM', 'PS120SM-120'], 1).map(i => i.code),
+  stitky.radkyPro(['PS120SM', 'PS120SM-120']).map(r => r.kod),
   ['PS120SM-110', 'PS120SM-120']);
 
 /* ---------- naskladnění ---------- */
@@ -334,19 +335,11 @@ check('náhrobek jde do sdílené složky',
 /* ---------- štítky ---------- */
 
 console.log('\nštítky:\n');
-const items = labels.labelItems(['PS120SM', 'REGJ01'], 2);
+const items = stitky.radkyPro(['PS120SM', 'REGJ01']);
 check('produkt s variantami dá štítek každé variantě', items.length, 3);
-check('a produkt bez variant jeden', items.filter(one => one.code === 'REGJ01').length, 1);
-check('počet kusů se propíše', items[0].count, 2);
-check('na štítku varianty je její popisek', items[0].label, 'Délka: 110cm');
+check('a produkt bez variant jeden', items.filter(one => one.kod === 'REGJ01').length, 1);
+check('na štítku varianty je její velikost', items[0].velikost, '110 cm');
+check('produkt bez variant velikost nemá', items.find(one => one.kod === 'REGJ01').velikost, '');
 
-labels.labelPreview(items, labels.DEFAULT_LAYOUT).then(html => {
-  const perPage = labels.DEFAULT_LAYOUT.cols * labels.DEFAULT_LAYOUT.rows;
-  const cells = (html.match(/class="cell"/g) || []).length;
-  check('náhled vysází jednu stránku', cells, Math.min(perPage, 6));
-  check('pod QR je kód i písmem', html.includes('>PS120SM-110<'), true);
-  check('QR je opravdu obrázek, ne text', html.includes('<svg'), true);
-
-  console.log(failed ? `\n✗ ${failed} zkoušek selhalo\n` : '\n✓ katalog, naskladnění i štítky sedí\n');
-  process.exit(failed ? 1 : 0);
-});
+console.log(failed ? `\n✗ ${failed} zkoušek selhalo\n` : '\n✓ katalog, naskladnění i štítky sedí\n');
+process.exit(failed ? 1 : 0);

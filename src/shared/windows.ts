@@ -22,7 +22,7 @@
 
 export type ToolWindowId =
   | 'shoot' | 'packing' | 'catalog' | 'ptrans' | 'articles'
-  | 'webtexts' | 'banners' | 'media' | 'reviews' | 'digest' | 'instagram' | 'zkusebna' | 'ads' | 'fotky';
+  | 'webtexts' | 'banners' | 'media' | 'reviews' | 'digest' | 'instagram' | 'zkusebna' | 'ads' | 'fotky' | 'stitky';
 
 export type ToolWindowDef = {
   id: ToolWindowId;
@@ -60,6 +60,9 @@ export const TOOL_WINDOWS: ToolWindowDef[] = [
     width: 1180, height: 820, minWidth: 820, minHeight: 560 },
   { id: 'catalog', hash: 'katalog', title: 'Katalog a naskladnění — Quentino App',
     width: 1280, height: 860, minWidth: 860, minHeight: 600 },
+  /* Štítky produktů (26. 12.): tři sloupce — co tisknout, obsah, náhled a tisk */
+  { id: 'stitky', hash: 'stitky', title: 'Štítky produktů — Quentino App',
+    width: 1440, height: 900, minWidth: 1120, minHeight: 680 },
   { id: 'ptrans', hash: 'produkty', title: 'Produkty a překlady — Quentino App',
     width: 1320, height: 880, minWidth: 900, minHeight: 620 },
   { id: 'articles', hash: 'clanky', title: 'Články — Quentino App',

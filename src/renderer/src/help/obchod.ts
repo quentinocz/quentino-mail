@@ -365,10 +365,10 @@ export const CATALOG: HelpTopic = {
   title: 'Katalog a naskladnění',
   icon: 'layers',
   color: '#3a7bc2',
-  intro: 'Co máme a kolik toho je, příjem nového zboží a štítky s QR kódem. Tři záložky nad jedním '
-    + 'seznamem produktů. Naskladnění se dá začít u regálu na telefonu a dokončit na počítači.',
+  intro: 'Co máme a kolik toho je a příjem nového zboží. Dvě záložky nad jedním seznamem produktů. '
+    + 'Naskladnění se dá začít u regálu na telefonu a dokončit na počítači. Štítky mají vlastní okno (Štítky produktů).',
   areas: [
-    { id: 'tabs', label: 'Produkty · Naskladnění · Štítky', x: 0, y: 0, w: 12, h: 1, target: '.kat-tabs' },
+    { id: 'tabs', label: 'Produkty · Naskladnění', x: 0, y: 0, w: 12, h: 1, target: '.kat-tabs' },
     { id: 'main', label: 'Seznam / rozpracované naskladnění', x: 0, y: 1, w: 8, h: 7 },
     { id: 'side', label: 'Detail s variantami a sklady', x: 8, y: 1, w: 4, h: 7 }
   ],
@@ -383,17 +383,8 @@ export const CATALOG: HelpTopic = {
         { text: 'Počty u řádků uprav šipkami nebo přepsáním.', area: 'main' },
         { text: '[Zkontrolovat] ukáže, co se zapíše. Aplikace otevře Upgates (Sklad → Naskladňování) a položky '
             + 'do formuláře vloží sama.', area: 'main' },
-        { text: 'V Upgates klikni na uložit, pak v aplikaci potvrď [Uložil jsem to]. Teprve tím je naskladnění zapsané.', area: 'main' }
-      ]
-    },
-    {
-      title: 'Vytisknout štítky s QR',
-      steps: [
-        { text: 'Záložka [Štítky]. Vyber arch (koupené archy A4 nebo tiskárna Zebra).', area: 'tabs' },
-        { text: '**Pevný počet** dá stejný počet štítků každému produktu, **Podle skladu** tolik, kolik je kusů na skladě.', area: 'main' },
-        { text: 'Rovnou z rozpracovaného naskladnění tlačítkem [Štítky] — dostaneš štítky na právě přijaté zboží.', area: 'main' },
-        { text: 'Poprvé vytiskni arch na obyčejný papír, přilož proti světlu na koupený arch a posun srovnej '
-            + 'poli „Posun →" a „Posun ↓".', area: 'main' }
+        { text: 'V Upgates klikni na uložit, pak v aplikaci potvrď [Uložil jsem to]. Teprve tím je naskladnění zapsané.', area: 'main' },
+        { text: '[Štítky] u naskladnění otevře Štítky produktů rovnou s naskladněnými položkami a počty.', area: 'main' }
       ]
     },
     {
@@ -408,6 +399,60 @@ export const CATALOG: HelpTopic = {
     'Zásoby se berou z rychlého skladového feedu — obnovuje se každé dvě hodiny.',
     'Kód produktu má přednost před EANem: čtečka nikdy nenaskladní jiný produkt se stejným EANem.',
     'Rozpracované naskladnění se slučuje mezi telefonem a počítačem — nic se nesčítá dvakrát.'
+  ]
+};
+
+export const STITKY: HelpTopic = {
+  id: 'stitky',
+  title: 'Štítky produktů',
+  icon: 'tag',
+  color: '#8a5cf6',
+  intro: 'Štítky na zboží pro termotiskárnu i na archy A4: název, velikost, materiál, prací symboly, '
+    + '„Vyrobeno v", vlastní text, logo a QR kód. Štítek se u každé varianty pamatuje, takže příště stačí '
+    + 'zadat počet. Navíc volné štítky jen s textem a logem („Děkujeme").',
+  areas: [
+    { id: 'seznam', label: '1 · Co tisknout', x: 0, y: 0, w: 3, h: 8, target: '.sp-seznam' },
+    { id: 'obsah', label: '2 · Obsah štítku', x: 3, y: 0, w: 6, h: 8, target: '.sp-obsah' },
+    { id: 'tisk', label: '3 · Náhled a tisk', x: 9, y: 0, w: 3, h: 8, target: '.sp-tisk-sloupec' }
+  ],
+  guides: [
+    {
+      title: 'Vytisknout štítky na zboží',
+      steps: [
+        { text: 'Vlevo najdi produkt (název nebo kód) a klikni na variantu — nebo [+ všechny varianty]. '
+            + '[Z naskladnění] načte poslední naskladnění i s počty.', area: 'seznam' },
+        { text: 'Počet uprav u řádku; klik na „sklad 4" vedle něj dá tolik štítků, kolik je kusů na skladě. '
+            + '[počet podle zásob] to udělá u všeho, co přidáš, [všem podle zásob] u celého seznamu.', area: 'seznam' },
+        { text: 'Uprostřed vyplň obsah: materiál a „Vyrobeno v" se vybírají ze seznamu (ať je znění všude stejné), '
+            + 'prací symboly klikem — z každé skupiny jeden. Velikost se předvyplní z varianty.', area: 'obsah' },
+        { text: 'Vpravo zvol formát (termotiskárna nebo arch A4) a zkontroluj náhled. Když se něco nevejde, '
+            + 'aplikace napíše co.', area: 'tisk' },
+        { text: '[Vytisknout] — štítky se při tisku samy uloží k variantám; příště se nabídnou samy.', area: 'tisk' }
+      ]
+    },
+    {
+      title: 'Produkt ještě štítek nemá',
+      steps: [
+        { text: 'Když ho má jiná varianta téhož produktu, převezme se sám (jen velikost je nová) — značka „předloha".', area: 'seznam' },
+        { text: 'Jinak v poli [Štítek] zvol „Podle jiného produktu…" a najdi produkt s podobným štítkem.', area: 'obsah' },
+        { text: 'Pod editorem [na položky bez uloženého štítku] zkopíruje materiál, péči a „Vyrobeno v" na celý seznam najednou.', area: 'obsah' }
+      ]
+    },
+    {
+      title: 'Arch A4 a načatý arch',
+      steps: [
+        { text: 'U formátů A4 je pod náhledem arch — klikni na políčko, odkud je volný. Příště aplikace začne '
+            + 'tam, kde skončila.', area: 'tisk' },
+        { text: 'Tiskárna A4 a posun archu se nastavují v Balení → ozubené kolečko → Tiskárna štítků.', area: 'tisk' }
+      ]
+    }
+  ],
+  tips: [
+    'Volné štítky (Děkujeme, Veselé Vánoce…) jsou ve vlastní záložce — uložené se dají použít znovu.',
+    'V Uložených jsou všechny štítky po produktech: tisk, úprava, kopie, smazání.',
+    'V Nastavení: seznamy materiálů a „Vyrobeno v", co je v QR (odkaz na produkt, nebo jen kód), logo a vlastní rozměry. '
+      + 'Prvky se na každém rozměru rozloží samy.',
+    'QR s odkazem na produkt nese za mřížkou i kód varianty — čtečka v aplikaci (naskladnění) z něj pozná přesnou variantu.'
   ]
 };
 

@@ -18,7 +18,7 @@ export type Workspace = 'mail' | 'chat' | 'instagram';
  * místa pro tutéž věc a v poště přebývala tlačítka, která s poštou nesouvisí.
  */
 export type AiTool = 'instagram' | 'digest' | 'packing' | 'catalog' | 'ptrans' | 'articles'
-  | 'webtexts' | 'banners' | 'media' | 'shoot' | 'reviews' | 'zkusebna' | 'ads' | 'fotky';
+  | 'webtexts' | 'banners' | 'media' | 'shoot' | 'reviews' | 'zkusebna' | 'ads' | 'fotky' | 'stitky';
 
 const TABS: { id: Workspace | 'ai'; icon: string; label: string; tip: string }[] = [
   { id: 'mail', icon: 'mail', label: 'Pošta', tip: 'E-mailová schránka' },
@@ -46,7 +46,9 @@ export const AI_TOOLS: {
   { id: 'packing', icon: 'bag', label: 'Balení objednávek', group: 'provoz', color: '#c2683a',
     hint: 'Kusy, varianty a adresy k odškrtnutí' },
   { id: 'catalog', icon: 'layers', label: 'Katalog a naskladnění', group: 'provoz', color: '#3a7bc2',
-    hint: 'Zásoby, příjem zboží a štítky' },
+    hint: 'Zásoby a příjem zboží' },
+  { id: 'stitky', icon: 'tag', label: 'Štítky produktů', group: 'provoz', color: '#8a5cf6',
+    hint: 'Termotiskárna i archy A4 — péče, materiál, QR, volné štítky', desktopOnly: true },
   /*
    * Jedna ikona nesmí být na dvou místech. „Zeměkoule" byla u překladů
    * i u textů na webu a „obrázek" u sociálních sítí i u konvertoru — v

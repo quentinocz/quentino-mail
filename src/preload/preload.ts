@@ -105,13 +105,12 @@ const ALLOWED_INVOKE = [
   'np:toCatalog', 'np:complete', 'np:exportXml', 'np:openImport',
   // Katalog, štítky a naskladnění — jen na počítači
   'catalog:detail', 'catalog:scan', 'catalog:suggest', 'catalog:refreshStock', 'catalog:stockAt',
-  'labels:items', 'labels:stockin', 'labels:preview', 'labels:pdf', 'labels:roll', 'labels:export',
   'catalog:codes',
   'stockin:list', 'stockin:create', 'stockin:open', 'stockin:scan', 'stockin:qty', 'stockin:working',
   'stockin:rename', 'stockin:delete', 'stockin:plan', 'stockin:sendWindow',
   'stockin:sendApi', 'stockin:apiCheck', 'stockin:confirm',
   // Faktury se stahují z administrace v okně — to má jen počítač
-  'invoices:zkusebni', 'soubory:nastaveni', 'soubory:ulozNastaveni', 'soubory:zacatek', 'soubory:zkusit', 'soubory:denik', 'baleni:stavy', 'invoices:setup', 'invoices:saveSetup', 'invoices:learn', 'invoices:login',
+  'invoices:zkusebni', 'stitky2:nastaveni', 'stitky2:ulozNastaveni', 'stitky2:formaty', 'stitky2:ulozFormat', 'stitky2:smazFormat', 'stitky2:hledej', 'stitky2:radky', 'stitky2:naskladneni', 'stitky2:zNaskladneni', 'stitky2:ulozene', 'stitky2:uloz', 'stitky2:smaz', 'stitky2:volne', 'stitky2:ulozVolny', 'stitky2:smazVolny', 'stitky2:qr', 'stitky2:logo', 'stitky2:vybratLogo', 'stitky2:tiskni', 'soubory:nastaveni', 'soubory:ulozNastaveni', 'soubory:zacatek', 'soubory:zkusit', 'soubory:denik', 'baleni:stavy', 'invoices:setup', 'invoices:saveSetup', 'invoices:learn', 'invoices:login',
   'invoices:since', 'invoices:download', 'invoices:detail', 'invoices:prefetch', 'invoices:ready', 'invoices:forget',
   // Zásilky pro PPL: soubor i import do jejich administrace dělá počítač
   'ppl:setup', 'ppl:saveSetup', 'ppl:rows', 'ppl:export', 'ppl:import', 'ppl:labels',

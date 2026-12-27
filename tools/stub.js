@@ -831,6 +831,15 @@
       detailUrl: 'https://eshop.admin.s1.upgates.com/orders/edit-order/default/{id}/',
       parallel: 4, openAfter: true, vystup: 'pdf', tiskarna: '', kopie: 1, oboustranne: false, ulozitKopii: true },
     'invoices:zkusebni': { vytisknuto: true, poznamka: '' },
+    /* Štítky produktů (26. 12.) */
+    'stitky2:nastaveni': { materialy: ['100 % hedvábí', '100 % bavlna', '100 % polyester', '100 % vlna', 'Pravá kůže'],
+      zeme: ['Vyrobeno v Česku', 'Vyrobeno v EU', 'Made in EU'], qr: 'odkaz', logoCesta: '', vlastniFormaty: [], formatId: 't-40x30', a4Start: {} },
+    'stitky2:logo': { data: 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><rect width="400" height="100" fill="none"/><text x="200" y="72" text-anchor="middle" font-family="Georgia, serif" font-size="70" letter-spacing="6" fill="#1a1a1a">QUENTINO</text></svg>'), pomer: 4, cesta: '/Users/patrik/logo.svg' },
+    'stitky2:naskladneni': [{ id: 'n1', nazev: 'Dodávka kravat', kdy: '2026-12-26T09:00:00Z', stav: 'sent', polozek: 2, kusu: 7 }],
+    'stitky2:volne': [
+      { id: 'v1', nazev: 'Děkujeme', obsah: { text: 'Děkujeme', podtext: 'že jste nakoupili u nás', logo: true }, format: 't-50kruh', pouzito: '', tisku: 0 },
+      { id: 'v2', nazev: 'Veselé Vánoce', obsah: { text: 'Veselé Vánoce', podtext: 'a šťastný nový rok', logo: true }, format: 't-50kruh', pouzito: '2026-12-20T10:00:00Z', tisku: 40 }
+    ],
     /* Výběr souborů z počítače (26. 12.): začíná vždy na Ploše, samostatně */
     'soubory:nastaveni': { zacatek: 'plocha', cesta: '', rezim: 'samostatne', slozka: '/Users/patrik/Desktop',
       denik: '/Users/patrik/Library/Logs/Quentino App/vyber-souboru.log' },
@@ -3235,6 +3244,41 @@
         var vs = Object.assign(answers['soubory:nastaveni'], args[0] || {});
         vs.slozka = vs.zacatek === 'stazene' ? '/Users/patrik/Downloads' : vs.zacatek === 'vlastni' ? vs.cesta : '/Users/patrik/Desktop';
         return Promise.resolve({ ok: true, data: JSON.parse(JSON.stringify(vs)) });
+      }
+      /* Štítky produktů: katalog tří řádků, uložené štítky v paměti náhledu */
+      if (channel.indexOf('stitky2:') === 0) {
+        var R = [
+          { kod: 'KRAV-145', produkt: 'KRAV', nazev: 'Hedvábná kravata modrá', varianta: 'Délka: 145cm', velikost: '145 cm', sklad: 3, obrazek: null, ulozenych: 1 },
+          { kod: 'KRAV-150', produkt: 'KRAV', nazev: 'Hedvábná kravata modrá', varianta: 'Délka: 150cm', velikost: '150 cm', sklad: 4, obrazek: null, ulozenych: 0 },
+          { kod: 'MOT', produkt: 'MOT', nazev: 'Motýlek černý saténový', varianta: '', velikost: '', sklad: 2, obrazek: null, ulozenych: 0 }
+        ];
+        var U = window.__stitky2U = window.__stitky2U || [{ id: 's1', kod: 'KRAV-145', produkt: 'KRAV', nazev: 'Štítek 24. 12. 2026',
+          obsah: { nazev: 'Hedvábná kravata modrá', zobrazNazev: true, velikost: '145 cm', material: ['100 % hedvábí'], pece: ['prani-rucni', 'beleni-ne', 'buben-ne', 'zehleni-1', 'cisteni-p'], vyrobeno: 'Vyrobeno v Česku', text: '', logo: true, qr: true, kod: false },
+          format: 't-40x30', vytvoreno: '2026-12-24T10:00:00Z', upraveno: '2026-12-24T10:00:00Z', pouzito: '2026-12-24T10:05:00Z', tisku: 12, produktNazev: 'Hedvábná kravata modrá', varianta: 'Délka: 145cm' }];
+        var a0 = args[0];
+        var data;
+        if (channel === 'stitky2:hledej') data = /krav|mot/i.test(String(a0)) ? R.filter(function (r) { return new RegExp(String(a0), 'i').test(r.nazev + r.kod); }) : [];
+        else if (channel === 'stitky2:radky') data = R.filter(function (r) { return (a0 || []).some(function (k) { return k === r.kod || k === r.produkt; }); });
+        else if (channel === 'stitky2:zNaskladneni') data = [{ radek: R[1], pocet: 5 }, { radek: R[2], pocet: 2 }];
+        else if (channel === 'stitky2:ulozene') data = U.filter(function (u) { var f = a0 || {};
+          return (!f.kod || u.kod === f.kod) && (!f.produkt || u.produkt === f.produkt) && (!f.hledat || new RegExp(f.hledat, 'i').test(u.produktNazev + u.kod + u.nazev)); });
+        else if (channel === 'stitky2:uloz') {
+          var ex = U.find(function (u) { return a0.id && u.id === a0.id; });
+          var radekU = R.find(function (r) { return r.kod === a0.kod; }) || R[0];
+          var novy = Object.assign(ex || { id: 's' + (U.length + 1), vytvoreno: new Date().toISOString(), pouzito: '', tisku: 0 },
+            { kod: a0.kod, produkt: radekU.produkt, nazev: a0.nazev || 'Štítek 27. 12. 2026', obsah: a0.obsah, format: a0.format || '', upraveno: new Date().toISOString(), produktNazev: radekU.nazev, varianta: radekU.varianta });
+          if (!ex) U.push(novy);
+          data = novy;
+        }
+        else if (channel === 'stitky2:smaz') { window.__stitky2U = U.filter(function (u) { return u.id !== a0; }); data = true; }
+        else if (channel === 'stitky2:qr') data = Object.fromEntries((a0 || []).map(function (k) { return [k, 'https://www.quentino.cz/kravata-modra#v=' + k]; }));
+        else if (channel === 'stitky2:tiskni') {
+          var kusu = (a0.kusy || []).reduce(function (n, k) { return n + k.pocet; }, 0);
+          data = { vytisknuto: kusu, soubor: '', poznamka: '', dalsi: a0.start ? a0.start + kusu : 0, listu: 1 };
+        }
+        else if (channel === 'stitky2:ulozNastaveni') { Object.assign(answers['stitky2:nastaveni'], a0 || {}); data = JSON.parse(JSON.stringify(answers['stitky2:nastaveni'])); }
+        else if (channel === 'stitky2:ulozVolny') data = Object.assign({ id: a0.id || 'v9', nazev: a0.nazev || a0.obsah.text, format: a0.format, pouzito: '', tisku: 0 }, { obsah: a0.obsah });
+        if (data !== undefined) return Promise.resolve({ ok: true, data: JSON.parse(JSON.stringify(data)) });
       }
       /* Tisk faktur: uložení nastavení se v náhledu projeví (bez tiskárny zůstane PDF jako v aplikaci) */
       if (channel === 'invoices:saveSetup') {

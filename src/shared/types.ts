@@ -5221,3 +5221,81 @@ export interface PplApiVysledek {
   file: string | null;
   note: string;
 }
+
+/* ---------- Štítky produktů (26. 12.) ---------- */
+
+export interface StitkyNastaveni {
+  /** Možnosti materiálu (stejné znění na všech štítcích) */
+  materialy: string[];
+  /** Možnosti „Vyrobeno v …" */
+  zeme: string[];
+  /** Co je v QR: odkaz na produkt (s variantou), nebo holý kód */
+  qr: 'odkaz' | 'kod';
+  /** Logo pro štítky ('' = z poukazů / podpisu) */
+  logoCesta: string;
+  vlastniFormaty: import('./stitkyProduktu').StitekFormat[];
+  /** Naposledy použitý formát */
+  formatId: string;
+  /** Arch A4: od kterého políčka příště (načatý arch) */
+  a4Start: Record<string, number>;
+}
+
+/** Produkt nebo varianta, na kterou se tiskne štítek */
+export interface StitekProdukt {
+  /** Kód varianty (nebo produktu bez variant) */
+  kod: string;
+  /** Kód produktu */
+  produkt: string;
+  nazev: string;
+  /** „Délka: 120cm" */
+  varianta: string;
+  /** Velikost na štítek („120 cm") */
+  velikost: string;
+  sklad: number | null;
+  obrazek: string | null;
+  /** Kolik štítků je k němu uložených */
+  ulozenych: number;
+}
+
+export interface StitekUlozeny {
+  id: string;
+  kod: string;
+  produkt: string;
+  nazev: string;
+  obsah: import('./stitkyProduktu').StitekObsah;
+  format: string;
+  vytvoreno: string;
+  upraveno: string;
+  pouzito: string;
+  tisku: number;
+  produktNazev: string;
+  varianta: string;
+}
+
+export interface StitekVolnyUlozeny {
+  id: string;
+  nazev: string;
+  obsah: import('./stitkyProduktu').VolnyObsah;
+  format: string;
+  pouzito: string;
+  tisku: number;
+}
+
+export interface StitkyNaskladneni {
+  id: string;
+  nazev: string;
+  kdy: string;
+  stav: string;
+  polozek: number;
+  kusu: number;
+}
+
+export interface StitkyTiskVysledek {
+  vytisknuto: number;
+  /** PDF ve Stažených ('' = šlo rovnou na tiskárnu) */
+  soubor: string;
+  poznamka: string;
+  /** Arch A4: kde začne příští tisk, kolik listů */
+  dalsi: number;
+  listu: number;
+}

@@ -30,8 +30,6 @@ import { listSessions, createSession, sessionOf, itemsOf, addScan, setQty, renam
   deleteSession, planOf, emitChanged as emitStockin,
   workingOn as stockinWorkingOn } from './stockin';
 import { sendViaWindow, sendViaApi, apiCanWriteStock, confirmSent } from './upstock';
-import { labelItems, stockinLabelItems, labelsToPdf, labelPreview, labelsExport, zplPlan,
-  DEFAULT_LAYOUT, DEFAULT_ROLL } from './labels';
 import { summarize, generateReply, improveText, translateIncoming, translateText, categorizeUncategorized, getAiUsage } from './ai';
 import { getUpgatesConfig, saveUpgatesConfig, testUpgates, ordersByEmail } from './upgates';
 import { buildOrderCard, buildOrderBadge, resetShopDomains } from './ordercard';
@@ -525,16 +523,7 @@ export function registerIpc() {
     return out;
   });
   handle('catalog:stockAt', () => stockSyncedAt());
-  handle('labels:preview', (items: any[], layout: any) =>
-    labelPreview(items ?? [], { ...DEFAULT_LAYOUT, ...(layout ?? {}) }));
-  handle('labels:items', (codes: string[], perItem?: number, byStock?: boolean) =>
-    labelItems(codes ?? [], perItem ?? 1, !!byStock));
-  handle('labels:stockin', (sessionId: string) => stockinLabelItems(sessionId ?? ''));
-  handle('labels:pdf', (items: any[], layout: any) =>
-    labelsToPdf(items ?? [], { ...DEFAULT_LAYOUT, ...(layout ?? {}) }));
-  handle('labels:roll', (roll: any) => zplPlan({ ...DEFAULT_ROLL, ...(roll ?? {}) }));
-  handle('labels:export', (kind: 'zpl' | 'csv', items: any[], roll: any) =>
-    labelsExport(kind === 'csv' ? 'csv' : 'zpl', items ?? [], { ...DEFAULT_ROLL, ...(roll ?? {}) }));
+  /* Štítky z katalogu (labels:*) nahradilo okno Štítky produktů — stitky2:* (26. 12.) */
 
   /* ---------- Naskladnění ---------- */
   handle('stockin:list', () => listSessions());
@@ -723,6 +712,32 @@ export function registerIpc() {
   handle('media:saveSetup', (patch: any) => media.saveMediaSetup(patch ?? {}));
   /* Výběr souboru pro okno místo <input type="file"> (dialogy.ts) */
   handle('soubory:vyber', async (volby?: any) => (await import('./dialogy')).vyberSoubory(volby ?? {}));
+  /* Štítky produktů (26. 12.): samostatné okno místo štítků v katalogu */
+  handle('stitky2:nastaveni', async () => (await import('./stitkyProduktu')).nastaveni());
+  handle('stitky2:ulozNastaveni', async (patch: any) => (await import('./stitkyProduktu')).ulozNastaveni(patch ?? {}));
+  handle('stitky2:formaty', async () => (await import('./stitkyProduktu')).formaty());
+  handle('stitky2:ulozFormat', async (f: any) => (await import('./stitkyProduktu')).ulozFormat(f ?? {}));
+  handle('stitky2:smazFormat', async (id: string) => (await import('./stitkyProduktu')).smazFormat(String(id ?? '')));
+  handle('stitky2:hledej', async (q: string) => (await import('./stitkyProduktu')).hledej(String(q ?? '')));
+  handle('stitky2:radky', async (kody: string[]) => (await import('./stitkyProduktu')).radkyPro(Array.isArray(kody) ? kody.map(String) : []));
+  handle('stitky2:naskladneni', async () => (await import('./stitkyProduktu')).naskladneni());
+  handle('stitky2:zNaskladneni', async (id: string) => (await import('./stitkyProduktu')).zNaskladneni(String(id ?? '')));
+  handle('stitky2:ulozene', async (filtr: any) => (await import('./stitkyProduktu')).ulozene(filtr ?? {}));
+  handle('stitky2:uloz', async (v: any) => (await import('./stitkyProduktu')).ulozStitek(v ?? {}));
+  handle('stitky2:smaz', async (id: string) => (await import('./stitkyProduktu')).smazStitek(String(id ?? '')));
+  handle('stitky2:volne', async () => (await import('./stitkyProduktu')).volne());
+  handle('stitky2:ulozVolny', async (v: any) => (await import('./stitkyProduktu')).ulozVolny(v ?? {}));
+  handle('stitky2:smazVolny', async (id: string) => (await import('./stitkyProduktu')).smazVolny(String(id ?? '')));
+  handle('stitky2:qr', async (kody: string[]) => (await import('./stitkyProduktu')).qrTexty(Array.isArray(kody) ? kody.map(String) : []));
+  handle('stitky2:logo', async () => (await import('./stitkyProduktu')).logo());
+  handle('stitky2:vybratLogo', async () => {
+    const res = await dialog.showOpenDialog(callerWindow() as any, { properties: ['openFile'], filters: [{ name: 'Logo', extensions: ['png', 'svg', 'jpg', 'jpeg', 'webp'] }] });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const m = await import('./stitkyProduktu');
+    m.ulozNastaveni({ logoCesta: res.filePaths[0] });
+    return m.logo();
+  });
+  handle('stitky2:tiskni', async (v: any) => (await import('./stitkyProduktu')).tiskni(v ?? {}));
   /* Výběr souborů z počítače: kde začne, kudy se otevírá, vyzkoušet, deník (26. 12.) */
   handle('soubory:nastaveni', async () => (await import('./dialogy')).vyberNastaveni());
   handle('soubory:ulozNastaveni', async (patch: any) => (await import('./dialogy')).ulozVyberNastaveni(patch ?? {}));

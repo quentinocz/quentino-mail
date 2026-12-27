@@ -508,6 +508,75 @@ async function systemem(png: string[], n: TiskNastaveni): Promise<void> {
   }
 }
 
+/* ---------- štítky produktů (hotové obrázky z okna) ---------- */
+
+/** PDF ze štítků: jeden štítek na stránku v jeho rozměru */
+export async function pdfZeStitku(png: string[], sirka: number, vyska: number): Promise<Buffer> {
+  const mm = (x: number) => (x / 25.4) * 72;
+  const doc = await PDFDocument.create();
+  /* Stejný štítek se do PDF vloží jednou a na stránkách se jen odkáže */
+  const vlozene = new Map<string, Awaited<ReturnType<typeof doc.embedPng>>>();
+  for (const one of png) {
+    let img = vlozene.get(one);
+    if (!img) { img = await doc.embedPng(Buffer.from(one.split(',')[1] ?? '', 'base64')); vlozene.set(one, img); }
+    const page = doc.addPage([mm(sirka), mm(vyska)]);
+    page.drawImage(img, { x: 0, y: 0, width: mm(sirka), height: mm(vyska) });
+  }
+  return Buffer.from(await doc.save());
+}
+
+/**
+ * Štítky produktů na termotiskárnu — v jejich vlastním rozměru, ne v tom,
+ * na který je nastavená tiskárna pro dopravce (role se mění podle toho,
+ * co se tiskne). Bez nastavené tiskárny se uloží PDF do Stažených.
+ */
+export async function tiskniTermo(png: string[], rozmer: { sirka: number; vyska: number }, popis: string): Promise<TiskVysledek> {
+  const n = { ...nastaveni(), sirka: rozmer.sirka, vyska: rozmer.vyska };
+  const pdf = await pdfZeStitku(png, rozmer.sirka, rozmer.vyska);
+  const id = Date.now().toString(36);
+  const soubor = path.join(archivDir(), `${new Date().toISOString().slice(0, 10)}-${id}.pdf`);
+  fs.writeFileSync(soubor, pdf);
+  const uloha: TiskUloha = { id, kdy: new Date().toISOString(), popis, kody: [], soubor, stitku: png.length, rezim: n.rezim, chyba: '' };
+  if (!tiskneRovnou()) {
+    const cil = path.join(app.getPath('downloads'), `stitky-${id}.pdf`);
+    fs.writeFileSync(cil, pdf);
+    uloha.rezim = 'pdf';
+    zapisHistorii(uloha);
+    return { vytisknuto: 0, soubor: cil, rezim: 'pdf', poznamka: 'Termotiskárna není nastavená — štítky jsou ve Stažených.' };
+  }
+  try {
+    if (n.rezim === 'system') await systemem(png, n);
+    else {
+      const { w, h } = rozmerVBodech(n);
+      const stitky = await zavolej<{ png: string; bajty: string; w: number; h: number }[]>('rastr', pdf.toString('base64'), { w, h, dpi: n.dpi, rozlozeni: '1' });
+      const data = stitky.map(st => Buffer.from(tsplStitek(zBase64(st.bajty), st.w, st.h, n)).toString('base64'));
+      if (n.rezim === 'bluetooth') await zavolej('bleTiskni', data);
+      else await zavolej('serialTiskni', data, n.baud);
+    }
+    zapisHistorii(uloha);
+    oznam('tisk:hotovo', uloha);
+    return { vytisknuto: png.length, soubor, rezim: n.rezim, poznamka: '' };
+  } catch (e: any) {
+    uloha.chyba = String(e?.message ?? e).replace(/^Error invoking remote method[^:]*:\s*/, '');
+    zapisHistorii(uloha);
+    throw new Error(`Tisk štítků: ${uloha.chyba}`);
+  }
+}
+
+/** Hotový arch A4 na tiskárnu A4 (1 : 1); false = tiskárna A4 není vybraná */
+export async function tiskniArchA4(pdf: Buffer, popis: string, stitku: number): Promise<boolean> {
+  const n = nastaveni();
+  if (!n.a4Tiskarna) return false;
+  const id = Date.now().toString(36);
+  const soubor = path.join(archivDir(), `${new Date().toISOString().slice(0, 10)}-${id}-a4.pdf`);
+  fs.writeFileSync(soubor, pdf);
+  await naA4(pdf, n);
+  const uloha: TiskUloha = { id, kdy: new Date().toISOString(), popis, kody: [], soubor, stitku, rezim: 'a4', chyba: '' };
+  zapisHistorii(uloha);
+  oznam('tisk:hotovo', uloha);
+  return true;
+}
+
 /** Znovu vytisknout štítky z historie (stejně jako napoprvé — termotiskárna, nebo arch) */
 export async function znovu(id: string, start?: number): Promise<TiskVysledek> {
   const u = historie().find(x => x.id === id);

@@ -11,6 +11,7 @@ import WebTextsModal from './WebTextsModal';
 import BannersModal from './BannersModal';
 import MediaModal from './MediaModal';
 import FotkyModal from './FotkyModal';
+import StitkyOkno from './stitky/StitkyOkno';
 import ReviewsModal from './ReviewsModal';
 import ZkusebnaModal from './ZkusebnaModal';
 import AdsModal from './AdsModal';
@@ -102,6 +103,8 @@ export default function ToolWindow({ id }: { id: ToolWindowId }) {
         return <MediaModal onClose={close} />;
       case 'fotky':
         return <FotkyModal openKod={arg} onClose={close} />;
+      case 'stitky':
+        return <StitkyOkno otevrit={arg} onClose={close} />;
       case 'reviews':
         return <ReviewsModal onClose={close} />;
       case 'zkusebna':

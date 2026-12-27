@@ -26,7 +26,7 @@ import type {
   CleanupItem, CleanupScan,
   ProductDetail, ScanHit, CatalogSuggestion, StockinSession, StockinItem, StockinPlanRow, SkippedRow, LabelLayout,
   RollLabel, ZplPlan, LiveStatus, LiveOffer, ShorthandRow, ShorthandView,
-  InvoiceSetup, BaleniStav, VyberNastaveni, InvoiceJob, InvoiceRun, PplSetup, PplRow, PplExport,
+  InvoiceSetup, BaleniStav, VyberNastaveni, StitkyNastaveni, StitekProdukt, StitekUlozeny, StitekVolnyUlozeny, StitkyNaskladneni, StitkyTiskVysledek, InvoiceJob, InvoiceRun, PplSetup, PplRow, PplExport,
   PacketaSetup, PacketaPacket, PacketaResult, BalikovnaSetup, BalikovnaExport, PortalLogin, OrderNote, OrderNotes, ApprovedNote,
   WebPlan, WebClash, WebSeason, WebTextsConfig, WebTextsState, WebBadge, WebCarrier, StavModelu,
   BannerSet, BannerClash, BannersState, BannerTemplate,
@@ -35,6 +35,7 @@ import type {
   FotkaRole, FotkyPrehled, FotkyDetail, FotkyNastaveni, FotkyZaloha,
   UpdateState, ZdrojePrehled, ZdrojObjednavky, ZdrojeStav, ZdrojeNastaveni
 } from '@shared/types';
+import type { StitekFormat, StitekObsah, VolnyObsah } from '@shared/stitkyProduktu';
 import type { ArchId, DopravceId, TiskNastaveni } from '@shared/tisk';
 
 /** Nastavení PPL API (tajný klíč se do okna neposílá) */
@@ -773,22 +774,8 @@ export const api = {
     suggest: (query: string, limit = 8) => call<CatalogSuggestion[]>('catalog:suggest', query, limit),
     refreshStock: () => call<{ products: number; variants: number; at: string }>('catalog:refreshStock'),
     stockAt: () => call<string | null>('catalog:stockAt'),
-    /** `byStock` vezme počty ze zásoby ve feedu — u variant z varianty, ne ze součtu */
-    labelItems: (codes: string[], perItem = 1, byStock = false) =>
-      call<LabelItemRow[]>('labels:items', codes, perItem, byStock),
-    /** Štítky na to, co se právě naskladnilo — v počtech, které se naskladňovaly */
-    labelsForStockin: (sessionId: string) => call<LabelItemRow[]>('labels:stockin', sessionId),
-    labelPreview: (items: any[], layout: Partial<LabelLayout>) =>
-      call<string>('labels:preview', items, layout),
-    labelPdf: (items: any[], layout: Partial<LabelLayout>) =>
-      call<{ path: string; labels: number; pages: number } | null>('labels:pdf', items, layout),
     /** Kódy všech produktů podle filtru — pro „vybrat vše" napříč stránkami */
-    codes: (query: ProductQuery) => call<string[]>('catalog:codes', query),
-    /** Co se na štítek z role vejde — rozměry v bodech i skutečná velikost QR */
-    rollPlan: (roll: Partial<RollLabel>) => call<ZplPlan>('labels:roll', roll),
-    /** Vývoz pro štítkovou tiskárnu: ZPL pro Zebru, CSV pro šablonu */
-    exportLabels: (kind: 'zpl' | 'csv', items: any[], roll: Partial<RollLabel>) =>
-      call<{ path: string; labels: number } | null>('labels:export', kind, items, roll)
+    codes: (query: ProductQuery) => call<string[]>('catalog:codes', query)
   },
 
   /** Naskladnění — naskladnění zboží. */
@@ -839,6 +826,29 @@ export const api = {
     ready: (codes: string[]) => call<{ ready: number; total: number }>('invoices:ready', codes),
     /** Vyhodí stažené faktury — po opravě adresy se musí stáhnout znovu */
     forget: (codes: string[] = []) => call<{ removed: number }>('invoices:forget', codes)
+  },
+  /** Štítky produktů (samostatné okno, 26. 12.) */
+  stitky2: {
+    nastaveni: () => call<StitkyNastaveni>('stitky2:nastaveni'),
+    ulozNastaveni: (patch: Partial<StitkyNastaveni>) => call<StitkyNastaveni>('stitky2:ulozNastaveni', patch),
+    formaty: () => call<StitekFormat[]>('stitky2:formaty'),
+    ulozFormat: (f: Partial<StitekFormat>) => call<StitekFormat[]>('stitky2:ulozFormat', f),
+    smazFormat: (id: string) => call<StitekFormat[]>('stitky2:smazFormat', id),
+    hledej: (q: string) => call<StitekProdukt[]>('stitky2:hledej', q),
+    radky: (kody: string[]) => call<StitekProdukt[]>('stitky2:radky', kody),
+    naskladneni: () => call<StitkyNaskladneni[]>('stitky2:naskladneni'),
+    zNaskladneni: (id: string) => call<{ radek: StitekProdukt; pocet: number }[]>('stitky2:zNaskladneni', id),
+    ulozene: (filtr: { kod?: string; produkt?: string; hledat?: string } = {}) => call<StitekUlozeny[]>('stitky2:ulozene', filtr),
+    uloz: (v: { id?: string; kod: string; produkt?: string; nazev?: string; obsah: StitekObsah; format?: string }) => call<StitekUlozeny>('stitky2:uloz', v),
+    smaz: (id: string) => call<boolean>('stitky2:smaz', id),
+    volne: () => call<StitekVolnyUlozeny[]>('stitky2:volne'),
+    ulozVolny: (v: { id?: string; nazev?: string; obsah: VolnyObsah; format?: string }) => call<StitekVolnyUlozeny>('stitky2:ulozVolny', v),
+    smazVolny: (id: string) => call<boolean>('stitky2:smazVolny', id),
+    qr: (kody: string[]) => call<Record<string, string>>('stitky2:qr', kody),
+    logo: () => call<{ data: string; pomer: number; cesta: string } | null>('stitky2:logo'),
+    vybratLogo: () => call<{ data: string; pomer: number; cesta: string } | null>('stitky2:vybratLogo'),
+    tiskni: (v: { formatId: string; obrazky?: string[]; kusy?: { png: string; pocet: number }[]; start?: number; jenPdf?: boolean; popis?: string; pouzite?: Record<string, number>; volne?: Record<string, number> }) =>
+      call<StitkyTiskVysledek>('stitky2:tiskni', v)
   },
   baleni: {
     /** Ikonky u objednávek: faktura, podání, štítek, sledovací číslo v e-shopu */

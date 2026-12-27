@@ -913,47 +913,34 @@ await page.waitForTimeout(500);
 await click('.kat-hit-main');
 await overflow('naskladnění — našeptávač'); await snap('31b-naseptavac');
 
-// Štítky se sázejí z vybraných produktů — nejdřív se tedy dva zaškrtnou
+/*
+ * Štítky mají od 26. 12. vlastní okno (Štítky produktů). Z katalogu se tam
+ * jde s vybranými produkty, z naskladnění s naskladněnými počty.
+ */
 await click('.kat-tabs button', { hasText: 'Produkty' });
 await page.evaluate(() => {
   [...document.querySelectorAll('.kat-pick input')].slice(0, 2).forEach(el => el.click());
 });
 await page.waitForTimeout(300);
-await click('.kat-tabs button', { hasText: 'Štítky' });
-await overflow('štítky — rozvržení a náhled'); await snap('32-stitky');
-
-// Vývoz pro štítkovou tiskárnu: Zebra dostane hotový soubor, Brother CSV
-// do vlastní šablony — jazyk, který by šel poslat rovnou, totiž nemá
-await click('.kat-formats button', { hasText: 'Zebra' });
-await overflow('štítky — Zebra'); await snap('33-stitky-zebra');
-await click('.kat-formats button', { hasText: 'CSV' });
-await overflow('štítky — CSV'); await snap('34-stitky-csv');
-await click('.kat-formats button', { hasText: 'Archy A4' });
-
-// Koupený arch kulatých štítků: rozteč i okraje jsou dané výsekem, tak ať
-// je vidět, že se náhled trefí do kruhů a ne do mřížky
-await click('.kat-templates button', { hasText: 'Kulaté' });
-await overflow('štítky — kulatý arch'); await snap('34b-stitky-arch');
-await click('.kat-countby button', { hasText: 'Podle skladu' });
-await overflow('štítky — počty podle skladu'); await snap('34c-stitky-sklad');
-await click('.kat-countby button', { hasText: 'Pevný počet' });
-await click('.kat-templates button', { hasText: 'Vlastní arch' });
-
-/*
- * Naskladněné zboží se polepuje hned — štítky se vezmou rovnou z relace.
- * Nejdřív se ale zahodí předchozí výběr: přesně tak se to dělá v provozu
- * a přesně tam to dřív skončilo výzvou „vyber produkty", protože se
- * rozhodovalo podle zaškrtnutých produktů místo podle toho, co je k tisku.
- */
-await click('.kat-tabs button', { hasText: 'Štítky' });
+await page.evaluate(() => { window.__calls = []; });
+await click('.modal-foot .btn.primary', { hasText: 'Štítky pro vybrané' });
+{
+  const otevreno = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'tool:open').map(c => [c[1], c[2]]));
+  const ok = otevreno.length === 1 && otevreno[0][0] === 'stitky' && /^kody:.+,.+/.test(otevreno[0][1]);
+  console.log(`${'katalog → okno Štítky'.padEnd(28)} ${ok ? '✓' : '✗'} ${ok ? '' : JSON.stringify(otevreno)}`);
+  if (!ok) problems.push(`katalog → okno Štítky: ${JSON.stringify(otevreno)}`);
+}
 await click('.modal-foot .btn.ghost', { hasText: 'Zrušit výběr' });
 await click('.kat-tabs button', { hasText: 'Naskladnění' });
-// Záložka se otevře znovu na seznamu relací, takže se do jedné musí vstoupit
 await click('.kat-session');
+await page.evaluate(() => { window.__calls = []; });
 await click('.modal-foot .btn.ghost', { hasText: 'Štítky' });
-await overflow('štítky — z naskladnění'); await snap('34d-stitky-naskladneni');
-// Bez položek k tisku by tlačítko nedávalo smysl — tady jich je dvaadvacet
-await page.waitForSelector('.kat-preview iframe');
+{
+  const otevreno = await page.evaluate(() => (window.__calls || []).filter(c => c[0] === 'tool:open').map(c => [c[1], c[2]]));
+  const ok = otevreno.length === 1 && otevreno[0][0] === 'stitky' && /^naskladneni:/.test(otevreno[0][1]);
+  console.log(`${'naskladnění → okno Štítky'.padEnd(28)} ${ok ? '✓' : '✗'} ${ok ? '' : JSON.stringify(otevreno)}`);
+  if (!ok) problems.push(`naskladnění → okno Štítky: ${JSON.stringify(otevreno)}`);
+}
 
 // Hromadný výběr: stránka jich ukazuje šedesát, filtr může mít stovky
 await click('.kat-tabs button', { hasText: 'Produkty' });

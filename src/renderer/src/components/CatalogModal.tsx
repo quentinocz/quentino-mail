@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
-  ProductHit, ProductDetail, StockinSession, StockinItem, StockinPlanRow, LabelLayout,
-  CatalogSuggestion, RollLabel, LabelFormat, ZplPlan
+  ProductHit, ProductDetail, StockinSession, StockinItem, StockinPlanRow,
+  CatalogSuggestion
 } from '@shared/types';
-import { LABEL_TEMPLATES, labelGeometry } from '@shared/labels';
-import { api, type LabelItemRow } from '../api';
+import { api } from '../api';
 import { useToast } from '../toast';
 import { useIsPhone } from '../mobile';
 import Icon from './Icon';
@@ -23,7 +22,7 @@ import { inToolWindow } from '../toolwindows';
  * obrazovku a pole pro čtečku nahoře, kde na něj dosáhne palec.
  */
 
-type Tab = 'catalog' | 'stockin' | 'labels';
+type Tab = 'catalog' | 'stockin';
 
 function stockLabel(stock: number | null): { text: string; tone: string } {
   if (stock === null) return { text: 'neznámo', tone: 'none' };
@@ -79,14 +78,6 @@ export default function CatalogModal({ onClose, openStockin }: {
    */
   const [needsFeed, setNeedsFeed] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  /**
-   * Hotové podklady pro štítky z naskladnění.
-   *
-   * Zboží se naskladní a hned se polepuje, takže cesta „naskladnění → štítky"
-   * je ta nejčastější. Počty jsou ty, které se naskladňovaly — vybírat
-   * produkty znovu ručně by znamenalo opsat totéž podruhé.
-   */
-  const [labelPreset, setLabelPreset] = useState<LabelItemRow[] | null>(null);
   /**
    * Kolik místa nahoře zabral hledáček.
    *
@@ -158,7 +149,6 @@ export default function CatalogModal({ onClose, openStockin }: {
       const codes = await api.catalog.codes({
         query, category: category || undefined, inStockOnly: inStock, sort: 'title'
       });
-      setLabelPreset(null);
       setPicked(prev => new Set([...prev, ...codes]));
       toast(`Vybráno ${codes.length} produktů.`);
     } catch (e: any) {
@@ -169,9 +159,6 @@ export default function CatalogModal({ onClose, openStockin }: {
   };
 
   const toggle = (code: string) => {
-    // Zaškrtnutí produktu je jiná úloha než tisk z naskladnění — připravené
-    // položky se tedy zahodí, jinak by výběr klikal naprázdno
-    setLabelPreset(null);
     setPicked(prev => {
       const next = new Set(prev);
       if (next.has(code)) next.delete(code); else next.add(code);
@@ -180,10 +167,10 @@ export default function CatalogModal({ onClose, openStockin }: {
   };
 
   /*
-   * Kódy do štítků. Nová kopie pole při každém vykreslení by rozjela
-   * donačítání dokola — proto se drží, dokud se výběr nezmění.
+   * Štítky mají od 26. 12. vlastní okno (Štítky produktů). Výběr v katalogu
+   * zůstal — vybrané se tam pošlou jedním tlačítkem.
    */
-  const labelCodes = useMemo(() => [...picked], [picked]);
+  const doStitku = (kody: string[]) => { void api.tool.open('stitky', `kody:${kody.join(',')}`).catch(() => {}); };
 
   /**
    * Je vybraný celý produkt?
@@ -201,7 +188,6 @@ export default function CatalogModal({ onClose, openStockin }: {
   /** Celý produkt do výběru, nebo ven — i s variantami, ať nezůstane půlka. */
   const toggleWhole = (p: ProductHit) => {
     const off = wholePicked(p);
-    setLabelPreset(null);
     setPicked(prev => {
       const next = new Set(prev);
       next.delete(p.code);
@@ -220,7 +206,6 @@ export default function CatalogModal({ onClose, openStockin }: {
    * se vrátilo zpátky samo.
    */
   const toggleVariant = (p: ProductHit, code: string) => {
-    setLabelPreset(null);
     setPicked(prev => {
       const next = new Set(prev);
       if (next.delete(p.code)) for (const v of p.variants ?? []) next.add(v.code);
@@ -239,11 +224,10 @@ export default function CatalogModal({ onClose, openStockin }: {
           <div className="kat-tabs">
             <button className={tab === 'catalog' ? 'on' : ''} onClick={() => setTab('catalog')}>Produkty</button>
             <button className={tab === 'stockin' ? 'on' : ''} onClick={() => setTab('stockin')}>Naskladnění</button>
-            {/* Štítky se tisknou do PDF, a to umí jen počítač — na telefonu
-                by záložka slibovala něco, co se tam nedá dokončit */}
+            {/* Štítky mají vlastní okno — tady jen odkaz (na telefonu se netiskne) */}
             {!phone && (
-              <button className={tab === 'labels' ? 'on' : ''} onClick={() => setTab('labels')}>
-                Štítky{labelPreset ? ` (${labelPreset.length})` : picked.size ? ` (${picked.size})` : ''}
+              <button onClick={() => doStitku([...picked])} data-tip="Štítky produktů — otevře se okno se štítky (vybrané produkty rovnou v něm)">
+                <Icon name="tag" size={12} /> Štítky{picked.size ? ` (${picked.size})` : ''}
               </button>
             )}
           </div>
@@ -394,7 +378,12 @@ export default function CatalogModal({ onClose, openStockin }: {
                     Vybrat vše ({total})
                   </button>
                   {picked.size > 0 && (
-                    <button className="btn ghost" onClick={() => setPicked(new Set())}>Zrušit výběr</button>
+                    <>
+                      <button className="btn ghost" onClick={() => setPicked(new Set())}>Zrušit výběr</button>
+                      <button className="btn primary" onClick={() => doStitku([...picked])}>
+                        <Icon name="tag" size={13} /> Štítky pro vybrané ({picked.size})
+                      </button>
+                    </>
                   )}
                 </>
               )}
@@ -408,14 +397,7 @@ export default function CatalogModal({ onClose, openStockin }: {
 
         {tab === 'stockin' && (
           <Stockin phone={phone} openId={openStockin ?? null} onScanPanel={setScanPanel}
-            onPrintLabels={phone ? null : rows => {
-            setLabelPreset(rows);
-            setTab('labels');
-          }} />
-        )}
-        {tab === 'labels' && !phone && (
-          <Labels codes={labelCodes} preset={labelPreset}
-            onClear={() => { setPicked(new Set()); setLabelPreset(null); }} />
+            onPrintLabels={phone ? null : id => { void api.tool.open('stitky', `naskladneni:${id}`).catch(() => {}); }} />
         )}
 
         {active && (
@@ -532,12 +514,10 @@ function Stockin({ phone, openId: startWith, onPrintLabels, onScanPanel }: {
   /** Naskladnění, které se má otevřít rovnou (z proužku z telefonu) */
   openId?: string | null;
   /**
-   * Předat naskladněné položky rovnou štítkům.
-   *
-   * Zboží se naskladní a hned se polepuje — počty jsou tytéž, které se
-   * právě zapsaly. Na telefonu se netiskne, proto to smí být prázdné.
+   * Štítky na naskladněné zboží — otevře okno Štítky produktů s tímhle
+   * naskladněním (počty, které se právě zapsaly). Na telefonu se netiskne.
    */
-  onPrintLabels: ((rows: LabelItemRow[]) => void) | null;
+  onPrintLabels: ((sessionId: string) => void) | null;
 }) {
   const toast = useToast();
   const [sessions, setSessions] = useState<StockinSession[]>([]);
@@ -1065,14 +1045,9 @@ function Stockin({ phone, openId: startWith, onPrintLabels, onScanPanel }: {
           Zkontrolovat
         </button>
         {onPrintLabels && (
-          <button className="btn ghost" disabled={items.length === 0}
-            onClick={() => api.catalog.labelsForStockin(openId)
-              .then(rows => {
-                if (rows.length === 0) { toast('Není co tisknout', 'error'); return; }
-                onPrintLabels(rows);
-              })
-              .catch((e: any) => toast(e.message, 'error'))}>
-            <Icon name="printer" size={13} /> Štítky
+          <button className="btn ghost" disabled={items.length === 0} onClick={() => onPrintLabels(openId)}
+            data-tip="Štítky produktů na tohle naskladnění — v naskladněných počtech">
+            <Icon name="tag" size={13} /> Štítky
           </button>
         )}
         {!phone && (
@@ -1081,421 +1056,6 @@ function Stockin({ phone, openId: startWith, onPrintLabels, onScanPanel }: {
           </button>
         )}
 
-      </div>
-    </>
-  );
-}
-
-/* ---------- štítky ---------- */
-
-const LAYOUT_KEY = 'quentino-labels';
-
-const BASE_LAYOUT: LabelLayout = LABEL_TEMPLATES[0].layout;
-
-/**
- * Rozvržení se pamatuje.
- *
- * Kdo tiskne štítky, tiskne je na jeden druh archů pořád dokola — a přenastavovat
- * sedm čísel při každém tisku by bylo trestání za to, že papír zůstal stejný.
- */
-function savedLayout(): LabelLayout {
-  try {
-    const raw = localStorage.getItem(LAYOUT_KEY);
-    return raw ? { ...BASE_LAYOUT, ...JSON.parse(raw) } : BASE_LAYOUT;
-  } catch {
-    return BASE_LAYOUT;
-  }
-}
-
-const ROLL_KEY = 'quentino-labels-roll';
-
-const BASE_ROLL: RollLabel = {
-  widthMm: 50, heightMm: 30, dpi: 203, qrMm: 18, textMm: 3.5, withTitle: false
-};
-
-function savedRoll(): RollLabel {
-  try {
-    const raw = localStorage.getItem(ROLL_KEY);
-    return raw ? { ...BASE_ROLL, ...JSON.parse(raw) } : BASE_ROLL;
-  } catch {
-    return BASE_ROLL;
-  }
-}
-
-function Labels({ codes, onClear, preset }: {
-  codes: string[];
-  onClear: () => void;
-  /**
-   * Hotové podklady odjinud — štítky na právě naskladněné zboží. Když
-   * přijdou, výběr produktů se neřeší: počty už jsou dané tím, co se
-   * naskladnilo.
-   */
-  preset?: LabelItemRow[] | null;
-}) {
-  const toast = useToast();
-  const [layout, setLayout] = useState<LabelLayout>(savedLayout);
-  /*
-   * Do čeho se tiskne.
-   *
-   * A4 je archy do obyčejné tiskárny. Zebra rozumí ZPL a dostane hotový
-   * soubor. Brother univerzální textový jazyk nemá — každá řada se ovládá
-   * jiným binárním protokolem — takže se pro něj vyváží CSV, které si
-   * P-touch Editor naslučuje do vlastní šablony. Stejně to bere
-   * i ZebraDesigner.
-   */
-  const [format, setFormat] = useState<LabelFormat>('pdf');
-  const [roll, setRoll] = useState<RollLabel>(savedRoll);
-  const [plan, setPlan] = useState<ZplPlan | null>(null);
-  const [perItem, setPerItem] = useState(1);
-  /**
-   * Odkud se berou počty.
-   *
-   * `fixed` je „tolikrát od každého", `stock` vezme zásobu z feedu. U produktu
-   * s variantami se počítá zásoba **varianty** — souhrn na hlavním kódu sečítá
-   * všechny délky dohromady a nálepek by se vytiskl násobek.
-   */
-  const [countBy, setCountBy] = useState<'fixed' | 'stock'>('fixed');
-  const [items, setItems] = useState<LabelItemRow[]>([]);
-  const [html, setHtml] = useState('');
-
-  useEffect(() => {
-    if (preset) { setItems(preset); return; }
-    if (codes.length === 0) { setItems([]); return; }
-    api.catalog.labelItems(codes, perItem, countBy === 'stock').then(setItems).catch(() => {});
-  }, [codes, perItem, countBy, preset]);
-
-  useEffect(() => {
-    if (items.length === 0) { setHtml(''); return; }
-    api.catalog.labelPreview(items, layout).then(setHtml).catch(() => {});
-  }, [items, layout]);
-
-  useEffect(() => {
-    if (format !== 'zpl') return;
-    api.catalog.rollPlan(roll).then(setPlan).catch(() => setPlan(null));
-  }, [format, roll]);
-
-  const geom = labelGeometry(layout);
-
-  const setRollValue = (patch: Partial<RollLabel>) => setRoll(prev => {
-    const next = { ...prev, ...patch };
-    try { localStorage.setItem(ROLL_KEY, JSON.stringify(next)); } catch { /* nevadí */ }
-    return next;
-  });
-
-  const set = (patch: Partial<LabelLayout>) => setLayout(prev => {
-    const next = { ...prev, ...patch };
-    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(next)); } catch { /* nevadí */ }
-    return next;
-  });
-  const perPage = Math.max(1, geom.perPage);
-  const totalLabels = items.reduce((sum, one) => sum + one.count, 0);
-
-  const print = async () => {
-    try {
-      if (format === 'pdf') {
-        const out = await api.catalog.labelPdf(items, layout);
-        if (out) {
-          toast(`Uloženo: ${plural(out.labels, 'štítek', 'štítky', 'štítků')} na `
-            + plural(out.pages, 'straně', 'stranách', 'stranách') + '.');
-        }
-        return;
-      }
-      const out = await api.catalog.exportLabels(format, items, roll);
-      if (out) toast(`Uloženo: ${plural(out.labels, 'štítek', 'štítky', 'štítků')}.`);
-    } catch (e: any) {
-      toast(e.message, 'error');
-    }
-  };
-
-  const num = (label: string, key: keyof LabelLayout, min: number, max: number, unit = '') => (
-    <label className="kat-num">
-      <span>{label}</span>
-      <input type="number" min={min} max={max} value={(layout[key] as number) ?? 0}
-        onChange={e => {
-          /*
-           * Prázdné pole neznamená „nejmenší možná hodnota". U posunu archu
-           * jde rozsah do minusu a nula je uprostřed — spadnout při mazání
-           * na −10 mm by tisk odsunulo z papíru dřív, než se dopíše číslo.
-           */
-          const typed = Number(e.target.value);
-          const value = e.target.value === '' || !Number.isFinite(typed) ? 0 : typed;
-          set({ [key]: Math.min(max, Math.max(min, value)) } as any);
-        }} />
-      {unit && <small>{unit}</small>}
-    </label>
-  );
-
-  return (
-    <>
-      <div className="modal-body kat-body kat-labels">
-        {/*
-          * Rozhoduje, jestli je co tisknout — ne jestli je něco zaškrtnuté.
-          * Položky z naskladnění přijdou hotové a žádný produkt u nich
-          * zaškrtnutý není; ptát se na výběr by je schovalo za výzvu
-          * „vyber produkty", i když jsou připravené k tisku.
-          */}
-        {codes.length === 0 && !preset?.length ? (
-          <div className="empty-state">
-            <div className="big">🏷️</div>
-            <p>Vyber produkty v záložce Produkty — zaškrtnutím „na štítky".</p>
-            <p className="ig-muted">
-              U produktů s variantami se vytiskne štítek pro každou variantu zvlášť;
-              naskladňuje se konkrétní velikost, ne „kšandy".
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className="kat-formats">
-              <button className={format === 'pdf' ? 'on' : ''} onClick={() => setFormat('pdf')}>
-                <b>Archy A4</b><small>obyčejná tiskárna, PDF</small>
-              </button>
-              <button className={format === 'zpl' ? 'on' : ''} onClick={() => setFormat('zpl')}>
-                <b>Zebra (ZPL)</b><small>soubor rovnou na tiskárnu</small>
-              </button>
-              <button className={format === 'csv' ? 'on' : ''} onClick={() => setFormat('csv')}>
-                <b>CSV do šablony</b><small>Brother P-touch, ZebraDesigner</small>
-              </button>
-            </div>
-
-            {/*
-              * Odkud se berou počty. „Podle skladu" je to, co se při polepování
-              * dělá nejčastěji — na každý kus na regálu jeden štítek — a ručně
-              * by to znamenalo opsat zásobu u každé varianty zvlášť.
-              */}
-            {!preset && (
-              <div className="kat-countby">
-                <button className={countBy === 'fixed' ? 'on' : ''} onClick={() => setCountBy('fixed')}>
-                  Pevný počet
-                </button>
-                <button className={countBy === 'stock' ? 'on' : ''} onClick={() => setCountBy('stock')}
-                  data-tip="Zásoba z feedu, u variant zvlášť za každou">
-                  Podle skladu
-                </button>
-              </div>
-            )}
-            {preset && (
-              <div className="kat-note">
-                <div>
-                  <b>Štítky na právě naskladněné zboží.</b>
-                  <div className="ig-muted">
-                    Počty jsou ty, které se naskladňovaly — ne zásoba na skladě,
-                    ta o zboží na stole ještě neví.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {format === 'pdf' && (
-              <>
-                {/*
-                  * Koupený arch má rozteč a okraje dané výsekem. Odhadovat je
-                  * od oka znamená tisknout přes okraje, takže se vybírají
-                  * hotové — a čísla pod tím zůstávají k doladění.
-                  */}
-                <div className="kat-templates">
-                  {LABEL_TEMPLATES.map(t => (
-                    <button key={t.id} className={layout.template === t.id ? 'on' : ''}
-                      onClick={() => setLayout({ ...t.layout })} data-tip={t.note}>
-                      <b>{t.label}</b><small>{t.note}</small>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="kat-label-form">
-                  {num('Sloupců', 'cols', 1, 8)}
-                  {num('Řádků', 'rows', 1, 14)}
-                  {num('QR', 'qr', 8, 60, 'mm')}
-                  {num('Mezera', 'gap', 0, 20, 'mm')}
-                  {num('Okraj shora', 'marginTop', 0, 30, 'mm')}
-                  {num('Okraj po stranách', 'marginSide', 0, 30, 'mm')}
-                  {num('Písmo', 'fontSize', 5, 16, 'pt')}
-                  {/*
-                    * Posun celého archu. Papír se do tiskárny nikdy nezavede
-                    * na desetinu milimetru přesně; když jde tisk soustavně
-                    * o kousek vedle, srovná se to tady místo posouvání papíru.
-                    */}
-                  {num('Posun →', 'offsetX', -10, 10, 'mm')}
-                  {num('Posun ↓', 'offsetY', -10, 10, 'mm')}
-                  {countBy === 'fixed' && !preset && (
-                    <label className="kat-num">
-                      <span>Kusů na produkt</span>
-                      <input type="number" min={1} max={50} value={perItem}
-                        onChange={e => setPerItem(Math.max(1, Number(e.target.value) || 1))} />
-                    </label>
-                  )}
-                  <label className="kat-check">
-                    <input type="checkbox" checked={layout.withTitle}
-                      onChange={e => set({ withTitle: e.target.checked })} />
-                    psát i název
-                  </label>
-                  <label className="kat-check">
-                    <input type="checkbox" checked={layout.cutLines}
-                      onChange={e => set({ cutLines: e.target.checked })} />
-                    linky na střih
-                  </label>
-                </div>
-
-                {/*
-                  * Rozměr štítku se počítá dopředu a říká se nahlas. Do políčka
-                  * 46 × 25 mm se QR o 22 mm i s kódem a názvem nevejde — dřív se
-                  * to prostě ořízlo a přišlo se na to až po vytištění archu.
-                  */}
-                <div className={`kat-fit ${geom.tooSmall ? 'bad' : geom.shrunk ? 'warn' : ''}`}>
-                  <b>
-                    Štítek {geom.cellW} × {geom.cellH} mm
-                    {layout.shape === 'round' ? ' (kulatý)' : ''}
-                  </b>
-                  <span>· {perPage} na stránku</span>
-                  {layout.shape === 'round' && (
-                    <span>· obsah se drží uvnitř kruhu s rezervou {layout.safe ?? 1.5} mm</span>
-                  )}
-                  {geom.tooSmall && (
-                    <span>· QR vyšlo na {geom.qr} mm — na to čtečka nestačí.
-                      Uber řádky nebo sloupce, případně vypni název.</span>
-                  )}
-                  {!geom.tooSmall && geom.shrunk && (
-                    <span>· QR se zmenšilo na {geom.qr} mm, aby se vešlo i s textem.</span>
-                  )}
-                </div>
-              </>
-            )}
-
-            {format === 'zpl' && (
-              <>
-                <div className="kat-label-form">
-                  <label className="kat-num">
-                    <span>Šířka štítku</span>
-                    <input type="number" min={15} max={150} value={roll.widthMm}
-                      onChange={e => setRollValue({ widthMm: Math.max(15, Number(e.target.value) || 15) })} />
-                    <small>mm</small>
-                  </label>
-                  <label className="kat-num">
-                    <span>Výška štítku</span>
-                    <input type="number" min={10} max={150} value={roll.heightMm}
-                      onChange={e => setRollValue({ heightMm: Math.max(10, Number(e.target.value) || 10) })} />
-                    <small>mm</small>
-                  </label>
-                  <label className="kat-num">
-                    <span>Rozlišení</span>
-                    <select value={roll.dpi}
-                      onChange={e => setRollValue({ dpi: Number(e.target.value) === 300 ? 300 : 203 })}>
-                      <option value={203}>203 dpi</option>
-                      <option value={300}>300 dpi</option>
-                    </select>
-                  </label>
-                  <label className="kat-num">
-                    <span>QR</span>
-                    <input type="number" min={8} max={60} value={roll.qrMm}
-                      onChange={e => setRollValue({ qrMm: Math.max(8, Number(e.target.value) || 8) })} />
-                    <small>mm</small>
-                  </label>
-                  <label className="kat-num">
-                    <span>Písmo</span>
-                    <input type="number" min={2} max={10} step={0.5} value={roll.textMm}
-                      onChange={e => setRollValue({ textMm: Math.max(2, Number(e.target.value) || 2) })} />
-                    <small>mm</small>
-                  </label>
-                  {countBy === 'fixed' && !preset && (
-                    <label className="kat-num">
-                      <span>Kusů na produkt</span>
-                      <input type="number" min={1} max={50} value={perItem}
-                        onChange={e => setPerItem(Math.max(1, Number(e.target.value) || 1))} />
-                    </label>
-                  )}
-                  <label className="kat-check">
-                    <input type="checkbox" checked={roll.withTitle}
-                      onChange={e => setRollValue({ withTitle: e.target.checked })} />
-                    psát i název
-                  </label>
-                </div>
-
-                {plan && (
-                  <div className={`kat-fit ${plan.tooSmall ? 'bad' : plan.shrunk ? 'warn' : ''}`}>
-                    <b>QR {plan.qrMm} mm</b>
-                    <span>· {plan.widthDots} × {plan.heightDots} bodů při {roll.dpi} dpi</span>
-                    {plan.tooSmall && (
-                      <span>· na to čtečka nestačí. Vezmi větší štítek, zmenši písmo
-                        nebo vypni název.</span>
-                    )}
-                    {!plan.tooSmall && plan.shrunk && (
-                      <span>· zmenšeno, aby zbylo místo na text. ZPL neškáluje po
-                        milimetrech, ale po celých bodech mřížky.</span>
-                    )}
-                  </div>
-                )}
-
-                <div className="kat-note">
-                  <div>
-                    <b>Soubor jde na tiskárnu, jak je.</b>
-                    <div className="ig-muted">
-                      Uložený <code>.zpl</code> se pošle na Zebru přímo — přes její webové rozhraní,
-                      sdílenou tiskárnu, nebo z terminálu <code>lpr -o raw</code>. Nic se
-                      nepřevádí, takže co je v souboru, to se vytiskne.
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {format === 'csv' && (
-              <>
-                <div className="kat-label-form">
-                  {countBy === 'fixed' && !preset && (
-                    <label className="kat-num">
-                      <span>Kusů na produkt</span>
-                      <input type="number" min={1} max={50} value={perItem}
-                        onChange={e => setPerItem(Math.max(1, Number(e.target.value) || 1))} />
-                    </label>
-                  )}
-                </div>
-                <div className="kat-note">
-                  <div>
-                    <b>Pro Brother a pro vlastní šablony.</b>
-                    <div className="ig-muted">
-                      Brother nemá jazyk, který by šel poslat na tiskárnu jako text —
-                      P-touch i QL se ovládají binárně a u každé řady jinak. Obvyklá
-                      cesta je proto nakreslit si štítek jednou v P-touch Editoru
-                      a data do něj naslučovat z tabulky. Tohle CSV je přesně na to:
-                      sloupce <code>kod</code>, <code>nazev</code>, <code>varianta</code>,
-                      <code> pocet</code>. Stejně ho vezme i ZebraDesigner.
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* Náhled je tentýž dokument, jaký půjde do PDF — ne přiblížení
-                ani schéma. Co je vidět, to se vytiskne. Rolové formáty náhled
-                nemají: štítek vysází tiskárna, ne my, a nakreslený obrázek by
-                sliboval přesnost, kterou nemáme jak zaručit. */}
-            {format === 'pdf' && (
-              <div className="kat-preview">
-                <iframe title="Náhled štítků" srcDoc={html} />
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      <div className="modal-foot">
-        <span className="ig-muted">
-          {items.length === 0 ? 'Nic není vybráno'
-            : format === 'pdf'
-              ? `${plural(totalLabels, 'štítek', 'štítky', 'štítků')} · ${perPage} na stránku · `
-                + plural(Math.ceil(totalLabels / perPage), 'strana', 'strany', 'stran')
-              : `${plural(totalLabels, 'štítek', 'štítky', 'štítků')} `
-                + `z ${plural(items.length, 'položky', 'položek', 'položek')}`}
-        </span>
-        <span style={{ flex: 1 }} />
-        {(codes.length > 0 || preset?.length) && (
-          <button className="btn ghost" onClick={onClear}>
-            {preset ? 'Zahodit' : 'Zrušit výběr'}
-          </button>
-        )}
-        <button className="btn primary" onClick={print} disabled={items.length === 0}>
-          <Icon name="download" size={13} />
-          {format === 'pdf' ? 'Uložit PDF' : format === 'zpl' ? 'Uložit ZPL' : 'Uložit CSV'}
-        </button>
       </div>
     </>
   );

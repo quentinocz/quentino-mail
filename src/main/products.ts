@@ -661,10 +661,24 @@ export function productDetail(code: string): ProductDetail | null {
 export function findByCode(raw: string): ScanHit | null {
   const text = (raw ?? '').trim();
   if (!text) return null;
+  const d = getDb();
+  /*
+   * Štítky produktů (26. 12.) nesou v QR odkaz na produkt s kódem varianty
+   * za mřížkou („https://…/kravata#v=KRAV-150"). Za mřížkou je přesná
+   * varianta; adresa bez ní se dohledá podle adresy produktu.
+   */
+  const zaMrizkou = /#v=([^&\s]+)/i.exec(text);
+  if (zaMrizkou) return findByCode(decodeURIComponent(zaMrizkou[1]));
+  if (/^https?:\/\//i.test(text) && !/\/p\//.test(text)) {
+    const bezParametru = text.replace(/[?#].*$/, '').replace(/\/+$/, '');
+    const podleAdresy = d.prepare(
+      `SELECT code FROM products WHERE RTRIM(url_cz, '/') = ? OR RTRIM(url_sk, '/') = ? OR RTRIM(url_en, '/') = ? LIMIT 1`
+    ).get(bezParametru, bezParametru, bezParametru) as any;
+    if (podleAdresy) return findByCode(String(podleAdresy.code));
+  }
   // Z QR kódu vlastní výroby: „quentino:PS120SM" nebo adresa produktu
   const code = text.replace(/^quentino:/i, '').replace(/^.*\/p\//, '').trim();
   if (!code) return null;
-  const d = getDb();
 
   const variantHit = (variant: any): ScanHit => {
     const parent = productDetail(variant.product_code);
