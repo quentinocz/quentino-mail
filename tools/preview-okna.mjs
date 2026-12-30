@@ -2538,15 +2538,27 @@ for (const okno of OKNA) {
     `${mobil.odpoctoveRadky} řádků`);
   say('  a nic z dlaždice nevyteklo', mobil.vyteklo === 0, `${mobil.vyteklo} dlaždic`);
   /*
+   * Zbytek bannerů v jednom bloku: když jeden krok narazí (sada mimo své
+   * datum, prvek se nevykreslí), zapíše se to jako problém a náhled běží
+   * dál — kabina a další okna se pak vyzkouší taky.
+   */
+  try {
+  /*
    * Tvar dlaždice. Na telefonu byl natvrdo čtverec a na dva řádky nadpisu,
    * popisek a tlačítko v něm nezbývalo místo — proto se dá přepsat. Zkouší
    * se skutečným přepnutím v okně, ne nastavením v datech.
+   */
+  /*
+   * Když se dlaždice nevykreslí (sada mimo své datum), je to chyba téhle
+   * kontroly — ne důvod, aby zbytek náhledu (kabina…) vůbec neproběhl.
+   * Výsledek null kontrolu níž shodí, zbytek běží dál.
    */
   const pomer = async () => page.frameLocator('.bn-frame').locator('.qbn-card').first()
     .evaluate(one => {
       const r = one.getBoundingClientRect();
       return Math.round((r.width / r.height) * 100) / 100;
-    });
+    }, null, { timeout: 5000 })
+    .catch(() => null);
   const ctverec = await pomer();
   await page.locator('.bn-sections .tab', { hasText: 'Sada' }).click();
   await page.waitForTimeout(300);
@@ -2554,8 +2566,8 @@ for (const okno of OKNA) {
   await page.waitForTimeout(900);
   const navysku = await pomer();
   say('tvar dlaždice na telefonu se dá přepnout na výšku',
-    Math.abs(ctverec - 1) < 0.06 && Math.abs(navysku - 2 / 3) < 0.06,
-    `${ctverec} → ${navysku}`);
+    ctverec !== null && navysku !== null && Math.abs(ctverec - 1) < 0.06 && Math.abs(navysku - 2 / 3) < 0.06,
+    ctverec === null ? 'dlaždice banneru se v náhledu nevykreslila' : `${ctverec} → ${navysku}`);
   await page.locator('.bn-layout select').last().selectOption('auto');
 
   /*
@@ -2769,6 +2781,9 @@ for (const okno of OKNA) {
   const velikost = await page.locator('.bn-code .desc').last().innerText();
   say('  velikost skriptu je u tlačítka vidět', /\d+ tisíc znaků/.test(velikost), velikost.trim());
   await page.screenshot({ path: path.join(SHOTS, 'bannery-kod.png') });
+  } catch (e) {
+    problems.push(`bannery: další kontroly neproběhly — ${String(e?.message ?? e).split('\n')[0]}`);
+  }
   await page.close();
 }
 
@@ -4427,6 +4442,84 @@ for (const okno of OKNA) {
       nahledK.je && nahledK.tlacitka.length === 2 && /košíku/.test(nahledK.tlacitka[0]) && /Upravit/.test(nahledK.tlacitka[1]) && nahledK.ulozeno === 0 && poUprav >= 1,
       `${JSON.stringify(nahledK)} · po Upravit ${poUprav}`);
     await kamarad.close();
+  }
+
+  /*
+   * Vzhled z článku (Patrik, 30. 12.): karta, kterou aplikace vloží do
+   * článku, otevře přes zavaděč e-shopu kabinu nad článkem s tím vzhledem;
+   * odkaz v kartě (kdyby editor e-shopu atributy zahodil) ukáže náhled
+   * vzhledu; a kabina z vzhledu nakreslí obrázek modelu do karty.
+   */
+  {
+    const require3 = createRequire(import.meta.url);
+    const V = require3('../dist/ptdist/main/articles/vzhledy.js');
+    const data = JSON.parse(KABINA_DATA);
+    const kusyV = new Map([...data.produkty.map(p => [p.kod, V.kusZProduktu(p)]), ...(data.extra || []).map(e => [e.kod, V.kusZExtra(e)])]);
+    const lookA = { id: 'art1', nazev: 'Vínová svatba', kody: ['SADA1', 'KAP1', 'MZK1'], vek: 'auto', popis: '' };
+    const zapisA = V.zapisVzhledu(lookA, kusyV);
+    const kartaA = V.kartaVzhledu({ look: lookA, zapis: zapisA, lang: 'cz', domena: 'http://localhost:4324', produkty: [], obrazek: '' });
+    const clanek = await browser.newPage({ viewport: { width: 1180, height: 900 } });
+    clanek.on('pageerror', e => problems.push(`vzhled z článku: chyba stránky: ${e.message}`));
+    await clanek.goto('http://localhost:4324/kabina.html', { waitUntil: 'load' });
+    await clanek.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) { /* nic */ } });
+    await clanek.reload({ waitUntil: 'load' });
+    await clanek.evaluate(html => {
+      const a = document.createElement('article');
+      a.className = 'clanek';
+      a.innerHTML = '<h1>Jak sladit doplňky na svatbu</h1><p>Úvod článku…</p>' + html;
+      (document.querySelector('main') || document.body).prepend(a);
+    }, kartaA);
+    await clanek.screenshot({ path: path.join(SHOTS, 'vzhled-clanek-karta.png') });
+    await clanek.locator('.quentino-vzhled a', { hasText: 'Zobrazit vzhled v kabině' }).click();
+    await clanek.waitForSelector('.qkb-kus', { timeout: 6000 }).catch(() => {});
+    await clanek.waitForTimeout(1200);
+    const naModelu = await clanek.evaluate(() => (window.quentinoKabina ? window.quentinoKabina.vzhledy() : []));
+    const zustal = clanek.url();
+    say('vzhled z článku: tlačítko otevře kabinu nad článkem s celým vzhledem (sada i kapesníček)',
+      zustal === 'http://localhost:4324/kabina.html' && naModelu.some(v => v.vek === 'dospely' && ['SADA1', 'SADA1~0', 'KAP1'].every(k => v.kusy.includes(k))),
+      `${JSON.stringify(naModelu)} · ${zustal}`);
+    const jmenoV = await clanek.evaluate(() => (document.querySelector('.qkb-vzhled-tlac, .qkb-hlava') || {}).textContent || '');
+    say('  vzhled se v kabině jmenuje jako v článku', /Vínová svatba/.test(jmenoV), jmenoV.slice(0, 80));
+    await clanek.screenshot({ path: path.join(SHOTS, 'vzhled-clanek-kabina.png') });
+    const obr = await clanek.evaluate(z => window.quentinoKabina.obrazek(z, 600), zapisA);
+    say('  kabina z vzhledu nakreslí obrázek modelu (do karty v článku)', /^data:image\/jpeg;base64,/.test(obr) && obr.length > 2000, String(obr).slice(0, 40));
+    /* Karta s obrázkem modelu, jak ji uvidí čtenář článku */
+    const kartaObr = V.kartaVzhledu({ look: lookA, zapis: zapisA, lang: 'cz', domena: 'http://localhost:4324', obrazek: obr,
+      produkty: [{ code: 'SADA1', title: 'Sada kšandy a motýl vínová', url: '/p/sada-ksandy-motyl' }, { code: 'KAP1', title: 'Kapesníček bílý', url: '/p/kapesnicek-bily' },
+        { code: 'MZK1', title: 'Burgundské manžetové knoflíčky', url: '/p/manzetove-burgundske' }] });
+    await clanek.goto('http://localhost:4324/kabina.html', { waitUntil: 'load' });
+    await clanek.evaluate(html => {
+      document.body.innerHTML = '<main style="max-width:760px;margin:30px auto;font:16px/1.7 Georgia,serif;color:#222">'
+        + '<h1 style="font-family:system-ui">Jak sladit doplňky na svatbu</h1><p>Vínová je na svatbě jistota — k tmavě modrému obleku sedí kšandy s motýlkem ze stejné látky, bílý kapesníček vzhled zklidní.</p>'
+        + html + '<p>Druhý odstavec článku…</p></main>';
+    }, kartaObr);
+    await clanek.waitForTimeout(400);
+    await clanek.screenshot({ path: path.join(SHOTS, 'vzhled-clanek-karta-obrazek.png') });
+    const mobilK = await browser.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
+    await mobilK.setContent('<main style="margin:16px;font:16px/1.7 Georgia,serif;color:#222"><p>Vínová je na svatbě jistota…</p>' + kartaObr + '</main>');
+    await mobilK.waitForTimeout(300);
+    const preteka = await mobilK.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    say('  karta na telefonu nepřetéká', !preteka);
+    await mobilK.screenshot({ path: path.join(SHOTS, 'vzhled-clanek-karta-mobil.png') });
+    await mobilK.close();
+    await clanek.close();
+
+    const odkazA = (/href="([^"]+kabina_nahled=1)"/.exec(kartaA) || [])[1] || '';
+    const ctenar = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    ctenar.on('pageerror', e => problems.push(`vzhled z článku (odkaz): chyba stránky: ${e.message}`));
+    await ctenar.goto(odkazA.replace(/&amp;/g, '&').replace('http://localhost:4324/?', 'http://localhost:4324/kabina.html?'), { waitUntil: 'load' });
+    await ctenar.waitForSelector('.qkb-sdileny', { timeout: 6000 }).catch(() => {});
+    await ctenar.waitForTimeout(800);
+    const nahledA = await ctenar.evaluate(() => ({
+      je: !!document.querySelector('.qkb-sdileny'),
+      jmeno: (document.querySelector('.qkb-sdileny-jmeno') || {}).textContent || '',
+      kusy: [...document.querySelectorAll('.qkb-sdileny-kus b')].map(one => one.textContent.trim())
+    }));
+    say('  odkaz z karty (bez atributů) otevře náhled vzhledu s kusy a košíkem',
+      nahledA.je && /Vínová svatba/.test(nahledA.jmeno) && nahledA.kusy.some(k => /Sada kšandy/.test(k)) && nahledA.kusy.some(k => /Kapesníček/.test(k)),
+      JSON.stringify(nahledA));
+    await ctenar.screenshot({ path: path.join(SHOTS, 'vzhled-clanek-odkaz.png') });
+    await ctenar.close();
   }
 
   /*

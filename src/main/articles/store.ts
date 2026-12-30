@@ -1,4 +1,5 @@
 import { getDb, getSetting, setSetting } from '../db';
+import type { ArticleLook } from '../../shared/types';
 
 /**
  * Uložení článků a nastavení modulu.
@@ -298,6 +299,24 @@ export interface ArticleBrief {
   knowledge?: { use: boolean; ids: number[] | null };
   /** Postřehy z vlastní praxe — co ví jen Quentino (zkušenost, ne fráze) */
   experience?: string;
+  /** Vzhledy ve zkušební kabině z produktů článku (vzhledy.ts) */
+  looks?: ArticleLook[];
+  includeLooks?: boolean;
+}
+
+/** Vzhledy ze zadání: platné kódy, jméno do 24 znaků, nejvýš 12 vzhledů */
+export function normalizujVzhledy(raw: unknown): ArticleLook[] {
+  if (!Array.isArray(raw)) return [];
+  const veky = ['auto', 'dospely', 'dite', 'kojenec'];
+  return raw.slice(0, 12).map((one: any, i: number) => ({
+    id: String(one?.id || `v${Date.now().toString(36)}${i}`).slice(0, 40),
+    nazev: String(one?.nazev ?? '').replace(/<[^>]*>/g, '').replace(/[<>]/g, '').trim().slice(0, 24),
+    kody: [...new Set((Array.isArray(one?.kody) ? one.kody : []).map((k: unknown) => String(k).trim()).filter(Boolean))].slice(0, 12) as string[],
+    vek: veky.includes(one?.vek) ? one.vek : 'auto',
+    popis: String(one?.popis ?? '').slice(0, 300),
+    obrazek: one?.obrazek && typeof one.obrazek.url === 'string' && typeof one.obrazek.text === 'string'
+      ? { text: one.obrazek.text, url: one.obrazek.url } : undefined
+  }));
 }
 
 export const EMPTY_BRIEF: ArticleBrief = {
@@ -335,6 +354,8 @@ export function normalizeBrief(raw: Partial<ArticleBrief> | null | undefined): A
     };
   });
   b.links = Array.isArray(b.links) ? b.links : [];
+  b.looks = normalizujVzhledy(b.looks);
+  b.includeLooks = b.includeLooks !== false;
   const k = b.knowledge;
   b.knowledge = {
     use: k ? k.use !== false : true,

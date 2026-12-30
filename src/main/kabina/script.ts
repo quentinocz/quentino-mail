@@ -49,7 +49,12 @@ const TEMPLATE = String.raw`
   var TTL_MS = __QUENTINO_KABINA_TTL__ * 1000;
   var ULOZ_KLIC = "quentino-kabina-vzhledy";
   var DATA_KLIC = "quentino-kabina-data";
-  var STAV_KLIC = "quentino-kabina-stav";
+  /*
+   * Obrázky vzhledů pro články kreslí aplikace ve skrytém okně svého
+   * náhledu (?kabina_obrazek=1). Tam se vzhledy nesmí zapsat do paměti
+   * náhledu, se kterým pracuje člověk ve Zkušebně — mají vlastní klíč.
+   */
+  var STAV_KLIC = /[?&]kabina_obrazek=1/.test(location.search) ? "quentino-kabina-obrazek" : "quentino-kabina-stav";
   var IDS_KLIC = "quentino-kabina-cisla";
 
   /* ----------------------------------------------------------- jazyk */
@@ -6961,15 +6966,16 @@ const TEMPLATE = String.raw`
     return h.slice(0, 8) + "-" + h.slice(8, 12) + "-4" + h.slice(13, 16) + "-a" + h.slice(17, 20) + "-" + h.slice(20, 32);
   }
 
-  /** Obrázek vzhledu do e-mailu — výřez jako v kabině, JPEG kolem 60 kB. */
-  function obrazekVzhledu() {
+  /** Obrázek vzhledu do e-mailu (a do článku) — výřez jako v kabině, JPEG kolem 60 kB. */
+  function obrazekVzhledu(vyska) {
+    var cil = Math.max(200, Math.min(1600, Number(vyska) || 720));
     var c = document.createElement("canvas");
     /* Táta a syn: na obrázku v e-mailu oba vedle sebe */
     var ix = indexySkupiny();
-    var slozeni = ix.length > 1 ? slozVedle(ix, c, false, 720) : slozModel(vzhled(), c, vyrezPostavy);
+    var slozeni = ix.length > 1 ? slozVedle(ix, c, false, cil) : slozModel(vzhled(), c, vyrezPostavy);
     return slozeni.then(function (vyrez) {
       if (!vyrez || !c.width || !c.height) return "";
-      var k = Math.min(1, 720 / c.height);
+      var k = Math.min(1, cil / c.height);
       var o = document.createElement("canvas");
       o.width = Math.max(1, Math.round(c.width * k));
       o.height = Math.max(1, Math.round(c.height * k));
@@ -7973,6 +7979,10 @@ const TEMPLATE = String.raw`
 
   window.quentinoKabina = {
     otevri: otevri, pridej: pridej, minimalizuj: minimalizuj,
+    /* Pro aplikaci (obrázek vzhledu do článku): otevře vzhled ze zápisu a vrátí JPEG */
+    obrazek: function (text, vyska) {
+      return otevri(String(text || "")).then(function (ok) { return ok ? obrazekVzhledu(vyska) : ""; });
+    },
     /* Pro zkoušky a podporu: jaké vzhledy jsou a co je na kterém modelu */
     vzhledy: function () {
       return varianty.map(function (v) {

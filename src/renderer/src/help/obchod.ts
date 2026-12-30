@@ -502,6 +502,21 @@ export const ARTICLES: HelpTopic = {
       ]
     },
     {
+      title: 'Vzhledy z kabiny v článku',
+      steps: [
+        { text: 'V kroku Produkty je pod produkty **Vzhledy v kabině**. Zelené produkty kabina umí ukázat na modelu, '
+            + 'modré jsou doplňky „navíc k vzhledu" (manžetové knoflíčky), šedé v kabině zatím nejsou (najetím se ukáže proč).', area: 'detail' },
+        { text: '[Navrhnout vzhledy] je složí samo: od každého místa na modelu jeden kus, dětské kusy na dětský model, '
+            + 'k sobě stejná látka a barvy, které ladí. Jeden kus (třeba kšandy) může být ve více vzhledech.', area: 'detail' },
+        { text: 'Každý vzhled jde upravit: jméno, pro jaký model, kusy (+ Přidat kus…, × odebrat) a poznámka pro AI, '
+            + 'k čemu se hodí. Když se dva kusy perou o jedno místo, nebo je kus vyprodaný, aplikace to napíše.', area: 'detail' },
+        { text: 'Klik na obrázek modelu otevře náhled — přesně to, co uvidí čtenář po kliknutí v článku (Počítač / Telefon).', area: 'detail' },
+        { text: 'S **Vložit vzhledy do článku** AI každý vzhled uvede větou a vloží kartu s obrázkem modelu, kusy '
+            + 'a tlačítkem „Zobrazit vzhled v kabině". Obrázky se před psaním nahrají na e-shop; v překladu je karta '
+            + 'v jazyce a s odkazem toho trhu.', area: 'detail' }
+      ]
+    },
+    {
       title: 'Znalosti pro články',
       steps: [
         { text: 'Záložka [Znalosti] → [Nahrát soubory]: příručky o stylu, etiketě a kombinování (PDF, Word, text). '

@@ -2397,7 +2397,66 @@ export interface ArticleBrief {
    * ruky — tohle je jediné místo, kde ji model může dostat.
    */
   experience?: string;
+  /**
+   * Vzhledy ve zkušební kabině složené z produktů článku (Patrik, 30. 12.).
+   * Do článku se vloží karta s obrázkem modelu a tlačítkem, které vzhled
+   * otevře v kabině na e-shopu. Jeden produkt může být ve více vzhledech.
+   */
+  looks?: ArticleLook[];
+  /** Vložit vzhledy do článku (výchozí ano, když nějaké jsou) */
+  includeLooks?: boolean;
 }
+
+/** Vzhled v kabině pro článek */
+export interface ArticleLook {
+  id: string;
+  /** Jméno vzhledu (v kabině nejvýš 24 znaků) */
+  nazev: string;
+  /** Kódy produktů (z produktů článku) */
+  kody: string[];
+  /** Pro jaký model; `auto` = podle produktů */
+  vek: 'auto' | 'dospely' | 'dite' | 'kojenec';
+  /** Poznámka pro AI — k čemu se vzhled hodí („letní svatba venku") */
+  popis?: string;
+  /** Obrázek vzhledu na modelu nahraný na e-shop — platí pro tenhle zápis vzhledu (`text`) */
+  obrazek?: { text: string; url: string };
+}
+
+/** Produkt článku z pohledu kabiny */
+export interface ArticleLookProduct {
+  kod: string;
+  nazev: string;
+  obrazek: string;
+  /** Jde na model (nebo jako doplněk „navíc k vzhledu") */
+  vKabine: boolean;
+  /** Proč ne: není zařazený, čeká na kontrolu, vyprodaný… */
+  duvod: string;
+  /** Druh pro člověka („Motýlek", „Kšandy", „Manžetové knoflíčky") */
+  druh: string;
+  /** Místa na modelu, která zabere (kravata, ksandy…); doplněk mimo model = [] */
+  mista: string[];
+  /** Doplněk mimo model (manžetové knoflíčky…) */
+  extra: boolean;
+  /** Pro které modely; prázdné = pro všechny */
+  veky: ('dospely' | 'dite' | 'kojenec')[];
+  /** Zrovna není skladem (v kabině na e-shopu se neukáže) */
+  vyprodano: boolean;
+}
+
+/** Kontrola vzhledu: pro jaký model, co se na model nevejde nebo nepatří */
+export interface ArticleLookKontrola {
+  vek: 'dospely' | 'dite' | 'kojenec';
+  /** Dva kusy na stejném místě — na modelu bude jen první */
+  kolize: { misto: string; kody: string[] }[];
+  /** Kusy na jiný model (kabina je vynechá) */
+  spatnyVek: string[];
+  /** Kusy, které kabina nezná */
+  mimoKabinu: string[];
+  /** Vyprodané — v kabině na e-shopu se neukážou */
+  vyprodane: string[];
+}
+
+export interface ArticleLookCheck { id: string; zapis: string; kontrola: ArticleLookKontrola }
 
 /** Jeden zdroj znalostí pro psaní článků (bez celého textu). */
 export interface ArticleKnowledge {

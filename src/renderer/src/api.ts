@@ -15,7 +15,7 @@ import type {
   PtransGoogleView, PtransColorRule, PtransBaseColor, PtransBundleRule, PtransAttributeRules,
   PtransAudit, PtransAuditSummary,
   ArticleOverview, ArticleSettings, ArticleListRow, ArticleDetail, ArticleBrief, ArticleProgress,
-  ArticleCheckProgress, ArticleLinkCheck, ArticleSeo, ArticleUrlPair, ArticleProduct, ArticleStatsView, ArticleStatDetail,
+  ArticleCheckProgress, ArticleLinkCheck, ArticleSeo, ArticleUrlPair, ArticleProduct, ArticleLook, ArticleLookProduct, ArticleLookCheck, ArticleStatsView, ArticleStatDetail,
   ArticleUpload, ArticleFolder, ArticleKnowledge, ArticleCategory,
   Review, ReviewsState, ReviewsConfig,
   NewProductState, NewProductDraft, NewProductSpecific, NewProductChange, NewProductGap,
@@ -361,6 +361,12 @@ export const api = {
     stop: () => call<boolean>('articles:stop'),
     terms: (topic: string, lang: string, title = '') => call<string>('articles:terms', topic, lang, title),
     products: (codes: string[], lang: string) => call<ArticleProduct[]>('articles:products', codes, lang),
+    /* Vzhledy z kabiny */
+    lookProducts: (codes: string[]) => call<ArticleLookProduct[]>('articles:lookProducts', codes),
+    looksSuggest: (codes: string[]) => call<ArticleLook[]>('articles:looksSuggest', codes),
+    looksCheck: (looks: ArticleLook[]) => call<ArticleLookCheck[]>('articles:looksCheck', looks),
+    lookImage: (look: ArticleLook) => call<{ zapis: string; data: string }>('articles:lookImage', look),
+    lookPreview: (look: ArticleLook) => call<{ url: string; zapis: string }>('articles:lookPreview', look),
     preview: (id: number, lang: string) =>
       call<{ title: string; html: string; words: number } | null>('articles:preview', id, lang),
     /** SEO kontrola verze (i s neuloženými úpravami) a strukturovaná data pro export */

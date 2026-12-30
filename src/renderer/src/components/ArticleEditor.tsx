@@ -15,6 +15,7 @@ import { pickForArticle, uploadToShop } from '../shopfiles';
 import { useToast } from '../toast';
 import Icon from './Icon';
 import { Seg, ImageCard, VideoCard, CategoryPicker, KnowledgeCard, ArticleLinkPicker } from './ArticleBriefParts';
+import ArticleLooks from './ArticleLooks';
 
 /**
  * Editor jednoho článku — tři panely.
@@ -490,6 +491,8 @@ export function ArticleBriefPanel({ article, langs, lengths, busy, onChanged, on
                   )}
                 </div>
               )}
+              {/* Vzhledy z kabiny (30. 12.): z produktů článku na model, do článku karta s tlačítkem */}
+              <ArticleLooks brief={brief} patchBrief={patchBrief} toast={toast} />
             </section>
 
             <section className="ar-step">

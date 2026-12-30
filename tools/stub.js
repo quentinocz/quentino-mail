@@ -2659,7 +2659,7 @@
       id: 1, articleId: '67', topic: 'Co obléct dětem na vysvědčení a první školní den',
       status: 'ready', sourceLang: 'cz', wordCount: 1200, langs: ['cz', 'sk', 'en'], prompt: '',
       brief: {
-        products: ['PKT23'], productImages: {}, includeProductImages: true,
+        products: ['PKT23', 'PMKV92', 'KSB12', 'PKS05', 'MZU01', 'DKR07'], productImages: {}, includeProductImages: true,
         productLayout: 'block', productSize: 'medium',
         images: [{ url: 'https://quentino.s19.cdn-upgates.com/q/priklad.jpg',
           description: 'Tobias s vysvědčením', size: 'auto', layout: 'block', isListing: true },
@@ -2765,7 +2765,11 @@
         stock: 2, availability: 'Skladem více než 20 ks' },
       { code: 'MZU01', title: 'Bordó manžetové uzlíky',
         url: 'https://www.quentino.cz/p/bordo-manzetove-uzliky', image: null,
-        stock: 0, availability: 'Není skladem' }
+        stock: 0, availability: 'Není skladem' },
+      { code: 'PMKV92', title: 'Bordó pánský motýlek s béžovým lemem', url: 'https://www.quentino.cz/p/bordo-motylek-lem', image: null, stock: 6, availability: 'Skladem' },
+      { code: 'KSB12', title: 'Kšandy bordó s koženými poutky', url: 'https://www.quentino.cz/p/ksandy-bordo', image: null, stock: 4, availability: 'Skladem' },
+      { code: 'PKS05', title: 'Kapesníček bílý hedvábný', url: 'https://www.quentino.cz/p/kapesnicek-bily', image: null, stock: 12, availability: 'Skladem' },
+      { code: 'DKR07', title: 'Dětská kravata šalvějová', url: 'https://www.quentino.cz/p/detska-kravata-salvejova', image: null, stock: 3, availability: 'Skladem' }
     ],
     // Adresy odkazu na ostatních trzích — slovenská z mapy, anglická jen odhad
     'articles:linkUrls': {
@@ -3244,6 +3248,47 @@
         var vs = Object.assign(answers['soubory:nastaveni'], args[0] || {});
         vs.slozka = vs.zacatek === 'stazene' ? '/Users/patrik/Downloads' : vs.zacatek === 'vlastni' ? vs.cesta : '/Users/patrik/Desktop';
         return Promise.resolve({ ok: true, data: JSON.parse(JSON.stringify(vs)) });
+      }
+      /* Vzhledy z kabiny v článku (30. 12.) */
+      if (channel.indexOf('articles:look') === 0) {
+        var KAB = {
+          PKT23: { kod: 'PKT23', nazev: 'Bordó pánská kravata BULDOČCI', druh: 'Kravata', mista: ['kravata'], extra: false, veky: ['dospely'] },
+          PMKV92: { kod: 'PMKV92', nazev: 'Bordó pánský motýlek s béžovým lemem', druh: 'Motýlek', mista: ['kravata'], extra: false, veky: ['dospely'] },
+          KSB12: { kod: 'KSB12', nazev: 'Kšandy bordó s koženými poutky', druh: 'Kšandy', mista: ['ksandy'], extra: false, veky: ['dospely'] },
+          PKS05: { kod: 'PKS05', nazev: 'Kapesníček bílý hedvábný', druh: 'Kapesníček', mista: ['kapesnicek'], extra: false, veky: ['dospely', 'dite'] },
+          MZU01: { kod: 'MZU01', nazev: 'Bordó manžetové uzlíky', druh: 'Manžetové knoflíčky', mista: [], extra: true, veky: ['dospely'], vyprodano: true }
+        };
+        var a1 = args[0];
+        var dataL;
+        if (channel === 'articles:lookProducts') {
+          dataL = (a1 || []).map(function (k) {
+            var p = KAB[k];
+            return p ? Object.assign({ obrazek: '', vKabine: true, duvod: '', vyprodano: false }, p)
+              : { kod: k, nazev: k === 'DKR07' ? 'Dětská kravata šalvějová' : k, obrazek: '', vKabine: false, duvod: 'čeká na kontrolu ve Zkušebně', druh: '', mista: [], extra: false, veky: [], vyprodano: false };
+          });
+        } else if (channel === 'articles:looksSuggest') {
+          dataL = [
+            { id: 's1', nazev: 'Kravata BULDOČCI', kody: ['PKT23', 'KSB12', 'PKS05', 'MZU01'], vek: 'auto', popis: '' },
+            { id: 's2', nazev: 'Motýlek s béžovým lemem', kody: ['PMKV92', 'KSB12'], vek: 'auto', popis: '' }
+          ];
+        } else if (channel === 'articles:looksCheck') {
+          dataL = (a1 || []).map(function (l) {
+            var naKrk = l.kody.filter(function (k) { return KAB[k] && KAB[k].mista.indexOf('kravata') >= 0; });
+            return { id: l.id, zapis: 'dospely:bezny:180:x|' + l.kody.join(','), kontrola: {
+              vek: 'dospely', kolize: naKrk.length > 1 ? [{ misto: 'kravata', kody: naKrk }] : [],
+              spatnyVek: [], mimoKabinu: l.kody.filter(function (k) { return !KAB[k]; }),
+              vyprodane: l.kody.filter(function (k) { return KAB[k] && KAB[k].vyprodano; }) } };
+          });
+        } else if (channel === 'articles:lookImage') {
+          var barva = (a1 && a1.kody && a1.kody[0] === 'PMKV92') ? '#7a1f2b' : '#5b1d26';
+          dataL = { zapis: 'dospely:bezny:180:x|' + ((a1 && a1.kody) || []).join(','), data: 'data:image/svg+xml;base64,' + btoa(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 160"><rect width="120" height="160" fill="#f4f4f5"/>'
+            + '<circle cx="60" cy="30" r="16" fill="#e0c3a8"/><path d="M22 160 L30 62 Q60 48 90 62 L98 160 Z" fill="#1f2d4d"/>'
+            + '<path d="M50 52 L60 62 L70 52 L66 100 L60 110 L54 100 Z" fill="' + barva + '"/></svg>') };
+        } else if (channel === 'articles:lookPreview') {
+          dataL = { zapis: 'x', url: 'data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><html><body style="margin:0;font:14px system-ui;display:grid;place-items:center;height:100vh;background:#faf9fc"><div style="text-align:center"><b>Kabina — náhled vzhledu</b><p>' + ((a1 && a1.nazev) || '') + '</p><button>Přidat do košíku</button> <button>Upravit v kabině</button></div></body></html>') };
+        }
+        if (dataL !== undefined) return Promise.resolve({ ok: true, data: JSON.parse(JSON.stringify(dataL)) });
       }
       /* Štítky produktů: katalog tří řádků, uložené štítky v paměti náhledu */
       if (channel.indexOf('stitky2:') === 0) {

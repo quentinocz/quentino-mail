@@ -135,6 +135,11 @@ function handle(channel: string, fn: (...args: any[]) => any) {
   });
 }
 
+/** Kódy produktů z okna — jen řetězce, nejvýš 200 */
+function kodyClanku(codes: unknown): string[] {
+  return (Array.isArray(codes) ? codes : []).map(c => String(c ?? '').trim()).filter(Boolean).slice(0, 200);
+}
+
 export function registerIpc() {
   // Účty
   handle('accounts:list', () => listAccounts());
@@ -1508,6 +1513,27 @@ export function registerIpc() {
   handle('articles:products', (codes: string[], lang: string) =>
     articles.productsForArticle(codes ?? [], lang));
   handle('articles:preview', (id: number, lang: string) => articles.preview(id, lang));
+  /* Vzhledy z kabiny v článku (30. 12.) */
+  handle('articles:lookProducts', async (codes: string[]) => (await import('./articles/vzhledyData')).kabinaKusy(kodyClanku(codes)).info);
+  handle('articles:looksSuggest', async (codes: string[]) => (await import('./articles/vzhledyData')).navrhniVzhledy(kodyClanku(codes)));
+  handle('articles:looksCheck', async (looks: any[]) => {
+    const { zkontrolujVzhledy } = await import('./articles/vzhledyData');
+    const { normalizujVzhledy } = await import('./articles/store');
+    return zkontrolujVzhledy(normalizujVzhledy(looks));
+  });
+  handle('articles:lookImage', async (look: any) => {
+    const { obrazekVzhledu } = await import('./articles/vzhledyData');
+    const { normalizujVzhledy } = await import('./articles/store');
+    const [one] = normalizujVzhledy([look]);
+    return one ? obrazekVzhledu(one) : { zapis: '', data: '' };
+  });
+  handle('articles:lookPreview', async (look: any) => {
+    const { nahledVzhledu } = await import('./articles/vzhledyData');
+    const { normalizujVzhledy } = await import('./articles/store');
+    const [one] = normalizujVzhledy([look]);
+    if (!one) throw new Error('Vzhled je prázdný.');
+    return nahledVzhledu(one);
+  });
   /* SEO kontrola a strukturovaná data jedné verze — i s neuloženými úpravami */
   handle('articles:seo', (id: number, lang: string, patch?: any) =>
     articles.seoNahled(Number(id), String(lang), patch ?? {}));

@@ -8,6 +8,10 @@ import { bezJsonLd } from './seo';
 import { slugify } from './xml';
 import { rewriteLinks, translateUrl } from './urlmap';
 import { knowledgeBlock } from './knowledge';
+import { type KabinaKus, dorovnejVzhledy, kartaVzhledu, pokynVzhledy, zapisVzhledu } from './vzhledy';
+import { kabinaKusy, pripravObrazky } from './vzhledyData';
+import { uploadArticleFiles } from './files';
+import type { ArticleLook } from '../../shared/types';
 
 /**
  * Psaní a překlad článků.
@@ -282,6 +286,44 @@ export function productsForArticle(codes: string[], lang: string): FeedProduct[]
       availability: String(row.availability ?? '')
     };
   });
+}
+
+/* ---------- vzhledy z kabiny ---------- */
+
+/**
+ * Vzhledy z kabiny pro jeden jazyk: karta (s odkazem a tlačítkem pro ten
+ * trh, s názvy produktů v jeho jazyce) a pokyn pro model. Do karty jdou jen
+ * kusy, které kabina zná — jinak by tlačítko slibovalo, co model neukáže.
+ */
+function vzhledyPro(brief: ArticleBrief, lang: string, sourceLang: string, kusy: Map<string, KabinaKus>) {
+  const looks = (brief.includeLooks === false ? [] : brief.looks ?? [])
+    .filter(l => l.kody.some(k => kusy.has(k)));
+  const domena = domainFor(lang);
+  const produkty = new Map(productsForArticle([...new Set(looks.flatMap(l => l.kody))], lang).map(p => [p.code, p]));
+  const karta = (look: ArticleLook, jmeno?: string) => {
+    const zapis = zapisVzhledu(look, kusy);
+    return kartaVzhledu({
+      look, zapis, lang, domena,
+      jmeno: lang === sourceLang ? undefined : jmeno,
+      produkty: look.kody.filter(k => kusy.has(k)).map(k => produkty.get(k)).filter((p): p is FeedProduct => !!p)
+        .map(p => ({ code: p.code, title: p.title, url: p.url })),
+      obrazek: look.obrazek && look.obrazek.text === zapis ? look.obrazek.url : ''
+    });
+  };
+  const pokyn = () => pokynVzhledy(looks.map(look => ({
+    look, karta: karta(look),
+    kusy: look.kody.filter(k => kusy.has(k)).map(k => produkty.get(k)?.title || kusy.get(k)?.nazev || k)
+  })), lang !== sourceLang);
+  /* Karty po napsání: znovu pro trh, smazané pryč, přeskočené doplnit */
+  const dorovnej = (html: string) => dorovnejVzhledy(html, looks, karta, looks.length > 0);
+  return { looks, karta, pokyn, dorovnej };
+}
+
+/** Kabina pro vzhledy článku — jednou za běh (prochází celý katalog kabiny) */
+function kusyVzhledu(brief: ArticleBrief): Map<string, KabinaKus> {
+  const kody = [...new Set((brief.looks ?? []).flatMap(l => l.kody))];
+  if (!kody.length) return new Map();
+  try { return kabinaKusy(kody).kusy; } catch { return new Map(); }
 }
 
 function productBlock(brief: ArticleBrief, lang: string): string {
@@ -618,7 +660,7 @@ export async function generateArticle(input: GenerateInput): Promise<{ id: numbe
   });
 
   const article = getArticle(id)!;
-  const brief = article.brief;
+  let brief = article.brief;
   const system = `${input.prompt || article.prompt || s.prompt}\n${seoPokyny(s)}`;
   const brand = (getSettings() as any).brandContext ?? '';
 
@@ -669,10 +711,31 @@ export async function generateArticle(input: GenerateInput): Promise<{ id: numbe
     } catch { /* znalosti jsou pomůcka, ne podmínka */ }
   }
 
+  /*
+   * Vzhledy z kabiny: obrázky modelu se nakreslí a nahrají na e-shop dřív,
+   * než se začne psát (karta je pak v pokynu pro model hotová i s obrázkem).
+   * Nesmí to zastavit článek — bez obrázku je karta jen textová.
+   */
+  if (brief.includeLooks !== false && (brief.looks ?? []).some(l => l.kody.length) && !cancelled) {
+    push({ label: 'Kreslím vzhledy z kabiny na modelu', chars: 0 });
+    try {
+      const r = await pripravObrazky(brief, soubory => uploadArticleFiles(soubory));
+      if (r.zmeneno) {
+        brief = { ...brief, looks: r.looks };
+        saveArticle({ id, brief });
+      }
+      if (r.poznamka) push({ errors: [...state.errors, `Vzhledy: ${r.poznamka}`] });
+    } catch (e: any) {
+      push({ errors: [...state.errors, `Vzhledy: obrázky se nepřipravily (${e?.message ?? e}) — karty budou bez obrázku.`] });
+    }
+  }
+  const kusyKabiny = kusyVzhledu(brief);
+
   const written: string[] = [];
   try {
     for (const lang of todo) {
       if (cancelled) break;
+      const vzhledy = vzhledyPro(brief, lang, article.sourceLang, kusyKabiny);
       push({ step: state.step + 1, label: `${lang.toUpperCase()} — hledám vyhledávané výrazy`, chars: 0 });
 
       let terms = article.terms;
@@ -704,6 +767,7 @@ export async function generateArticle(input: GenerateInput): Promise<{ id: numbe
           : '',
         terms ? `\nVYHLEDÁVANÉ VÝRAZY — hlavní patří do názvu, do prvního odstavce a do jednoho H2;\notázky použij jako FAQ na konci:\n${terms}` : '',
         productBlock(brief, lang),
+        vzhledy.pokyn(),
         linkBlock(brief, lang),
         imageBlock(brief, lang, article.sourceLang),
         videoBlock(brief, lang, article.sourceLang),
@@ -753,6 +817,7 @@ export async function generateArticle(input: GenerateInput): Promise<{ id: numbe
 
         // Přesné popisky ve zdrojovém jazyce dorovná aplikace (model je občas přepíše)
         if (lang === article.sourceLang) draft.long = dodrzPopisky(draft.long, brief);
+        draft.long = vzhledy.dorovnej(draft.long);
         saveVersion(id, lang, {
           ...draft,
           long: proUlozeni(draft.long, s),
@@ -881,6 +946,7 @@ export async function translateArticle(
 
   const done: string[] = [];
   const unresolved: { lang: string; url: string }[] = [];
+  const kusyKabiny = kusyVzhledu(article.brief);
 
   try {
     for (const lang of todo) {
@@ -892,6 +958,7 @@ export async function translateArticle(
 
       // Odkazy nejdřív, ať model dostane už správné adresy a nesahá na ně
       const rewritten = rewriteLinks(source.long, source.lang, lang);
+      const vzhledy = vzhledyPro(article.brief, lang, source.lang, kusyKabiny);
       for (const item of rewritten.unresolved) unresolved.push({ lang, url: item.url });
 
       const system = [
@@ -899,7 +966,7 @@ export async function translateArticle(
         '',
         'REŽIM PŘEKLADU:',
         '- Dostaneš hotový HTML článek. Přelož VIDITELNÝ text a nech všechno ostatní beze změny.',
-        '- Nesahej na HTML značky, inline styly, atributy, adresy v href ani v src.',
+        '- Nesahej na HTML značky, inline styly, atributy, adresy v href ani v src, ani na komentáře <!--…-->.',
         '- Adresy jsou už převedené na správný trh — ponech je přesně tak, jak jsou.',
         '- Zachovej strukturu, počet sekcí i délku. Nic nepřidávej ani neubírej.',
         s.structuredData !== false
@@ -932,6 +999,8 @@ export async function translateArticle(
         });
         const draft = parseDraft(raw);
         if (!draft.long) throw new Error('Překlad se nevrátil celý.');
+        /* Karty vzhledů pro cílový trh (odkaz na kabinu převod odkazů neumí) */
+        draft.long = vzhledy.dorovnej(draft.long);
         saveVersion(id, lang, {
           title: draft.title || source.title,
           slug: draft.slug || slugify(draft.title || source.title),

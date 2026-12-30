@@ -484,6 +484,53 @@ await overflow('články — zadání'); await snap('11-clanky-zadani');
     && stav.yt && stav.kategorie === 1 && /2 zdroje/.test(stav.znalosti);
   console.log(`${'zadání po krocích'.padEnd(28)} ${ok ? '✓' : '✗'} ${ok ? '' : JSON.stringify(stav)}`);
 }
+/*
+ * Vzhledy z kabiny (Patrik, 30. 12.): z produktů článku se navrhnou
+ * vzhledy na modelu, dají se upravit (kusy, model, jméno, poznámka pro
+ * AI), u každého je obrázek modelu a náhled jako po kliknutí v článku.
+ */
+{
+  const say2 = (label, cond, note = '') => {
+    console.log(`${label.padEnd(28)} ${cond ? '✓' : '✗'} ${cond ? '' : note}`);
+    if (!cond) problems.push(`${label}${note ? ` (${note})` : ''}`);
+  };
+  await page.evaluate(() => document.querySelector('.ar-looks')?.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(500);
+  const stavy = await page.evaluate(() => [...document.querySelectorAll('.ar-look-stav')].map(one => one.className.replace('ar-look-stav', '').trim()));
+  say2('vzhledy: stav produktů', stavy.filter(s => s === 'ano').length === 4 && stavy.includes('doplnek') && stavy.includes('ne'), JSON.stringify(stavy));
+  await page.evaluate(() => { window.__calls = []; });
+  await click('.ar-looks .btn', { hasText: 'Navrhnout vzhledy' });
+  await page.waitForTimeout(1500);
+  const karty = await page.evaluate(() => ({
+    pocet: document.querySelectorAll('.ar-look').length,
+    obrazky: document.querySelectorAll('.ar-look-obr img').length,
+    jmena: [...document.querySelectorAll('.ar-look-jmeno')].map(i => i.value),
+    varovani: [...document.querySelectorAll('.ar-look-varovani li')].map(li => li.textContent),
+    vlozit: document.querySelector('.ar-looks-vlozit input')?.checked
+  }));
+  say2('vzhledy: návrh dvou vzhledů', karty.pocet === 2 && karty.jmena[0] === 'Kravata BULDOČCI' && karty.vlozit === true, JSON.stringify(karty));
+  say2('  s obrázkem modelu', karty.obrazky === 2, String(karty.obrazky));
+  say2('  vyprodaný kus se řekne', karty.varovani.some(v => /není skladem/.test(v) && /manžetové/.test(v)), JSON.stringify(karty.varovani));
+  await overflow('články — vzhledy'); await snap('11b-clanky-vzhledy');
+  /* Druhý kus na krk do vzhledu s motýlkem: kolize se řekne */
+  await page.locator('.ar-look').nth(1).locator('select.ar-look-pridat').selectOption('PKT23');
+  await page.waitForTimeout(600);
+  const kolize = await page.locator('.ar-look').nth(1).locator('.ar-look-varovani li').allInnerTexts();
+  say2('  dva kusy na krk: kolize', kolize.some(v => /víc kusů/.test(v) && /jen první/.test(v)), JSON.stringify(kolize));
+  await page.locator('.ar-look').nth(1).locator('.ar-look-kus', { hasText: 'BULDOČCI' }).locator('.icon-btn').click();
+  await page.waitForTimeout(300);
+  await page.locator('.ar-look-obr').first().click();
+  await page.waitForTimeout(600);
+  const nahledV = await page.evaluate(() => ({ modal: !!document.querySelector('.ar-look-modal'), ramec: document.querySelector('.ar-look-ramec')?.getAttribute('src')?.slice(0, 15) ?? '' }));
+  say2('  náhled vzhledu v kabině', nahledV.modal && nahledV.ramec.startsWith('data:text/html'), JSON.stringify(nahledV));
+  await snap('11b2-clanky-vzhled-nahled');
+  await page.locator('.ar-look-prepinac button', { hasText: 'Telefon' }).click();
+  await page.waitForTimeout(400);
+  await snap('11b3-clanky-vzhled-nahled-mobil');
+  await page.locator('.ar-look-modal .icon-btn[aria-label="Zavřít"]').click();
+  await page.waitForTimeout(300);
+  say2('  náhled se zavře', !(await page.locator('.ar-look-modal').count()));
+}
 for (const [index, jmeno] of [[2, '11c-clanky-odkazy-zadani'], [3, '11d-clanky-obrazky'], [4, '11e-clanky-videa']]) {
   await page.evaluate(i => document.querySelectorAll('.ar-step')[i]?.scrollIntoView({ block: 'start' }), index);
   await page.waitForTimeout(250);
