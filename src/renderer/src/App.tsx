@@ -22,12 +22,17 @@ import CatalogModal from './components/CatalogModal';
 import PtransStatusBar from './components/PtransStatusBar';
 import LiveOfferBar from './components/LiveOfferBar';
 import IgAlertBar from './components/IgAlertBar';
+import ZasilkyTelefon from './components/telefon/ZasilkyTelefon';
+import SchvaleniTelefon from './components/telefon/SchvaleniTelefon';
+import FotkaTelefon from './components/telefon/FotkaTelefon';
+import RecenzeTelefon from './components/telefon/RecenzeTelefon';
+import ReklamyTelefon from './components/telefon/ReklamyTelefon';
 import UpdateBar from './components/UpdateBar';
 import InstagramWorkspace from './components/instagram/InstagramWorkspace';
 import ChatWorkspace from './components/chat/ChatWorkspace';
 import type { Workspace, AiTool } from './components/WorkspaceSwitch';
 import { SidebarResizer, useSidebarWidth } from './sidebar';
-import { useIsPhone } from './mobile';
+import { useIsPhone, jeIos } from './mobile';
 import { useOpenTools } from './toolwindows';
 import { useEdgeBack } from './gestures';
 import MobileTabs from './components/MobileTabs';
@@ -92,7 +97,7 @@ function AppInner() {
   const openAiTool = useCallback((tool: AiTool) => {
     setDrawer(false);
     const own = toolWindow(tool);
-    if (!phone && own) { api.tool.open(own.id).catch(() => {}); return; }
+    if (!phone && !jeIos() && own) { api.tool.open(own.id).catch(() => {}); return; }
     // Na telefonu okna nejsou: sociální sítě jsou prostor, zbytek přes obrazovku
     if (tool === 'instagram') { setWorkspace('instagram'); return; }
     if (tool === 'digest') { setDigestOpen(true); return; }
@@ -106,7 +111,7 @@ function AppInner() {
    * na ně už nikde není, takže by z toho nešlo ven.
    */
   useEffect(() => {
-    if (!phone && workspace === 'instagram') setWorkspace('mail');
+    if (!phone && !jeIos() && workspace === 'instagram') setWorkspace('mail');
   }, [phone, workspace]);
 
 
@@ -347,6 +352,9 @@ function AppInner() {
     setWorkspace('chat');
   }), []);
 
+  // Klepnutí na upozornění o zásilce nebo příspěvku (jen telefon)
+  useEffect(() => api.on('telefon:nastroj', (p: any) => { if (p?.id) openAiTool(p.id as AiTool); }), [openAiTool]);
+
   /*
    * Skok z okna nástroje zpátky do pošty nebo chatu.
    *
@@ -427,6 +435,14 @@ function AppInner() {
       {aiTool === 'catalog' && (
         <CatalogModal openStockin={null} onClose={() => setAiTool(null)} />
       )}
+      {/* Krátké úkony psané jen pro telefon; na Macu mají tytéž věci celá okna */}
+      {aiTool === 'zasilky' && <ZasilkyTelefon onClose={() => setAiTool(null)} />}
+      {aiTool === 'schvaleni' && (
+        <SchvaleniTelefon onClose={() => setAiTool(null)} onSite={() => { setAiTool(null); setWorkspace('instagram'); }} />
+      )}
+      {aiTool === 'vyfotit' && <FotkaTelefon onClose={() => setAiTool(null)} />}
+      {aiTool === 'reviews' && <RecenzeTelefon onClose={() => setAiTool(null)} />}
+      {aiTool === 'ads' && <ReklamyTelefon onClose={() => setAiTool(null)} />}
       {/* AI přehled a balení se otevírají z nabídky Funkce, která je ve všech
           prostorech — proto se kreslí tady, ne jen v poště */}
       {digestOpen && (

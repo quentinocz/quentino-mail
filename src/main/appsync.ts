@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, nativeImage } from 'electron';
 import { getDb, getSetting, setSetting } from './db';
 import { getSettings, saveSettings, listKnowledge, listPersons } from './settings';
 import { mergeStockin, stockinExport } from './stockin';
@@ -15,6 +15,7 @@ import { eventsExport, eventsImport } from './events';
 import * as live from './live';
 import * as igStore from './instagram/store';
 import { syncVault } from './vault';
+import { syncZasilky } from './telefonSdileni';
 import zlib from 'zlib';
 import { webStorage } from './webtexts';
 import { KBELIK, stahniZPrace, nahrajDoPrace } from './zkusebna/synchronizace';
@@ -743,7 +744,41 @@ function syncIgPosts(dir: string): boolean {
     || razitko(mine) > razitko(remotePosts))) {
     writeJson(file, { posts: mine });
   }
+  try { nahledyPrispevku(dir); } catch { /* náhled není důležitější než plán */ }
   return zmen > 0;
+}
+
+/**
+ * Malý náhled první fotky, ať se dá příspěvek schválit i na telefonu.
+ *
+ * Jméno nese číslo média: vyměněná fotka má jiné, takže se starý náhled
+ * nahradí a nepřepisuje se při každé synchronizaci.
+ */
+function nahledyPrispevku(dir: string): void {
+  const slozka = path.join(dir, 'igposts');
+  const rows = getDb().prepare(
+    `SELECT p.share_id AS klic, m.id AS id, m.path AS cesta FROM ig_posts p
+     JOIN ig_post_media m ON m.post_id = p.id AND m.position = 0 AND m.is_video = 0 AND m.path != ''
+     WHERE p.share_id != '' AND p.archived = 0 AND p.plan_at >= ? GROUP BY p.id`
+  ).all(new Date(Date.now() - 4 * 86_400_000).toISOString().slice(0, 10)) as { klic: string; id: number; cesta: string }[];
+  if (!rows.length) return;
+  fs.mkdirSync(slozka, { recursive: true });
+  const je = fs.readdirSync(slozka);
+  for (const r of rows) {
+    const jmeno = `${r.klic}_${deviceId().slice(0, 4)}${r.id}.jpg`;
+    if (je.includes(jmeno) || !fs.existsSync(r.cesta)) continue;
+    const img = nativeImage.createFromPath(r.cesta);
+    if (img.isEmpty()) continue;
+    const { width, height } = img.getSize();
+    const maly = img.resize(width >= height ? { width: Math.min(720, width) } : { height: Math.min(720, height) });
+    fs.writeFileSync(path.join(slozka, jmeno), maly.toJPEG(78));
+    for (const stary of je.filter(j => j.startsWith(`${r.klic}_`))) { try { fs.unlinkSync(path.join(slozka, stary)); } catch { /* příště */ } }
+  }
+  // Úklid náhledů, ke kterým už příspěvek není nebo dávno vyšel
+  const hranice = Date.now() - 60 * 86_400_000;
+  for (const j of je) {
+    try { const s = path.join(slozka, j); if (fs.statSync(s).mtimeMs < hranice) fs.unlinkSync(s); } catch { /* příště */ }
+  }
 }
 
 /* ---------- Naskladnění (sloučení po řádcích) ---------- */
@@ -1132,6 +1167,22 @@ export async function runSync(): Promise<string> {
       if (syncIgPosts(dir)) emit('ig:changed', {});
     } catch (e: any) {
       parts.push(`Instagram: ${e?.message ?? e}`);
+    }
+
+    // 4b) Sledované zásilky — stav zjištěný kdekoli platí všude
+    try {
+      if (syncZasilky(dir)) emit('sledovani:zmena', null);
+    } catch (e: any) {
+      parts.push(`zásilky: ${e?.message ?? e}`);
+    }
+
+    // 4c) Fotky vyfocené telefonem rovnou k produktu
+    try {
+      const { prevezmiZTelefonu } = await import('./fotky');
+      const n = prevezmiZTelefonu(dir);
+      if (n) parts.push(`${n}× fotka z telefonu`);
+    } catch (e: any) {
+      parts.push(`fotky z telefonu: ${e?.message ?? e}`);
     }
 
     // 5) Naskladnění — rozpracované naskladnění z telefonu na počítač

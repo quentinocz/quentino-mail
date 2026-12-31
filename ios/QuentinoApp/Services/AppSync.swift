@@ -16,7 +16,8 @@ import Foundation
  - `vouchers/` — deník každého zařízení zvlášť: šablony a kódy poukazů,
    slučují se po řádcích (společný soubor by při souběžném zápisu ztrácel data)
 
- Hesla účtů a API klíče se ze zásady nesynchronizují — na to je záloha.
+ Hesla a klíče jdou stranou v zamčeném trezoru (`nastaveni-aplikace.json`),
+ který čte a píše společné jádro — stejným kódem jako na Macu.
  */
 enum AppSync {
     static func config() -> [String: Any] {
@@ -61,6 +62,28 @@ enum AppSync {
         }
         let scoped = url.startAccessingSecurityScopedResource()
         return (url, { if scoped { url.stopAccessingSecurityScopedResource() } })
+    }
+
+    private static var held: (bookmark: String, url: URL)?
+    private static let heldLock = NSLock()
+
+    /**
+     Cesta ke sdílené složce pro společné jádro, nebo prázdno.
+
+     Oprávnění se otevře jednou a drží se, dokud aplikace běží: jádro si pro
+     soubory chodí kdykoli a otevírat a zavírat ho u každého by se pralo
+     s vlastní synchronizací.
+     */
+    static func sharedPath() -> String {
+        heldLock.lock()
+        defer { heldLock.unlock() }
+        let bookmark = Store.setting("syncFolderBookmark") ?? ""
+        guard !bookmark.isEmpty else { return "" }
+        if let held, held.bookmark == bookmark { return held.url.path }
+        guard let folder = openFolder() else { return "" }
+        held?.url.stopAccessingSecurityScopedResource()
+        held = (Store.setting("syncFolderBookmark") ?? bookmark, folder.url)
+        return folder.url.path
     }
 
     // MARK: - Běh
@@ -109,6 +132,14 @@ enum AppSync {
             // 5) Naskladnění — rozpracované naskladnění z telefonu na počítač
             syncStockin(folder.url)
 
+            // 6) Celé nastavení s klíči, příspěvky, zásilky a reklamy — kód z Macu
+            sendPhotos(folder.url)
+            do {
+                parts.append(contentsOf: try Jadro.shared.callNow("jadro:sync") as? [String] ?? [])
+            } catch {
+                parts.append("nastavení: \(error.readableMessage)")
+            }
+
             let summary = parts.isEmpty ? "vše aktuální" : parts.joined(separator: ", ")
             Store.setSetting("syncLastRun", Formats.iso())
             Store.setSetting("syncLastResult", summary)
@@ -119,6 +150,56 @@ enum AppSync {
             Store.setSetting("syncLastResult", message)
             return message
         }
+    }
+
+    // MARK: - Fotky k produktům
+
+    /// Složka, ze které si fotky převezme knihovna na Macu.
+    private static let photoFolder = "fotky-z-telefonu"
+
+    /// Fotky čekající na sdílenou složku: `Quentino/fotky-odeslat/<kód>/…`
+    static var photoQueue: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Quentino/fotky-odeslat", isDirectory: true)
+    }
+
+    static func waitingPhotos() -> Int {
+        let manager = FileManager.default
+        let codes = (try? manager.contentsOfDirectory(at: photoQueue, includingPropertiesForKeys: nil)) ?? []
+        return codes.reduce(0) { total, code in
+            total + ((try? manager.contentsOfDirectory(atPath: code.path))?.count ?? 0)
+        }
+    }
+
+    @discardableResult
+    private static func sendPhotos(_ folder: URL) -> Int {
+        let manager = FileManager.default
+        var sent = 0
+        for code in (try? manager.contentsOfDirectory(at: photoQueue, includingPropertiesForKeys: nil)) ?? [] {
+            let target = folder.appendingPathComponent(photoFolder, isDirectory: true)
+                .appendingPathComponent(code.lastPathComponent, isDirectory: true)
+            for file in (try? manager.contentsOfDirectory(at: code, includingPropertiesForKeys: nil)) ?? [] {
+                do {
+                    try manager.createDirectory(at: target, withIntermediateDirectories: true)
+                    let destination = target.appendingPathComponent(file.lastPathComponent)
+                    if !manager.fileExists(atPath: destination.path) {
+                        try manager.copyItem(at: file, to: destination)
+                    }
+                    try manager.removeItem(at: file)
+                    sent += 1
+                } catch {
+                    continue // zůstane ve frontě a půjde s příští synchronizací
+                }
+            }
+        }
+        return sent
+    }
+
+    /// Hned po vyfocení; bez dostupné složky zůstane fotka ve frontě.
+    static func sendPhotosNow() -> Int {
+        guard Store.bool("syncEnabled", false), let folder = openFolder() else { return 0 }
+        defer { folder.stop() }
+        return sendPhotos(folder.url)
     }
 
     // MARK: - Stav

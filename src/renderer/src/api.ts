@@ -7,7 +7,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, StitkyVysledek, ZasobnikPolozka, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, CpostApiNastaveni, CpostApiVysledek, SledovanaZasilka, SledovaniNastaveni, SledovaniPrehled, OdeslaniPlan, IgProduktFotka, IgSkupina, IgObrazekVysledek,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgKeSchvaleni, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, StitkyVysledek, ZasobnikPolozka, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, CpostApiNastaveni, CpostApiVysledek, SledovanaZasilka, SledovaniNastaveni, SledovaniPrehled, OdeslaniPlan, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -44,7 +44,7 @@ export interface PplApiNastaveni {
   zapnuto: boolean; clientId: string; maTajne: boolean; test: boolean; produkty: PplApiProdukty;
 }
 import type {
-  AdsStatus, AdsOverview, AdsCampaignRow, AdsProducts, AdsShipMethod, AdsConfig, AdsGoogleCustomer, AdsChatTurn, AdsChatReply, AdsChat, AdsChatSummary, AdsSeasons, AdsSeasonPlan, AdsMetaAccount, AdsReport,
+  AdsStatus, AdsTelefon, AdsOverview, AdsCampaignRow, AdsProducts, AdsShipMethod, AdsConfig, AdsGoogleCustomer, AdsChatTurn, AdsChatReply, AdsChat, AdsChatSummary, AdsSeasons, AdsSeasonPlan, AdsMetaAccount, AdsReport,
   AdsCampaignPlan, AdsAudienceKind, AdsAudienceState,
   AdsProposals, AdsProposal, AdsChange
 } from '@shared/ads';
@@ -476,6 +476,9 @@ export const api = {
       call<{ id: string; langs: string[]; unresolved: string[] }>('reviews:translate', id),
     path: (path: string) => call<ReviewsConfig>('reviews:path', path),
     nextSort: () => call<number>('reviews:nextSort'),
+    /** Jen telefon: vyfotí nebo vybere fotku a nahraje ji do úložiště webu */
+    pridejFotku: (odkud: 'fotak' | 'knihovna') =>
+      call<{ image: string; width: number; height: number } | null>('reviews:pridejFotku', odkud),
     /** Převzetí recenzí z původního ručně psaného skriptu */
     importLegacy: (text: string) =>
       call<{ added: number; skipped: number; state: ReviewsState }>('reviews:import', text)
@@ -1021,6 +1024,9 @@ export const api = {
    */
   /** Fotky produktů — knihovna po kódech (focení → Photoshop → web → e-shop) */
   fotky: {
+    /** Jen telefon: fotka k produktu do sdílené složky, odkud si ji vezme knihovna */
+    zTelefonu: (kod: string, odkud: 'fotak' | 'knihovna') => call<{ pridano: number; ceka: number }>('fotky:telefon', kod, odkud),
+    telefonStav: () => call<{ ceka: number; sdileni: boolean }>('fotky:telefonStav'),
     prehled: (q: { hledat?: string; filtr?: string } = {}) => call<FotkyPrehled>('fotky:prehled', q),
     detail: (kod: string) => call<FotkyDetail>('fotky:detail', kod),
     nahled: (soubor: string, sirka = 320) => call<string>('fotky:nahled', soubor, sirka),
@@ -1555,6 +1561,8 @@ export const api = {
     planSwap: (a: number, b: number) => call<void>('ig:planSwap', a, b),
     approve: (id: number, on: boolean) => call<IgPost | null>('ig:approve', id, on),
     alerts: () => call<IgAlert[]>('ig:alerts'),
+    /** Jen telefon: plán i s texty a náhledy ke schválení */
+    keSchvaleni: () => call<IgKeSchvaleni[]>('ig:keSchvaleni'),
     skrytAlerty: (items: { postId: number; kind: string; at: string }[]) => call<void>('ig:skrytAlerty', items),
     hromadne: (ids: number[], akce: 'preplanovat' | 'posunout' | 'schvalit' | 'vyslo' | 'smazat', arg?: { at?: string; dny?: number }) =>
       call<IgHromadne>('ig:hromadne', ids, akce, arg ?? {}),
@@ -1757,6 +1765,9 @@ export const api = {
   },
   ads: {
     status: () => call<AdsStatus>('ads:status'),
+    /** Jen telefon: souhrn z Macu a návrhy; rozhodnutí vrací čerstvý stav */
+    telefon: () => call<AdsTelefon>('ads:telefon'),
+    decideTelefon: (id: string, co: 'approve' | 'dismiss' | 'snooze') => call<AdsTelefon>('ads:decide', id, co),
     /** `market`: 'all' = všechny trhy dohromady, jinak cz / sk / en */
     overview: (days: number, market = 'all') => call<AdsOverview>('ads:overview', days, market),
     campaigns: (days: number, market = 'all') => call<AdsCampaignRow[]>('ads:campaigns', days, market),

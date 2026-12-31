@@ -139,7 +139,19 @@ extension IgStore {
         return Int(result.lastId)
     }
 
+    /**
+     Změna příspěvku, který se sdílí s Macem: nové razítko, aby ji ostatní
+     zařízení převzala, a zrušené schválení — schvaloval se jiný obsah.
+     */
+    static func touch(_ id: Int) {
+        _ = try? SQLite.shared.run(
+            "UPDATE ig_posts SET updated_at = ?, approved = 0, approved_at = '' WHERE id = ? AND share_id != ''",
+            [.text(Formats.iso()), .int(Int64(id))]
+        )
+    }
+
     static func updatePost(id: Int, brief: String?, mediaNote: String?) {
+        defer { touch(id) }
         if let brief {
             _ = try? SQLite.shared.run("UPDATE ig_posts SET brief = ? WHERE id = ?", [.text(brief), .int(Int64(id))])
         }
@@ -149,6 +161,7 @@ extension IgStore {
     }
 
     static func setPostMedia(postId: Int, items: [[String: Any]]) {
+        defer { touch(postId) }
         _ = try? SQLite.shared.transaction {
             try SQLite.shared.run("DELETE FROM ig_post_media WHERE post_id = ?", [.int(Int64(postId))])
             for (index, item) in items.enumerated() {
@@ -195,6 +208,7 @@ extension IgStore {
     /// Opakované generování nepřepíše popisek, který už vyšel — proto ta
     /// podmínka na konci `ON CONFLICT`.
     static func saveCaptions(postId: Int, captions: [(lang: String, variants: [String])]) {
+        defer { touch(postId) }
         _ = try? SQLite.shared.transaction {
             for caption in captions {
                 let json = (try? JSONSerialization.data(withJSONObject: caption.variants))
@@ -257,6 +271,9 @@ extension IgStore {
     }
 
     static func updateCaption(id: Int, chosen: Int? = nil, edited: String? = nil, status: String? = nil) {
+        defer {
+            if chosen != nil || edited != nil, let post = captionRow(id: id)?["post_id"] as? Int { touch(post) }
+        }
         if let chosen {
             _ = try? SQLite.shared.run(
                 "UPDATE ig_captions SET chosen = ?, edited = NULL, updated_at = datetime('now') WHERE id = ?",
@@ -340,6 +357,13 @@ extension IgStore {
             "createdAt": row["created_at"] ?? "",
             "media": media,
             "captions": captions,
+            "planAt": row["plan_at"] ?? "",
+            "planKind": row["plan_kind"] ?? "",
+            "planTitle": row["plan_title"] ?? "",
+            "planIdea": row["plan_idea"] ?? "",
+            "planCode": row["plan_code"] ?? "",
+            "approved": (row["approved"] as? Int ?? 0) == 1,
+            "mediaJinde": media.isEmpty ? (row["media_jinde"] ?? 0) : 0,
             "sourceCaption": (source?["caption"] as? String) ?? "",
             "sourcePermalink": (source?["permalink"] as? String) ?? ""
         ]
@@ -358,6 +382,12 @@ extension IgStore {
     }
 
     static func deletePost(id: Int) {
+        // Sdílený příspěvek se jen škrtne — smazaný by se vrátil z druhého zařízení
+        let shared = (try? SQLite.shared.run(
+            "UPDATE ig_posts SET archived = 1, updated_at = ? WHERE id = ? AND share_id != ''",
+            [.text(Formats.iso()), .int(Int64(id))]
+        ))?.changes ?? 0
+        if shared > 0 { return }
         _ = try? SQLite.shared.run("DELETE FROM ig_posts WHERE id = ?", [.int(Int64(id))])
     }
 

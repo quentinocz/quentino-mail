@@ -40,9 +40,11 @@ srv.listen(0, () => {
     let r = await beh({});
     ok('bez založené aplikace skončí srozumitelně', r.k === 1 && /New App/.test(r.o), r.o);
     s.apps.push({ id: '6700000001', attributes: { bundleId: 'cz.quentino.app' } });
-    log.length = 0; r = await beh({});
-    ok('druhý běh nic nezakládá znovu, jen obnoví profil', r.k === 0 && log.filter(x => !x.startsWith('GET')).join() === 'DELETE profiles/x4,POST profiles', r.o + log.join());
+    const prvni = s.profiles.map(x => x.id); log.length = 0; r = await beh({});
+    const OCEKAVANO = prvni.map(x => `DELETE profiles/${x},POST profiles`).join();
+    ok('druhý běh nic nezakládá znovu, jen obnoví profil', r.k === 0 && log.filter(x => !x.startsWith('GET')).join() === OCEKAVANO, r.o + log.join());
     ok('podpis požadavků sedí', podpisOk);
+    ok('widget má vlastní identifikátor i profil', s.bundleIds.some(x => x.attributes.identifier === 'cz.quentino.app.widget') && s.profiles.some(x => /Widget/.test(x.attributes.name)) && /app\.widget<\/key><string>Quentino Widget/.test(fs.readFileSync(`${W}/out/export.plist`, 'utf8')) && fs.existsSync(`${W}/out/widget.mobileprovision`));
     ok('push je u identifikátoru', s.cap[0]?.attributes.capabilityType === 'PUSH_NOTIFICATIONS');
     const e = fs.readFileSync(`${W}/env`, 'utf8');
     ok('tým i identita se vyčtou z certifikátu', /APPLE_TEAM=TEAM123456/.test(e) && /APPLE_IDENTITA=Apple Distribution: Jan Novak \(TEAM123456\)/.test(e) && /APP_ID=6700000001/.test(e), e);

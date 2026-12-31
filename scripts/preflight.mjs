@@ -582,7 +582,9 @@ function checkChannels() {
   const handled = new Set(
     [...mainSrc.matchAll(/(?:handle|register)\(\s*'([a-zA-Z]+:[a-zA-Z-]+)'/g)].map((m) => m[1])
   );
-  const orphans = used.filter((channel) => !handled.has(channel));
+  // Obsluhuje je jen telefon, na Macu je nikdo nevolá
+  const JEN_TELEFON = ['reviews:pridejFotku', 'fotky:telefon', 'fotky:telefonStav', 'ig:keSchvaleni', 'ads:telefon'];
+  const orphans = used.filter((channel) => !handled.has(channel) && !JEN_TELEFON.includes(channel));
   if (orphans.length) {
     warn(`Bez obsluhy v hlavním procesu: ${orphans.join(', ')}`);
   } else {
@@ -606,26 +608,15 @@ function checkChannels() {
  * oblasti a dvě data. Na telefonu by se v tom nedalo pracovat a nastavení
  * se stejně vystavuje na web, odkud si ho vezme kdokoli.
  */
-const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:', 'fotky:', 'tisk:', 'stitky:', 'stitky2:', 'dopravci:', 'postup:', 'sledovani:', 'odeslani:',
+const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:', 'fotky:', 'tisk:', 'stitky:', 'stitky2:', 'dopravci:', 'postup:', 'odeslani:',
   /*
    * Bannery jsou totéž o patro výš: mřížka, tři jazyky, živý náhled ve
    * třech šířkách a nahrávání fotek. Na telefonu se to neobslouží a plán
    * si stejně vezme web z úložiště.
    */
   'banners:',
-  /*
-   * Reklamy ve fázi 1 jsou mapa produktů a tabulky kampaní — na telefonu
-   * zatím nejsou v nabídce. Ranní souhrn a schvalování návrhů na telefonu
-   * přijdou se čtvrtou fází, a s nimi i kanály v aplikaci pro iOS.
-   */
+  // Reklamy: telefon má jen souhrn a schvalování (ads:telefon, ads:decide)
   'ads:',
-  /*
-   * Trezor sdíleného nastavení. Telefon se synchronizuje vlastní cestou
-   * (state.json); heslo trezoru se zadává na počítačích.
-   */
-  'vault:',
-  // Správa recenzí sahá do administrace e-shopu v okně — telefon okno nemá
-  'reviews:',
   // Nový produkt: předloha, obrázky z disku a import v okně administrace
   'np:',
   // Převod fotek a videí potřebuje soubory na disku a ffmpeg — telefon nemá ani jedno
@@ -662,7 +653,6 @@ const DESKTOP_ONLY = [
    * počítači (skryté okno Chromia), takže i pruh u objednávky je zatím jen tam.
    */
   'modely:stav', 'modely:nastav', 'modely:zkontroluj', 'modely:odloz', 'modely:videno',
-  'vouchers:forOrder', 'vouchers:useCustom', 'vouchers:mailForOrder', 'vouchers:mailTexts', 'vouchers:saveMailTexts',
   /*
    * Úklid schránky (mazání velkých příloh) běží jen na počítači; kontrola
    * ho dřív neviděla, protože volání je zalomené na dva řádky.
@@ -674,15 +664,14 @@ const DESKTOP_ONLY = [
    * a publikují — a to kanály, které už tam jsou.
    */
   'ig:planSetup', 'ig:savePlanSetup', 'ig:planPropose', 'ig:planAccept',
-  'ig:planned', 'ig:planMove',
   /*
    * Návrh jednoho příspěvku, přehazování termínů tažením, schvalování
    * a připomínky toho, co se nestíhá — všechno je to práce nad plánem,
    * a ta se dělá u počítače. Telefon dodělává a publikuje to, co už
    * v plánu je.
    */
-  'ig:proposeOne', 'ig:acceptOne', 'ig:planSwap', 'ig:approve', 'ig:alerts',
-  'ig:skrytAlerty', 'ig:hromadne', 'ig:doplnTexty', 'ig:volneTerminy',
+  'ig:proposeOne', 'ig:acceptOne', 'ig:planSwap',
+  'ig:doplnTexty', 'ig:volneTerminy',
   'ig:produktFotky', 'ig:pripravFotky', 'ig:zProduktu', 'ig:vytvorObrazky', 'ig:obrazkyStav', 'ig:obrazkyStrop',
   /*
    * Kde jsou uložená hesla. Na telefonu se na nic takového přepínat
@@ -732,7 +721,11 @@ const DESKTOP_ONLY = [
   'balikovna:apiNastaveni', 'balikovna:apiUloz', 'balikovna:apiVyzkouset', 'balikovna:apiOdeslat',
   'logins:list', 'logins:save',
   // Poznámky se schvalují u počítače, odkud se vyváží dopravcům
-  'ship:notes'
+  'ship:notes',
+  // Převzetí recenzí z původního skriptu bylo jednorázové
+  'reviews:import',
+  // Zápis čísel do Upgates a jeho nastavení dělá Mac
+  'sledovani:nastaveni', 'sledovani:ulozNastaveni', 'sledovani:csv', 'sledovani:doUpgates'
 ];
 
 /**
@@ -757,6 +750,16 @@ function checkIosChannels(used) {
   const registered = new Set(
     [...swift.matchAll(/register\(\s*"([a-zA-Z:]+)"/g)].map((m) => m[1])
   );
+  // Kanály předané společnému jádru (Channels+Jadro.swift) — a jádro je musí znát
+  const jadro = fs.readFileSync(path.join(ROOT, 'src/telefon/jadro.ts'), 'utf8');
+  for (const blok of swift.matchAll(/forward\(\[([\s\S]*?)\]\)/g)) {
+    for (const [, kanal] of blok[1].matchAll(/"([a-zA-Z:]+)"/g)) {
+      registered.add(kanal);
+      if (!jadro.includes(`'${kanal}':`)) {
+        fail(`Telefon posílá kanál ${kanal} jádru, ale to ho nezná.`, 'Doplň ho do `kanaly` v src/telefon/jadro.ts.');
+      }
+    }
+  }
   if (registered.size === 0) {
     warn('Kanály pro telefon se nepodařilo vyčíst — kontrola přeskočena.');
     return;

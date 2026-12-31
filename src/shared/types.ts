@@ -1717,6 +1717,10 @@ export interface IgPost {
   videoLangs?: string[];
   /** Má se reel objevit i v mřížce profilu? */
   reelFeed?: boolean;
+  /** Klíč příspěvku společný všem zařízením */
+  shareId?: string;
+  /** Kolik fotek a videí má příspěvek na jiném zařízení (tady žádné) */
+  mediaJinde?: number;
   sourceCaption?: string;
   sourcePermalink?: string;
   /** Zavřená připomínka `druh@termín` */
@@ -1816,6 +1820,18 @@ export interface IgPlanned {
   media: number;
   texts: number;
   state: 'waiting' | 'ready' | 'scheduled' | 'published';
+}
+
+/** Naplánovaný příspěvek i s texty — schvalování na telefonu */
+export interface IgKeSchvaleni extends IgPlanned {
+  approved: boolean;
+  /** Fotky jsou na jiném zařízení, tady jen náhled */
+  jinde: boolean;
+  /** Připomínka: chybí fotka, schválení, nebo měl už vyjít */
+  alert: '' | IgAlert['kind'];
+  /** Cesta k náhledu první fotky */
+  nahled: string;
+  texty: { lang: string; text: string }[];
 }
 
 /** Kam publikace míří: jen Instagram, jen Facebook stránka, nebo obojí. */

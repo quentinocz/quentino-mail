@@ -104,6 +104,7 @@ require.cache[dbModule] = { id: dbModule, filename: dbModule, loaded: true, expo
     const row = dbs[active].prepare('SELECT value FROM settings WHERE key = ?').get(key);
     return row ? row.value : fallback;
   },
+  vsechnaNastaveni: () => dbs[active].prepare('SELECT key, value FROM settings').all(),
   setSetting: (key, value) => dbs[active].prepare(
     'INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
   ).run(key, String(value))

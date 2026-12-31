@@ -14,12 +14,13 @@ import ArchVolba from './ArchVolba';
 import DopravciOkno, { nepoznane } from './DopravciOkno';
 import ZasobnikOkno from './ZasobnikOkno';
 import SledovaniOkno from './SledovaniOkno';
+import ZasilkyTelefon from './telefon/ZasilkyTelefon';
 import SplitMenu from './SplitMenu';
 import DropMenu from './DropMenu';
 import HelpButton from './HelpPanel';
 import CallContact from './CallContact';
 import ZdrojObjednavky from './ZdrojObjednavky';
-import { useIsPhone } from '../mobile';
+import { useIsPhone, jeIos } from '../mobile';
 import { inToolWindow } from '../toolwindows';
 
 /**
@@ -1395,7 +1396,8 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       {tiskarna && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
       {tiskFaktur && <TiskFaktur toast={toast} onClose={() => { setTiskFaktur(false); nactiInvNast(); }} />}
       {dopravciOkno && <DopravciOkno toast={toast} onClose={() => { setDopravciOkno(false); nactiDopravy(); }} />}
-      {sledovaniOkno && <SledovaniOkno toast={toast} onClose={() => { setSledovaniOkno(false); obnovSledovani(); obnovStavy(); }} />}
+      {sledovaniOkno && jeIos() && <ZasilkyTelefon onClose={() => { setSledovaniOkno(false); obnovSledovani(); }} />}
+      {sledovaniOkno && !jeIos() && <SledovaniOkno toast={toast} onClose={() => { setSledovaniOkno(false); obnovSledovani(); obnovStavy(); }} />}
       {zasobnikOkno && (
         <ZasobnikOkno polozky={zasobnik} vybrane={pplCandidates} busy={!!stitekBusy}
           onOdeber={code => { void api.stitky.zeZasobniku([code]).then(setZasobnik); }}

@@ -467,6 +467,18 @@ Zdroj je v `supabase/hlidac`, do aplikace ho slepí `node scripts/hlidac-bundle.
 (typecheck hlídá, že je aktuální). Nasazuje se z aplikace: Nastavení → Telefon.
 Zkouška proti skutečné databázi: `node tools/hlidac-e2e.cjs` (Postgres, PostgREST, Deno).
 
+## Společné jádro Macu a iPhonu
+
+iPhone pouští tytéž moduly z `src/main` v JavaScriptCore: poukazy, zálohu a trezor hesel,
+zásilky, schvalování příspěvků, recenze a reklamy. Vstup je `src/telefon/jadro.ts`,
+`src/telefon/nahrady/*` nahrazuje to, co telefon nemá (Electron, disk, klíčenku).
+
+- `node scripts/telefon-bundle.mjs` sestaví `ios/QuentinoApp/Resources/jadro.js` — dělá to
+  i GitHub, soubor se do repozitáře neukládá. Před otevřením projektu v Xcode ho spusť ručně.
+- `node tools/telefon-test.cjs` jádro prověří i bez iPhonu.
+- Nová tabulka nebo tajemství patří do `BACKUP_TABLES` v `src/main/settings.ts`. Záloha,
+  trezor i telefon se berou odtud.
+
 ## iPhone přes TestFlight
 
 Zapne se samo, jakmile jsou v repozitáři tajemství. Do té doby vzniká jen .ipa pro SideStore.
@@ -494,6 +506,9 @@ Zapne se samo, jakmile jsou v repozitáři tajemství. Do té doby vzniká jen .
    Internal Testing → nová skupina se zaškrtnutým **Enable automatic distribution**.
 8. **Push**: developer.apple.com → Keys → plus → APNs, stáhnout .p8 a vložit v aplikaci
    na Macu: Nastavení → Telefon. Je to jiný klíč než v kroku 2.
+
+Widget (`cz.quentino.app.widget`) si druhý profil založí sám, v App Store Connect se pro něj nic
+nezakládá. Ve verzi pro SideStore widget není, jeho podpis ho neunese.
 
 Sestavení v TestFlightu platí 90 dní; nová verze lhůtu začíná znovu.
 Verze ze SideStore a z TestFlightu jsou pro iPhone dvě různé aplikace: před přechodem

@@ -15,7 +15,7 @@ import { apnsNastaveni, cti, db, KLIC, odemkni, odesli, odvozeny, oznam, podepis
 import { parseOrderEmail } from '../../src/main/orderparse.ts';
 import { castkaZPredmetu, cisloNoveObjednavky, objednavkaHlaska } from '../../src/main/novaObjednavka.ts';
 
-export const VERZE = 1;
+export const VERZE = 2;
 
 const obecne = async (): Promise<Obecne> => ({ ...VYCHOZI, ...(await cti('obecne', {})) });
 
@@ -107,7 +107,7 @@ async function zeZprav(imap: Imap, uid: number[], n: Obecne): Promise<{ udalosti
         if (b) karta = parseOrderEmail({ subject: predmet, ...telo(b), toAddr: adresa(h.to ?? '').email });
       } catch { /* ohlásí se aspoň číslo a částka z předmětu */ }
       const { title, message } = objednavkaHlaska(cislo, karta, castkaZPredmetu(predmet));
-      udalosti.push({ druh: 'order', titulek: title, text: message, odkaz, klic });
+      udalosti.push({ druh: 'order', titulek: title, text: message, odkaz, klic, cislo });
     } else if (n.posta) {
       udalosti.push({ druh: 'mail', titulek: od.jmeno || od.email || 'Neznámý odesílatel', text: predmet || '(bez předmětu)', odkaz, klic });
     }

@@ -434,6 +434,9 @@ export function setPostMedia(postId: number, media: IgMediaItem[], lang = ''): v
       postId, i, m.path ?? '', m.mime ?? '', m.isVideo ? 1 : 0,
       m.width ?? null, m.height ?? null, m.coverOffset ?? null, m.sourceUrl ?? null, lang
     ));
+    // Od teď platí, co je tady; počet z jiného zařízení už nic neříká
+    d.prepare('UPDATE ig_posts SET media_jinde = 0 WHERE id = ?').run(postId);
+    touchPost(postId);
   });
   tx();
 }
@@ -551,6 +554,9 @@ export function getPost(id: number): IgPost | null {
     // podle toho pozná, že příspěvek má média i tam, kde společná nejsou.
     videoLangs: mediaLangs(id),
     reelFeed: p.reel_feed == null ? true : !!p.reel_feed,
+    shareId: String(p.share_id ?? ''),
+    // Fotky jsou na jiném zařízení: tady je nevidíme, ale chybějící to není
+    mediaJinde: media.length ? 0 : Number(p.media_jinde) || 0,
     alertSkryto: String(p.alert_skryto ?? ''),
     sourceCaption: src?.caption ?? '', sourcePermalink: src?.permalink ?? ''
   };
@@ -617,6 +623,7 @@ export function postsForShare(days = 90): any[] {
      ORDER BY updated_at DESC LIMIT 400`
   ).all(hranice, hranice.slice(0, 10)) as any[];
   const texty = d.prepare('SELECT lang, variants_json, chosen, edited, status FROM ig_captions WHERE post_id = ?');
+  const pocet = d.prepare('SELECT COUNT(*) AS n FROM ig_post_media WHERE post_id = ?');
   return rows.map(r => ({
     shareId: r.share_id,
     updatedAt: r.updated_at,
@@ -631,6 +638,8 @@ export function postsForShare(days = 90): any[] {
     planCode: r.plan_code,
     origin: r.origin,
     approved: r.approved ? 1 : 0,
+    // Jen počet, ať druhé zařízení nehlásí „chybí fotky"
+    media: Number((pocet.get(r.id) as any)?.n) || Number(r.media_jinde) || 0,
     captions: (texty.all(r.id) as any[]).map(c => ({
       lang: c.lang, variants: c.variants_json, chosen: c.chosen, edited: c.edited, status: c.status
     }))
@@ -706,7 +715,9 @@ export function applyPostsShare(list: any[]): number {
              updated_at = datetime('now')`
         ).run(id, lang, varianty, Number(c?.chosen) || 0, edited, String(c?.status ?? 'draft'));
       }
-      d.prepare('UPDATE ig_posts SET updated_at = ? WHERE id = ?').run(kdy, id);
+      // Schválení i u právě založeného — jinak by se odsouhlasený příspěvek ptal znovu
+      d.prepare('UPDATE ig_posts SET updated_at = ?, approved = ?, media_jinde = ? WHERE id = ?')
+        .run(kdy, one?.approved ? 1 : 0, Number(one?.media) || 0, id);
       zmen++;
     }
   });

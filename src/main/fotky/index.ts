@@ -526,6 +526,46 @@ export function pridat(kod: string, role: FotkaRole, cesty: string[]): FotkyDeta
   return detail(kod);
 }
 
+/** Kam telefon odkládá fotky produktů (podsložka sdílené složky) */
+export const Z_TELEFONU = 'fotky-z-telefonu';
+
+/**
+ * Převezme fotky vyfocené telefonem do knihovny (originály z focení).
+ *
+ * Telefon neví, kde knihovna leží — na Macu si ji jde přesunout jinam —
+ * proto fotku jen odloží do `fotky-z-telefonu/<kód>/` a sem ji uklidí Mac.
+ * Co iCloud ještě nestáhl, si řekne o stažení a převezme se příště.
+ */
+export function prevezmiZTelefonu(sdilena: string): number {
+  const odkud = path.join(sdilena, Z_TELEFONU);
+  let kody: string[] = [];
+  try { kody = fs.readdirSync(odkud).filter(k => !k.startsWith('.')); } catch { return 0; }
+  let hotovo = 0;
+  for (const kod of kody) {
+    const dir = path.join(odkud, kod);
+    let jmena: string[] = [];
+    try { jmena = fs.readdirSync(dir); } catch { continue; }
+    for (const jmeno of jmena) {
+      const ceka = jmeno.match(/^\.(.+)\.icloud$/);
+      if (ceka) {
+        execFile('brctl', ['download', path.join(dir, ceka[1])], () => { /* přijde příště */ });
+        continue;
+      }
+      if (jmeno.startsWith('.') || !OBRAZEK.test(jmeno)) continue;
+      try {
+        const cil = path.join(slozka(kod, 'foceni', true), jmeno);
+        // Kopie a teprve potom smazání: knihovna může být na jiném disku
+        if (!fs.existsSync(cil)) fs.copyFileSync(path.join(dir, jmeno), cil);
+        fs.unlinkSync(path.join(dir, jmeno));
+        hotovo++;
+      } catch { /* příště */ }
+    }
+    try { if (fs.readdirSync(dir).filter(j => j !== '.DS_Store').length === 0) fs.rmSync(dir, { recursive: true, force: true }); } catch { /* příště */ }
+  }
+  if (hotovo) emit('fotky:zmena', { kody });
+  return hotovo;
+}
+
 export function ukazat(kod: string, role?: FotkaRole): void {
   const dir = slozka(kod, role, true);
   void shell.openPath(dir);

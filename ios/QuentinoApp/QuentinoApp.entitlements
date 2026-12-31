@@ -4,5 +4,10 @@
 <dict>
 	<key>aps-environment</key>
 	<string>production</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)cz.quentino.app</string>
+		<string>$(AppIdentifierPrefix)cz.quentino.app.widget</string>
+	</array>
 </dict>
 </plist>

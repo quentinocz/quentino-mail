@@ -45,12 +45,13 @@ enum Notify {
      `AppDelegate` a rozhraní na ni skočí. Bez něj by klepnutí jen spustilo
      aplikaci a hledat zprávu by musel člověk sám.
      */
-    static func showLocal(title: String, body: String, id: String, link: String? = nil) {
+    static func showLocal(title: String, body: String, id: String, link: String? = nil, order: String = "") {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
-        if let link { content.userInfo = ["link": link] }
+        if let link { content.userInfo = ["link": link, "cislo": order] }
+        if !order.isEmpty { content.categoryIdentifier = Akce.order }
 
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
@@ -169,6 +170,20 @@ enum Notify {
         showLocal(title: title, body: body, id: "mail-\(newest)", link: link)
     }
 
+    // MARK: - Příspěvky a zásilky
+
+    /// Příspěvek bez fotky nebo schválení a zásilka, kvůli které je dobré zavolat.
+    static func announceReminders() async {
+        guard Store.bool("syncEnabled", false),
+              let list = try? await Jadro.shared.call("jadro:pripominky") as? [[String: Any]] else { return }
+        for item in list {
+            let tool = item["nastroj"] as? String ?? ""
+            showLocal(title: item["titulek"] as? String ?? "", body: item["text"] as? String ?? "",
+                      id: item["klic"] as? String ?? UUID().uuidString,
+                      link: "quentino-mail://nastroj?id=" + tool)
+        }
+    }
+
     // MARK: - Nová objednávka
 
     /**
@@ -204,7 +219,7 @@ enum Notify {
            let escaped = mid.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
             link = "quentino-mail://mail?mid=" + escaped
         }
-        showLocal(title: title, body: orderBody(card, number: number), id: "order-" + number, link: link)
+        showLocal(title: title, body: orderBody(card, number: number), id: "order-" + number, link: link, order: number)
         return true
     }
 

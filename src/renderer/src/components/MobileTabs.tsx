@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Icon from './Icon';
 import type { ChatWaiting } from '@shared/types';
 import type { Workspace, AiTool } from './WorkspaceSwitch';
-import { AI_TOOLS } from './WorkspaceSwitch';
+import { nastroje } from './WorkspaceSwitch';
 import { Sheet, SheetActions } from './Sheet';
 
 const TABS: { id: Workspace | 'funcs'; icon: string; label: string }[] = [
@@ -78,9 +78,8 @@ export default function MobileTabs({ current, onChange, onAiTool, activeTool, ch
         <Sheet title="Funkce" onClose={() => setFuncs(false)}>
           <SheetActions
             onDone={() => setFuncs(false)}
-            actions={AI_TOOLS
-              // Překlady a články se na malé obrazovce dělat nedají
-              .filter(tool => !tool.desktopOnly)
+            // Překlady a články se na malé obrazovce dělat nedají
+            actions={nastroje(true)
               .map(tool => ({
                 icon: tool.icon,
                 label: tool.label,

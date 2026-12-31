@@ -734,3 +734,11 @@ export interface AdsAudienceState {
   externalId: string;
   error: string;
 }
+
+/** Souhrn pro telefon — čísla spočítaná na Macu a návrhy k rozhodnutí */
+export interface AdsTelefon {
+  sdileni: boolean;
+  prehled: { kdy: string; zarizeni: string; obdobi: Record<string, AdsOverview> } | null;
+  navrhy: AdsProposal[];
+  cekaji: AdsProposal[];
+}

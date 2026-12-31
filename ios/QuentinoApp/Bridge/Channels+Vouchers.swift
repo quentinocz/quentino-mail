@@ -58,34 +58,7 @@ extension Bridge {
                 code: args.count > 1 ? (args[1] as? String ?? "") : ""
             )
         }
-        register("vouchers:release") { args in
-            Vouchers.releaseCode(
-                templateId: try Self.text(args.first),
-                code: args.count > 1 ? (args[1] as? String ?? "") : ""
-            )
-            return changed(true)
-        }
-
-        /**
-         Odebere kód ze zásoby a rovnou z něj vysází PDF. Když se sazba
-         nepovede, kód se vrátí zpátky — jinak by zmizel, aniž by ho někdo
-         dostal.
-         */
-        register("vouchers:use") { args in
-            let templateId = try Self.text(args.first)
-            let forWhom = args.count > 1 ? (args[1] as? String ?? "") : ""
-            let taken = try Vouchers.takeCode(templateId: templateId, forWhom: forWhom)
-            do {
-                let spec = try Vouchers.spec(templateId: templateId, code: taken.code)
-                let files = try await VoucherPdf.create(spec: spec)
-                // Ubraný kód ať druhé zařízení ví hned
-                return changed(["code": taken.code, "remaining": taken.remaining, "files": files])
-            } catch {
-                Vouchers.releaseCode(templateId: templateId, code: taken.code)
-                AppSync.pushVouchersSoon()
-                throw error
-            }
-        }
+        // Vydání a vrácení kódu, poukaz z objednávky a kupóny z Upgates: `Channels+Jadro.swift`
 
         // Poukaz ze zadaných hodnot, bez šablony
         register("voucher:create") { args in

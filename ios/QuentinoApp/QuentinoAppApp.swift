@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     ) -> Bool {
         Background.register()
         Notify.requestPermission()
+        Akce.register()
         UNUserNotificationCenter.current().delegate = self
         Push.start()
         return true
@@ -42,11 +43,31 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        if let text = response.notification.request.content.userInfo["link"] as? String,
-           let url = URL(string: text) {
-            UIApplication.shared.open(url)
+        Task { @MainActor in
+            // Odpověď na chat a „Zavolat" se vyřídí samy, zbytek otevře aplikaci
+            if await Akce.handle(response) == false,
+               let text = response.notification.request.content.userInfo["link"] as? String,
+               let url = URL(string: text) {
+                UIApplication.shared.open(url)
+            }
+            completionHandler()
         }
-        completionHandler()
+    }
+
+    /**
+     Push aplikaci na chvíli probudí i na pozadí: stáhne novou objednávku
+     a přepíše čísla na widgetu, ať plocha neukazuje ranní stav.
+     */
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        Task {
+            _ = await OrderFeed.refreshDue()
+            await Widgets.refresh()
+            completionHandler(.newData)
+        }
     }
 
     func application(
@@ -97,6 +118,8 @@ struct QuentinoAppApp: App {
                 .onOpenURL { url in bridge.handleDeepLink(url) }
                 .task {
                     Scheduler.shared.start()
+                    // Založí tabulky společného jádra dřív, než je někdo bude potřebovat
+                    Task.detached(priority: .utility) { _ = try? await Jadro.shared.call("jadro:priprav") }
                     Background.schedule()
                 }
         }

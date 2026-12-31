@@ -1,5 +1,8 @@
 /**
- * Sdílené nastavení a trezor s klíči — mezi všemi Macy.
+ * Sdílené nastavení a trezor s klíči — mezi všemi Macy i telefony.
+ *
+ * Tentýž soubor běží i na iPhonu (viz `src/telefon`), takže se nemůže stát,
+ * že by si zařízení položky slučovala každé jinak.
  *
  * ## Proč
  *
@@ -34,7 +37,8 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { getDb, getSetting, setSetting } from './db';
+import { getDb, getSetting, setSetting, vsechnaNastaveni } from './db';
+import { precti, doSloupce } from './hesla';
 import { encrypt, decrypt } from './secure';
 import { isVolatile, isEncrypted, seal, unseal } from './settings';
 
@@ -141,7 +145,7 @@ const IG_FIELDS = ['username', 'lang', 'color', 'is_source', 'token_expires', 'p
 export function localEntries(): Map<string, { value: string; secret: boolean }> {
   const d = getDb();
   const out = new Map<string, { value: string; secret: boolean }>();
-  for (const r of d.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[]) {
+  for (const r of vsechnaNastaveni()) {
     if (deviceOnly(r.key)) continue;
     if (isEncrypted(r.value)) {
       let plain = '';
@@ -158,16 +162,14 @@ export function localEntries(): Map<string, { value: string; secret: boolean }> 
       const cfg: Record<string, unknown> = {};
       for (const f of ACCOUNT_FIELDS) cfg[f] = a[f] ?? null;
       out.set(`a:${a.email}`, { value: JSON.stringify(cfg), secret: false });
-      let pass = '';
-      try { pass = a.pass_enc ? decrypt(a.pass_enc) : ''; } catch { pass = ''; }
+      const pass = precti('posta', a.email, a.pass_enc);
       if (pass) out.set(`p:${a.email}`, { value: pass, secret: true });
     }
   } catch { /* tabulka účtů ještě není */ }
   try {
     for (const a of d.prepare('SELECT * FROM ig_accounts').all() as any[]) {
       if (!a.ig_user_id) continue;
-      let token = '';
-      try { token = a.token_enc ? decrypt(a.token_enc) : ''; } catch { token = ''; }
+      const token = precti('ig', a.ig_user_id, a.token_enc);
       const cfg: Record<string, unknown> = { token };
       for (const f of IG_FIELDS) cfg[f] = a[f] ?? null;
       out.set(`i:${a.ig_user_id}`, { value: JSON.stringify(cfg), secret: true });
@@ -205,7 +207,7 @@ function apply(name: string, value: string): boolean {
     return true;
   }
   if (kind === 'p:') {
-    return d.prepare('UPDATE accounts SET pass_enc = ? WHERE email = ?').run(encrypt(value), id).changes > 0;
+    return d.prepare('UPDATE accounts SET pass_enc = ? WHERE email = ?').run(doSloupce('posta', id, value), id).changes > 0;
   }
   if (kind === 'i:') {
     let cfg: any;
@@ -219,7 +221,7 @@ function apply(name: string, value: string): boolean {
          token_enc = CASE WHEN excluded.token_enc = '' THEN ig_accounts.token_enc ELSE excluded.token_enc END`
     ).run({
       id, username: cfg.username ?? '', lang: cfg.lang ?? 'CS', color: cfg.color ?? '#7c5cff', is_source: cfg.is_source ?? 0,
-      token: cfg.token ? encrypt(cfg.token) : '', token_expires: cfg.token_expires ?? null,
+      token: cfg.token ? doSloupce('ig', id, cfg.token) : '', token_expires: cfg.token_expires ?? null,
       page_id: cfg.page_id ?? '', page_name: cfg.page_name ?? '', share_fb: cfg.share_fb ?? 0
     });
     return true;
@@ -370,7 +372,7 @@ export function setVaultPassphrase(pass: string): VaultStatus {
   if (remote?.vault) {
     let ok = false;
     try { ok = unseal(remote.vault, clean)?.check === 'quentino'; } catch { ok = false; }
-    if (!ok) throw new Error('Tohle heslo trezor ve sdílené složce neotevře — zadej stejné heslo jako na ostatních Macích.');
+    if (!ok) throw new Error('Tohle heslo trezor ve sdílené složce neotevře — zadej stejné heslo jako na ostatních zařízeních.');
   }
   setSetting(PASS_KEY, encrypt(clean));
   const state = readState();

@@ -17,12 +17,45 @@ settings:
     CODE_SIGN_IDENTITY: ""
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGNING_ALLOWED: "NO"
-    CODE_SIGN_ENTITLEMENTS: ""
+    # Oprávnění a profil doplní až podepsané sestavení (.github/workflows/ios-release.yml).
+    # Aplikace a widget mají každý svoje, proto proměnné a ne přímo hodnoty —
+    # nastavení z příkazové řádky by jinak platilo pro oba stejně.
+    OPRAVNENI_APP: ""
+    OPRAVNENI_WIDGET: ""
+    PROFIL_APP: ""
+    PROFIL_WIDGET: ""
 
 targets:
+  # Widget na plochu a zamčenou obrazovku: dnešní objednávky, tržby, kdo čeká
+  QuentinoWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: QuentinoWidget
+        excludes:
+          - "*.entitlements"
+    info:
+      path: QuentinoWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Quentino
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cz.quentino.app.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: "NO"
+        SKIP_INSTALL: "YES"
+        CODE_SIGN_ENTITLEMENTS: $(OPRAVNENI_WIDGET)
+        PROVISIONING_PROFILE_SPECIFIER: $(PROFIL_WIDGET)
+
   QuentinoApp:
     type: application
     platform: iOS
+    dependencies:
+      - target: QuentinoWidget
     # iPhone i iPad (řídí TARGETED_DEVICE_FAMILY níž)
     sources:
       # Swift kód
@@ -36,6 +69,9 @@ targets:
         type: folder
       # Ikona aplikace; katalog se překládá do Assets.car
       - path: QuentinoApp/Resources/Assets.xcassets
+      # Společné jádro — kód z Macu (sestavuje scripts/telefon-bundle.mjs)
+      - path: QuentinoApp/Resources/jadro.js
+        buildPhase: resources
       # Prohlášení o soukromí — bez něj Apple nahrané sestavení odmítne
       - path: QuentinoApp/Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -73,13 +109,14 @@ targets:
           Z knihovny se vybírají fotky a videa pro příspěvky na Instagram
           a přílohy e-mailů. Nic se nikam neposílá bez tvého potvrzení.
         NSCameraUsageDescription: >-
-          Vyfocení přílohy nebo obrázku do příspěvku a čtení čárových a QR
+          Vyfocení přílohy, produktu nebo obrázku do příspěvku a čtení čárových a QR
           kódů ze štítků při naskladňování zboží.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UIBackgroundModes:
           - fetch
           - processing
+          - remote-notification
         # Probouzení na pozadí kvůli nové poště. Bez tohohle klíče systém
         # úlohu odmítne zaregistrovat; název se musí shodovat s Background.refreshId.
         BGTaskSchedulerPermittedIdentifiers:
@@ -91,3 +128,5 @@ targets:
         ENABLE_BITCODE: "NO"
         GENERATE_INFOPLIST_FILE: "NO"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: $(OPRAVNENI_APP)
+        PROVISIONING_PROFILE_SPECIFIER: $(PROFIL_APP)

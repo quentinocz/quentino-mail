@@ -84,5 +84,11 @@ enum Background {
         await Task.detached(priority: .utility) { MailSync.syncAll() }.value
         guard !Task.isCancelled else { return }
         await Notify.announceNewMail()
+        guard !Task.isCancelled else { return }
+        _ = await OrderFeed.refreshDue()
+        await Widgets.refresh()
+        guard !Task.isCancelled else { return }
+        await Task.detached(priority: .utility) { _ = AppSync.run() }.value
+        await Notify.announceReminders()
     }
 }

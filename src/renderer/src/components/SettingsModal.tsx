@@ -2265,7 +2265,7 @@ function VaultCard() {
     try {
       const h = await api.vault.reveal();
       if (h) setHeslo(h);
-      else toast('Heslo trezoru se na tomhle Macu nedá přečíst — zadej ho znovu, nebo ho zobraz na jiném Macu.', 'error');
+      else toast('Heslo trezoru se tady nedá přečíst — zadej ho znovu, nebo ho zobraz na jiném zařízení.', 'error');
     } catch (e: any) {
       toast(e.message, 'error');
     }
@@ -2276,7 +2276,7 @@ function VaultCard() {
     try {
       setSt(await api.vault.set(pass));
       setPass('');
-      toast(st.exists ? 'Trezor odemčený — hesla a klíče se teď přenesou i sem' : 'Trezor založený — na ostatních Macích zadej stejné heslo');
+      toast(st.exists ? 'Trezor odemčený — hesla a klíče se teď přenesou i sem' : 'Trezor založený — na ostatních zařízeních zadej stejné heslo');
     } catch (e: any) {
       toast(e.message, 'error');
     } finally {
@@ -2293,8 +2293,8 @@ function VaultCard() {
         </span>
       </div>
       <div className="desc">
-        Hesla k e-mailům a klíče (Upgates, Google Ads, Analytics, úložiště, AI…) se přenesou na ostatní Macy
-        <b> zašifrované heslem trezoru</b> (AES-256). Heslo zadej na každém Macu jednou — stejné všude.
+        Hesla k e-mailům a klíče (Upgates, Google Ads, Analytics, úložiště, AI…) se přenesou na ostatní Macy, iPhone a iPad
+        <b> zašifrované heslem trezoru</b> (AES-256). Heslo zadej na každém zařízení jednou — stejné všude.
         Ve sdílené složce není, takže bez něj z trezoru nikdo nic nepřečte.
         {st.unlocked && ` Sdílí se ${st.counts.plain} nastavení a ${st.counts.secret} hesel a klíčů.`}
       </div>

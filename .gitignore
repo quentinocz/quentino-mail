@@ -26,3 +26,6 @@ ios/build/
 
 # Náhledy z tools/preview-phone.mjs
 tools/shots/
+
+# Společné jádro pro telefon — sestavuje se v CI (scripts/telefon-bundle.mjs)
+ios/QuentinoApp/Resources/jadro.js

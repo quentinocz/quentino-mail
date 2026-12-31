@@ -1,8 +1,7 @@
 import Foundation
-import UniformTypeIdentifiers
 
 /**
- Kanály zálohy a synchronizace.
+ Kanály synchronizace. Zálohu dělá společné jádro (`Channels+Jadro.swift`).
 
  Rozhraní volá totéž co na počítači. Rozdíl je jen v tom, odkud se bere
  soubor a složka: místo systémového dialogu Electronu se otevře výběr
@@ -10,44 +9,6 @@ import UniformTypeIdentifiers
  */
 extension Bridge {
     func registerSyncChannels() {
-        // MARK: Záloha
-
-        register("config:export") { args in
-            let passphrase = args.first as? String ?? ""
-            let payload = Backup.export(passphrase: passphrase.isEmpty ? nil : passphrase)
-            let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])
-            let name = "quentino-app-zaloha-\(String(Formats.iso().prefix(10))).json"
-            let file = Files.scratch.appendingPathComponent(name)
-            try data.write(to: file, options: .atomic)
-            return await MediaPicker.exportFile(file)
-        }
-
-        register("config:import") { _ in
-            guard let url = await MediaPicker.pickFile(types: [.json]) else { return NSNull() }
-            guard let data = try? Data(contentsOf: url),
-                  let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                throw BridgeError.message("Soubor se nepodařilo přečíst — je to opravdu záloha Quentino App?")
-            }
-            // Zamčenou zálohu si odložíme a počkáme, až uživatel doplní heslo
-            if Backup.needsPassphrase(parsed) {
-                await PendingImport.shared.hold(parsed)
-                return ["needPassphrase": true]
-            }
-            await PendingImport.shared.clear()
-            return ["message": try Backup.restore(parsed, passphrase: nil)]
-        }
-
-        register("config:importUnlock") { args in
-            guard let data = await PendingImport.shared.take() else {
-                throw BridgeError.message("Není co odemykat — vyber soubor se zálohou znovu.")
-            }
-            let passphrase = args.first as? String ?? ""
-            // Odvození klíče je schválně pomalé; na hlavním vlákně by aplikace ztuhla
-            return ["message": try await Task.detached(priority: .userInitiated) {
-                try Backup.restore(data, passphrase: passphrase)
-            }.value]
-        }
-
         // MARK: Synchronizace složkou
 
         register("appsync:get") { _ in AppSync.config() }

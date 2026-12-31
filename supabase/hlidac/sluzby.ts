@@ -70,7 +70,7 @@ export async function odemkni(s: string): Promise<any> {
 
 /* ---------- push od Applu ---------- */
 
-export interface Zprava { druh: string; titulek: string; text: string; odkaz?: string; klic?: string }
+export interface Zprava { druh: string; titulek: string; text: string; odkaz?: string; klic?: string; cislo?: string }
 interface Apns { p8: string; keyId: string; teamId: string; bundleId: string }
 
 const b64url = (b: Uint8Array) => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -118,8 +118,14 @@ async function naTelefon(a: Apns, jwt: string, z: Zprava, token: string, prostre
   const r = await fetch(`${env('HLIDAC_APNS') || SERVERY[prostredi]}/3/device/${token}`, {
     method: 'POST', headers: h, signal: AbortSignal.timeout(10_000),
     body: JSON.stringify({
-      aps: { alert: { title: z.titulek, body: z.text }, sound: 'default', 'thread-id': z.druh, 'interruption-level': 'active' },
-      link: z.odkaz ?? ''
+      aps: {
+        alert: { title: z.titulek, body: z.text }, sound: 'default', 'thread-id': z.druh, 'interruption-level': 'active',
+        // Probudí aplikaci: stáhne objednávku a přepíše čísla na widgetu
+        'content-available': 1,
+        // Tlačítka v upozornění — jen když je jasné, koho se týkají (Akce.swift)
+        ...(z.druh === 'chat' && /[?&]id=/.test(z.odkaz ?? '') ? { category: 'CHAT' } : z.cislo ? { category: 'OBJEDNAVKA' } : {})
+      },
+      link: z.odkaz ?? '', cislo: z.cislo ?? ''
     })
   });
   const t = await r.text();

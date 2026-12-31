@@ -62,6 +62,11 @@ export function useFormFactor(): FormFactor {
   return value;
 }
 
+/** Aplikace pro iPhone a iPad — i na šířku tabletu tu nejsou okna ani nástroje z Macu */
+export function jeIos(): boolean {
+  return document.documentElement.dataset.platform === 'ios';
+}
+
 export function useIsPhone(): boolean {
   return useFormFactor() === 'phone';
 }

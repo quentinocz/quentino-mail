@@ -448,6 +448,23 @@ enum Schema {
         "ALTER TABLE ig_accounts ADD COLUMN page_name TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE ig_accounts ADD COLUMN share_fb INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE ig_source_posts ADD COLUMN boosted INTEGER",
+        // Plán příspěvků sdílený s Macem (src/main/instagram/schema.ts)
+        "ALTER TABLE ig_posts ADD COLUMN plan_at TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN plan_kind TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN plan_idea TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN plan_code TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN origin TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN plan_title TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN approved INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE ig_posts ADD COLUMN approved_at TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN share_id TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_post_media ADD COLUMN lang TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN reel_feed INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE ig_posts ADD COLUMN alert_skryto TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN media_jinde INTEGER NOT NULL DEFAULT 0",
+        "CREATE INDEX IF NOT EXISTS idx_ig_posts_plan ON ig_posts(plan_at)",
+        "CREATE INDEX IF NOT EXISTS idx_ig_posts_share ON ig_posts(share_id)",
         "ALTER TABLE messages ADD COLUMN reply_to TEXT NOT NULL DEFAULT ''",
         // Výdejní místo objednávky: bez jeho čísla se u Zásilkovny zásilka
         // nedá založit. Sloupce drží obě aplikace, ať se databáze neliší.

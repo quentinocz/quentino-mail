@@ -101,6 +101,7 @@ export const igSchema = `
     updated_at TEXT NOT NULL DEFAULT '',
     -- Zavřená připomínka („druh@termín"): nevrací se, dokud se termín nezmění
     alert_skryto TEXT NOT NULL DEFAULT '',
+    media_jinde INTEGER NOT NULL DEFAULT 0,
     -- Má se video objevit i v mřížce profilu? Jedno video Instagram
     -- publikuje vždycky jako reel a v mřížce se ukáže jen na požádání;
     -- výchozí je ano, protože příspěvek, který v profilu není vidět,
@@ -230,6 +231,8 @@ export const igAlters: string[] = [
   'ALTER TABLE ig_posts ADD COLUMN reel_feed INTEGER NOT NULL DEFAULT 1',
   // Zavřená připomínka: „druh@termín" — vrátí se, až se termín nebo druh změní
   "ALTER TABLE ig_posts ADD COLUMN alert_skryto TEXT NOT NULL DEFAULT ''",
+  // Kolik fotek a videí má příspěvek na jiném zařízení — samy se nepřenášejí
+  'ALTER TABLE ig_posts ADD COLUMN media_jinde INTEGER NOT NULL DEFAULT 0',
   'CREATE INDEX IF NOT EXISTS idx_ig_posts_plan ON ig_posts(plan_at)',
   'CREATE INDEX IF NOT EXISTS idx_ig_posts_share ON ig_posts(share_id)'
 ];

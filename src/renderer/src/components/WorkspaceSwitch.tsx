@@ -3,7 +3,7 @@ import Icon from './Icon';
 import ChatWaitingBubble from './ChatWaitingBubble';
 import type { ChatWaiting } from '@shared/types';
 import { SIDE_COMPACT, useSidebarWidth } from '../sidebar';
-import { useIsPhone } from '../mobile';
+import { useIsPhone, jeIos } from '../mobile';
 import { useOpenTools, inToolWindow } from '../toolwindows';
 import type { ToolWindowId } from '@shared/windows';
 
@@ -18,7 +18,9 @@ export type Workspace = 'mail' | 'chat' | 'instagram';
  * místa pro tutéž věc a v poště přebývala tlačítka, která s poštou nesouvisí.
  */
 export type AiTool = 'instagram' | 'digest' | 'packing' | 'catalog' | 'ptrans' | 'articles'
-  | 'webtexts' | 'banners' | 'media' | 'shoot' | 'reviews' | 'zkusebna' | 'ads' | 'fotky' | 'stitky';
+  | 'webtexts' | 'banners' | 'media' | 'shoot' | 'reviews' | 'zkusebna' | 'ads' | 'fotky' | 'stitky'
+  /* Jen v telefonu — na Macu je totéž uvnitř Balení, Sociálních sítí a Fotek */
+  | 'zasilky' | 'schvaleni' | 'vyfotit';
 
 const TABS: { id: Workspace | 'ai'; icon: string; label: string; tip: string }[] = [
   { id: 'mail', icon: 'mail', label: 'Pošta', tip: 'E-mailová schránka' },
@@ -34,6 +36,8 @@ const TABS: { id: Workspace | 'ai'; icon: string; label: string; tip: string }[]
 export const AI_TOOLS: {
   id: AiTool; icon: string; label: string; hint: string;
   desktopOnly?: boolean;
+  /** Naopak jen pro telefon: krátké úkony, na které má Mac celé okno */
+  phoneOnly?: boolean;
   /**
    * Skupina pro oddělovací čáru. Nástroje jsou tři různé věci: denní provoz
    * e-shopu, převod souborů a obsah webu — v jednom nepřerušeném sloupci se
@@ -45,6 +49,8 @@ export const AI_TOOLS: {
 }[] = [
   { id: 'packing', icon: 'bag', label: 'Balení objednávek', group: 'provoz', color: '#c2683a',
     hint: 'Kusy, varianty a adresy k odškrtnutí' },
+  { id: 'zasilky', icon: 'truck', label: 'Zásilky', group: 'provoz', color: '#b0632b',
+    hint: 'Co se vrací nebo leží na výdejně — a zavolat', phoneOnly: true },
   { id: 'catalog', icon: 'layers', label: 'Katalog a naskladnění', group: 'provoz', color: '#3a7bc2',
     hint: 'Zásoby a příjem zboží' },
   { id: 'stitky', icon: 'tag', label: 'Štítky produktů', group: 'provoz', color: '#8a5cf6',
@@ -60,6 +66,8 @@ export const AI_TOOLS: {
     hint: 'Psaní a překlad článků', desktopOnly: true },
   { id: 'instagram', icon: 'camera', label: 'Sociální sítě', group: 'provoz', color: '#c2417a',
     hint: 'Instagram a Facebook ve všech trzích' },
+  { id: 'schvaleni', icon: 'check', label: 'Příspěvky ke schválení', group: 'provoz', color: '#a8457f',
+    hint: 'Přečíst, schválit a vidět, kde chybí fotka', phoneOnly: true },
 
   /*
    * Fotky produktů — knihovna po kódech: focení → Photoshop → web → e-shop,
@@ -67,6 +75,8 @@ export const AI_TOOLS: {
    */
   { id: 'fotky', icon: 'folder', label: 'Fotky produktů', group: 'soubory', color: '#2f8fc2',
     hint: 'Knihovna po produktech, Photoshop, WebP a záloha', desktopOnly: true },
+  { id: 'vyfotit', icon: 'camera', label: 'Vyfotit produkt', group: 'soubory', color: '#2f8fc2',
+    hint: 'Naskenovat kód a snímek je v knihovně na Macu', phoneOnly: true },
   { id: 'media', icon: 'image', label: 'Konvertor médií', group: 'soubory', color: '#3a9ec2',
     hint: 'WebP, WebM, ořez a hlídané složky', desktopOnly: true },
   /*
@@ -77,7 +87,7 @@ export const AI_TOOLS: {
     hint: 'Živý náhled z fotoaparátu, vodítka a šablony', desktopOnly: true },
 
   { id: 'reviews', icon: 'star', label: 'Recenze zákazníků', group: 'obsah', color: '#d99a1b',
-    hint: 'Fotky a recenze na e-shopu', desktopOnly: true },
+    hint: 'Fotky a recenze na e-shopu' },
   { id: 'webtexts', icon: 'pen', label: 'Texty na webu', group: 'obsah', color: '#7a5fc2',
     hint: 'Naplánované náhrady textů o doručení', desktopOnly: true },
   /*
@@ -107,12 +117,17 @@ export const AI_TOOLS: {
     hint: 'Prodeje v číslech a postřehy k nim' },
   /*
    * Reklamy patří k přehledům: jsou to čísla, podle kterých se rozhoduje,
-   * ne obsah webu. Na telefonu zatím nejsou — ranní souhrn a schvalování
-   * návrhů přijdou v pozdější fázi.
+   * ne obsah webu. Na telefonu je z nich jen souhrn a schvalování návrhů
+   * (`telefon/ReklamyTelefon`), nastavuje se na Macu.
    */
   { id: 'ads', icon: 'megaphone', label: 'Reklamy', group: 'prehled', color: '#5e8a2f',
-    hint: 'Zisk po reklamě, kampaně a segmenty produktů', desktopOnly: true }
+    hint: 'Útrata, zisk po reklamě a návrhy ke schválení' }
 ];
+
+/** Nástroje pro zařízení, na kterém aplikace běží. */
+export function nastroje(phone: boolean) {
+  return AI_TOOLS.filter(tool => (phone || jeIos() ? !tool.desktopOnly : !tool.phoneOnly));
+}
 
 /**
  * Přepínač pracovních prostorů — ve všech panelech na stejném místě.
@@ -140,7 +155,7 @@ export default function WorkspaceSwitch({ current, onChange, onAiTool, chatUnrea
 }) {
   const compact = useSidebarWidth() < SIDE_COMPACT;
   const phone = useIsPhone();
-  const tools = AI_TOOLS.filter(tool => !(phone && tool.desktopOnly));
+  const tools = nastroje(phone);
   // Otevřené okno nástroje drží záložku Funkce zvýrazněnou, i když je pošta vepředu
   const openTools = useOpenTools();
   /*
@@ -277,7 +292,7 @@ export function FunctionsMenu({ activeTool, onPick, highlightInstagram = false, 
    * vypadá to, že se nestalo nic.
    */
   const openTools = useOpenTools();
-  const tools = AI_TOOLS.filter(tool => !(phone && tool.desktopOnly));
+  const tools = nastroje(phone);
 
   /*
    * Nabídka nesmí přesáhnout spodek okna (Patrik, 27. 12.: v menším okně

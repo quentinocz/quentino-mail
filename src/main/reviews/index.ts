@@ -1,11 +1,11 @@
 import { sOpakovanim, srozumitelne, supabaseFetch, STARE_PRI_VYPADKU } from '../uloziste';
 import vm from 'node:vm';
+import crypto from 'crypto';
 import { getSetting, setSetting } from '../db';
 import { decrypt } from '../secure';
 import { getSettings } from '../settings';
 import { ask } from '../ai';
-import { extractLinks } from '../articles/urlmap';
-import { linkUrls } from '../articles';
+import { extractLinks, linkUrls } from '../articles/urlmap';
 import {
   listReviews, getReview, saveReview, deleteReview, moveReview, nextSort,
   wallItems, normalize, blankText, isDirty, DIRTY_KEY, SCHEMA
@@ -161,6 +161,34 @@ export async function publishReviews(): Promise<string> {
   setSetting(DIRTY_KEY, '0');
   setSetting(ERROR_KEY, '');
   return at;
+}
+
+/**
+ * Nahraje fotku recenze vedle vystaveného souboru a vrátí její adresu.
+ *
+ * Jméno je náhodné a fotka se už nikdy nepřepisuje, takže si ji
+ * prohlížeč zákazníka smí nechat napořád.
+ */
+export async function nahrajFotku(data: Uint8Array, typ = 'image/jpeg'): Promise<string> {
+  const s = secrets();
+  if (!s.url || !s.key) throw new Error('Chybí napojení na úložiště (na Macu: Texty na webu → Napojení).');
+  const cesta = `recenze/${crypto.randomUUID()}.${typ === 'image/png' ? 'png' : typ === 'image/webp' ? 'webp' : 'jpg'}`;
+  const kam = `${s.url}/storage/v1/object/${encodeURIComponent(s.bucket)}/${cesta}`;
+  const send = () => supabaseFetch(kam, {
+    method: 'POST',
+    headers: {
+      apikey: s.key, Authorization: `Bearer ${s.key}`, 'Content-Type': typ,
+      'cache-control': 'max-age=31536000', 'x-upsert': 'true'
+    },
+    body: data as any
+  });
+  let res = await sOpakovanim(send);
+  if (res.status === 400 || res.status === 404) {
+    await createBucket(s);
+    res = await sOpakovanim(send);
+  }
+  if (!res.ok) throw new Error(srozumitelne('Fotku se nepodařilo nahrát', res.status, await res.text()));
+  return `${s.url}/storage/v1/object/public/${encodeURIComponent(s.bucket)}/${cesta}`;
 }
 
 /**

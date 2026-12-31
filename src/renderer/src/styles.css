@@ -13310,3 +13310,49 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 .hlidac-radek svg { flex: none; margin-top: 2px; color: #b45309; }
 .hlidac-radek[data-ok='true'] svg { color: #15803d; }
 .hlidac-kroky { margin: 4px 0; padding-left: 20px; font-size: 13px; line-height: 1.9; }
+
+/* Nástroje psané pro telefon (components/telefon) */
+.tn-okno { width: min(560px, 94vw); }
+.tn-telo { display: flex; flex-direction: column; gap: 12px; }
+.tn-telo > * { flex-shrink: 0; }
+.tn-telo .desc { margin: 0; }
+.tn-prepinac { display: flex; }
+.tn-prepinac .lang-btn { flex: 1; min-height: 36px; }
+.tn-prepinac small { opacity: 0.65; }
+.tn-hledat { width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); font-size: 16px; }
+.tn-seznam { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.tn-karta { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 14px; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }
+.tn-karta.pozor { border-color: rgba(214, 136, 30, 0.6); }
+.tn-radek { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.tn-radek > :last-child { flex: none; }
+.tn-stitek { padding: 2px 8px; border-radius: 20px; background: var(--accent-soft); color: var(--accent-dark); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.tn-stitek.problem { background: #fdeaea; color: #b3261e; }
+.tn-stitek.ready { background: #fff2dc; color: #8a5208; }
+.tn-stitek.delivered { background: #e4f5ec; color: #1f7a52; }
+.tn-proc { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-radius: 9px; background: #fff6e8; color: #8a5208; font-size: 13px; line-height: 1.4; }
+.tn-karta .tn-proc { padding: 4px 8px; align-self: flex-start; }
+.tn-popis { color: var(--text-2); font-size: 13px; }
+.tn-text { margin: 0; white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
+.tn-akce { display: flex; flex-wrap: wrap; gap: 8px; }
+.tn-akce .btn { min-height: 40px; }
+.tn-velke { min-height: 48px; justify-content: center; font-size: 15px; }
+.tn-foto { width: 100%; max-height: 340px; object-fit: contain; border-radius: 10px; background: var(--bg); }
+.tn-volba { flex-direction: row; align-items: center; cursor: pointer; }
+.tn-volba img, .tn-bez { width: 52px; height: 52px; flex: none; border-radius: 8px; object-fit: cover; background: var(--bg); }
+.tn-bez { display: grid; place-items: center; color: var(--text-3); }
+.tn-volba > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tn-dva { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tn-cisla { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tn-cislo { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.tn-cislo small { color: var(--text-2); font-size: 12px; }
+.tn-cislo b { font-size: 19px; }
+.tn-cislo span { font-size: 12px; font-weight: 600; }
+.tn-cislo .lepsi { color: #1f7a52; }
+.tn-cislo .horsi { color: #b3261e; }
+.tn-nadpis { margin: 6px 0 0; font-size: 15px; }
+[data-theme="dark"] .tn-proc { background: #3a2a12; color: #f2b056; }
+[data-theme="dark"] .tn-stitek.problem { background: #43201f; color: #ff9d97; }
+[data-theme="dark"] .tn-stitek.ready { background: #3a2a12; color: #f2b056; }
+[data-theme="dark"] .tn-stitek.delivered, [data-theme="dark"] .tn-cislo .lepsi { color: #6fd39b; }
+[data-theme="dark"] .tn-stitek.delivered { background: #173326; }
+[data-theme="dark"] .tn-cislo .horsi { color: #ff9d97; }

@@ -45,12 +45,56 @@ struct WebHost: UIViewRepresentable {
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         #endif
 
+        webView.uiDelegate = Dotazy.shared
         bridge.attach(webView: webView)
         webView.load(URLRequest(url: URL(string: "quentino://app/index.html")!))
         return webView
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) { }
+}
+
+/**
+ Potvrzovací okna rozhraní (`window.confirm`, `alert`, `prompt`).
+
+ Bez téhle obsluhy je WKWebView tiše zahodí a `confirm` vrátí „ne" — „opravdu
+ smazat?" i „vydat další poukaz?" se pak na telefonu tvářily, že nic nedělají.
+ */
+@MainActor
+final class Dotazy: NSObject, WKUIDelegate {
+    static let shared = Dotazy()
+
+    private func show(_ alert: UIAlertController, otherwise: () -> Void) {
+        guard let host = MediaPicker.topViewController() else { return otherwise() }
+        host.present(alert, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        show(alert) { completionHandler() }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Zrušit", style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        show(alert) { completionHandler(false) }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+        alert.addTextField { $0.text = defaultText }
+        alert.addAction(UIAlertAction(title: "Zrušit", style: .cancel) { _ in completionHandler(nil) })
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+            completionHandler(alert.textFields?.first?.text ?? "")
+        })
+        show(alert) { completionHandler(nil) }
+    }
 }
 
 /**

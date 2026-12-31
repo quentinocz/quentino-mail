@@ -22,6 +22,7 @@
 import { BrowserWindow } from 'electron';
 import { getDb, getSetting, setSetting } from './db';
 import { toCp1250 } from './ppl';
+import { zapamatujSmazani } from './telefonSdileni';
 import type { ShipPhase, SledovanaZasilka, SledovaniNastaveni, SledovaniPrehled, CarrierId } from '../shared/types';
 import type { DopravceId } from '../shared/tisk';
 
@@ -164,7 +165,10 @@ export function nastavRucne(code: string, cislo: string, dopravce = '', puvodni 
   const c = normalizuj(cislo);
   const stary = puvodni ? getDb().prepare('SELECT dopravce FROM zasilky_sled WHERE code = ? AND cislo = ?').get(code, normalizuj(puvodni)) as any : null;
   /* Oprava: špatně přečtené číslo pryč, nové na jeho místo (dopravce zůstává) */
-  if (puvodni && normalizuj(puvodni) !== c) getDb().prepare('DELETE FROM zasilky_sled WHERE code = ? AND cislo = ?').run(code, normalizuj(puvodni));
+  if (puvodni && normalizuj(puvodni) !== c) {
+    getDb().prepare('DELETE FROM zasilky_sled WHERE code = ? AND cislo = ?').run(code, normalizuj(puvodni));
+    zapamatujSmazani(code, normalizuj(puvodni));
+  }
   if (c) zaznamenej(code, dopravce || String(stary?.dopravce ?? ''), c, 'ručně');
   oznam();
   return seznam({ kody: [code] });
@@ -173,6 +177,7 @@ export function nastavRucne(code: string, cislo: string, dopravce = '', puvodni 
 export function odeber(code: string, cislo: string): void {
   schema();
   getDb().prepare('DELETE FROM zasilky_sled WHERE code = ? AND cislo = ?').run(code, normalizuj(cislo));
+  zapamatujSmazani(code, normalizuj(cislo));
   oznam();
 }
 

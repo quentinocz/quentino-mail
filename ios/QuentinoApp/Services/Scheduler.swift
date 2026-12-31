@@ -97,6 +97,7 @@ final class Scheduler {
             lastSync = Date()
             if Store.bool("syncEnabled", false) {
                 _ = await Task.detached(priority: .utility) { AppSync.run() }.value
+                await Notify.announceReminders()
             }
         }
 
@@ -155,6 +156,8 @@ final class Scheduler {
                 Bridge.notify("orderfeed:changed")
             }
         }
+
+        await Widgets.refresh()
 
         if Date().timeIntervalSince(lastTokens) > 12 * 3600 {
             lastTokens = Date()

@@ -578,3 +578,11 @@ export function setSetting(key: string, value: string) {
  * se obě funkce předají až tady, po jejich definici.
  */
 connectSecure(getSetting, setSetting);
+
+/**
+ * Celá tabulka nastavení. Zvlášť proto, že telefon má tajné hodnoty
+ * v klíčence, ne v tabulce — jeho podoba téhle funkce je k ní přidá.
+ */
+export function vsechnaNastaveni(): { key: string; value: string }[] {
+  return getDb().prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[];
+}

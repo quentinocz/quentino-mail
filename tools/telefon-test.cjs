@@ -1,0 +1,327 @@
+/**
+ * Společné jádro na iPhonu: přenese se všechno? Funguje to stejně jako Mac?
+ *
+ * Nejdůležitější je záloha. Patrik (31. 12.): „prostě když nahraju zálohu,
+ * chci mít v aplikaci vše — včetně hesel a klíčů". Zkouší se proto cesta
+ * Mac → telefon → jiný Mac: na konci musí být totéž co na začátku, i to,
+ * co telefon sám nepoužívá.
+ *
+ *   npx tsc -p tsconfig.main.json --outDir dist/ptdist
+ *   node tools/telefon-test.cjs
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { telefon } = require('./telefon-host.cjs');
+const { DatabaseSync } = require('node:sqlite');
+const DIST = process.env.PTDIST || path.join(__dirname, '../dist/ptdist/main');
+
+let bad = 0;
+const ok = (co, plati, pozn = '') => { if (!plati) bad++; console.log(`  ${plati ? '✓' : '✗'} ${co}${plati ? '' : `   ${typeof pozn === 'string' ? pozn : JSON.stringify(pozn)}`}`); };
+
+/* ---------- Mac: skutečné moduly nad dvěma databázemi ---------- */
+
+const slozky = {};
+let aktivni = 'a';
+const user = jmeno => (slozky[jmeno] ??= fs.mkdtempSync(path.join(os.tmpdir(), `mac-${jmeno}-`)));
+const norm = v => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v);
+class Db {
+  constructor(soubor) { this.d = new DatabaseSync(soubor); this.h = 0; }
+  exec(s) { this.d.exec(s); return this; }
+  pragma(s) { try { return this.d.prepare(`PRAGMA ${s}`).all(); } catch { return []; } }
+  prepare(s) { const st = this.d.prepare(s); const v = m => (...a) => st[m](...a.map(norm)); return { run: v('run'), get: v('get'), all: v('all') }; }
+  transaction(f) { return (...a) => { const m = this.h++ === 0; if (m) this.d.exec('BEGIN'); try { const r = f(...a); if (m) this.d.exec('COMMIT'); return r; } catch (e) { if (m) this.d.exec('ROLLBACK'); throw e; } finally { this.h--; } }; }
+}
+const podstrc = (jmeno, exports) => { const id = require.resolve(jmeno); require.cache[id] = { id, filename: id, loaded: true, exports }; };
+podstrc('better-sqlite3', Db);
+podstrc('electron', { app: { getPath: () => user(aktivni), getName: () => 'x', getVersion: () => '8.8.0' }, BrowserWindow: { getAllWindows: () => [] }, dialog: {}, net: {}, shell: {}, nativeImage: { createFromPath: () => ({ isEmpty: () => true }) },
+  safeStorage: { isEncryptionAvailable: () => true, encryptString: s => Buffer.from(`${aktivni}|${s}`), decryptString: b => { const t = b.toString(); if (!t.startsWith(`${aktivni}|`)) throw new Error('cizí klíčenka'); return t.slice(2); } } });
+
+/** Každý Mac má vlastní kopii modulů — jinak by sdílely databázi i mezipaměť */
+const macy = {};
+function mac(jmeno) {
+  aktivni = jmeno;
+  if (macy[jmeno]) return macy[jmeno];
+  for (const k of Object.keys(require.cache)) if (k.startsWith(DIST)) delete require.cache[k];
+  const n = m => require(path.join(DIST, `${m}.js`));
+  const m = { db: n('db'), settings: n('settings'), vault: n('vault'), secure: n('secure'), sdileni: n('telefonSdileni'), ig: n('instagram/store'), navrhy: n('ads/proposals'), sled: n('sledovani') };
+  m.db.getDb();
+  if (jmeno === 'a') m.sled.prehled();
+  // Mac A už moduly používal, Mac B je čerstvá instalace — tabulky si musí založit obnovení
+  if (jmeno === 'a') { const { POZDNI } = n('pozdniTabulky'); for (const q of [POZDNI.tabulky, ...POZDNI.sloupce]) { try { m.db.getDb().exec(q); } catch { /* sloupec už je */ } } }
+  return (macy[jmeno] = m);
+}
+
+const TABULKY = eval(fs.readFileSync(path.join(__dirname, '../src/main/settings.ts'), 'utf8').match(/const BACKUP_TABLES = (\[[\s\S]*?\n\]);/)[1]);
+/** Všechny klíče, které kterýkoli modul Macu ukládá šifrovaně */
+const TAJNE = ['anthropicApiKey', 'upgatesKey', 'igAppSecret', 'igStorageKey', 'igUserToken', 'chatAnonKey', 'orderFeeds', 'packetaPassword',
+  'portalLogins', 'webTextsKey', 'hlidacKlic', 'zdrojeAnon', 'zdrojeTajny', 'ga4SequelKey', 'pplApiTajne', 'cpostApiToken', 'cpostApiTajne',
+  'kabinaResend', 'openaiApiKey', 'adsMetaToken', 'adsSklikToken', 'adsGoogleService', 'mergadoToken'];
+
+(async () => {
+  console.log('\nzáloha Mac → iPhone → jiný Mac');
+  const a = mac('a');
+  const set = a.db.setSetting;
+  for (const k of TAJNE) set(k, a.secure.encrypt(k === 'orderFeeds' ? '[{"id":"f1","label":"24 h","url":"https://x.cz/feed?key=tajny","market":"cz","enabled":true,"recent":true,"everyMinutes":5}]' : `tajne-${k}-ěš"'\n`));
+  const bezna = { theme: 'dark', brandPrompt: 'Píšeme\nvesele „tak"', voucherMailTexts: '{"cz":{"predmet":"P","text":"T"}}', adsConfig: '{"updatedAt":"2026-12-01"}', igBrand: '{}', prazdne: '',
+    notifyServer: 'https://ntfy.sh', mediaFfmpeg: '/opt/homebrew/bin/ffmpeg', kabinaProdej: '{"zapnuto":true}', adminOrderRef: '100:200' };
+  for (const [k, v] of Object.entries(bezna)) set(k, v);
+  const sdilenaMacu = path.join(user('a'), 'iCloud'); fs.mkdirSync(sdilenaMacu);
+  set('syncFolder', sdilenaMacu); set('syncEnabled', '1'); set('deviceId', 'mac-a-0001');
+  const logo = path.join(user('a'), 'logo.png'); fs.writeFileSync(logo, Buffer.from([1, 2, 3, 250, 0, 9]));
+  set('voucherLogo', logo);
+  const da = a.db.getDb();
+  da.prepare(`INSERT INTO accounts (name,email,imap_host,imap_port,imap_secure,smtp_host,smtp_port,smtp_secure,username,pass_enc,signature_logo,sig_json) VALUES ('Info','info@q.cz','i',993,1,'s',465,1,'info@q.cz',?,?,'{"a":1}')`).run(a.secure.encrypt('heslo ěšč'), logo);
+  da.prepare(`INSERT INTO ig_accounts (ig_user_id,username,lang,token_enc) VALUES ('178','quentino','CS',?)`).run(a.secure.encrypt('ig-token-tajny'));
+  a.settings.saveKnowledge({ title: 'Reklamace', content: 'Do 14 dnů' });
+  da.prepare("INSERT INTO persons (name, position, position_cz, photo_path) VALUES ('Petra','','jednatelka',?)").run(logo);
+  const pid = a.ig.createPost({ kind: 'new', brief: 'Kravaty na Silvestra', planAt: '2027-01-05 18:00', planTitle: 'Silvestr' });
+  a.ig.saveCaptions(pid, [{ lang: 'CS', variants: ['Text příspěvku'] }]);
+  a.ig.setApproved(pid, true);
+  // Každá zálohovaná tabulka dostane dva řádky s vyplněnými sloupci
+  const chybiTab = [];
+  da.exec('PRAGMA foreign_keys = OFF');
+  for (const t of TABULKY) {
+    const sl = da.prepare(`PRAGMA table_info(${t})`).all();
+    if (!sl.length) { chybiTab.push(t); continue; }
+    for (const i of [1, 2]) da.prepare(`INSERT INTO ${t} (${sl.map(s => s.name)}) VALUES (${sl.map(() => '?')})`)
+      .run(...sl.map(s => (/INT/i.test(s.type) ? i : /REAL/i.test(s.type) ? i + 0.5 : /vytvoreno|_at$|_kdy$|^at$/.test(s.name) ? `2026-12-2${i}T10:00:00.000Z` : `${t}-${s.name}-${i} ěš`)));
+  }
+  ok('zkouška zná všechny zálohované tabulky', !chybiTab.length, chybiTab);
+  const zaloha = JSON.parse(JSON.stringify(a.settings.exportConfig('heslo-zalohy')));
+  ok('v zamčené záloze není žádné tajemství čitelně', !/tajne-|heslo ěšč|ig-token-tajny/.test(JSON.stringify(zaloha)));
+
+  const t = telefon({ slozka: '' });
+  let odmitl = '';
+  await t.volej('config:importData', zaloha, 'spatne-heslo').catch(e => { odmitl = e.message; });
+  ok('špatné heslo telefon odmítne', /Špatné heslo/.test(odmitl), odmitl);
+  // Tvar pozdních tabulek se nesmí rozejít s moduly, které je zakládají
+  {
+    const { POZDNI } = require(path.join(DIST, 'pozdniTabulky.js'));
+    const sloupceZ = (text, tab) => (text.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${tab} \\(([\\s\\S]*?)\\n\\s*\\)`))?.[1] ?? '').replace(/--.*/g, '').split(/,(?![^(]*\))/).map(x => x.trim().split(/\s+/)[0]).filter(x => /^[a-z]/.test(x)).join(',');
+    const jinak = [['sledovani', 'zasilky_sled'], ['stitkyProduktu', 'stitky_produktu'], ['stitkyProduktu', 'stitky_volne'], ['kuponUpgates', 'upgates_kupony'], ['events', 'shop_events'], ['digesthistory', 'digest_months'], ['digest', 'digest_reports']]
+      .filter(([f, tab]) => { const m1 = sloupceZ(fs.readFileSync(path.join(__dirname, `../src/main/${f}.ts`), 'utf8'), tab); return !m1 || m1 !== sloupceZ(POZDNI.tabulky, tab); });
+    ok('tabulky zakládané při obnovení mají tvar jako v modulech', !jinak.length, jinak);
+  }
+  const zprava = await t.volej('config:importData', zaloha, 'heslo-zalohy');
+  ok('telefon zálohu z Macu načte', /Importováno/.test(zprava), zprava);
+  ok('klíče jsou v klíčence telefonu', TAJNE.every(k => (t.klicenka.get(k) ?? '').length > 0), TAJNE.filter(k => !t.klicenka.get(k)));
+  ok('klíč přesně, i s diakritikou a uvozovkami', t.klicenka.get('hlidacKlic') === `tajne-hlidacKlic-ěš"'\n`, t.klicenka.get('hlidacKlic'));
+  ok('a v databázi telefonu žádný není', !t.db.prepare('SELECT key, value FROM settings').all().some(r => TAJNE.includes(r.key) || /tajne-|^raw:/.test(r.value)));
+  ok('heslo ke schránce je tam, kde ho čte pošta', t.klicenka.get('mail-pass-info@q.cz') === 'heslo ěšč');
+  ok('přístup k Instagramu taky', t.klicenka.get('ig-token-178') === 'ig-token-tajny');
+  const cesta = t.db.prepare('SELECT signature_logo AS l FROM accounts').get().l;
+  ok('logo v podpisu je na disku telefonu', cesta.startsWith(t.datadir) && fs.readFileSync(cesta).equals(fs.readFileSync(logo)), cesta);
+  ok('cesta ke složce z Macu telefonu nic nepřepsala', !t.db.prepare("SELECT value FROM settings WHERE key = 'syncFolder'").get());
+
+  const zTelefonu = await t.volej('config:exportData', 'jine-heslo');
+  const b = mac('b');
+  b.db.setSetting('deviceId', 'mac-b-0002');
+  b.settings.importConfig(JSON.parse(JSON.stringify(zTelefonu)), 'jine-heslo');
+  const plna = m => { const z = JSON.parse(JSON.stringify(m.settings.exportConfig())); return z; };
+  mac('a'); const za = plna(a); mac('b'); const zb = plna(b);
+  const tajA = za.secrets; const tajB = zb.secrets;
+  ok('na druhém Macu jsou všechny klíče a hesla', JSON.stringify(Object.entries(tajA.settings).sort()) === JSON.stringify(Object.entries(tajB.settings).sort())
+    && Object.keys(tajA).every(k => k === 'settings' || JSON.stringify(tajA[k]) === JSON.stringify(tajB[k])), { tajA, tajB });
+  const bezCest = s => Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'voucherLogo').sort());
+  ok('všechna nastavení sedí (i cesta ke sdílené složce)', JSON.stringify(bezCest(za.settings)) === JSON.stringify(bezCest(zb.settings)),
+    Object.keys({ ...za.settings, ...zb.settings }).filter(k => k !== 'voucherLogo' && za.settings[k] !== zb.settings[k]).map(k => `${k}: ${za.settings[k]} × ${zb.settings[k]}`).join(' | '));
+  const serad = r => JSON.stringify([...r].map(x => JSON.stringify(Object.entries(x).sort())).sort());
+  const rozdil = TABULKY.filter(x => serad(za.tables[x] ?? []) !== serad(zb.tables[x] ?? []));
+  ok(`všech ${TABULKY.length} tabulek beze ztrát`, !rozdil.length, rozdil);
+  ok('naplánovaný příspěvek i se schválením', zb.igPosts.some(p => p.planTitle === 'Silvestr' && p.approved === 1 && p.captions[0].variants.includes('Text příspěvku')), zb.igPosts);
+  ok('znalosti a osoby', JSON.stringify(za.knowledge) === JSON.stringify(zb.knowledge) && zb.persons[0]?.name === 'Petra' && !!zb.persons[0].photoFile);
+  ok('totožnost zařízení se nepřenesla', b.db.getSetting('deviceId') === 'mac-b-0002');
+
+  /* ---------- sdílená složka ---------- */
+  console.log('\nsdílená složka Mac ↔ iPhone');
+  const sd = fs.mkdtempSync(path.join(os.tmpdir(), 'sdilena-'));
+  mac('a');
+  a.db.setSetting('syncFolder', sd); a.db.setSetting('syncEnabled', '1');
+  a.vault.setVaultPassphrase('trezor-heslo-123');
+  const f = telefon({ slozka: sd, id: 'telefon-0002' });
+  f.db.prepare("INSERT INTO settings VALUES ('syncEnabled','1')").run();
+  await f.volej('jadro:sync');
+  ok('nastavení dorazí i bez hesla trezoru', f.db.prepare("SELECT value FROM settings WHERE key='brandPrompt'").get()?.value === bezna.brandPrompt);
+  ok('klíče bez hesla ne', !f.klicenka.get('hlidacKlic'));
+  let spatne = ''; await f.volej('vault:set', 'uplne-jine-heslo').catch(e => { spatne = e.message; });
+  ok('špatné heslo trezoru neprojde', /neotevře/.test(spatne), spatne);
+  await f.volej('vault:set', 'trezor-heslo-123');
+  ok('se správným dorazí všechny klíče', TAJNE.every(k => f.klicenka.get(k)), TAJNE.filter(k => !f.klicenka.get(k)));
+  ok('účet i s heslem', f.db.prepare("SELECT email FROM accounts").get()?.email === 'info@q.cz' && f.klicenka.get('mail-pass-info@q.cz') === 'heslo ěšč');
+  ok('heslo trezoru leží v klíčence', f.klicenka.get('vaultPass') === 'trezor-heslo-123' && !f.db.prepare("SELECT 1 FROM settings WHERE key='vaultPass'").get());
+  f.klicenka.set('openaiApiKey', 'novy-klic-z-telefonu');
+  f.db.prepare("UPDATE settings SET value='Nový text' WHERE key='brandPrompt'").run();
+  await new Promise(r => setTimeout(r, 15)); await f.volej('jadro:sync');
+  mac('a'); a.vault.syncVault();
+  ok('změna klíče na telefonu dojede na Mac', a.secure.decrypt(a.db.getSetting('openaiApiKey')) === 'novy-klic-z-telefonu');
+  ok('změna nastavení taky', a.db.getSetting('brandPrompt') === 'Nový text');
+  ok('ve složce není klíč čitelně', !fs.readdirSync(sd).some(j => j.endsWith('.json') && /novy-klic|tajne-/.test(fs.readFileSync(path.join(sd, j), 'utf8'))));
+  ok('jméno zařízení zůstává každému svoje', a.db.getSetting('deviceId') === 'mac-a-0001');
+
+  console.log('\nzásilky');
+  const ted = new Date().toISOString();
+  da.prepare('DELETE FROM zasilky_sled').run();
+  da.prepare("INSERT INTO zasilky_sled (code,cislo,dopravce,faze,stav,kontrola_kdy,vytvoreno) VALUES ('1001','Z1234567890','zasilkovna','ready','Čeká na výdejně',?,?)").run(ted, ted);
+  a.sdileni.syncZasilky(sd);
+  await f.volej('jadro:sync');
+  ok('zásilka z Macu je na telefonu', (await f.volej('sledovani:seznam'))[0]?.stav === 'Čeká na výdejně');
+  const f2 = telefon({ slozka: sd, id: 'telefon-0003', nahrady: { zasilka: (d, c) => ({ phase: 'problem', stage: 'Vrací se', description: `${d} ${c}`, at: ted }) } });
+  f2.db.prepare("INSERT INTO settings VALUES ('syncEnabled','1')").run();
+  await f2.volej('jadro:sync'); await new Promise(r => setTimeout(r, 10));
+  const zk = await f2.volej('sledovani:zkontroluj', [{ code: '1001', cislo: 'Z1234567890' }]);
+  ok('telefon se umí zeptat dopravce sám', zk.zkontrolovano === 1 && (await f2.volej('sledovani:prehled')).problem === 1, zk);
+  await f2.volej('jadro:sync'); mac('a'); a.sdileni.syncZasilky(sd);
+  ok('a Mac převezme novější stav', a.sled.prehled().problem === 1);
+  await new Promise(r => setTimeout(r, 10));
+  await f2.volej('sledovani:odeber', '1001', 'Z1234567890'); await f2.volej('jadro:sync');
+  mac('a'); a.sdileni.syncZasilky(sd);
+  ok('odebraná se nevrací', da.prepare('SELECT COUNT(*) AS n FROM zasilky_sled').get().n === 0);
+
+  console.log('\nkomu zavolat');
+  const { potrebujeZavolat, casStavu } = require(path.join(DIST, '../shared/zasilky.js'));
+  const den = o => new Date(Date.now() + o * 86_400_000);
+  const cz = d => `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()} 09:30`;
+  ok('české datum dopravce', casStavu('29. 12. 2026 14:05') === new Date(2026, 11, 29, 14, 5).getTime());
+  ok('leží na výdejně 6 dní', potrebujeZavolat({ faze: 'ready', stavKdy: cz(den(-6)), vytvoreno: '' }) === 'leží na výdejně 6 dní', potrebujeZavolat({ faze: 'ready', stavKdy: cz(den(-6)), vytvoreno: '' }));
+  ok('dva dny na výdejně se neřeší', potrebujeZavolat({ faze: 'ready', stavKdy: cz(den(-2)), vytvoreno: '' }) === '');
+  ok('doručená taky ne', potrebujeZavolat({ faze: 'delivered', stavKdy: '', vytvoreno: den(-30).toISOString() }) === '');
+
+  console.log('\npříspěvky');
+  const zitra = new Date(Date.now() + 86_400_000 * 0.6).toISOString().slice(0, 16).replace('T', ' ');
+  const p2 = a.ig.createPost({ kind: 'new', brief: 'Motýlky', planAt: zitra, planTitle: 'Motýlky zítra' });
+  a.ig.setPostMedia(p2, [{ path: '/Users/x/a.jpg', mime: 'image/jpeg', isVideo: false }]);
+  a.ig.saveCaptions(p2, [{ lang: 'CS', variants: ['Motýlky k saku'] }]);
+  const p3 = a.ig.createPost({ kind: 'new', brief: 'Kšandy', planAt: zitra, planTitle: 'Kšandy bez fotky' });
+  fs.writeFileSync(path.join(sd, 'igposts.json'), JSON.stringify({ posts: a.ig.postsForShare() }));
+  await f.volej('jadro:sync');
+  const al = await f.volej('ig:alerts');
+  ok('chybí jen schválení, ne fotka (ta je na Macu)', al.find(x => x.title === 'Motýlky zítra')?.kind === 'approve', al);
+  ok('u druhého opravdu chybí fotka', al.find(x => x.title === 'Kšandy bez fotky')?.kind === 'media', al);
+  const kS = await f.volej('ig:keSchvaleni');
+  const m = kS.find(x => x.title === 'Motýlky zítra');
+  ok('v seznamu je text i počet fotek', m?.media === 1 && m.jinde === true && m.texty[0]?.text === 'Motýlky k saku', m);
+  f.db.prepare("INSERT INTO zasilky_sled (code,cislo,dopravce,faze,vytvoreno) VALUES ('77','Z7777777777','zasilkovna','problem',?)").run(ted);
+  const pr = await f.volej('jadro:pripominky');
+  ok('telefon připomene fotku, schválení i vrácenou zásilku', pr.length === 3 && pr.some(x => /Chybí fotka/.test(x.titulek)) && pr.some(x => /schválení/.test(x.titulek)) && pr.some(x => x.nastroj === 'zasilky'), pr);
+  ok('a podruhé už ne', (await f.volej('jadro:pripominky')).length === 0);
+  await new Promise(r => setTimeout(r, 10));
+  await f.volej('ig:approve', m.id, true); await f.volej('jadro:sync');
+  mac('a'); a.ig.applyPostsShare(JSON.parse(fs.readFileSync(path.join(sd, 'igposts.json'), 'utf8')).posts);
+  ok('schválení z telefonu dojede na Mac', a.ig.getPost(p2).approved === true && a.ig.getPost(p2).media.length === 1 && a.ig.getPost(p3).approved === false);
+
+  console.log('\nreklamy');
+  da.prepare('DELETE FROM ads_proposals').run(); da.prepare('DELETE FROM ads_changes').run();
+  da.prepare("INSERT INTO ads_proposals (id,fingerprint,kind,title,why,impact,ops_json,status,created_at,updated_at) VALUES ('n1','fp','budget','Přidat rozpočet','Vydělává',900,'[]','open',?,?)").run(ted, ted);
+  a.navrhy.shareProposals();
+  a.sdileni.vystavPrehledReklam(sd, dni => ({ days: dni, cost: { value: 100 * dni, prev: 1 } }));
+  const r1 = await f.volej('ads:telefon');
+  ok('souhrn i návrh jsou na telefonu', r1.prehled?.obdobi['30'].cost.value === 3000 && r1.navrhy[0]?.title === 'Přidat rozpočet', r1);
+  await new Promise(r => setTimeout(r, 10));
+  await f.volej('ads:decide', 'n1', 'approve'); await f.volej('jadro:sync');
+  mac('a'); a.navrhy.shareProposals();
+  ok('schválený návrh čeká na Macu na provedení', a.navrhy.getProposal('n1').status === 'approved' && /iPhone/.test(a.navrhy.getProposal('n1').decidedBy), a.navrhy.getProposal('n1'));
+
+  /* ---------- poukazy ---------- */
+  console.log('\npoukazy');
+  const kupony = new Map(); let smazano = 0; let pdf = [];
+  const svet = (o = {}) => {
+    let obsah = null; let url = ''; let posledni = '';
+    return {
+      objednavka: () => ({ orderNumber: '20261234', lang: 'cz', customerEmail: 'jana@x.cz', billing: { name: 'Jana Nová' }, placedAt: ted, items: [{ title: 'Dárkový poukaz 1 000 Kč', qty: 1, price: '1 000 Kč', code: 'DP1000' }] }),
+      feed: () => ({ orders: 1 }), poukazySync: () => null, poukazyBrzy: () => null,
+      poukazPdf: spec => { if (o.pdfPadne) throw new Error('PDF se nevysázelo'); pdf.push(spec); return spec.codes.map(c => `/tmp/${c}.pdf`); },
+      okno: (id, akce, arg, _x) => {
+        const hlas = u => setTimeout(() => o.t.okno(id, u, url), 1);
+        if (akce === 'otevri') {
+          url = arg.url;
+          if (/do=deleteVoucher/.test(url)) smazano++;
+          if (/edit\/\?discount_voucher_id=77/.test(url)) obsah = posledni;
+          hlas('nacteno');
+          return true;
+        }
+        if (akce !== 'skript') return true;
+        const k = arg.kod;
+        const cesta = url.replace(/^https?:\/\/[^/]+/, '');
+        if (k.includes('const P = ')) { const P = JSON.parse(k.match(/const P = (.*);\n/)[1]); posledni = P; return { id: '77', kod: P.kod || 'UPG123' }; }
+        if (k.includes("nacteno: document.readyState")) return { heslo: false, cesta, formular: /edit/.test(url), nacteno: true };
+        if (k.includes('kandidati')) return { href: 'https://q.admin.s1.upgates.com/setup/shop/discount-voucher/edit/', klik: false };
+        if (k.includes('__qmPred = 1')) { kupony.set('UPG123', posledni); return 'klik'; }
+        if (k.includes('__qmPred === 1')) return false;
+        if (k.includes('voucher_code') && k.includes('aktivni')) return { kod: obsah.kod || 'UPG123', cena: String(obsah.hodnota), procento: '', poznamka: obsah.poznamka, mena: obsah.mena, platnostDo: obsah.platnostDo, typ: obsah.typ, aktivni: true };
+        if (k.includes('alert-danger')) return '';
+        return null;
+      }
+    };
+  };
+  const pt = (o = {}) => {
+    const n = svet(o); const x = telefon({ nahrady: n });
+    o.t = { okno: null }; const puv = n.okno; n.okno = (...a) => { o.t.okno = a[a.length - 1].okno; return puv(...a); };
+    x.db.prepare("INSERT INTO settings VALUES ('upgatesUrl','https://q.admin.s1.upgates.com')").run();
+    x.db.prepare("INSERT INTO voucher_templates (id,name,value,unit,lang,code_mode,fixed_code) VALUES ('t1','Poukaz 1000','1000','CZK','cz','upgates','{\"mesicu\":12}')").run();
+    return x;
+  };
+  const v = pt();
+  await v.volej('jadro:priprav');
+  const info = await v.volej('vouchers:forOrder', 5);
+  ok('telefon pozná koupený poukaz a šablonu', info?.polozky[0]?.sablona?.id === 't1' && info.polozky[0].sablona.zUpgates === true, info);
+  await v.volej('vouchers:saveMailTexts', { cz: { predmet: 'Poukaz {cislo}', text: 'Ahoj{jmeno_carka}: {kody}' } });
+  const mail = await v.volej('vouchers:mailForOrder', 5, {});
+  ok('založí kupón v Upgates a připraví e-mail', mail.subject === 'Poukaz 20261234' && mail.body === 'Ahoj, Jana Nová: UPG123' && mail.files[0] === '/tmp/UPG123.pdf' && mail.to === 'jana@x.cz', mail);
+  ok('kupón nese objednávku a platnost', /obj\. 20261234/.test(kupony.get('UPG123')?.poznamka ?? '') && kupony.get('UPG123').platnostDo > '2027', kupony.get('UPG123'));
+  let podruhe = ''; await v.volej('vouchers:mailForOrder', 5, {}).catch(e => { podruhe = e.message; });
+  ok('podruhé tentýž poukaz nevydá', /UZ_VYDANO/.test(podruhe), podruhe);
+  await v.volej('vouchers:release', 't1', 'UPG123');
+  ok('neodeslaný e-mail kupón zase smaže', smazano === 1 && v.db.prepare('SELECT COUNT(*) AS n FROM voucher_codes').get().n === 0, smazano);
+  const vl = await v.volej('vouchers:useCustom', { value: '500', unit: 'CZK', validUntil: '2027-06-30', lang: 'cz', note: '' }, { minObjednavka: '1500', vAkci: true, predpona: '' }, 1, 'petr@x.cz');
+  ok('vlastní poukaz s kódem z Upgates', vl.codes[0] === 'UPG123' && vl.vydane[0].sablona === '_vlastni' && pdf.at(-1).value === '500', vl);
+  smazano = 0;
+  const v2 = pt({ pdfPadne: true });
+  await v2.volej('vouchers:use', 't1', 'x').catch(() => {});
+  ok('když se PDF nevysází, kupón v e-shopu nezůstane', smazano === 1 && v2.db.prepare('SELECT COUNT(*) AS n FROM voucher_codes').get().n === 0, smazano);
+
+  /* ---------- recenze ---------- */
+  console.log('\nrecenze');
+  const pozadavky = [];
+  const rt = telefon({ nahrady: {
+    fetch: q => { pozadavky.push(q); return { status: 200, hlavicky: {}, telo: Buffer.from('{}').toString('base64'), url: q.url }; },
+    ai: (_m, _s, u) => JSON.stringify(JSON.parse(u).map(x => ({ sk: x && `sk:${x}`, en: x && `en:${x}` })))
+  } });
+  rt.klicenka.set('webTextsKey', 'servisni'); rt.db.prepare("INSERT INTO settings VALUES ('webTextsUrl','https://p.supabase.co')").run();
+  const foto = path.join(rt.datadir, 'foto.jpg'); fs.writeFileSync(foto, Buffer.from([255, 216, 0, 200]));
+  const adresa = await rt.volej('reviews:nahrajFotku', foto);
+  ok('fotka se nahraje do úložiště', /^https:\/\/p\.supabase\.co\/storage\/v1\/object\/public\/web\/recenze\/[\w-]+\.jpg$/.test(adresa) && Buffer.from(pozadavky[0].telo, 'base64').equals(fs.readFileSync(foto)) && pozadavky[0].hlavicky.authorization === 'Bearer servisni', adresa);
+  const st = await rt.volej('reviews:save', { image: adresa, width: 10, height: 10, sort: await rt.volej('reviews:nextSort'), active: true, langs: { cz: { caption: 'Svatba', review: 'Skvělé', name: 'Jana' } } });
+  await rt.volej('reviews:translate', st.items[0].id);
+  const po = await rt.volej('reviews:publish');
+  const vyst = JSON.parse(Buffer.from(pozadavky.at(-1).telo, 'base64').toString());
+  ok('zveřejní se i s překladem', po.dirty === false && vyst.items[0].sk.reviewText === 'sk:Skvělé' && vyst.items[0].cz.reviewName === 'Jana', vyst);
+
+  /* ---------- fotky k produktu ---------- */
+  console.log('\nfotky z telefonu');
+  aktivni = 'a';
+  const inbox = path.join(sd, 'fotky-z-telefonu', 'KR-12'); fs.mkdirSync(inbox, { recursive: true }); fs.writeFileSync(path.join(inbox, 'telefon-1.jpg'), 'x');
+  const Module = require('module'); const puvodni = Module._load;
+  Module._load = function (r, p, i) { return /mediashop$/.test(r) ? {} : /appsync$/.test(r) ? { getSyncConfig: () => ({ folder: sd, enabled: true }) } : puvodni.call(this, r, p, i); };
+  for (const k of Object.keys(require.cache)) if (k.startsWith(DIST)) delete require.cache[k];
+  const fotky = require(path.join(DIST, 'fotky/index.js'));
+  ok('Mac fotku převezme do knihovny', fotky.prevezmiZTelefonu(sd) === 1 && fs.existsSync(path.join(sd, 'Fotky produktů', 'KR-12', 'foceni', 'telefon-1.jpg')) && !fs.existsSync(inbox));
+
+  /* ---------- Swift a jádro mluví stejně ---------- */
+  console.log('\nnapojení na Swift');
+  const swift = fs.readFileSync(path.join(__dirname, '../ios/QuentinoApp/Services/Jadro.swift'), 'utf8') + fs.readFileSync(path.join(__dirname, '../ios/QuentinoApp/Services/Okna.swift'), 'utf8');
+  const most = fs.readFileSync(path.join(__dirname, '../src/telefon/most.ts'), 'utf8');
+  const funkce = [...most.match(/export interface Host \{([\s\S]*?)\n\}/)[1].matchAll(/^\s+(\w+)\(/gm)].map(x => x[1]);
+  ok('Swift nabízí všechny funkce mostu', funkce.every(x => swift.includes(`add("${x}"`)), funkce.filter(x => !swift.includes(`add("${x}"`)));
+  const zdroj = ['nahrady/ai', 'nahrady/appsync', 'nahrady/electron', 'nahrady/ordercard', 'nahrady/orderfeed', 'nahrady/voucher', 'zaklad', 'zasilky', 'jadro'].map(x => fs.readFileSync(path.join(__dirname, `../src/telefon/${x}.ts`), 'utf8')).join('\n');
+  const prace = [...new Set([...zdroj.matchAll(/cekej(?:<[^>]*>)?\('(\w+)'/g)].map(x => x[1]))];
+  ok('a umí každou práci, o kterou jádro žádá', prace.length > 8 && prace.every(x => swift.includes(`case "${x}"`)), prace.filter(x => !swift.includes(`case "${x}"`)));
+  const okno = [...new Set([...zdroj.matchAll(/this\.id, '(\w+)'/g)].map(x => x[1]))].filter(x => x !== 'zaloz');
+  ok('i každou akci okna', okno.length > 5 && okno.every(x => swift.includes(`case "${x}"`)), okno.filter(x => !swift.includes(`case "${x}"`)));
+  const nahrada = ['fs', 'crypto'].map(x => fs.readFileSync(path.join(__dirname, `../src/telefon/nahrady/${x}.ts`), 'utf8')).join('\n');
+  const akce = [...new Set([...nahrada.matchAll(/(?:\bs|vola)\('(\w+)'/g)].map(x => x[1])), 'zamkni', 'odemkni'];
+  ok('i práci se soubory a šifry', akce.length > 10 && akce.every(x => swift.includes(`case "${x}"`)), akce.filter(x => !swift.includes(`case "${x}"`)));
+
+  console.log(bad ? `\n${bad} věcí nesedí` : '\nspolečné jádro sedí');
+  process.exit(bad ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

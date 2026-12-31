@@ -2,7 +2,10 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { app } from 'electron';
-import { getDb, getSetting, setSetting } from './db';
+import { getDb, getSetting, setSetting, vsechnaNastaveni } from './db';
+import { precti, doSloupce } from './hesla';
+import { POZDNI } from './pozdniTabulky';
+import { postsForShare, applyPostsShare } from './instagram/store';
 import { encrypt, decrypt } from './secure';
 import { Settings, DEFAULT_BRAND_PROMPT, CategoryRule, KnowledgeDoc, Person } from '../shared/types';
 
@@ -271,6 +274,10 @@ const VOLATILE_SETTING_KEYS = [
    * z doby před přechodem balení na feed se nikam nepřenese.
    */
   'packingFeedMigrated',
+  // Telefon: která podoba tabulek ze společného jádra už je založená
+  'jadroSchema',
+  // Telefon: na co už upozornil (kterou zásilku a příspěvek)
+  'telefonOhlaseno',
   /*
    * Kabina — prodej: zpráva o posledním běhu e-mailů a kurzor odhlášení
    * jsou věc tohohle Macu. Nastavení (kabinaProdej) a klíč k Resendu
@@ -444,6 +451,10 @@ export function configNeedsPassphrase(data: any): boolean {
  * Co tu **není**: stažený katalog, feed objednávek, pošta, odškrtávání
  * a fronty. To se buď stáhne znovu, nebo popisuje rozdělanou práci na
  * konkrétním zařízení — tomu se záloha vyhýbá schválně.
+ *
+ * Tentýž seznam platí i na iPhonu: běží tam tenhle soubor (`src/telefon`).
+ * Tabulky, které telefon sám nepoužívá, si založí taky — záloha přenesená
+ * přes telefon by jinak cestou zpátky na Mac přišla o články a překlady.
  */
 const BACKUP_TABLES = [
   // Dárkové poukazy: šablony i vydané kódy
@@ -473,7 +484,25 @@ const BACKUP_TABLES = [
   // Co se překlady naučily z oprav
   'ptrans_learned',
   // Reklamy: rozhodnuté návrhy a deník změn v účtech — historie, která jinde není
-  'ads_proposals', 'ads_changes'
+  'ads_proposals', 'ads_changes',
+  // Reklamy: naplánované kampaně a rozhovory s poradcem
+  'ads_plans', 'ads_chats',
+  // Podklady a znalosti k článkům a odkazy, které už někdo prověřil
+  'art_knowledge', 'art_links',
+  // Kupóny založené v Upgates — bez čísla by je aplikace neuměla smazat
+  'upgates_kupony',
+  // Uložené štítky produktů a volné štítky
+  'stitky_produktu', 'stitky_volne',
+  // Sledovaná čísla zásilek i s tím, co už je v Upgates
+  'zasilky_sled',
+  // Rozdělaná naskladnění
+  'stockin', 'stockin_items',
+  // Našeptávač adres a měsíční souhrny přehledu
+  'contacts', 'digest_months',
+  // Překlady: co se rozhodlo ve srovnání variant a slovník parametrů
+  'ptrans_params', 'ptrans_trials',
+  // Kabina: ruční úpravy produktů, vzhledy a poznámky (obrázky má Supabase)
+  'zk_produkty', 'zk_vzhledy', 'zk_poznamky'
 ];
 
 /** Strop na tabulku — záloha nemá být obraz celé databáze. */
@@ -517,6 +546,8 @@ function importTables(payload: any): number {
   if (!payload || typeof payload !== 'object') return 0;
   const d = getDb();
   let rows = 0;
+  // Čerstvá instalace: moduly, které si tabulku zakládají samy, ještě neběžely
+  for (const sql of [POZDNI.tabulky, ...POZDNI.sloupce]) { try { d.exec(sql); } catch { /* sloupec už existuje */ } }
 
   for (const table of BACKUP_TABLES) {
     const incoming = payload[table];
@@ -524,19 +555,21 @@ function importTables(payload: any): number {
     const mine = new Set(tableColumns(table));
     if (mine.size === 0) continue;
 
-    const columns = Object.keys(incoming[0] ?? {}).filter(one => mine.has(one));
-    if (columns.length === 0) continue;
-
-    const sql = `INSERT OR REPLACE INTO ${table} (${columns.join(',')})`
-      + ` VALUES (${columns.map(() => '?').join(',')})`;
-    const stmt = d.prepare(sql);
+    /*
+     * Sloupce se berou z každého řádku zvlášť. Podle prvního řádku se
+     * zahodilo všechno, co v něm náhodou chybělo — a záloha složená ze
+     * dvou verzí aplikace takové řádky má.
+     */
+    const prikazy = new Map<string, any>();
     const write = d.transaction(() => {
       for (const row of incoming) {
-        const values = columns.map(one => {
-          const value = (row as any)[one];
-          return value === undefined ? null : value;
-        });
-        try { stmt.run(...values); rows++; } catch { /* jeden řádek nesmí zabít zbytek */ }
+        const columns = Object.keys(row ?? {}).filter(one => mine.has(one) && (row as any)[one] !== undefined);
+        if (columns.length === 0) continue;
+        const klic = columns.join(',');
+        if (!prikazy.has(klic)) {
+          prikazy.set(klic, d.prepare(`INSERT OR REPLACE INTO ${table} (${klic}) VALUES (${columns.map(() => '?').join(',')})`));
+        }
+        try { prikazy.get(klic).run(...columns.map(one => (row as any)[one])); rows++; } catch { /* jeden řádek nesmí zabít zbytek */ }
       }
     });
     try { write(); } catch { /* ani jedna tabulka */ }
@@ -559,7 +592,7 @@ export function exportConfig(passphrase?: string): object {
    * a přitom nefungovaly.
    */
   secrets.settings = {} as Record<string, string>;
-  for (const r of d.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[]) {
+  for (const r of vsechnaNastaveni()) {
     if (isVolatile(r.key)) continue;
     if (SECRET_SETTING_KEYS.includes(r.key) || isEncrypted(r.value)) {
       let plain = '';
@@ -576,9 +609,8 @@ export function exportConfig(passphrase?: string): object {
 
   // Účty i s hesly a logem v podpisu
   const accounts = (d.prepare('SELECT * FROM accounts ORDER BY id').all() as any[]).map((a, i) => {
-    let password = '';
-    try { password = a.pass_enc ? decrypt(a.pass_enc) : ''; } catch { /* z jiné keychain se nepřečte */ }
-    secrets.accountPasswords[a.email] = password;
+    // Heslo z cizí klíčenky se nepřečte — zůstane prázdné a obnovení na to upozorní
+    secrets.accountPasswords[a.email] = precti('posta', a.email, a.pass_enc);
     return {
       name: a.name,
       email: a.email,
@@ -599,11 +631,7 @@ export function exportConfig(passphrase?: string): object {
 
   // Instagram: účty i s přístupem, trhy a barvy
   const igAccounts = (d.prepare('SELECT * FROM ig_accounts ORDER BY id').all() as any[]).map(a => {
-    try {
-      secrets.igTokens[a.ig_user_id] = a.token_enc ? decrypt(a.token_enc) : '';
-    } catch {
-      secrets.igTokens[a.ig_user_id] = '';
-    }
+    secrets.igTokens[a.ig_user_id] = precti('ig', a.ig_user_id, a.token_enc);
     return {
       ig_user_id: a.ig_user_id, username: a.username, lang: a.lang, color: a.color,
       is_source: a.is_source, token_expires: a.token_expires,
@@ -626,6 +654,7 @@ export function exportConfig(passphrase?: string): object {
     version: 2,
     exportedAt: new Date().toISOString(),
     encrypted: !!passphrase,
+    zarizeni: process.platform,
     settings,
     voucherLogoFile,
     knowledge: listKnowledge().map(k => ({ title: k.title, content: k.content })),
@@ -633,11 +662,24 @@ export function exportConfig(passphrase?: string): object {
     accounts,
     igAccounts,
     igMarkets,
+    // Naplánované a rozdělané příspěvky (texty a termíny; fotky zůstávají ve složkách)
+    igPosts: (() => { try { return postsForShare(3650); } catch { return []; } })(),
     // Poukazy, naučené překlady a články — to jediné, co se nedá stáhnout znovu
     tables: exportTables(),
     files,
     secrets: passphrase ? seal(secrets, passphrase) : secrets
   };
+}
+
+/** Cesty ke složkám, které platí jen na stejném druhu zařízení */
+const SLOZKY = ['syncFolder', 'fotkyKoren'];
+
+/** Druh zařízení, ze kterého záloha je — prázdno, když je stejný jako tady. */
+function jineZarizeni(data: any): string {
+  const odkud = String(data.zarizeni ?? '')
+    // Zálohy z telefonu před verzí 8.8 druh nenesly; pozná se podle cesty
+    || (/^(\/private)?\/var\/mobile\//.test(String(data.settings?.syncFolder ?? '')) ? 'ios' : String(process.platform) === 'ios' ? 'darwin' : process.platform);
+  return odkud === process.platform ? '' : odkud;
 }
 
 export function importConfig(data: any, passphrase?: string): string {
@@ -656,8 +698,25 @@ export function importConfig(data: any, passphrase?: string): string {
   if (data.settings) {
     if (data.version >= 2) {
       // Nová záloha: přenese se celá tabulka nastavení tak, jak byla
+      const jine = jineZarizeni(data);
       for (const [key, value] of Object.entries(data.settings as Record<string, string>)) {
         if (isVolatile(key)) continue;
+        /*
+         * Sdílená složka má na Macu a v telefonu jinou cestu. Cizí se
+         * odloží stranou, ne zahodí: až záloha doputuje zpátky, najde se.
+         */
+        if (SLOZKY.includes(key) && jine) {
+          if (value) setSetting(`${key}@${jine}`, String(value));
+          continue;
+        }
+        // Telefon ke složce potřebuje oprávnění, a to je v každé instalaci jiné
+        if (SLOZKY.includes(key) && String(process.platform) === 'ios') continue;
+        const [zaklad, kde] = key.split('@');
+        if (kde && SLOZKY.includes(zaklad)) {
+          if (kde !== process.platform) setSetting(key, String(value ?? ''));
+          else if (value && fs.existsSync(String(value))) setSetting(zaklad, String(value));
+          continue;
+        }
         // Šifra z cizí klíčenky by tu byla nečitelná — klíče jdou zvlášť v `secrets`
         if (isEncrypted(String(value ?? ''))) continue;
         setSetting(key, String(value ?? ''));
@@ -738,7 +797,7 @@ export function importConfig(data: any, passphrase?: string): string {
       const exists = d.prepare('SELECT id, pass_enc FROM accounts WHERE email = ?').get(a.email) as { id: number; pass_enc: string } | undefined;
       if (exists) {
         // Prázdné heslo v záloze nesmí přepsat funkční heslo, které tu už je
-        const passEnc = password ? encrypt(password) : exists.pass_enc;
+        const passEnc = password ? doSloupce('posta', a.email, password) : exists.pass_enc;
         d.prepare(
           `UPDATE accounts SET name=?, imap_host=?, imap_port=?, imap_secure=?, smtp_host=?, smtp_port=?, smtp_secure=?, username=?,
              pass_enc=?, signature_html=?, signature_logo=?, sig_json=?, color=? WHERE id=?`
@@ -753,7 +812,7 @@ export function importConfig(data: any, passphrase?: string): string {
            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
         ).run(
           a.name, a.email, a.imap_host, a.imap_port, a.imap_secure, a.smtp_host, a.smtp_port, a.smtp_secure,
-          a.username, encrypt(password), a.signature_html ?? '', logo, a.sig_json ?? null, a.color ?? '#7c5cff'
+          a.username, doSloupce('posta', a.email, password), a.signature_html ?? '', logo, a.sig_json ?? null, a.color ?? '#7c5cff'
         );
         added++;
       }
@@ -792,7 +851,7 @@ export function importConfig(data: any, passphrase?: string): string {
            token_enc=CASE WHEN excluded.token_enc = '' THEN ig_accounts.token_enc ELSE excluded.token_enc END`
       ).run(
         a.ig_user_id, a.username ?? '', a.lang ?? 'CS', a.color ?? '#7c5cff', a.is_source ?? 0,
-        token ? encrypt(token) : '', a.token_expires ?? null,
+        token ? doSloupce('ig', a.ig_user_id, token) : '', a.token_expires ?? null,
         a.page_id ?? '', a.page_name ?? '', a.share_fb ?? 0
       );
       n++;
@@ -800,9 +859,16 @@ export function importConfig(data: any, passphrase?: string): string {
     if (n) parts.push(`${n}× instagramový účet`);
   }
 
+  if (Array.isArray(data.igPosts) && data.igPosts.length) {
+    try {
+      const n = applyPostsShare(data.igPosts);
+      if (n) parts.push(`${n}× naplánovaný příspěvek`);
+    } catch { /* příspěvky nesmí zastavit zbytek */ }
+  }
+
   /* ---- Poukazy, naučené překlady, články ---- */
   const restoredRows = importTables(data.tables);
-  if (restoredRows) parts.push(`${restoredRows}× řádek poukazů, překladů a článků`);
+  if (restoredRows) parts.push(`${restoredRows}× řádek poukazů, překladů, článků a dalších dat`);
 
   const embedded = Object.keys(files).length;
   if (embedded) parts.push(`${embedded}× obrázek`);

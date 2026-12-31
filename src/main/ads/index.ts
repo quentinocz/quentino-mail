@@ -14,6 +14,7 @@ import { sOpakovanim, srozumitelne, supabaseFetch } from '../uloziste';
 import { BrowserWindow, shell } from 'electron';
 import { getDb, getSetting, setSetting } from '../db';
 import { deviceLabel } from '../device';
+import { vystavPrehledReklam } from '../telefonSdileni';
 import { webStorage } from '../webtexts';
 import type { ShopOrder } from '../../shared/types';
 import {
@@ -1136,6 +1137,15 @@ let nightly = false;
  * udělal jiný Mac (`beh.json` ve sdílené složce), jen si převezme data.
  * Ve fázi 1 se jen stahuje a vystavuje feed; nic se v účtech nemění.
  */
+/** Čísla „na jeden pohled" pro telefon; `stariMs` = nepřepisovat mladší */
+export function vystavProTelefon(stariMs = 0): boolean {
+  const folder = getSetting('syncEnabled', '0') === '1' ? (getSetting('syncFolder', '') || '').trim() : '';
+  if (!folder) return false;
+  const dat = (getDb().prepare('SELECT COUNT(*) AS n FROM ads_campaign_day').get() as any)?.n ?? 0;
+  if (!Number(dat)) return false;
+  return vystavPrehledReklam(folder, dni => overview(dni), stariMs);
+}
+
 export async function tick(): Promise<void> {
   if (nightly) return;
   const now = new Date();
@@ -1146,6 +1156,8 @@ export async function tick(): Promise<void> {
     try { if (syncStats('google') + syncStats('sklik') + syncStats('meta') > 0) emit(); } catch { /* složka příště */ }
     try { if (prop.shareProposals()) emit(); } catch { /* složka příště */ }
     try { if (chatsStore.shareChats()) emit({ chats: true }); } catch { /* složka příště */ }
+    // Souhrn pro telefon: jen odsud, kde jsou nákupní ceny i data z reklam
+    try { vystavProTelefon(55 * 60_000); } catch { /* složka příště */ }
     // Návrhy schválené na Macu bez přihlášení provede ten přihlášený
     try { if (await prop.applyApproved(getAdsConfig(), feedAfter) > 0) emit(); } catch { /* stav je u návrhu */ }
     // Plány kampaní: zapnout v den startu, vypnout po konci
@@ -1180,6 +1192,7 @@ export async function tick(): Promise<void> {
     }
     mark.finishedAt = new Date().toISOString();
     markRun(mark);
+    try { vystavProTelefon(); } catch { /* složka příště */ }
     emit();
   } finally {
     nightly = false;

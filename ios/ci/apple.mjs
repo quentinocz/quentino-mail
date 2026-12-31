@@ -19,6 +19,9 @@ import { execFileSync } from 'child_process';
 
 const BUNDLE = 'cz.quentino.app';
 const PROFIL = 'Quentino App TestFlight';
+/** Widget je pro Apple samostatná aplikace: vlastní identifikátor i profil */
+const WIDGET = `${BUNDLE}.widget`;
+const PROFIL_WIDGET = 'Quentino Widget TestFlight';
 const API = process.env.APPLE_API || 'https://api.appstoreconnect.apple.com';
 const env = k => (process.env[k] ?? '').trim();
 const out = process.argv[2] || 'podpis';
@@ -53,11 +56,14 @@ async function api(metoda, cesta, telo) {
 }
 
 /* 1. identifikátor a push */
-let id = (await api('GET', `bundleIds?filter[identifier]=${BUNDLE}&limit=200`)).data.find(b => b.attributes.identifier === BUNDLE);
-if (!id) {
-  id = (await api('POST', 'bundleIds', { data: { type: 'bundleIds', attributes: { identifier: BUNDLE, name: 'Quentino App', platform: 'IOS' } } })).data;
-  console.log('· identifikátor založen');
+async function identifikator(bundle, name) {
+  const je = (await api('GET', `bundleIds?filter[identifier]=${bundle}&limit=200`)).data.find(b => b.attributes.identifier === bundle);
+  if (je) return je;
+  console.log(`· identifikátor ${bundle} založen`);
+  return (await api('POST', 'bundleIds', { data: { type: 'bundleIds', attributes: { identifier: bundle, name, platform: 'IOS' } } })).data;
 }
+const id = await identifikator(BUNDLE, 'Quentino App');
+const idWidget = await identifikator(WIDGET, 'Quentino Widget');
 const maPush = (await api('GET', `bundleIds/${id.id}/bundleIdCapabilities`)).data.some(c => c.attributes.capabilityType === 'PUSH_NOTIFICATIONS');
 if (!maPush) {
   await api('POST', 'bundleIdCapabilities', {
@@ -101,17 +107,21 @@ const team = /^OU=(.+)$/m.exec(x509.subject)?.[1];
 const identita = /^CN=(.+)$/m.exec(x509.subject)?.[1];
 if (!team || !identita) throw new Error('Z certifikátu se nedá přečíst tým.');
 
-/* 3. profil — vždycky čerstvý, ať v něm je aktuální certifikát i push */
-for (const p of (await api('GET', `profiles?filter[name]=${encodeURIComponent(PROFIL)}&limit=200`)).data) {
-  if (p.attributes.name === PROFIL) await api('DELETE', `profiles/${p.id}`);
-}
-const profil = (await api('POST', 'profiles', {
-  data: {
-    type: 'profiles', attributes: { name: PROFIL, profileType: 'IOS_APP_STORE' },
-    relationships: { bundleId: { data: { type: 'bundleIds', id: id.id } }, certificates: { data: [{ type: 'certificates', id: cert.id }] } }
+/* 3. profily — vždycky čerstvé, ať v nich je aktuální certifikát i push */
+async function profil(jmeno, bundleId, soubor) {
+  for (const p of (await api('GET', `profiles?filter[name]=${encodeURIComponent(jmeno)}&limit=200`)).data) {
+    if (p.attributes.name === jmeno) await api('DELETE', `profiles/${p.id}`);
   }
-})).data;
-fs.writeFileSync(path.join(out, 'app.mobileprovision'), Buffer.from(profil.attributes.profileContent, 'base64'));
+  const p = (await api('POST', 'profiles', {
+    data: {
+      type: 'profiles', attributes: { name: jmeno, profileType: 'IOS_APP_STORE' },
+      relationships: { bundleId: { data: { type: 'bundleIds', id: bundleId } }, certificates: { data: [{ type: 'certificates', id: cert.id }] } }
+    }
+  })).data;
+  fs.writeFileSync(path.join(out, soubor), Buffer.from(p.attributes.profileContent, 'base64'));
+}
+await profil(PROFIL, id.id, 'app.mobileprovision');
+await profil(PROFIL_WIDGET, idWidget.id, 'widget.mobileprovision');
 
 /* 4. balík pro klíčenku a nastavení exportu */
 fs.writeFileSync(path.join(out, 'cert.pem'), x509.toString());
@@ -128,7 +138,7 @@ fs.writeFileSync(path.join(out, 'export.plist'), `<?xml version="1.0" encoding="
 <key>signingStyle</key><string>manual</string>
 <key>teamID</key><string>${team}</string>
 <key>signingCertificate</key><string>${identita.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</string>
-<key>provisioningProfiles</key><dict><key>${BUNDLE}</key><string>${PROFIL}</string></dict>
+<key>provisioningProfiles</key><dict><key>${BUNDLE}</key><string>${PROFIL}</string><key>${WIDGET}</key><string>${PROFIL_WIDGET}</string></dict>
 <key>manageAppVersionAndBuildNumber</key><false/>
 <key>uploadSymbols</key><true/>
 </dict></plist>
@@ -139,7 +149,7 @@ const app = (await api('GET', `apps?filter[bundleId]=${BUNDLE}`)).data.find(a =>
 if (!app) {
   throw new Error(`Identifikátor, certifikát i profil jsou hotové. Zbývá jednou založit aplikaci: appstoreconnect.apple.com → Apps → + → New App, Bundle ID ${BUNDLE}. Pak sestavení spusť znovu.`);
 }
-const vystup = { TEAM: team, IDENTITA: identita, PROFIL, P12_HESLO: heslo, APP_ID: app.id };
+const vystup = { TEAM: team, IDENTITA: identita, PROFIL, PROFIL_WIDGET, P12_HESLO: heslo, APP_ID: app.id };
 if (process.env.GITHUB_ENV) {
   console.log(`::add-mask::${heslo}`);
   fs.appendFileSync(process.env.GITHUB_ENV, Object.entries(vystup).map(([k, v]) => `APPLE_${k}=${v}\n`).join(''));

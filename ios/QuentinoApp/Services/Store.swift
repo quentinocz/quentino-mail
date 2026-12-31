@@ -77,6 +77,53 @@ enum Secrets {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Všechno, co aplikace v klíčence má — kvůli záloze a sdílenému trezoru.
+    static func keys() -> [String] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let rows = item as? [[String: Any]] else { return [] }
+        return rows.compactMap { $0[kSecAttrAccount as String] as? String }
+            .filter { $0 != "widget-skupina" }.sorted()
+    }
+
+    /**
+     Předá hodnotu widgetu — do druhé skupiny klíčenky, kterou vidí i on.
+
+     Předpona skupiny (číslo týmu) se nedá napsat napevno: podpis dává Apple,
+     SideStore nebo nikdo. Přečte se z položky, kterou aplikace uložila sama.
+     Bez podpisu se skupinou zápis selže a widget prostě není.
+     */
+    static func shareWithWidget(_ key: String, _ value: String) {
+        set("widget-skupina", "1")
+        let probe: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "widget-skupina",
+            kSecReturnAttributes as String: true
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(probe as CFDictionary, &item) == errSecSuccess,
+              let own = (item as? [String: Any])?[kSecAttrAccessGroup as String] as? String,
+              let dot = own.firstIndex(of: ".") else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "cz.quentino.app.widget",
+            kSecAttrAccount as String: key,
+            kSecAttrAccessGroup as String: String(own[...dot]) + "cz.quentino.app.widget"
+        ]
+        SecItemDelete(query as CFDictionary)
+        var add = query
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
     static func has(_ key: String) -> Bool {
         !(get(key) ?? "").isEmpty
     }

@@ -144,6 +144,10 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
             let id = query("id") ?? ""
             Task { await emit("chat:open", ["id": id]) }
             return
+        case "nastroj":
+            let id = query("id") ?? ""
+            Task { await emit("telefon:nastroj", ["id": id]) }
+            return
         default:
             break
         }
@@ -206,6 +210,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
         registerVoucherChannels()
         registerSyncChannels()
         registerFileChannels()
+        registerCoreChannels()
     }
 }
 

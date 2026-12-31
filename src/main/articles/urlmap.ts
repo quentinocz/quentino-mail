@@ -587,3 +587,44 @@ export function rewriteLinks(html: string, fromLang: string, toLang: string):
     });
   return { html: out, unresolved };
 }
+
+/**
+ * Adresy téže stránky na ostatních trzích.
+ *
+ * Do článku se odkaz zadává česky a slovenská a anglická verze se má
+ * dohledat sama — ručně opisovat tři adresy u každého odkazu je práce,
+ * kterou aplikace umí udělat za člověka, protože mapu adres má.
+ *
+ * Vrací se i **jak** se adresa našla: `product`/`map` znamená, že ji
+ * aplikace zná z dat, kdežto `domain` je jen vyměněná doména — tedy odhad,
+ * který nemusí existovat. To se musí poznat, jinak by se do článku dostal
+ * odkaz do prázdna.
+ */
+export async function linkUrls(url: string, fromLang?: string, probe = true) {
+  const clean = decodeUrl(String(url ?? '').trim());
+  const source = fromLang || getArticleSettings().sourceLang;
+  const out: Record<string, { url: string; via: string; kind: string }> = {};
+  if (!clean) return out;
+
+  for (const lang of articleLangs()) {
+    const resolved = translateUrl(clean, source, lang);
+    out[lang] = { url: resolved.url, via: resolved.via, kind: resolved.kind };
+  }
+
+  /*
+   * Co zbylo jen na odhadu (vyměněná doména), se zkusí zjistit **od
+   * stránky samotné**: v hlavičce má přepínač jazyků a v něm odkaz na
+   * tutéž stránku na ostatním trhu. Odhadovat `/ponozky` → `/socks` z ničeho
+   * nejde, ale e-shop to ví. Stahuje se jen tehdy, když je co zjišťovat,
+   * a výsledek se uloží do mapy, takže podruhé se nikam nechodí.
+   */
+  const missing = Object.entries(out).filter(([lang, one]) =>
+    lang !== source && one.via === 'domain');
+  if (probe && missing.length > 0 && /^https?:\/\//i.test(clean)) {
+    const found = await alternatesOf(clean);
+    for (const [lang] of missing) {
+      if (found[lang]) out[lang] = { url: found[lang], via: 'page', kind: out[lang].kind };
+    }
+  }
+  return out;
+}

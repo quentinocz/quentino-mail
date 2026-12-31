@@ -333,7 +333,7 @@ console.log('\nsdílení příspěvků mezi zařízeními:\n');
     !!muj && String(muj.shareId).length > 10);
   ok('texty jedou s ním', !!muj && muj.captions.length === 1);
   /* Média se neposílají: cesta k fotce je na druhém počítači bezcenná */
-  ok('média se neposílají', !!muj && !('media' in muj));
+  ok('média se neposílají, jen jejich počet', !!muj && muj.media === Number(muj.media) && !JSON.stringify(muj).includes('"path"'));
 
   /*
    * Druhé zařízení: tentýž balík se nesmí naimportovat dvakrát a novější

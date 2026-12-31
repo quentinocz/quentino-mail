@@ -159,6 +159,8 @@ const ALLOWED_INVOKE = [
   'media:products', 'media:productStats', 'media:productFetch', 'media:productSave',
   'media:productUpload', 'media:productReveal', 'media:productSetup', 'media:productSetupSave',
   // Fotky produktů — knihovna po kódech
+  // Jen telefon (na Macu je nikdo nevolá, seznam je ale společný)
+  'fotky:telefon', 'fotky:telefonStav', 'reviews:pridejFotku', 'ig:keSchvaleni', 'ads:telefon',
   'fotky:prehled', 'fotky:detail', 'fotky:nahled', 'fotky:precti', 'fotky:upravit', 'fotky:zapisWeb',
   'fotky:poradi', 'fotky:nahrat', 'fotky:oznacNahrane', 'fotky:vyhodit', 'fotky:pridat', 'fotky:ukazat',
   'fotky:ukazatSoubor', 'fotky:nastaveni', 'fotky:ulozNastaveni', 'fotky:vybratKoren', 'fotky:vybratSoubory',
@@ -191,7 +193,7 @@ const ALLOWED_INVOKE = [
 const ALLOWED_EVENTS = [
   'fotky:zmena', 'fotky:zaloha', 'fotky:pripraveno',
   'sync:state', 'messages:changed', 'folders:changed', 'outbox:changed', 'products:changed',
-  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'stitky:zmena', 'webtexts:changed', 'supabase:vypadek', 'sledovani:zmena', 'sledovani:upgates', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open', 'hlidac:krok',
+  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'stitky:zmena', 'webtexts:changed', 'supabase:vypadek', 'sledovani:zmena', 'sledovani:upgates', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open', 'hlidac:krok', 'telefon:nastroj', 'ads:changed',
   'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok', 'modely:nove', 'zk:sync-krok', 'zk:synchronizovano',
   'articles:progress', 'articles:changed', 'articles:check',
   'media:progress', 'media:incoming', 'media:watched',

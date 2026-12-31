@@ -272,7 +272,7 @@ export function planAlerts(now = new Date()): IgAlert[] {
        */
       if (-zbyva > PROPADLE_DNY * den) continue;
       kind = 'late';
-    } else if (one.media.length === 0 && zbyva <= 3 * den) {
+    } else if (one.media.length === 0 && !one.mediaJinde && zbyva <= 3 * den) {
       kind = 'media';
     } else if (!one.approved && zbyva <= den) {
       kind = 'approve';
@@ -434,7 +434,7 @@ export function swapPlan(aId: number, bId: number): void {
 export function approvePost(id: number, on: boolean): IgPost | null {
   const post = store.getPost(id);
   if (!post) throw new Error('Příspěvek nenalezen.');
-  if (on && post.media.length === 0) {
+  if (on && post.media.length === 0 && !post.mediaJinde) {
     throw new Error('Bez fotky nebo videa nejde příspěvek odsouhlasit — síť ho nepřijme.');
   }
   if (on && post.captions.every(c => !c.text.trim())) {
