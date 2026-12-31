@@ -4,6 +4,7 @@ import { getDb } from './db';
 import { sendNow } from './smtp';
 import { syncAllAccounts } from './imap';
 import { oznamVsechny } from './idle';
+import { srovnej as srovnejHlidace } from './hlidac';
 import { refreshFeed, feedIsStale, refreshStock } from './products';
 import { refreshDueFeeds } from './orderfeed';
 import { runSync, syncVouchersNow, watchShared } from './appsync';
@@ -42,6 +43,9 @@ export function startScheduler() {
   setInterval(() => zpracujKabinu().catch(() => {}), 2 * 60_000);
   setTimeout(() => zpracujKabinu().catch(() => {}), 45_000);
   setInterval(processOutbox, OUTBOX_INTERVAL);
+  // Hlídač v Supabase: změněné heslo nebo nová doména e-shopu (posílá se jen rozdíl)
+  setInterval(() => { void srovnejHlidace().catch(() => {}); }, 10 * 60_000);
+  setTimeout(() => { void srovnejHlidace().catch(() => {}); }, 30_000);
   setInterval(() => syncAllAccounts().then(oznamVsechny).catch(() => {}), SYNC_INTERVAL);
   // Produktový feed: automatická aktualizace (starší než ~20 h nebo prázdný)
   const checkFeed = () => {

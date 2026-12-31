@@ -1,4 +1,5 @@
 import type {
+  HlidacStav,
   AccountConfig, AccountPublic, FolderInfo, MessageHeader, MessageFull,
   ComposeDraft, OutboxItem, Settings, AiReplyRequest, KnowledgeDoc, Person, ProductHit, FeedStatus, ContactHit,
   ProductQuery, ProductPage, ProductFacets,
@@ -1412,6 +1413,17 @@ export const api = {
    * Upozornění na telefon přes ntfy. Push přímo do vlastní aplikace by
    * znamenal placený účet u Applu, tohle je zdarma a bez registrace.
    */
+  /** Hlídač pošty a chatu v Supabase (src/main/hlidac.ts) */
+  hlidac: {
+    stav: () => call<HlidacStav>('hlidac:stav'),
+    nainstaluj: (token: string) => call<HlidacStav>('hlidac:nainstaluj', token),
+    podklady: () => call<{ sql: string; kod: string; klic: string; url: string; ref: string }>('hlidac:podklady'),
+    propoj: () => call<HlidacStav>('hlidac:propoj'),
+    apns: (p: { p8: string; keyId: string; teamId: string }) => call<HlidacStav>('hlidac:apns', p),
+    vypni: () => call<{ sql: string }>('hlidac:vypni'),
+    test: () => call<{ ok: boolean; push: number; ntfy: boolean; chyba: string }>('hlidac:test')
+  },
+
   notify: {
     /** Nový náhodný název tématu — je zároveň heslo, tak ať se nedá uhodnout */
     topic: () => call<string>('notify:topic'),

@@ -12,6 +12,7 @@ import SupabaseZaloha from './SupabaseZaloha';
 import ModelyAi from './ModelyAi';
 import HelpButton from './HelpPanel';
 import UpdateCard from './UpdateCard';
+import HlidacCard from './HlidacCard';
 import VyberSouboruNastaveni from './VyberSouboruNastaveni';
 import { buildBrandSignature, DEFAULT_SIG_CONFIG } from '../signature';
 
@@ -1003,9 +1004,11 @@ export default function SettingsModal(p: Props) {
           {/* ===================== TELEFON ===================== */}
           {tab === 'phone' && settings && (
             <>
+              <HlidacCard toast={toast} ntfy={settings.hlidacNtfy} onNtfy={on => saveNotify({ hlidacNtfy: on })} />
+
+              <h4 style={{ marginTop: 18 }}>Co hlásit a kudy</h4>
               <div className="desc" style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
-                Upozornění na telefon doručuje <b>ntfy</b>. Push přímo do téhle aplikace by
-                znamenal placený vývojářský účet u Applu, tohle je zdarma a bez registrace:
+                Dokud nechodí push přímo do aplikace, doručuje upozornění <b>ntfy</b>:
                 na telefon si nainstaluješ aplikaci <b>ntfy</b> z App Storu, přihlásíš ji
                 k tématu níž a od té chvíle ti chodí upozornění z ní.
                 Ven jde <b>odesílatel a předmět</b>, ne text zprávy; u nové objednávky
@@ -1171,16 +1174,17 @@ export default function SettingsModal(p: Props) {
               </div>
 
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <button className="btn primary" disabled={busy === 'notifyTest' || !settings.notifyTopic}
+                <button className="btn ghost" disabled={busy === 'notifyTest' || !settings.notifyTopic}
                   onClick={() => run('notifyTest', async () => {
                     const out = await api.notify.test(settings.notifyServer, settings.notifyTopic);
                     if (out.ok) toast('Odesláno — mrkni na telefon.');
                     else toast(out.error || 'Nepovedlo se', 'error');
                   })}>
                   {busy === 'notifyTest' ? <span className="spinner-inline" /> : <Icon name="phone" size={14} />}
-                  {' '}Poslat zkušební
+                  {' '}Zkusit ntfy
                 </button>
-                <button className="btn ghost" disabled={!settings.notifyTopic}
+                <button className="btn ghost" disabled={!settings.notifyTopic || !!settings.hlidacUrl}
+                  title={settings.hlidacUrl ? 'Chat už hlásí hlídač' : undefined}
                   onClick={() => run('chatSql', async () => {
                     setChatSql(await api.notify.chatSql(settings.notifyServer, settings.notifyTopic));
                   })}>

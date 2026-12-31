@@ -460,3 +460,43 @@ Verze běžící aplikace je vidět v **Nastavení** vedle nadpisu.
 | `Cannot find module '@rollup/rollup-…'` | Rozbité `node_modules` po přenosu mezi systémy: smaž složku a `npm install` |
 | `skipped macOS application code signing` | Jen upozornění, že není certifikát. Aplikace se sestaví a funguje. |
 | `dist/ se nepodařilo smazat` | Běží ještě Electron z předchozího spuštění, nebo je složka otevřená v Průzkumníku. |
+
+## Hlídač pošty a chatu (Supabase)
+
+Zdroj je v `supabase/hlidac`, do aplikace ho slepí `node scripts/hlidac-bundle.mjs`
+(typecheck hlídá, že je aktuální). Nasazuje se z aplikace: Nastavení → Telefon.
+Zkouška proti skutečné databázi: `node tools/hlidac-e2e.cjs` (Postgres, PostgREST, Deno).
+
+## iPhone přes TestFlight
+
+Zapne se samo, jakmile jsou v repozitáři tajemství. Do té doby vzniká jen .ipa pro SideStore.
+
+1. **Účet**: developer.apple.com/programs/enroll, 99 USD ročně. Po schválení přijmi smlouvy
+   v App Store Connect (jinak Apple vrací 403).
+2. **Klíč k API**: appstoreconnect.apple.com → Users and Access → Integrations →
+   App Store Connect API → Team Keys → plus, role **Admin**. Stáhni .p8 (jde jen jednou),
+   opiš Key ID a Issuer ID.
+3. **Klíč k certifikátu**: v Terminálu `openssl genrsa 2048 | pbcopy`.
+4. **GitHub** → Settings → Secrets and variables → Actions → New repository secret:
+
+   | jméno | co |
+   |---|---|
+   | `APPLE_API_KLIC` | celý obsah .p8 z kroku 2 |
+   | `APPLE_KEY_ID` | Key ID |
+   | `APPLE_ISSUER_ID` | Issuer ID |
+   | `APPLE_CERT_KLIC` | vložit schránku z kroku 3 |
+
+5. **První značka** (`git tag ios-v8.7.1 && git push origin ios-v8.7.1`) založí identifikátor,
+   push, certifikát i profil a skončí hláškou, že chybí aplikace.
+6. **Aplikace**: App Store Connect → Apps → plus → New App, iOS, Bundle ID `cz.quentino.app`.
+   Pak v GitHub Actions u běhu „Re-run all jobs".
+7. **Lidé**: Users and Access → pozvat (stačí role Developer), pak aplikace → TestFlight →
+   Internal Testing → nová skupina se zaškrtnutým **Enable automatic distribution**.
+8. **Push**: developer.apple.com → Keys → plus → APNs, stáhnout .p8 a vložit v aplikaci
+   na Macu: Nastavení → Telefon. Je to jiný klíč než v kroku 2.
+
+Sestavení v TestFlightu platí 90 dní; nová verze lhůtu začíná znovu.
+Verze ze SideStore a z TestFlightu jsou pro iPhone dvě různé aplikace: před přechodem
+udělej ve staré Nastavení → Záloha a v nové Obnovit.
+
+Když Apple certifikát přes API nevydá, vlož vlastní: `APPLE_P12` (base64) a `APPLE_P12_HESLO`.

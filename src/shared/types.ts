@@ -270,8 +270,32 @@ export interface Settings {
    * počítač už ohlásil, takže je to na přepínači, ne na hádání.
    */
   notifyPhoneLocal: boolean;
+  /** Posílat upozornění i přes ntfy, když už chodí přímo do aplikace */
+  hlidacNtfy: boolean;
+  /** Adresa hlídače v Supabase a klíč pro telefon — do telefonu putují sdílenou složkou */
+  hlidacUrl?: string;
+  hlidacTelefon?: string;
   /** Vzhled aplikace */
   theme: 'light' | 'dark';
+}
+
+/** Stav hlídače v Supabase (nastavení → Telefon) */
+export interface HlidacStav {
+  zapnuto: boolean;
+  projekt: string;
+  ok: boolean;
+  error: string;
+  /** Kdy naposledy proběhla pravidelná kontrola */
+  beh: string;
+  ucty: { email: string; kontrola: string | null; chyba: string; hlida: boolean }[];
+  telefony: { nazev: string; videno: string; prostredi: string }[];
+  apns: { keyId: string; teamId: string } | null;
+  ntfy: boolean;
+  push: { kdy?: string; push?: number; telefonu?: number; ntfy?: boolean; chyba?: string } | null;
+  /** V Supabase běží starší verze, než jakou nese aplikace */
+  stary: boolean;
+  /** Jen telefon: je tahle aplikace přihlášená k odběru? */
+  telefon?: { povoleno: boolean; prihlaseno: boolean; chyba: string };
 }
 
 /** Na co se upozorňuje */

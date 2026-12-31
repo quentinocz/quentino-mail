@@ -60,7 +60,9 @@ enum Backup {
         // Totožnost zařízení do zálohy nepatří: po obnovení na druhém přístroji
         // by obě zařízení tvrdila, že jsou totéž, psala si do stejného deníku
         // a sahala si po týchž zamluvených kódech poukazů.
-        "deviceId", "deviceName"
+        "deviceId", "deviceName",
+        // Přihlášení tohohle telefonu k pushi
+        "pushToken", "pushOdeslano", "pushOdeslanoKdy", "pushChyba"
     ]
 
     /**

@@ -108,6 +108,11 @@ export function resetShopDomains(): void {
   domainCache = null;
 }
 
+/** Domény e-shopu pro hlídače v Supabase — katalog tam není. */
+export function shopHosts(): string[] {
+  return [...shopDomains().hosts].sort();
+}
+
 /** Je odesílatel z našeho e-shopu? Používá i nástroj na balení při výběru zpráv. */
 export function shopMatchesSender(fromAddr: string): boolean {
   const host = (fromAddr.split('@')[1] ?? '').toLowerCase().replace(/^www\./, '');

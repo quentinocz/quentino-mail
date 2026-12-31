@@ -64,6 +64,15 @@ export function getSettings(): Settings {
     notifyChatMode: getSetting('notifyChatMode', 'once') === 'repeat' ? 'repeat' : 'once',
     notifyChatEvery: Math.max(1, Math.min(240, Number(getSetting('notifyChatEvery', '15')) || 15)),
     notifyPhoneLocal: getSetting('notifyPhoneLocal', '1') === '1',
+    hlidacNtfy: getSetting('hlidacNtfy', '1') === '1',
+    /*
+     * Mac, na kterém se hlídač nikdy nezapínal, o něm mlčí. Prázdná hodnota
+     * by se sdílenou složkou dostala do telefonu a odhlásila ho.
+     */
+    ...(getSetting('hlidacZapnuto', '') ? {
+      hlidacUrl: getSetting('hlidacZapnuto', '') === '1' ? getSetting('hlidacUrl', '')! : '',
+      hlidacTelefon: getSetting('hlidacZapnuto', '') === '1' ? getSetting('hlidacTelefon', '')! : ''
+    } : {}),
     defaultPersonId: (() => {
       const v = parseInt(getSetting('defaultPersonId', '0')!, 10);
       return v > 0 ? v : null;
@@ -104,6 +113,8 @@ export function saveSettings(s: Partial<Settings>) {
     setSetting('notifyChatEvery', String(Math.max(1, Math.min(240, Number(s.notifyChatEvery) || 15))));
   }
   if (s.notifyPhoneLocal !== undefined) setSetting('notifyPhoneLocal', s.notifyPhoneLocal ? '1' : '0');
+  // Adresu a klíč hlídače zapisuje jen hlidac.ts; ze sdílené složky by je prázdný telefon smazal
+  if (s.hlidacNtfy !== undefined) setSetting('hlidacNtfy', s.hlidacNtfy ? '1' : '0');
   if (s.defaultPersonId !== undefined) setSetting('defaultPersonId', String(s.defaultPersonId ?? 0));
   if (s.theme !== undefined) setSetting('theme', s.theme);
   setSetting('stateStamp', new Date().toISOString());
@@ -285,6 +296,8 @@ const VOLATILE_SETTING_KEYS = [
   // obě zařízení tvrdila, že jsou totéž, psala si do stejného deníku a
   // sahala si po týchž zamluvených kódech poukazů.
   'deviceId', 'deviceName',
+  // Přihlášení konkrétního telefonu k pushi (zálohy putují oběma směry)
+  'pushToken', 'pushOdeslano', 'pushOdeslanoKdy', 'pushChyba',
   /*
    * Kdy tenhle počítač naposledy vystavil plán textů na web a jestli mu
    * něco zbylo rozdělané. Plán sám je pravda na webu, tohle je jen zpráva
@@ -325,7 +338,7 @@ const VOLATILE_SETTING_KEYS = [
 const VOLATILE_SETTING_PREFIXES = [
   'orderFeedSync:', 'orderFeedError:', 'supabaseSeen:',
   // Poslední ohlášená zpráva účtu — číslo řádku platí jen v databázi tohohle Macu
-  'ohlasenaPosta:', 'ohlaseneObjednavky',
+  'ohlasenaPosta:', 'ohlaseneObjednavky', 'hlidacOtisk:',
   /*
    * Reklamy: razítka a chyby posledního stažení, značky migrací. Nastavení
    * modulu (adsConfig) přenášet patří, tohle je zpráva o posledním běhu

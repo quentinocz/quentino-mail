@@ -34,6 +34,7 @@ const ALLOWED_INVOKE = [
   'packing:scan', 'packing:setItem', 'packing:setCount', 'packing:setDone', 'packing:reset',
   'packing:scanItem', 'packing:openOrder', 'packing:mailFor', 'packing:working',
   'notify:topic', 'notify:test', 'notify:chatSql',
+  'hlidac:stav', 'hlidac:nainstaluj', 'hlidac:podklady', 'hlidac:propoj', 'hlidac:apns', 'hlidac:vypni', 'hlidac:test',
   'messages:exportPdf', 'files:saveTempImage',
   'files:openAttachment', 'files:showInFolder', 'files:pickAttachments', 'files:pickImage', 'files:readAsDataUrl',
   'stats:categories',
@@ -190,7 +191,7 @@ const ALLOWED_INVOKE = [
 const ALLOWED_EVENTS = [
   'fotky:zmena', 'fotky:zaloha', 'fotky:pripraveno',
   'sync:state', 'messages:changed', 'folders:changed', 'outbox:changed', 'products:changed',
-  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'stitky:zmena', 'webtexts:changed', 'supabase:vypadek', 'sledovani:zmena', 'sledovani:upgates', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open',
+  'packing:progress', 'packing:stitek', 'tisk:bleZarizeni', 'tisk:hotovo', 'stitky:zmena', 'webtexts:changed', 'supabase:vypadek', 'sledovani:zmena', 'sledovani:upgates', 'ig:changed', 'ig:connected', 'ig:planStep', 'ig:doplnKrok', 'ig:obrazekKrok', 'ig:videoStep', 'chat:changed', 'chat:unread', 'mail:open', 'chat:open', 'hlidac:krok',
   'ptrans:progress', 'ptrans:changed', 'ptrans:product', 'ptrans:field', 'np:step', 'zk:vystav-krok', 'zk:katalog-krok', 'modely:nove', 'zk:sync-krok', 'zk:synchronizovano',
   'articles:progress', 'articles:changed', 'articles:check',
   'media:progress', 'media:incoming', 'media:watched',

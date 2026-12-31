@@ -13300,3 +13300,13 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 [data-theme="dark"] .ar-look-stav.doplnek { background: #1d2c44; color: #7fb0f5; }
 [data-theme="dark"] .ar-look-kus.spatne, [data-theme="dark"] .ar-look-varovani li { background: #3a2a12; color: #f2b056; }
 [data-theme="dark"] .ar-look-obr { background: #2a2a2e; }
+
+/* Hlídač v Supabase (nastavení → Telefon) */
+.hlidac { display: flex; flex-direction: column; gap: 7px; align-items: stretch; }
+.hlidac h4 { margin: 0; }
+.hlidac > .btn { align-self: flex-start; }
+.hlidac-radek { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; }
+.hlidac-radek > span { min-width: 0; overflow-wrap: anywhere; }
+.hlidac-radek svg { flex: none; margin-top: 2px; color: #b45309; }
+.hlidac-radek[data-ok='true'] svg { color: #15803d; }
+.hlidac-kroky { margin: 4px 0; padding-left: 20px; font-size: 13px; line-height: 1.9; }

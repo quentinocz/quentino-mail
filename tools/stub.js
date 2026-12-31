@@ -6,7 +6,7 @@
     fastModel: 'claude-haiku-4-5', autoSummarize: true, autoCategorize: true, autoTranslate: true,
     loadRemoteImages: false, notifyNewMail: true,
     notifyPhone: true, notifyServer: '', notifyTopic: 'quentino-nahled123456789abcdef',
-    notifyPhoneMail: true, notifyPhoneOrder: true, notifyPhoneChat: true, notifyPhoneLocal: true,
+    notifyPhoneMail: true, notifyPhoneOrder: true, hlidacNtfy: true, hlidacUrl: '', hlidacTelefon: '', notifyPhoneChat: true, notifyPhoneLocal: true,
     categoryRules: [], autoSummarizeCategories: [],
     contactInfo: '', productFeedUrl: 'https://www.quentino.cz/export-products.xml', adminOrderRef: '', voucherLogo: '', defaultPersonId: 0, theme: 'light'
   };
@@ -2050,6 +2050,11 @@
     'stockin:working': true,
     // Upozornění na telefon přes ntfy — v náhledu se nikam neposílá
     'packing:mailFor': 1,
+    'hlidac:stav': window.__hlidac || (document.documentElement.dataset.platform === 'ios'
+      ? { zapnuto: true, projekt: '', ok: true, error: '', beh: '', ucty: [], telefony: [], apns: null, ntfy: false, push: null, stary: false, telefon: { povoleno: true, prihlaseno: true, chyba: '' } }
+      : { zapnuto: true, projekt: 'https://x.supabase.co', ok: true, error: '', beh: new Date().toISOString(), ntfy: true, push: null, stary: false,
+        ucty: [{ email: 'info@quentino.cz', kontrola: new Date().toISOString(), chyba: '', hlida: true }, { email: 'velkoobchod@wearquentino.com', kontrola: null, chyba: 'Přihlášení odmítnuto: Authentication failed.', hlida: false }], telefony: [], apns: null }),
+    'hlidac:podklady': { sql: 'select 1;', kod: '//', klic: 'x', url: '', ref: 'x' },
     'notify:topic': 'quentino-nahled123456789abcdef',
     'notify:test': { ok: true },
     'notify:chatSql': [

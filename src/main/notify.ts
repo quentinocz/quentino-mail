@@ -1,6 +1,9 @@
 /**
  * Upozornění na telefon přes ntfy.
  *
+ * Dnes je to záložní cesta: hlavní je hlídač v Supabase (`hlidac.ts`), který
+ * umí push rovnou do aplikace. Sem se dojde, když není zapnutý nebo neodpoví.
+ *
  * Proč zrovna takhle: opravdový push do vlastní aplikace (APNs) se bez
  * placeného účtu u Applu zapnout nedá — oprávnění „Push Notifications" volný
  * profil neunese a aplikace se navíc podepisuje přes SideStore. Notifikace
@@ -16,6 +19,7 @@
  * to spěchá.
  */
 import { getSettings } from './settings';
+import { hlidacZapnuty, ohlas } from './hlidac';
 import type { NotifyKind } from '../shared/types';
 
 /** Veřejný server ntfy. Kdo si ho hostuje sám, přepíše adresu v nastavení. */
@@ -75,7 +79,7 @@ export function topicUrl(server: string, topic: string): string {
 /** Má se tenhle druh události posílat na telefon? */
 export function wantsNotify(kind: NotifyKind): boolean {
   const s = getSettings();
-  if (!s.notifyPhone || !s.notifyTopic) return false;
+  if (!s.notifyPhone || (!s.notifyTopic && !hlidacZapnuty())) return false;
   /* Výpadek služeb (Supabase) — chodí vždy, když jsou upozornění zapnutá */
   if (kind === 'system') return true;
   if (kind === 'order') return s.notifyPhoneOrder;
@@ -93,8 +97,9 @@ export async function notifyPhone(
   kind: NotifyKind,
   title: string,
   message: string,
-  extra: { click?: string; priority?: number; once?: boolean } = {}
+  extra: { click?: string; priority?: number; once?: boolean; klic?: string } = {}
 ): Promise<{ ok: boolean; error?: string }> {
+  if (await ohlas([{ druh: kind, titulek: title, text: message, odkaz: extra.click, klic: extra.klic }])) return { ok: true };
   const s = getSettings();
   if (!s.notifyTopic) return { ok: false, error: 'Není nastavené téma' };
   const server = s.notifyServer || DEFAULT_NTFY_SERVER;

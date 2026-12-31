@@ -101,6 +101,9 @@ enum Settings {
             "notifyServer": Store.setting("notifyServer", "") ?? "",
             "notifyTopic": Store.setting("notifyTopic", "") ?? "",
             "notifyPhoneMail": Store.bool("notifyPhoneMail", true),
+            "hlidacNtfy": Store.bool("hlidacNtfy", true),
+            "hlidacUrl": Store.setting("hlidacUrl", "") ?? "",
+            "hlidacTelefon": Store.setting("hlidacTelefon", "") ?? "",
             "notifyPhoneOrder": Store.bool("notifyPhoneOrder", true),
             "notifyPhoneChat": Store.bool("notifyPhoneChat", true),
             "notifyPhoneLocal": Store.bool("notifyPhoneLocal", true),
@@ -130,8 +133,15 @@ enum Settings {
         }
         for key in ["autoSummarize", "autoCategorize", "autoTranslate", "loadRemoteImages",
                     "notifyNewMail", "notifyPhone", "notifyPhoneMail", "notifyPhoneChat",
-                    "notifyPhoneLocal", "notifyPhoneOrder"] {
+                    "notifyPhoneLocal", "notifyPhoneOrder", "hlidacNtfy"] {
             if let value = patch[key] as? Bool { Store.setSetting(key, value ? "1" : "0") }
+        }
+        // Přístup k hlídači chodí jen z počítače; prázdná hodnota znamená vypnutý hlídač
+        if let address = patch["hlidacUrl"] as? String, let key = patch["hlidacTelefon"] as? String,
+           address != Push.url || key != Push.key {
+            Store.setSetting("hlidacUrl", address)
+            Store.setSetting("hlidacTelefon", key)
+            Task { await Push.sendToken() }
         }
         for key in ["categoryRules", "autoSummarizeCategories"] {
             if let value = patch[key] { Store.setJson(key, value) }

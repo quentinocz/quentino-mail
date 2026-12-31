@@ -79,6 +79,9 @@ final class Scheduler {
     private func tick() async {
         await IgQueue.shared.process()
 
+        await Push.sendToken()
+        await Update.checkIfDue()
+
         // Naplánované zprávy a nová pošta — na telefonu jen v popředí,
         // na pozadí by aplikaci systém stejně zmrazil.
         await Task.detached(priority: .utility) { MailSync.processOutbox() }.value

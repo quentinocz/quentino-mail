@@ -284,6 +284,18 @@ extension Bridge {
         //
         // Téma se generuje na počítači i tady stejně; SQL pro Supabase se
         // odsud nenabízí — do databáze se stejně sahá z počítače.
+        // Hlídač se nasazuje na počítači; telefon se k němu jen přihlašuje
+        register("hlidac:stav") { _ in await Push.status() }
+        register("hlidac:test") { _ in try await Push.test() }
+
+        // Nová verze: nabídka stejná jako na počítači, instaluje TestFlight
+        register("update:state") { _ in Update.state() }
+        register("update:check") { _ in await Update.check() }
+        register("update:download") { _ in Update.state() }
+        register("update:install") { _ in await Update.install() }
+        register("update:skip") { args in Update.skip(args.first as? String ?? "") }
+        register("update:auto") { args in Update.setAuto(args.first as? Bool ?? true) }
+
         register("notify:topic") { _ in
             let abc = Array("abcdefghijklmnopqrstuvwxyz0123456789")
             return "quentino-" + String((0..<24).map { _ in abc.randomElement()! })

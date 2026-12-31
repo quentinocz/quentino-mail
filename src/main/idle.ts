@@ -19,6 +19,7 @@ import { syncFolder } from './imap';
 import { mailLink, mailNotification, notifyPhone, wantsNotify } from './notify';
 import { buildOrderCard, shopMatchesSender } from './ordercard';
 import { castkaZPredmetu, cisloNoveObjednavky, objednavkaHlaska, shrnutiObjednavek } from './novaObjednavka';
+import { ohlas } from './hlidac';
 import { mainWindow } from './caller';
 import type { OrderCard } from '../shared/types';
 
@@ -104,12 +105,17 @@ export async function oznamNove(accountId: number): Promise<number> {
   if (posta.length) ohlasPostu(accountId, posta);
 
   if (objednavky.length > 3) {
+    // Tělo se u hromady nestahuje; hlídač si je shrne sám a vynechá, co už ohlásil
+    const predano = wantsNotify('order') && await ohlas(objednavky.map(o => {
+      const h = objednavkaHlaska(o.cislo, null, castkaZPredmetu(o.row.subject));
+      return { druh: 'order' as const, titulek: h.title, text: h.message, odkaz: mailLink(o.row.message_id), klic: `obj:${o.cislo}` };
+    }));
     const { title, message } = shrnutiObjednavek(objednavky.map(o => ({ cislo: o.cislo, castka: castkaZPredmetu(o.row.subject) })));
-    ohlasObjednavku(accountId, objednavky[0].row, title, message, mailLink(null));
+    ohlasObjednavku(accountId, objednavky[0].row, title, message, mailLink(null), undefined, predano);
   } else {
     for (const o of objednavky.reverse()) {
       const { title, message } = objednavkaHlaska(o.cislo, await kartaObjednavky(o.row.id), castkaZPredmetu(o.row.subject));
-      ohlasObjednavku(accountId, o.row, title, message, mailLink(o.row.message_id));
+      ohlasObjednavku(accountId, o.row, title, message, mailLink(o.row.message_id), `obj:${o.cislo}`);
     }
   }
   return rows.length;
@@ -120,11 +126,11 @@ export async function oznamVsechny(): Promise<void> {
   for (const acc of listAccounts()) await oznamNove(acc.id).catch(() => { /* příště */ });
 }
 
-function ohlasObjednavku(accountId: number, row: Radek, title: string, message: string, click: string): void {
+function ohlasObjednavku(accountId: number, row: Radek, title: string, message: string, click: string, klic?: string, predano = false): void {
   // S vypnutými objednávkami zůstane, co chodilo dřív: běžné upozornění na poštu
   const kind = getSettings().notifyPhoneOrder ? 'order' : 'mail';
-  if (wantsNotify(kind)) {
-    void notifyPhone(kind, title, message, { click, priority: kind === 'order' ? 4 : 3, once: click !== mailLink(null) })
+  if (!predano && wantsNotify(kind)) {
+    void notifyPhone(kind, title, message, { click, priority: kind === 'order' ? 4 : 3, once: click !== mailLink(null), klic })
       .catch(() => { /* nevadí */ });
   }
   naPlochu(accountId, title, message, row.id);
@@ -137,18 +143,7 @@ function ohlasPostu(accountId: number, rows: Radek[]): void {
    * v popředí" o tom nic neříká. Odesílá se na pozadí; když ntfy neodpoví,
    * synchronizace tím nesmí utrpět.
    */
-  if (wantsNotify('mail')) {
-    const { title, message } = mailNotification(rows.map(r => ({
-      fromName: r.from_name, fromAddr: r.from_addr, subject: r.subject
-    })));
-    /*
-     * Odkaz jen u jedné zprávy. U několika naráz by ukázal na jednu z nich
-     * a zbytek by vypadal jako přeskočený — tam stačí otevřít poštu.
-     */
-    const jedna = rows.length === 1 && !!rows[0].message_id;
-    void notifyPhone('mail', title, message, { click: mailLink(jedna ? rows[0].message_id : null), once: jedna })
-      .catch(() => { /* nevadí */ });
-  }
+  if (wantsNotify('mail')) void postaNaTelefon(rows);
 
   if (rows.length === 1) {
     const m = rows[0];
@@ -161,6 +156,27 @@ function ohlasPostu(accountId: number, rows: Radek[]): void {
     rows.map(r => `${r.from_name || r.from_addr}: ${r.subject || '(bez předmětu)'}`).join('\n').slice(0, 240),
     rows[0].id
   );
+}
+
+/**
+ * Hlídači se zprávy předají jednotlivě — sám pozná, co už ohlásil, a zbytek
+ * shrne. Souhrn odsud by obsahoval i to, co na telefonu dávno píplo.
+ */
+async function postaNaTelefon(rows: Radek[]): Promise<void> {
+  const predano = await ohlas(rows.map(r => ({
+    druh: 'mail' as const, titulek: r.from_name || r.from_addr || 'Neznámý odesílatel', text: r.subject || '(bez předmětu)',
+    odkaz: mailLink(r.message_id), klic: r.message_id ? `mail:${r.message_id}` : undefined
+  })));
+  if (predano) return;
+  const { title, message } = mailNotification(rows.map(r => ({
+    fromName: r.from_name, fromAddr: r.from_addr, subject: r.subject
+  })));
+  /*
+   * Odkaz jen u jedné zprávy. U několika naráz by ukázal na jednu z nich
+   * a zbytek by vypadal jako přeskočený — tam stačí otevřít poštu.
+   */
+  const jedna = rows.length === 1 && !!rows[0].message_id;
+  await notifyPhone('mail', title, message, { click: mailLink(jedna ? rows[0].message_id : null), once: jedna });
 }
 
 /** Upozornění na ploše počítače. */

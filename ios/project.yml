@@ -29,12 +29,16 @@ targets:
       - path: QuentinoApp
         excludes:
           - "Resources/**"
+          - "*.entitlements"
       # Sestavené rozhraní jako složka — v balíčku zůstane struktura souborů,
       # takže si ji vlastní schéma quentino:// umí naservírovat
       - path: QuentinoApp/Resources/renderer
         type: folder
       # Ikona aplikace; katalog se překládá do Assets.car
       - path: QuentinoApp/Resources/Assets.xcassets
+      # Prohlášení o soukromí — bez něj Apple nahrané sestavení odmítne
+      - path: QuentinoApp/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: QuentinoApp/Info.plist
       properties:

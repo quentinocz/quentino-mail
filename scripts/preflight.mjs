@@ -650,6 +650,8 @@ const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:', '
    */
   'zdroje:'];
 const DESKTOP_ONLY = [
+  /* Nasazení hlídače a klíče dělá počítač; telefon se jen přihlašuje a zkouší */
+  'hlidac:nainstaluj', 'hlidac:podklady', 'hlidac:propoj', 'hlidac:apns', 'hlidac:vypni',
   'app:version',
   /* Hlídání výpadku a denní záloha Supabase běží na počítači (zdraviSupabase, zalohaSupabase) */
   'supabase:vypadky', 'supabase:zaloha',

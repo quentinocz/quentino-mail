@@ -110,6 +110,8 @@ enum Notify {
      */
     static func announceNewMail() async {
         guard Store.bool("notifyPhoneLocal", true) else { return }
+        // O téže zprávě už řekl hlídač pushem
+        if Push.isActive { return }
         let last = Int(Store.setting("notifyLastMailId", "0") ?? "0") ?? 0
         let found = (try? SQLite.shared.query(
             """

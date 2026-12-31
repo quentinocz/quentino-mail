@@ -219,7 +219,8 @@ async function pripomen(ceka: ChatWaiting): Promise<void> {
     ceka.pocet === 1
       ? `${kdo} napsal před ${ceka.minut} min a zatím bez odpovědi.`
       : `Nejdéle čeká ${kdo} — ${ceka.minut} min.`,
-    { click: chatLink(ceka.id), priority: 4 }
+    // Klíč podle času připomínky: dva zapnuté Macy připomenou jednou
+    { click: chatLink(ceka.id), priority: 4, klic: `pripominka:${ceka.id}:${Math.floor(Date.now() / (kazdych * 60_000))}` }
   );
 }
 

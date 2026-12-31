@@ -50,6 +50,7 @@ import { refreshOrderLinks, pendingCount, setOrderReplyResolved } from './orderl
 import * as ptrans from './ptrans';
 import * as orderfeed from './orderfeed';
 import * as keepalive from './keepalive';
+import * as hlidac from './hlidac';
 import * as articles from './articles';
 import * as reviews from './reviews';
 import { customerContext, customerConversation, messageText } from './customer';
@@ -146,11 +147,13 @@ export function registerIpc() {
   handle('accounts:save', (cfg) => {
     const saved = saveAccount(cfg);
     refreshWatchers(); // nový nebo změněný účet začne poslouchat hned
+    hlidac.srovnejBrzy();
     return saved;
   });
   handle('accounts:delete', (id) => {
     const res = deleteAccount(id);
     refreshWatchers();
+    hlidac.srovnejBrzy();
     return res;
   });
   handle('accounts:test', async (cfg) => {
@@ -187,7 +190,7 @@ export function registerIpc() {
 
   // Nastavení
   handle('settings:get', () => getSettings());
-  handle('settings:save', (s) => saveSettings(s));
+  handle('settings:save', (s) => { const out = saveSettings(s); hlidac.srovnejBrzy(); return out; });
   /*
    * Kde jsou uložená hesla. Přepnutí rovnou přepíše, co je uložené —
    * jinak by se na klíčenku ptalo dál, dokud by se všechna hesla
@@ -478,6 +481,15 @@ export function registerIpc() {
    * Upozornění na telefon. Push přímo do vlastní aplikace by znamenal placený
    * účet u Applu, takže doručuje ntfy — POST na adresu s tajným názvem tématu.
    */
+  // Hlídač v Supabase: pošta a chat i s vypnutým počítačem
+  handle('hlidac:stav', () => hlidac.stav());
+  handle('hlidac:nainstaluj', (token: string) => hlidac.nainstaluj(String(token ?? ''), text => emit('hlidac:krok', { text })));
+  handle('hlidac:podklady', () => hlidac.podklady());
+  handle('hlidac:propoj', () => hlidac.propoj());
+  handle('hlidac:apns', (p: any) => hlidac.ulozApns({ p8: String(p?.p8 ?? ''), keyId: String(p?.keyId ?? ''), teamId: String(p?.teamId ?? '') }));
+  handle('hlidac:vypni', () => hlidac.vypni());
+  handle('hlidac:test', () => hlidac.zkusPush());
+
   handle('notify:topic', () => makeTopic());
   handle('notify:test', (server: string, topic: string) => notifyTest(server ?? '', topic ?? ''));
   handle('notify:chatSql', (server: string, topic: string) => chatWebhookSql(server ?? '', topic ?? ''));

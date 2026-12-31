@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Background.register()
         Notify.requestPermission()
         UNUserNotificationCenter.current().delegate = self
+        Push.start()
         return true
     }
 
@@ -46,6 +47,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             UIApplication.shared.open(url)
         }
         completionHandler()
+    }
+
+    func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) {
+        Push.received(deviceToken)
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: Error
+    ) {
+        Push.failed(error)
     }
 
     /// Bez tohohle by systém upozornění při otevřené aplikaci zahodil.
