@@ -6,7 +6,7 @@
     fastModel: 'claude-haiku-4-5', autoSummarize: true, autoCategorize: true, autoTranslate: true,
     loadRemoteImages: false, notifyNewMail: true,
     notifyPhone: true, notifyServer: '', notifyTopic: 'quentino-nahled123456789abcdef',
-    notifyPhoneMail: true, notifyPhoneChat: true, notifyPhoneLocal: true,
+    notifyPhoneMail: true, notifyPhoneOrder: true, notifyPhoneChat: true, notifyPhoneLocal: true,
     categoryRules: [], autoSummarizeCategories: [],
     contactInfo: '', productFeedUrl: 'https://www.quentino.cz/export-products.xml', adminOrderRef: '', voucherLogo: '', defaultPersonId: 0, theme: 'light'
   };

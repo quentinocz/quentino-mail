@@ -58,6 +58,7 @@ export function getSettings(): Settings {
     notifyServer: getSetting('notifyServer', '')!,
     notifyTopic: getSetting('notifyTopic', '')!,
     notifyPhoneMail: getSetting('notifyPhoneMail', '1') === '1',
+    notifyPhoneOrder: getSetting('notifyPhoneOrder', '1') === '1',
     notifyPhoneChat: getSetting('notifyPhoneChat', '1') === '1',
     // Výchozí je jedno upozornění — opakování je volba, ne překvapení
     notifyChatMode: getSetting('notifyChatMode', 'once') === 'repeat' ? 'repeat' : 'once',
@@ -96,6 +97,7 @@ export function saveSettings(s: Partial<Settings>) {
   if (s.notifyServer !== undefined) setSetting('notifyServer', s.notifyServer.trim());
   if (s.notifyTopic !== undefined) setSetting('notifyTopic', s.notifyTopic.trim());
   if (s.notifyPhoneMail !== undefined) setSetting('notifyPhoneMail', s.notifyPhoneMail ? '1' : '0');
+  if (s.notifyPhoneOrder !== undefined) setSetting('notifyPhoneOrder', s.notifyPhoneOrder ? '1' : '0');
   if (s.notifyPhoneChat !== undefined) setSetting('notifyPhoneChat', s.notifyPhoneChat ? '1' : '0');
   if (s.notifyChatMode !== undefined) setSetting('notifyChatMode', s.notifyChatMode === 'repeat' ? 'repeat' : 'once');
   if (s.notifyChatEvery !== undefined) {
@@ -322,6 +324,8 @@ const VOLATILE_SETTING_KEYS = [
  */
 const VOLATILE_SETTING_PREFIXES = [
   'orderFeedSync:', 'orderFeedError:', 'supabaseSeen:',
+  // Poslední ohlášená zpráva účtu — číslo řádku platí jen v databázi tohohle Macu
+  'ohlasenaPosta:', 'ohlaseneObjednavky',
   /*
    * Reklamy: razítka a chyby posledního stažení, značky migrací. Nastavení
    * modulu (adsConfig) přenášet patří, tohle je zpráva o posledním běhu

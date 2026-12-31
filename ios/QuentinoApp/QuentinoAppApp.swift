@@ -48,6 +48,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         completionHandler()
     }
 
+    /// Bez tohohle by systém upozornění při otevřené aplikaci zahodil.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list, .sound])
+    }
+
     /// Odchod na pozadí je poslední chvíle, kdy si jde říct o další probuzení.
     func applicationDidEnterBackground(_ application: UIApplication) {
         Background.schedule()

@@ -1,0 +1,42 @@
+# Opakování sestavení, na které GitHub nepřidělil Mac.
+#
+# „The job was not acquired by Runner of type hosted" — běh po čtvrt hodině
+# skončí, aniž by se spustil jediný krok, a verze zůstane bez .ipa. V prosinci
+# 2026 takhle propadla zhruba každá pátá verze. Skutečná chyba v kódu se
+# neopakuje: u té nějaké kroky proběhly.
+#
+# Opakuje se ve smyčce uvnitř jednoho běhu. Běh znovu spuštěný tokenem
+# GitHub Actions totiž další workflow spustit nemusí.
+name: Sestavit znovu
+
+on:
+  workflow_run:
+    workflows: ['iOS', 'Instalátory']
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  znovu:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Opakovat, dokud se nerozběhne
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEH: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+        run: |
+          for pokus in 1 2 3 4 5; do
+            kroku=$(gh api "$BEH/jobs" --jq '[.jobs[].steps[]] | length')
+            if [ "$kroku" != "0" ]; then echo "Sestavení se rozběhlo — výsledek je u něj."; exit 0; fi
+            echo "Pokus $pokus: Mac nebyl volný, zkouším znovu."
+            sleep 300
+            gh api -X POST "$BEH/rerun"
+            sleep 30
+            while [ "$(gh api "$BEH" --jq .status)" != "completed" ]; do sleep 60; done
+            if [ "$(gh api "$BEH" --jq .conclusion)" = "success" ]; then echo "Hotovo."; exit 0; fi
+          done
+          echo "Ani na pátý pokus se Mac nenašel."
+          exit 1

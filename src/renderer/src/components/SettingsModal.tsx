@@ -1008,7 +1008,8 @@ export default function SettingsModal(p: Props) {
                 znamenal placený vývojářský účet u Applu, tohle je zdarma a bez registrace:
                 na telefon si nainstaluješ aplikaci <b>ntfy</b> z App Storu, přihlásíš ji
                 k tématu níž a od té chvíle ti chodí upozornění z ní.
-                Ven jde <b>odesílatel a předmět</b>, ne text zprávy. Klepnutí na
+                Ven jde <b>odesílatel a předmět</b>, ne text zprávy; u nové objednávky
+                částka, zboží, doprava, platba a jméno s iniciálou. Klepnutí na
                 upozornění otevře v aplikaci rovnou tu zprávu nebo konverzaci.
               </div>
 
@@ -1102,6 +1103,11 @@ export default function SettingsModal(p: Props) {
                 <input type="checkbox" checked={settings.notifyPhoneMail}
                   onChange={e => saveNotify({ notifyPhoneMail: e.target.checked })} />
                 Nová pošta
+              </label>
+              <label className="check-row">
+                <input type="checkbox" checked={settings.notifyPhoneOrder}
+                  onChange={e => saveNotify({ notifyPhoneOrder: e.target.checked })} />
+                Nová objednávka zvlášť — částka, zboží, doprava a platba
               </label>
               <label className="check-row">
                 <input type="checkbox" checked={settings.notifyPhoneChat}

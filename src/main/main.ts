@@ -10,7 +10,7 @@ import { backfillContacts } from './contacts';
 import { setHtmlRenderer, clearTrackingCache } from './ordertrack';
 import { renderPage } from './render';
 import { handleCallbackUrl } from './instagram';
-import { refreshWatchers, restartWatchers } from './idle';
+import { oznamVsechny, refreshWatchers, restartWatchers } from './idle';
 import { restartWatchers as restartMediaWatchers } from './media';
 import { refreshTokens as refreshIgTokens } from './instagram/publish';
 import { closeCamera } from './shoot';
@@ -354,7 +354,7 @@ app.whenReady().then(() => {
    */
   setTimeout(() => { try { restartMediaWatchers(); } catch { /* složka může být pryč */ } }, 2000);
   // úvodní synchronizace na pozadí
-  setTimeout(() => syncAllAccounts().catch(() => {}), 1500);
+  setTimeout(() => syncAllAccounts().then(oznamVsechny).catch(() => {}), 1500);
 
   // Trvalé spojení se serverem: nová pošta dorazí sama, bez čekání na cyklus
   setTimeout(() => { try { refreshWatchers(); } catch { /* poběží periodická synchronizace */ } }, 3000);
@@ -367,7 +367,7 @@ app.whenReady().then(() => {
   powerMonitor.on('resume', () => {
     lastFreshen = 0;
     freshenIfStale();
-    setTimeout(() => syncAllAccounts().catch(() => {}), 4000);
+    setTimeout(() => syncAllAccounts().then(oznamVsechny).catch(() => {}), 4000);
     // Spojení uspaná se strojem už nic neohlásí — navážou se znovu
     setTimeout(() => { try { restartWatchers(); } catch { /* nevadí */ } }, 5000);
     // Hlídání složek spánek taky přežít nemusí

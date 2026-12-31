@@ -341,7 +341,11 @@ function AppInner() {
   }), [openMessage, toast]);
 
   // Totéž pro chat: odkaz z notifikace otevře konkrétní konverzaci
-  useEffect(() => api.on('chat:open', () => setWorkspace('chat')), []);
+  useEffect(() => api.on('chat:open', (p: any) => {
+    // Chat ještě nemusí být vykreslený a událost by minul — id se mu předá i takhle
+    if (p?.id) setDigestChat(String(p.id));
+    setWorkspace('chat');
+  }), []);
 
   /*
    * Skok z okna nástroje zpátky do pošty nebo chatu.

@@ -22,6 +22,15 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
     private weak var webView: WKWebView?
     private var handlers: [String: Handler] = [:]
 
+    /**
+     Odkaz, který přišel dřív, než se rozhraní načetlo.
+
+     Klepnutí na upozornění aplikaci často teprve spouští. Událost poslaná do
+     prázdné stránky se ztratí a otevřela by se jen aplikace, ne zpráva.
+     */
+    private var waitingLink: URL?
+    private var pageAlive = false
+
     /// Handler dostane pole argumentů z JavaScriptu a vrací cokoliv kódovatelného.
     typealias Handler = ([Any]) async throws -> Any?
 
@@ -47,6 +56,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
               let id = body["id"] as? String,
               let channel = body["channel"] as? String else { return }
         let args = body["args"] as? [Any] ?? []
+        pageCalled()
 
         Task { [weak self] in
             guard let self else { return }
@@ -93,6 +103,20 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
 
     // MARK: - Odkazy zvenčí (návrat z přihlášení k Metě)
 
+    /// První volání z rozhraní znamená, že stránka běží. Chvilka navíc je na
+    /// to, aby si obrazovky stihly přihlásit odběr událostí.
+    private func pageCalled() {
+        guard !pageAlive else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self, !self.pageAlive else { return }
+            self.pageAlive = true
+            if let url = self.waitingLink {
+                self.waitingLink = nil
+                self.handleDeepLink(url)
+            }
+        }
+    }
+
     /**
      Otevření aplikace odkazem.
 
@@ -103,6 +127,10 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
      */
     func handleDeepLink(_ url: URL) {
         guard url.scheme == "quentino-mail" else { return }
+        guard pageAlive else {
+            waitingLink = url
+            return
+        }
         let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let query = { (name: String) in
             parts?.queryItems?.first { $0.name == name }?.value

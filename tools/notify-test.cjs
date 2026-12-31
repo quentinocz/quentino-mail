@@ -303,6 +303,82 @@ check('okolní mezery se ořežou',
   (settings.saveSettings({ notifyTopic: '  quentino-x  ' }), settings.getSettings().notifyTopic),
   'quentino-x');
 
+/* ---------- 7. nová objednávka ---------- */
+
+console.log('\nNová objednávka');
+
+const obj = require(path.join(DIST, 'novaObjednavka.js'));
+const { parseOrderEmail } = require(path.join(DIST, 'orderparse.js'));
+
+check('potvrzení objednávky se pozná', obj.cisloNoveObjednavky('Potvrzení objednávky č. 023702 za 2 037,00 Kč'), '023702');
+check('slovensky taky', obj.cisloNoveObjednavky('Prijatá objednávka č. 023703'), '023703');
+check('anglicky taky', obj.cisloNoveObjednavky('Your order no. 023704'), '023704');
+for (const [proc, predmet] of [
+  ['odpověď zákazníka', 'Re: Potvrzení objednávky č. 023702'],
+  ['odpověď po česku', 'Odp: Potvrzení objednávky č. 023702'],
+  ['přeposlaná zpráva', 'Fwd: Potvrzení objednávky č. 023702'],
+  ['odeslaná zásilka', 'Objednávka č. 023702 byla odeslána'],
+  ['storno', 'Storno objednávky č. 023702'],
+  ['faktura', 'Faktura k objednávce č. 023702'],
+  ['zpráva bez čísla', 'Dotaz k objednávce']
+]) check(`${proc} není nová objednávka`, obj.cisloNoveObjednavky(predmet), null);
+
+const mail = `<h2>Fakturační adresa</h2><p>Jana Nováková<br>Dlouhá 12<br>702 00 Ostrava<br>Česká republika</p>
+<p>Telefon: +420 777 123 456</p><p>jana@seznam.cz</p>
+<table>
+<tr><td></td><td>2 ks / <a href="https://www.quentino.cz/p/a">Modrý motýlek s puntíky</a><br>Kód: M1</td><td>598 Kč</td></tr>
+<tr><td></td><td>1 ks / <a href="https://www.quentino.cz/p/b">Hnědé kožené kšandy</a><br>Kód: K1</td><td>899 Kč</td></tr>
+<tr><td>Doprava<br>Zásilkovna</td><td>79 Kč</td></tr>
+<tr><td>Platba<br>Kartou online</td><td>0 Kč</td></tr>
+<tr><td>Celkem</td><td>1 576 Kč</td></tr></table>`;
+const karta = parseOrderEmail({ subject: 'Potvrzení objednávky č. 023702', html: mail, text: null, toAddr: 'jana@seznam.cz' });
+const hl = obj.objednavkaHlaska('023702', karta);
+check('částka je v titulku', hl.title, 'Nová objednávka · 1 576 Kč');
+check('pod ní zboží, doprava s platbou a kdo', hl.message,
+  '2× Modrý motýlek s puntíky\n1× Hnědé kožené kšandy\nZásilkovna · Kartou online\nJana N. · č. 023702');
+ok('adresa, telefon, e-mail ani příjmení ven nejdou',
+  !/Dlouhá|Ostrava|777|seznam|Nováková/.test(JSON.stringify(hl)), hl.message);
+check('když se tělo nestáhne, zbude číslo a částka z předmětu',
+  obj.objednavkaHlaska('023702', null, obj.castkaZPredmetu('Potvrzení objednávky č. 023702 za 2 037,00 Kč')),
+  { title: 'Nová objednávka · 2 037,00 Kč', message: 'č. 023702' });
+const velka = { ...karta, items: Array.from({ length: 5 }, () => karta.items[0]) };
+ok('u velké objednávky zbude místo na dopravu',
+  /\+ 3 další položky\nZásilkovna/.test(obj.objednavkaHlaska('1', velka).message), obj.objednavkaHlaska('1', velka).message);
+
+settings.saveSettings({ notifyPhone: true, notifyTopic: 'x', notifyPhoneMail: false, notifyPhoneOrder: true });
+check('objednávky jdou zapnout i bez běžné pošty', [notify.wantsNotify('order'), notify.wantsNotify('mail')], [true, false]);
+
+/* Schránku hlídají oba Macy; druhý se podívá, jestli už upozornění v tématu je */
+const radky = JSON.stringify({ event: 'message', click: 'quentino-mail://mail?mid=a' }) + '\n';
+check('stejný odkaz v tématu = už posláno', [notify.maOdkaz(radky, 'quentino-mail://mail?mid=a'),
+  notify.maOdkaz(radky, 'quentino-mail://mail?mid=b'), notify.maOdkaz('', 'x')], [true, false, false]);
+
+/* ---------- 8. nic se neztratí a nic se neopakuje ---------- */
+
+console.log('\nCo je nové');
+
+// Náhrada Electronu umí jen cesty; idle se navíc hlásí o ukončení aplikace
+const electron = require('electron');
+if (!electron.app.on) electron.app.on = () => {};
+const idle = require(path.join(DIST, 'idle.js'));
+db.exec(`DROP TABLE IF EXISTS messages; CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER,
+  folder TEXT, message_id TEXT, from_name TEXT, from_addr TEXT, subject TEXT, seen INTEGER DEFAULT 0, date TEXT)`);
+const prijde = (subject, den = 0, seen = 0) => db.prepare(
+  "INSERT INTO messages (account_id, folder, message_id, from_name, from_addr, subject, seen, date) VALUES (7,'INBOX','m','A','a@b.cz',?,?,?)"
+).run(subject, seen, new Date(Date.now() - den * 86400000).toISOString());
+const nove = () => idle.vyzvedniNove(7).map(r => r.subject);
+prijde('stará schránka');
+check('poprvé se nehlásí celá schránka', nove(), []);
+prijde('nová');
+check('zpráva stažená kýmkoli se ohlásí', nove(), ['nová']);
+check('a podruhé už ne', nove(), []);
+prijde('přečtená jinde', 0, 1);
+prijde('vrácená z archivu', 30);
+check('přečtené a staré se nehlásí', nove(), []);
+db.exec("DELETE FROM messages WHERE subject = 'vrácená z archivu'");
+prijde('po smazání');
+check('smazání nejnovější zprávy další neumlčí', nove(), ['po smazání']);
+
 console.log(failed === 0 ? '\n✓ upozornění sedí' : `\n✗ ${failed} nesedí`);
   process.exit(failed === 0 ? 0 : 1);
 }

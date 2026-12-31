@@ -251,6 +251,8 @@ export interface Settings {
    */
   notifyTopic: string;
   notifyPhoneMail: boolean;
+  /** Nová objednávka zvlášť, s částkou, zbožím a dopravou; vypnuté = hlásí se jako běžná pošta */
+  notifyPhoneOrder: boolean;
   notifyPhoneChat: boolean;
   /**
    * Jak upozorňovat na chat: jednou při příchodu zprávy (spoušť
@@ -272,8 +274,8 @@ export interface Settings {
   theme: 'light' | 'dark';
 }
 
-/** Na co se upozorňuje — pošta, nebo chat */
-export type NotifyKind = 'mail' | 'chat' | 'system';
+/** Na co se upozorňuje */
+export type NotifyKind = 'mail' | 'order' | 'chat' | 'system';
 
 /** Zadání dárkového poukazu */
 export interface VoucherSpec {

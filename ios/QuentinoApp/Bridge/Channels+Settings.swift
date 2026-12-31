@@ -101,6 +101,7 @@ enum Settings {
             "notifyServer": Store.setting("notifyServer", "") ?? "",
             "notifyTopic": Store.setting("notifyTopic", "") ?? "",
             "notifyPhoneMail": Store.bool("notifyPhoneMail", true),
+            "notifyPhoneOrder": Store.bool("notifyPhoneOrder", true),
             "notifyPhoneChat": Store.bool("notifyPhoneChat", true),
             "notifyPhoneLocal": Store.bool("notifyPhoneLocal", true),
             "categoryRules": Store.json("categoryRules", []),
@@ -129,7 +130,7 @@ enum Settings {
         }
         for key in ["autoSummarize", "autoCategorize", "autoTranslate", "loadRemoteImages",
                     "notifyNewMail", "notifyPhone", "notifyPhoneMail", "notifyPhoneChat",
-                    "notifyPhoneLocal"] {
+                    "notifyPhoneLocal", "notifyPhoneOrder"] {
             if let value = patch[key] as? Bool { Store.setSetting(key, value ? "1" : "0") }
         }
         for key in ["categoryRules", "autoSummarizeCategories"] {

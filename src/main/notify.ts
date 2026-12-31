@@ -78,6 +78,7 @@ export function wantsNotify(kind: NotifyKind): boolean {
   if (!s.notifyPhone || !s.notifyTopic) return false;
   /* Výpadek služeb (Supabase) — chodí vždy, když jsou upozornění zapnutá */
   if (kind === 'system') return true;
+  if (kind === 'order') return s.notifyPhoneOrder;
   return kind === 'mail' ? s.notifyPhoneMail : s.notifyPhoneChat;
 }
 
@@ -92,17 +93,48 @@ export async function notifyPhone(
   kind: NotifyKind,
   title: string,
   message: string,
-  extra: { click?: string; priority?: number } = {}
+  extra: { click?: string; priority?: number; once?: boolean } = {}
 ): Promise<{ ok: boolean; error?: string }> {
   const s = getSettings();
   if (!s.notifyTopic) return { ok: false, error: 'Není nastavené téma' };
-  return send(s.notifyServer || DEFAULT_NTFY_SERVER, {
+  const server = s.notifyServer || DEFAULT_NTFY_SERVER;
+  if (extra.once && extra.click && await uzPoslano(server, s.notifyTopic, extra.click)) return { ok: true };
+  return send(server, {
     topic: s.notifyTopic,
     title,
     message,
-    tags: [kind === 'mail' ? 'envelope' : kind === 'system' ? 'warning' : 'speech_balloon'],
+    tags: [TAGS[kind]],
     priority: extra.priority ?? 3,
     click: extra.click
+  });
+}
+
+const TAGS: Record<NotifyKind, string> = {
+  mail: 'envelope', order: 'shopping_cart', system: 'warning', chat: 'speech_balloon'
+};
+
+/**
+ * Neposlal tohle už druhý Mac?
+ *
+ * Schránku hlídá každý zapnutý počítač, takže by na jednu zprávu chodila dvě
+ * upozornění. Oba Macy se o ní dozvědí ve stejné vteřině — proto se nejdřív
+ * počká náhodnou chvilku a pak se ntfy zeptá, jestli zpráva se stejným odkazem
+ * v tématu za posledních deset minut není. Když se zeptat nejde, radši se pošle
+ * dvakrát než vůbec.
+ */
+async function uzPoslano(server: string, topic: string, click: string): Promise<boolean> {
+  await new Promise(done => setTimeout(done, Math.random() * 3000));
+  try {
+    const res = await fetch(`${topicUrl(server, topic)}/json?poll=1&since=10m`, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return false;
+    return maOdkaz(await res.text(), click);
+  } catch { return false; }
+}
+
+/** Odpověď ntfy je jeden JSON na řádek. */
+export function maOdkaz(ndjson: string, click: string): boolean {
+  return ndjson.split('\n').some(line => {
+    try { return JSON.parse(line).click === click; } catch { return false; }
   });
 }
 

@@ -13,11 +13,14 @@ import { ImapFlow } from 'imapflow';
 import { BrowserWindow, Notification, app } from 'electron';
 import { getAccountWithPassword, listAccounts } from './accounts';
 import { getCaCertificates } from './systemca';
-import { getDb } from './db';
+import { getDb, getSetting, setSetting } from './db';
 import { getSettings } from './settings';
 import { syncFolder } from './imap';
 import { mailLink, mailNotification, notifyPhone, wantsNotify } from './notify';
+import { buildOrderCard, shopMatchesSender } from './ordercard';
+import { castkaZPredmetu, cisloNoveObjednavky, objednavkaHlaska, shrnutiObjednavek } from './novaObjednavka';
 import { mainWindow } from './caller';
+import type { OrderCard } from '../shared/types';
 
 interface Watcher {
   accountId: number;
@@ -40,6 +43,8 @@ function emit(channel: string, payload: unknown) {
 
 /* ---------- Upozornění na nové zprávy ---------- */
 
+interface Radek { id: number; message_id: string; from_name: string; from_addr: string; subject: string }
+
 function newestId(accountId: number): number {
   const row = getDb().prepare(
     "SELECT MAX(id) AS id FROM messages WHERE account_id = ? AND folder = 'INBOX'"
@@ -47,14 +52,85 @@ function newestId(accountId: number): number {
   return row?.id ?? 0;
 }
 
-function notifyAbout(accountId: number, sinceId: number): void {
-  const rows = getDb().prepare(
+/**
+ * Co od posledního hlášení přibylo — a rovnou posune značku.
+ *
+ * Značka je uložená, ne „co bylo v databázi před chvílí": zprávu mohla mezitím
+ * stáhnout pravidelná synchronizace a spojení IDLE by ji už nevidělo jako
+ * novou. Přesně takhle se upozornění ztrácela.
+ */
+export function vyzvedniNove(accountId: number): Radek[] {
+  const key = `ohlasenaPosta:${accountId}`;
+  const ulozena = getSetting(key, '') || '';
+  const newest = newestId(accountId);
+  const last = Number(ulozena) || 0;
+  if (newest !== last) setSetting(key, String(newest));
+  // Poprvé se značka jen založí; ohlásit celou schránku nemá smysl
+  if (!ulozena || newest <= last) return [];
+  // Stará nepřečtená zpráva přesunutá zpátky do doručené pošty není novinka
+  const od = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  return getDb().prepare(
     `SELECT id, message_id, from_name, from_addr, subject FROM messages
-     WHERE account_id = ? AND folder = 'INBOX' AND id > ? AND seen = 0
-     ORDER BY id DESC LIMIT 5`
-  ).all(accountId, sinceId) as any[];
-  if (rows.length === 0) return;
+     WHERE account_id = ? AND folder = 'INBOX' AND id > ? AND seen = 0 AND date >= ?
+     ORDER BY id DESC LIMIT 30`
+  ).all(accountId, last, od) as any[];
+}
 
+/** Totéž potvrzení chodí i do druhé schránky; objednávka se hlásí jednou. */
+function prvniOhlaseni(cislo: string): boolean {
+  let znama: string[] = [];
+  try { znama = JSON.parse(getSetting('ohlaseneObjednavky', '[]') || '[]'); } catch { /* začne se znovu */ }
+  if (znama.includes(cislo)) return false;
+  setSetting('ohlaseneObjednavky', JSON.stringify([...znama, cislo].slice(-200)));
+  return true;
+}
+
+async function kartaObjednavky(id: number): Promise<OrderCard | null> {
+  // Stažení těla nesmí upozornění zdržet: po patnácti vteřinách odejde bez podrobností
+  const cas = new Promise<null>(done => setTimeout(() => done(null), 15_000));
+  return Promise.race([buildOrderCard(id, false).catch(() => null), cas]);
+}
+
+/** Ohlásí nové zprávy účtu. Vrací, kolik jich bylo. */
+export async function oznamNove(accountId: number): Promise<number> {
+  const rows = vyzvedniNove(accountId);
+  const posta: Radek[] = [];
+  const objednavky: { row: Radek; cislo: string }[] = [];
+  for (const row of rows) {
+    const cislo = shopMatchesSender(row.from_addr ?? '') ? cisloNoveObjednavky(row.subject) : null;
+    if (!cislo) posta.push(row);
+    else if (prvniOhlaseni(cislo)) objednavky.push({ row, cislo });
+  }
+  if (posta.length) ohlasPostu(accountId, posta);
+
+  if (objednavky.length > 3) {
+    const { title, message } = shrnutiObjednavek(objednavky.map(o => ({ cislo: o.cislo, castka: castkaZPredmetu(o.row.subject) })));
+    ohlasObjednavku(accountId, objednavky[0].row, title, message, mailLink(null));
+  } else {
+    for (const o of objednavky.reverse()) {
+      const { title, message } = objednavkaHlaska(o.cislo, await kartaObjednavky(o.row.id), castkaZPredmetu(o.row.subject));
+      ohlasObjednavku(accountId, o.row, title, message, mailLink(o.row.message_id));
+    }
+  }
+  return rows.length;
+}
+
+/** Po pravidelné synchronizaci: co neohlásilo IDLE, ohlásí se tady. */
+export async function oznamVsechny(): Promise<void> {
+  for (const acc of listAccounts()) await oznamNove(acc.id).catch(() => { /* příště */ });
+}
+
+function ohlasObjednavku(accountId: number, row: Radek, title: string, message: string, click: string): void {
+  // S vypnutými objednávkami zůstane, co chodilo dřív: běžné upozornění na poštu
+  const kind = getSettings().notifyPhoneOrder ? 'order' : 'mail';
+  if (wantsNotify(kind)) {
+    void notifyPhone(kind, title, message, { click, priority: kind === 'order' ? 4 : 3, once: click !== mailLink(null) })
+      .catch(() => { /* nevadí */ });
+  }
+  naPlochu(accountId, title, message, row.id);
+}
+
+function ohlasPostu(accountId: number, rows: Radek[]): void {
   /*
    * Telefon se ozve i tehdy, když se člověk dívá na počítač — právě proto,
    * že smyslem je vědět o poště, když u počítače nesedí, a pravidlo „okno je
@@ -69,10 +145,26 @@ function notifyAbout(accountId: number, sinceId: number): void {
      * Odkaz jen u jedné zprávy. U několika naráz by ukázal na jednu z nich
      * a zbytek by vypadal jako přeskočený — tam stačí otevřít poštu.
      */
-    const click = rows.length === 1 ? mailLink(rows[0].message_id) : mailLink(null);
-    void notifyPhone('mail', title, message, { click }).catch(() => { /* nevadí */ });
+    const jedna = rows.length === 1 && !!rows[0].message_id;
+    void notifyPhone('mail', title, message, { click: mailLink(jedna ? rows[0].message_id : null), once: jedna })
+      .catch(() => { /* nevadí */ });
   }
 
+  if (rows.length === 1) {
+    const m = rows[0];
+    naPlochu(accountId, m.from_name || m.from_addr || 'Nová zpráva', m.subject || '(bez předmětu)', m.id);
+    return;
+  }
+  naPlochu(
+    accountId,
+    mailNotification(rows.map(() => ({}))).title,
+    rows.map(r => `${r.from_name || r.from_addr}: ${r.subject || '(bez předmětu)'}`).join('\n').slice(0, 240),
+    rows[0].id
+  );
+}
+
+/** Upozornění na ploše počítače. */
+function naPlochu(accountId: number, title: string, body: string, openId: number): void {
   if (!getSettings().notifyNewMail) return;
   if (!Notification.isSupported()) return;
 
@@ -80,42 +172,34 @@ function notifyAbout(accountId: number, sinceId: number): void {
   const focused = BrowserWindow.getAllWindows().some(w => w.isFocused());
   if (focused) return;
 
-  const show = (title: string, body: string, openId?: number) => {
-    const n = new Notification({ title, body, silent: false });
-    n.on('click', () => {
-      // Klepnutí na upozornění patří poště — ne tomu oknu, které zrovna
-      // vzniklo první. Od chvíle, kdy má každý nástroj vlastní okno, to
-      // bývalo i okno katalogu nebo focení.
-      const win = mainWindow() ?? BrowserWindow.getAllWindows()[0];
-      if (win) {
-        if (win.isMinimized()) win.restore();
-        win.show();
-        win.focus();
-      }
-      if (openId) emit('mail:open', { accountId, id: openId });
-    });
-    n.show();
-  };
-
-  if (rows.length === 1) {
-    const m = rows[0];
-    show(m.from_name || m.from_addr || 'Nová zpráva', m.subject || '(bez předmětu)', m.id);
-    return;
-  }
-  show(
-    `${rows.length} nových zpráv`,
-    rows.map(r => `${r.from_name || r.from_addr}: ${r.subject || '(bez předmětu)'}`).join('\n').slice(0, 240),
-    rows[0].id
-  );
+  const n = new Notification({ title, body, silent: false });
+  n.on('click', () => {
+    // Klepnutí na upozornění patří poště — ne tomu oknu, které zrovna
+    // vzniklo první. Od chvíle, kdy má každý nástroj vlastní okno, to
+    // bývalo i okno katalogu nebo focení.
+    const win = mainWindow() ?? BrowserWindow.getAllWindows()[0];
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+    emit('mail:open', { accountId, id: openId });
+  });
+  n.show();
 }
 
 /* ---------- Sledování jednoho účtu ---------- */
 
-async function pull(accountId: number): Promise<void> {
-  const before = newestId(accountId);
+async function pull(accountId: number, znovu = false): Promise<void> {
   try {
     await syncFolder(accountId, 'INBOX');
-    notifyAbout(accountId, before);
+    const nove = await oznamNove(accountId);
+    /*
+     * Server ohlásil zprávu, ale nic nepřibylo — nejspíš zrovna běžela
+     * pravidelná synchronizace a tahle se jí vyhnula. Jednou se to zopakuje,
+     * jinak by zpráva čekala na další kolo.
+     */
+    if (nove === 0 && znovu) setTimeout(() => { void pull(accountId); }, 5000);
   } catch { /* chyba se ohlásí přes sync:state, spojení tím nekončí */ }
 }
 
@@ -141,7 +225,7 @@ async function connect(w: Watcher): Promise<void> {
   client.on('error', () => reconnect(w));
   client.on('close', () => reconnect(w));
 
-  client.on('exists', () => { pull(w.accountId); });
+  client.on('exists', () => { void pull(w.accountId, true); });
 
   try {
     await client.connect();
