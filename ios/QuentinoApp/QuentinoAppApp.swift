@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             if await Akce.handle(response) == false,
                let text = response.notification.request.content.userInfo["link"] as? String,
                let url = URL(string: text) {
-                UIApplication.shared.open(url)
+                _ = await UIApplication.shared.open(url)
             }
             completionHandler()
         }
