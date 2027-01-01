@@ -99,7 +99,7 @@ enum OrderTrack {
             match: #"\bppl\b|parcelshop|parcelbox"#, host: #"ppl\.cz|ppl\.sk"#,
             // Starý odkaz main2.aspx?cls=Package&idSearch= e-shop pořád používá,
             // sám se přesměruje sem
-            template: "https://www.ppl.cz/vyhledat-zasilku?shipmentId={code}",
+            template: "https://www.ppl.cz/?form=track-and-trace&shipmentId={code}",
             needsJs: true
         ),
         Carrier(
@@ -275,6 +275,27 @@ enum OrderTrack {
         if !force, let hit = await TrackCache.shared.ship(key) {
             let ttl = hit.json == nil ? missTtl : shipTtl
             if Date().timeIntervalSince(hit.at) < ttl { return decodeJson(hit.json) }
+        }
+
+        /*
+         PPL: číslo se na webu musí vyhledat, samotný odkaz nic neukáže.
+         Dělá to společné jádro (pplWeb.ts) stejně jako na Macu.
+         */
+        if carrierId == "ppl" {
+            guard useRenderer else { return nil }
+            let found = (try? await Jadro.shared.call("sledovani:ppl", [code])) as? [String: Any]
+            guard let found, let what = found["text"] as? String else {
+                await TrackCache.shared.setShip(key, nil)
+                return nil
+            }
+            var event: [String: Any] = ["description": what, "at": "", "phase": found["faze"] as? String ?? "unknown"]
+            if let at = Formats.date(found["kdy"] as? String ?? "") {
+                let local = DateFormatter()
+                local.dateFormat = "d. M. yyyy HH:mm"
+                event["at"] = local.string(from: at)
+            }
+            await TrackCache.shared.setShip(key, encodeJson(event))
+            return event
         }
 
         var page: String?
@@ -653,6 +674,28 @@ final class HeadlessPage {
         let page = HeadlessPage()
         defer { page.dispose() }
         return await page.read(target, marker: marker, limit: limit)
+    }
+
+    /**
+     Spouští na stránce skript, dokud nevrátí neprázdný text — pro stránky,
+     kde se musí nejdřív něco vyhledat. Když se nedočká, vrátí prázdno.
+     */
+    static func run(url: String, script: String, limit: TimeInterval) async -> String {
+        guard let target = URL(string: url) else { return "" }
+        let page = HeadlessPage()
+        defer { page.dispose() }
+        let view = page.makeWebView()
+        var request = URLRequest(url: target, timeoutInterval: limit)
+        request.setValue("cs,sk;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+        view.load(request)
+
+        let deadline = Date().addingTimeInterval(limit)
+        while Date() < deadline {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            // Chyba znamená, že se stránka zrovna překresluje nebo přechází jinam
+            if let text = (try? await view.evaluateJavaScript(script)) as? String, !text.isEmpty { return text }
+        }
+        return ""
     }
 
     private func read(_ url: URL, marker: String, limit: TimeInterval) async -> String? {

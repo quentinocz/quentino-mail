@@ -110,6 +110,26 @@ const odpoved = (status, body, typ = 'application/json') =>
   check('fáze Zásilkovny podle kódu', [7, 5, 10, 1, 4, 999].map(k => sled.fazePacketa(k)), ['delivered', 'ready', 'problem', 'pending', 'transit', null]);
   check('k vyzvednutí se kontroluje nejdřív za 6 h', sled.__test.interval('ready', 3) / 3600_000, 6);
 
+  /* ---------- 3b. když API nestačí, čte se stránka dopravce ---------- */
+  {
+    const pw = require.resolve(path.join(DIST, 'pplWeb.js')); const pa = require.resolve(path.join(DIST, 'pplapi.js'));
+    const puv = [require(pw), require(pa)];
+    let web = { faze: 'delivered', text: 'Doručeno', kdy: '' }; let api = async () => []; let test = false;
+    require.cache[pw].exports = { ...puv[0], stavPplZWebu: async () => { if (web instanceof Error) throw web; return web; } };
+    require.cache[pa].exports = { ...puv[1], pripraveno: () => true, nastaveni: () => ({ test }), sledovani: (...x) => api(...x) };
+    const z = async () => (await sled.zjistiStav('ppl', '40990012345'))?.zdroj;
+    check('PPL: API nic neví → stránka', await z(), 'web');
+    api = async () => { throw new Error('401'); };
+    check('PPL: API spadne → stránka', await z(), 'web');
+    api = async () => [{ stav: 'Xyz', text: 'qqq', kdy: '', faze: null }];
+    check('PPL: z odpovědi API nejde poznat stav → stránka', await z(), 'web');
+    api = async () => [{ stav: 'Delivered', text: 'Doručeno', kdy: '', faze: 'delivered' }];
+    check('PPL: API odpoví → platí API', await z(), 'api');
+    test = true;
+    check('PPL: zkušební prostředí se nebere', await z(), 'web');
+    require.cache[pw].exports = puv[0]; require.cache[pa].exports = puv[1];
+  }
+
   /* ---------- 4. API dopravců (napodobená) ---------- */
   console.log('\nAPI dopravců:\n');
   setSetting('packetaPassword', 'enc:abcdef0123456789abcdef');

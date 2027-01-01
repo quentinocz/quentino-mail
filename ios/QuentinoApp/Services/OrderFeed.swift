@@ -470,6 +470,7 @@ enum OrderFeed {
             "phone": raw["phone"] as? String ?? "",
             "shipment": raw["shipment"] as? String ?? "",
             "payment": raw["payment"] as? String ?? "",
+            "note": raw["note"] as? String ?? "",
             "items": items,
             "billing": parsed(raw["billing_json"]) ?? NSNull(),
             "postal": parsed(raw["postal_json"]) ?? NSNull()
@@ -521,9 +522,12 @@ enum OrderFeed {
         guard !clean.isEmpty else { return [] }
         let rows = (try? SQLite.shared.query(
             "SELECT * FROM shop_orders WHERE email = ? ORDER BY created_at DESC LIMIT ?",
-            [.text(clean), .int(Int64(limit))]
+            [.text(clean), .int(Int64(limit * 2))]
         )) ?? []
-        return rows.map(row)
+        // Tatáž objednávka ve feedu dvou trhů se zákazníkovi nepočítá dvakrát
+        var seen: Set<String> = []
+        let unique = rows.filter { seen.insert(String(($0["code"] as? String ?? "").drop { $0 == "0" })).inserted }
+        return unique.prefix(limit).map(row)
     }
 
     static func byCode(_ code: String) -> [String: Any]? {

@@ -118,7 +118,7 @@ const CARRIERS: Carrier[] = [
     id: 'ppl', name: 'PPL',
     match: /\bppl\b|parcelshop|parcelbox/i, host: /ppl\.cz|ppl\.sk/i,
     // Starý odkaz main2.aspx?cls=Package&idSearch= e-shop pořád používá, sám se přesměruje sem
-    url: c => `https://www.ppl.cz/vyhledat-zasilku?shipmentId=${encodeURIComponent(c)}`,
+    url: c => `https://www.ppl.cz/?form=track-and-trace&shipmentId=${encodeURIComponent(c)}`,
     normalize: c => c.replace(/\s+/g, ''),
     needsJs: true
   },
@@ -325,6 +325,15 @@ export async function readShipmentStatus(
     // Neúspěch se drží krátce, ať „Zkusit znovu" opravdu zkusí znovu
     const ttl = hit.ev ? SHIP_TTL : 60_000;
     if (Date.now() - hit.at < ttl) return hit.ev;
+  }
+
+  /* PPL: číslo se na webu musí vyhledat, samotný odkaz nic neukáže (pplWeb.ts) */
+  if (carrierId === 'ppl') {
+    if (!useRenderer) return null;
+    const s = await (await import('./pplWeb')).stavPplZWebu(code).catch(() => null);
+    const ev: ShipmentEvent | null = s ? { description: s.text, at: s.kdy ? new Date(s.kdy).toLocaleString('cs-CZ', { dateStyle: 'medium', timeStyle: 'short' }) : '', phase: s.faze } : null;
+    shipCache.set(key, { at: Date.now(), ev });
+    return ev;
   }
 
   const html = useRenderer && renderHtml

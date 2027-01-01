@@ -34,6 +34,7 @@
  * Prázdné tajemství se nepřenáší: „odebrat klíč z tohoto Macu" nesmí
  * smazat klíč na ostatních. Stejně tak se nemažou účty.
  */
+import { cekaNaICloud } from './icloud';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -128,7 +129,13 @@ function sharedFile(): string | null {
 }
 
 function readRemote(file: string): any {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
+    // Soubor tu je, ale nejde přečíst: brát ho jako prázdný by ho přepsalo
+    if (fs.existsSync(file)) throw e;
+    return null;
+  }
+  try { return JSON.parse(text); } catch { return null; }
 }
 
 /* ---------- co tenhle Mac má ---------- */
@@ -243,6 +250,7 @@ let currentlySecret = new Set<string>();
 export function syncVault(now = new Date().toISOString()): string {
   const file = sharedFile();
   if (!file) return '';
+  if (cekaNaICloud(file)) return 'nastavení se stahuje z iCloudu';
   const state = readState();
   const local = localEntries();
   const pass = passphrase();
@@ -344,11 +352,12 @@ export function syncVault(now = new Date().toISOString()): string {
 export function vaultStatus(): VaultStatus {
   const state = readState();
   const file = sharedFile();
-  const remote = file ? readRemote(file) : null;
+  const ceka = !!file && cekaNaICloud(file);
+  const remote = file && !ceka ? readRemote(file) : null;
   const local = localEntries();
   return {
     unlocked: !!passphrase(),
-    exists: !!remote?.vault,
+    exists: ceka || !!remote?.vault,
     mismatch: !!state.mismatch,
     lastAt: state.lastAt ?? '',
     lastResult: state.lastResult ?? '',
@@ -370,6 +379,7 @@ export function setVaultPassphrase(pass: string): VaultStatus {
   const clean = String(pass ?? '');
   if (clean.length < 10) throw new Error('Heslo trezoru musí mít aspoň 10 znaků.');
   const file = sharedFile();
+  if (file && cekaNaICloud(file)) throw new Error('Trezor se právě stahuje z iCloudu — zkus to za chvíli znovu.');
   const remote = file ? readRemote(file) : null;
   if (remote?.vault) {
     let ok = false;

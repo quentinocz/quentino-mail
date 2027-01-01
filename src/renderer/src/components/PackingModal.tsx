@@ -6,6 +6,7 @@ import type {
 import type { ArchId, DopravceId, TiskNastaveni } from '@shared/tisk';
 import { api } from '../api';
 import { useToast } from '../toast';
+import PodaniApi from './telefon/PodaniApi';
 import Icon from './Icon';
 import TiskarnaStitku from './TiskarnaStitku';
 import TiskFaktur from './TiskFaktur';
@@ -589,6 +590,8 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   /* Telefon: panel se zobrazením a tiskem, panel s dalšími akcemi */
   const [filtrPanel, setFiltrPanel] = useState(false);
   const [vicPanel, setVicPanel] = useState(false);
+  /* Telefon: stav podání přes API (klíče, trezor) */
+  const [podaniApi, setPodaniApi] = useState(false);
 
   /**
    * Poznámky zákazníků před vývozem.
@@ -841,8 +844,10 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
         .map(d => ({ ...d, kody: d.kOdeslani }));
       vybrani.filter(d => d.kOdeslani.length && d.zpusob === 'nelze')
         .forEach(d => toast(`${d.nazev}: ${d.kOdeslani.length}× nejde podat — ${d.duvod}.`, 'error'));
+      if (phone && vybrani.some(d => d.kOdeslani.length && d.zpusob === 'nelze')) setPodaniApi(true);
       if (!skupiny.length) {
         const podane = vybrani.reduce((n, d) => n + d.podane.length, 0);
+        if (phone && vybrani.some(d => d.kOdeslani.length)) return;
         toast(podane ? `Všechny vybrané zásilky už jsou podané (${podane}) — štítky vytiskneš tlačítkem Vytisknout štítky.`
           : p.bezDopravce.length && !volby.jen ? `U ${p.bezDopravce.length} objednávek aplikace nepozná dopravce — přiřaď je v Dopravcích.`
             : 'Není co podat.', 'info');
@@ -896,7 +901,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       obnovSledovani();
       nactiTisk();
     }
-  }, [odesilam, pplCandidates, toast, schvalPoznamky, tiskNast, sArchem, podatPplPortal, podatBalikovnaPortal,
+  }, [odesilam, phone, pplCandidates, toast, schvalPoznamky, tiskNast, sArchem, podatPplPortal, podatBalikovnaPortal,
     obnovPlan, obnovStitky, obnovZasobnik, obnovSledovani, nactiTisk]);
 
   /** Odpověď na dotaz „podat, nebo už podané" */
@@ -1401,6 +1406,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   return (
     <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       {notesDialog}
+      {podaniApi && <PodaniApi toast={toast} onClose={() => { setPodaniApi(false); obnovPlan(); }} />}
       {(tiskarna || tiskFaktur) && phone && <TiskTelefonuOkno onClose={() => { setTiskarna(false); setTiskFaktur(false); nactiTisk(); nactiInvNast(); }} />}
       {tiskarna && !phone && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
       {tiskFaktur && !phone && <TiskFaktur toast={toast} onClose={() => { setTiskFaktur(false); nactiInvNast(); }} />}
@@ -1697,7 +1703,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
 
               {(() => {
                 const dopravci = plan?.dopravci ?? [];
-                const kOdeslani = dopravci.filter(d => d.zpusob !== 'nelze').reduce((n, d) => n + d.kOdeslani.length, 0);
+                const kOdeslani = dopravci.reduce((n, d) => n + d.kOdeslani.length, 0);
                 const podane = dopravci.reduce((n, d) => n + d.podane.length, 0);
                 const kodyDopravcu = dopravci.flatMap(d => d.kody);
                 const vPameti = dopravci.reduce((n, d) => n + d.seStitkem.length, 0);
@@ -2182,6 +2188,12 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                           onClick={() => void grabInvoices(undefined, [current.card.orderNumber!])}>
                           {invoicing ? <span className="spinner-inline" /> : <Icon name="fileText" size={18} />}Faktura
                         </button>
+                        {stavy[current.card.orderNumber]?.bezDopravce !== 'nepodava' && (
+                          <button disabled={!!odesilam || !!stavy[current.card.orderNumber]?.podano} onClick={() => void odeslat({ kody: [current.card.orderNumber!] })}>
+                            {odesilam ? <span className="spinner-inline" /> : <Icon name={stavy[current.card.orderNumber]?.podano ? 'check' : 'truck'} size={18} />}
+                            {stavy[current.card.orderNumber]?.podano ? 'Podáno' : 'Podat'}
+                          </button>
+                        )}
                         <button disabled={!!stitekBusy} onClick={() => void tiskniStitek(current.card.orderNumber!)}>
                           {stitekBusy === current.card.orderNumber ? <span className="spinner-inline" /> : <Icon name="printer" size={18} />}
                           {stitkyObj[current.card.orderNumber]?.vytisknuto ? 'Štítek znovu' : 'Štítek'}
@@ -2296,6 +2308,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
             <SheetActions onDone={() => setFiltrPanel(false)} actions={[
               { icon: 'printer', label: 'Nastavení tisku', onClick: () => setTiskarna(true) },
               { icon: 'layers', label: `Zásobník štítků${zasobnik.length ? ` (${zasobnik.length})` : ''}`, onClick: () => setZasobnikOkno(true) },
+              { icon: 'send', label: 'Podání přes API', onClick: () => setPodaniApi(true) },
               { icon: 'truck', label: `Dopravci${neznamychDoprav ? ` — ${neznamychDoprav} nepřiřazených` : ''}`, onClick: () => setDopravciOkno(true) },
               { icon: 'package', label: `Sledování zásilek${sledovani?.problem ? ` — ${sledovani.problem} s problémem` : ''}`, onClick: () => setSledovaniOkno(true) },
               { icon: 'refresh', label: 'Načíst objednávky znovu', onClick: () => { void load(days, true); } }

@@ -912,6 +912,7 @@
       odesilatel: { nazev: 'Quentino s.r.o.', ulice: '', obec: '', psc: '', telefon: '', email: '' }, ucet: { predcisli: '', cislo: '', banka: '' },
       prefixVydejna: 'NB', prefixAdresa: 'DR', sluzby: '', sluzbaDobirka: '41', idForm: null },
     /* Plán odeslání (26. 12.): Zásilkovna a Balíkovna přes API, PPL už podané, jedna bez dopravce */
+    'odeslani:stav': { slozka: true, trezor: 'zamceny', dopravci: [{ id: 'zasilkovna', nazev: 'Zásilkovna', pripraveno: true, test: false }, { id: 'ppl', nazev: 'PPL', pripraveno: false, test: false }, { id: 'balikovna', nazev: 'Balíkovna', pripraveno: false, test: true }] },
     'odeslani:plan': { dopravci: [
       { id: 'zasilkovna', nazev: 'Zásilkovna', zpusob: 'api', duvod: 'přes API', kody: ['022605', '022606'], kOdeslani: ['022606'], podane: ['022605'], seStitkem: ['022605'] },
       { id: 'ppl', nazev: 'PPL', zpusob: 'administrace', duvod: 'přes administraci na pozadí (naučený postup)', kody: ['022604'], kOdeslani: [], podane: ['022604'], seStitkem: ['022604'] },

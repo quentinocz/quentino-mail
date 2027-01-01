@@ -14,9 +14,32 @@
 import { telefon } from './tiskTelefon';
 import { srovnejDoklady } from './telefonSdileni';
 import type { DopravceId } from '../shared/tisk';
-import type { OdeslaniPlan, OdeslaniDopravce } from '../shared/types';
+import { getSetting } from './db';
+import { syncVault, vaultStatus } from './vault';
+import type { OdeslaniPlan, OdeslaniDopravce, OdeslaniStav } from '../shared/types';
 
 const NAZEV: Record<DopravceId, string> = { zasilkovna: 'Zásilkovna', ppl: 'PPL', balikovna: 'Balíkovna' };
+
+/**
+ * Co je potřeba, aby se dalo podávat přes API: klíče dopravců a — když
+ * chybí — jestli je má co doručit (trezor ve sdílené složce).
+ */
+export async function stavApi(): Promise<OdeslaniStav> {
+  try { syncVault(); } catch { /* ukáže se, co je tady */ }
+  const p = (await import('./packeta')).packetaSetup();
+  const ppl = await import('./pplapi');
+  const cp = await import('./cpostapi');
+  const t = vaultStatus();
+  return {
+    dopravci: [
+      { id: 'zasilkovna', nazev: NAZEV.zasilkovna, pripraveno: p.hasPassword, test: false },
+      { id: 'ppl', nazev: NAZEV.ppl, pripraveno: ppl.pripraveno(), test: ppl.nastaveni().test },
+      { id: 'balikovna', nazev: NAZEV.balikovna, pripraveno: cp.pripraveno(), test: cp.nastaveni().test }
+    ],
+    slozka: getSetting('syncEnabled', '0') === '1' && !!getSetting('syncFolder', ''),
+    trezor: t.mismatch ? 'nesedi' : t.unlocked ? 'odemceny' : t.exists ? 'zamceny' : 'neni'
+  };
+}
 
 export async function plan(kody: string[]): Promise<OdeslaniPlan> {
   const stitky = await import('./stitky');
@@ -39,18 +62,18 @@ export async function plan(kody: string[]): Promise<OdeslaniPlan> {
 
   for (const g of Object.values(skupiny)) {
     if (g.id === 'zasilkovna') {
-      if (!packeta.packetaSetup().hasPassword) { g.zpusob = 'nelze'; g.duvod = 'chybí API heslo Zásilkovny (Nastavení → Doprava a doklady)'; }
+      if (!packeta.packetaSetup().hasPassword) { g.zpusob = 'nelze'; g.duvod = telefon ? 'chybí API heslo' : 'chybí API heslo Zásilkovny (Nastavení → Doprava a doklady)'; }
       else g.duvod = 'přes API';
     } else if (g.id === 'ppl') {
       if (pplapi.pripraveno()) g.duvod = 'přes API';
-      else if (telefon) { g.zpusob = 'nelze'; g.duvod = 'bez API jde PPL podat jen z Macu'; }
+      else if (telefon) { g.zpusob = 'nelze'; g.duvod = 'chybí klíč k API'; }
       else {
         g.zpusob = 'administrace';
         g.duvod = (await import('./postup')).stav('ppl').nauceno ? 'přes administraci na pozadí (naučený postup)' : 'poprvé se otevře administrace a postup se naučí';
       }
     } else if (g.id === 'balikovna') {
       if (cpostapi.pripraveno()) g.duvod = 'přes API České pošty';
-      else if (telefon) { g.zpusob = 'nelze'; g.duvod = 'bez API jde Balíkovna podat jen z Macu'; }
+      else if (telefon) { g.zpusob = 'nelze'; g.duvod = 'chybí klíč k API'; }
       else {
         g.zpusob = 'administrace';
         g.duvod = (await import('./postup')).stav('cposta').nauceno ? 'přes Podání Online na pozadí (naučený postup)' : 'poprvé se otevře Podání Online a postup se naučí';

@@ -17,7 +17,7 @@ extension Bridge {
 
     func registerCoreChannels() {
         forward([
-            "settings:get", "settings:save",
+            "settings:get", "settings:save", "odeslani:stav",
             "ga4:get", "ga4:save", "ga4:test", "ga4:apps", "ga4:diagnostics", "ga4:detail",
             "modely:stav", "modely:nastav", "modely:zkontroluj", "modely:odloz", "modely:videno",
             "vault:status", "vault:set", "vault:forget", "vault:reveal",

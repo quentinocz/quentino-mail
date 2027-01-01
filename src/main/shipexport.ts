@@ -1,3 +1,4 @@
+import { jednou, sporne, SPORNE } from './jednou';
 import { dopravceDopravy } from './dopravci';
 import { getDb } from './db';
 import type { ShopOrderItem, OrderNote } from '../shared/types';
@@ -131,7 +132,7 @@ export function shipOrders(codes: string[], carrier: string):
   const marks = codes.map(() => '?').join(',');
   const found = getDb().prepare(
     `SELECT code, market, name, email, phone, currency, total, shipment, payment, note,
-            pickup_id, pickup_name, weight, invoice, items_json, billing_json, postal_json
+            pickup_id, pickup_name, weight, invoice, items_json, billing_json, postal_json, updated_at, created_at
      FROM shop_orders WHERE code IN (${marks}) ORDER BY code`
   ).all(...codes) as any[];
 
@@ -148,13 +149,16 @@ export function shipOrders(codes: string[], carrier: string):
     ? { test: (nazev: string) => dopravceDopravy(nazev) === carrier }
     : (() => { try { return carrier ? new RegExp(carrier, 'i') : null; } catch { return null; } })();
 
-  for (const order of found) {
+  /* Tatáž objednávka ze dvou feedů = jedna zásilka */
+  const dvoji = sporne(found);
+  for (const order of jednou(found)) {
     const shipment = String(order.shipment ?? '');
     if (matches && !matches.test(shipment)) {
       skipped.push({ code: String(order.code), reason: `jiný dopravce (${shipment || 'neuvedený'})` });
       continue;
     }
 
+    if (dvoji.has(String(order.code))) { skipped.push({ code: String(order.code), reason: SPORNE }); continue; }
     const where = addressOf(order.postal_json) ?? addressOf(order.billing_json);
     if (!where) { skipped.push({ code: String(order.code), reason: 'objednávka nemá adresu' }); continue; }
 

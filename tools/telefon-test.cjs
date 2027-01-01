@@ -186,13 +186,24 @@ const TAJNE = ['anthropicApiKey', 'upgatesKey', 'igAppSecret', 'igStorageKey', '
   a.vault.setVaultPassphrase('trezor-heslo-123');
   const f = telefon({ slozka: sd, id: 'telefon-0002' });
   f.db.prepare("INSERT INTO settings VALUES ('syncEnabled','1')").run();
+  /* iCloud soubor ještě nestáhl: telefon ho nesmí přepsat svou prázdnou verzí */
+  const NA = path.join(sd, 'nastaveni-aplikace.json'); const ZA = path.join(sd, '.nastaveni-aplikace.json.icloud');
+  fs.renameSync(NA, ZA);
+  await f.volej('jadro:sync');
+  ok('nestažené nastavení z iCloudu telefon nepřepíše', !fs.existsSync(NA));
+  fs.renameSync(ZA, NA);
   await f.volej('jadro:sync');
   ok('nastavení dorazí i bez hesla trezoru', f.db.prepare("SELECT value FROM settings WHERE key='brandPrompt'").get()?.value === bezna.brandPrompt);
   ok('klíče bez hesla ne', !f.klicenka.get('hlidacKlic'));
+  const st0 = await f.volej('odeslani:stav');
+  ok('podání přes API řekne, že chybí heslo trezoru', st0.slozka && st0.trezor === 'zamceny' && st0.dopravci.every(d => !d.pripraveno), st0);
   let spatne = ''; await f.volej('vault:set', 'uplne-jine-heslo').catch(e => { spatne = e.message; });
   ok('špatné heslo trezoru neprojde', /neotevře/.test(spatne), spatne);
   await f.volej('vault:set', 'trezor-heslo-123');
   ok('se správným dorazí všechny klíče', TAJNE.every(k => f.klicenka.get(k)), TAJNE.filter(k => !f.klicenka.get(k)));
+  a.db.setSetting('pplApi', JSON.stringify({ clientId: 'c' })); a.db.setSetting('pplApiSecret', a.secure.encrypt('s')); mac('a'); a.vault.syncVault();
+  const st1 = await f.volej('odeslani:stav');
+  ok('klíče dopravců přidané na Macu jsou na telefonu samy', st1.trezor === 'odemceny' && ['zasilkovna', 'ppl'].every(id => st1.dopravci.find(d => d.id === id).pripraveno), st1);
   ok('účet i s heslem', f.db.prepare("SELECT email FROM accounts").get()?.email === 'info@q.cz' && f.klicenka.get('mail-pass-info@q.cz') === 'heslo ěšč');
   ok('heslo trezoru leží v klíčence', f.klicenka.get('vaultPass') === 'trezor-heslo-123' && !f.db.prepare("SELECT 1 FROM settings WHERE key='vaultPass'").get());
   f.klicenka.set('openaiApiKey', 'novy-klic-z-telefonu');
@@ -502,7 +513,7 @@ const TAJNE = ['anthropicApiKey', 'upgatesKey', 'igAppSecret', 'igStorageKey', '
   const most = fs.readFileSync(path.join(__dirname, '../src/telefon/most.ts'), 'utf8');
   const funkce = [...most.match(/export interface Host \{([\s\S]*?)\n\}/)[1].matchAll(/^\s+(\w+)\(/gm)].map(x => x[1]);
   ok('Swift nabízí všechny funkce mostu', funkce.every(x => swift.includes(`add("${x}"`)), funkce.filter(x => !swift.includes(`add("${x}"`)));
-  const zdroj = ['nahrady/ai', 'nahrady/appsync', 'nahrady/electron', 'nahrady/ordercard', 'nahrady/orderfeed', 'nahrady/voucher', 'nahrady/tiskTelefon', 'zaklad', 'zasilky', 'jadro'].map(x => fs.readFileSync(path.join(__dirname, `../src/telefon/${x}.ts`), 'utf8')).join('\n');
+  const zdroj = ['nahrady/ai', 'nahrady/appsync', 'nahrady/electron', 'nahrady/ordercard', 'nahrady/orderfeed', 'nahrady/voucher', 'nahrady/tiskTelefon', 'nahrady/render', 'nahrady/ordertrack', 'zaklad', 'jadro'].map(x => fs.readFileSync(path.join(__dirname, `../src/telefon/${x}.ts`), 'utf8')).join('\n');
   const prace = [...new Set([...zdroj.matchAll(/cekej(?:<[^>]*>)?\('(\w+)'/g)].map(x => x[1]))];
   ok('a umí každou práci, o kterou jádro žádá', prace.length > 8 && prace.every(x => swift.includes(`case "${x}"`)), prace.filter(x => !swift.includes(`case "${x}"`)));
   const okno = [...new Set([...zdroj.matchAll(/this\.id, '(\w+)'/g)].map(x => x[1]))].filter(x => x !== 'zaloz');

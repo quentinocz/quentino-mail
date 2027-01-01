@@ -351,7 +351,9 @@ enum Packing {
             "adminUrl": NSNull(),
             "adminSource": NSNull(),
             "live": NSNull(),
-            "tracking": tracking
+            "tracking": tracking,
+            // Poznámka zákazníka — na Macu je v detailu nahoře, tady chyběla
+            "note": orNull((row["note"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
         ]
     }
 
@@ -698,10 +700,61 @@ enum Packing {
                       ["done": rows.count, "total": rows.count, "label": NSNull()])
 
         return [
-            "orders": orders,
+            "orders": once(orders),
             "statuses": statuses.sorted { $0.localizedStandardCompare($1) == .orderedAscending },
             "scannedAt": Formats.iso(Date())
         ]
+    }
+
+    /**
+     Jedna objednávka jednou.
+
+     Tatáž objednávka bývá ve feedu dvou trhů, v databázi tedy dvakrát —
+     a při balení se čte jako dvě krabice. Platí řádek s novějším stavem;
+     odškrtnuté zůstává to, na kterém se už balilo. Stejné pravidlo má Mac
+     (`dedupe` v packing.ts).
+     */
+    private static func once(_ orders: [[String: Any]]) -> [[String: Any]] {
+        func shop(_ one: [String: Any], _ key: String) -> String {
+            (one["shop"] as? [String: Any])?[key] as? String ?? ""
+        }
+        func number(_ one: [String: Any]) -> String {
+            let raw = shop(one, "code").isEmpty
+                ? (one["card"] as? [String: Any])?["orderNumber"] as? String ?? "" : shop(one, "code")
+            return String(raw.drop { $0 == "0" })
+        }
+        func stamp(_ one: [String: Any]) -> String {
+            let at = shop(one, "at")
+            return at.isEmpty ? one["date"] as? String ?? "" : at
+        }
+        func lines(_ one: [String: Any]) -> Int {
+            ((one["card"] as? [String: Any])?["items"] as? [Any])?.count ?? 0
+        }
+        func progress(_ one: [String: Any]) -> Int {
+            if one["done"] as? Bool == true { return 2 }
+            let some = !(one["packed"] as? [Any] ?? []).isEmpty || !(one["counts"] as? [String: Any] ?? [:]).isEmpty
+            return some ? 1 : 0
+        }
+
+        var out: [[String: Any]] = []
+        var place: [String: Int] = [:]
+        for order in orders {
+            let key = number(order)
+            guard !key.isEmpty, let at = place[key] else {
+                if !key.isEmpty { place[key] = out.count }
+                out.append(order)
+                continue
+            }
+            let have = out[at]
+            let newer = stamp(order) > stamp(have) || (stamp(order) == stamp(have) && lines(order) > lines(have))
+            var better = newer ? order : have
+            let other = newer ? have : order
+            if progress(other) > progress(better) {
+                for field in ["messageId", "packed", "counts", "done", "doneAt"] { better[field] = other[field] }
+            }
+            out[at] = better
+        }
+        return out
     }
 
     /// Objednávka z feedu zpátky do tvaru řádku, se kterým pracuje `cardFromFeed`.
@@ -720,6 +773,7 @@ enum Packing {
             "total": order["total"] ?? 0.0, "created_at": order["createdAt"] ?? "",
             "paid_date": order["paidDate"] ?? "", "shipment": order["shipment"] ?? "",
             "payment": order["payment"] ?? "", "tracking": order["tracking"] ?? "",
+            "note": order["note"] ?? "",
             "billing_json": billing ?? NSNull(), "postal_json": postal ?? NSNull()
         ]
     }

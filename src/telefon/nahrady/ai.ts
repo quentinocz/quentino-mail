@@ -17,3 +17,7 @@ export const client = () => ({
     }
   }
 });
+
+/** Zařazení jedné hlášky (shipphase.ts) — levný model jako na Macu */
+export const classifyText = (system: string, user: string, _volby: string[]): Promise<string> =>
+  ask(getSetting('fastModel', '') || 'claude-haiku-4-5-20251001', system, user, 256);

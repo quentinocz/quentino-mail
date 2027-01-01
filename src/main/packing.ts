@@ -858,7 +858,15 @@ function dedupe(orders: PackingOrder[]): PackingOrder[] {
     const theirs = have.shop?.at ?? have.date ?? '';
     const newer = mine > theirs
       || (mine === theirs && order.card.items.length > have.card.items.length);
-    if (newer) best.set(code, order);
+    /*
+     * Odškrtávání se vede u řádku, na kterém se balilo. Když novější stav
+     * přijde z druhého feedu, rozdělaná práce by jinak zmizela.
+     */
+    const [lepsi, druhy] = newer ? [order, have] : [have, order];
+    const rozdelano = (o: PackingOrder) => (o.done ? 2 : o.packed.length || Object.keys(o.counts ?? {}).length ? 1 : 0);
+    best.set(code, rozdelano(druhy) > rozdelano(lepsi)
+      ? { ...lepsi, messageId: druhy.messageId, packed: druhy.packed, counts: druhy.counts, done: druhy.done, doneAt: druhy.doneAt }
+      : lepsi);
   }
 
   // Pořadí zůstává takové, v jakém objednávky přišly — jen bez dvojic

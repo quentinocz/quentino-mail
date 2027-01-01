@@ -422,6 +422,8 @@ for (const device of DEVICES) {
   await click('.pk-m-vyber button');
   await click('.pk-m-filtr');
   await check('balení — zobrazení'); await snap('14c-baleni-filtr');
+  await click('.sheet-action', { hasText: 'Podání přes API' });
+  await check('podání přes API'); await snap('14d-podani-api');
   await click('.sheet-x');
   await page.locator('.pk-modal .modal-head .icon-btn').last().click();
   await page.waitForTimeout(400);

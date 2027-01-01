@@ -451,3 +451,17 @@ html[data-form-factor="phone"] .composer .sheet-body > .field + .field { margin-
 html[data-form-factor="phone"] .composer .sheet-body > .field { padding: 0 8px; }
 /* Šipka zpět blíž k číslu objednávky — plocha pro prst zůstává */
 html[data-form-factor="phone"] .pk-head > button:first-child { margin: 0 -12px 0 -10px; }
+
+/* Podání přes API */
+.pa { display: flex; flex-direction: column; gap: 12px; padding: 0 8px 8px; }
+.pa-seznam { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.pa-radek { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 6px 6px 6px 12px; }
+.pa-radek + .pa-radek { border-top: 1px solid var(--border); }
+.pa-radek > svg { color: var(--text-3); flex: none; }
+.pa-radek[data-ok="true"] > svg { color: var(--success, #2f9e6e); }
+.pa-radek > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pa-radek b { font-weight: 500; font-size: 15px; }
+.pa-radek small { color: var(--text-3); font-size: 12px; }
+.pa-radek > button { min-height: 44px; padding: 0 10px; color: var(--accent); font-size: 14px; }
+.pa > .desc { margin: 0; }
+.pa > .btn { min-height: 46px; justify-content: center; }

@@ -1,3 +1,4 @@
+import { jednou } from './jednou';
 import { net } from 'electron';
 import { getDb, getSetting, setSetting } from './db';
 import { encrypt, decrypt } from './secure';
@@ -528,9 +529,9 @@ function safeItems(json: string): ShopOrderItem[] {
 export function ordersByEmail(email: string, limit = 12): ShopOrder[] {
   const clean = (email ?? '').trim().toLowerCase();
   if (!clean) return [];
-  return (getDb().prepare(
+  return jednou(getDb().prepare(
     'SELECT * FROM shop_orders WHERE email = ? ORDER BY created_at DESC LIMIT ?'
-  ).all(clean, limit) as any[]).map(toOrder);
+  ).all(clean, limit * 2) as any[]).slice(0, limit).map(toOrder);
 }
 
 /**

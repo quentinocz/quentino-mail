@@ -7,7 +7,7 @@ import type {
   VoucherTemplate,
   VoucherClash, VoucherCode,
   IgOverview, IgMarket, IgBrand, IgSourcePost, IgPost, IgJob, IgChannels,
-  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgKeSchvaleni, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, StitkyVysledek, ZasobnikPolozka, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, CpostApiNastaveni, CpostApiVysledek, SledovanaZasilka, SledovaniNastaveni, SledovaniPrehled, OdeslaniPlan, IgProduktFotka, IgSkupina, IgObrazekVysledek,
+  IgPlanSetup, IgPlanProposal, IgPlanned, IgAlert, IgKeSchvaleni, IgHromadne, TiskTiskarna, TiskVysledek, TiskUloha, StitekObjednavky, StitkyVysledek, ZasobnikPolozka, DopravaRadek, DopravaPrirazeni, PacketaDopravce, PostupStav, PostupVysledek, PplApiProdukty, PplApiVysledek, CpostApiNastaveni, CpostApiVysledek, SledovanaZasilka, SledovaniNastaveni, SledovaniPrehled, OdeslaniPlan, OdeslaniStav, IgProduktFotka, IgSkupina, IgObrazekVysledek,
   ChatOverview, ChatConfig, ChatConversation, ChatWaiting, ChatMessage, ChatProduct,
   PtransOverview, PtransSettings, PtransQuery, PtransPage, PtransField, PtransProgress, PtransEstimate, PtransConsistency,
   PtransFixProposal, PtransTrial, PtransStyle,
@@ -1001,7 +1001,8 @@ export const api = {
 
   /** Odeslání vybraných objednávek: podle dopravce, způsob, co už je podané */
   odeslani: {
-    plan: (codes: string[]) => call<OdeslaniPlan>('odeslani:plan', codes)
+    plan: (codes: string[]) => call<OdeslaniPlan>('odeslani:plan', codes),
+    stav: () => call<OdeslaniStav>('odeslani:stav')
   },
 
   /** Sledovací čísla zásilek, jejich stav a import do Upgates */

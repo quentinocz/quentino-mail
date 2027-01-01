@@ -19,6 +19,7 @@ import { exportConfig, importConfig, getSettings, saveSettings } from '../main/s
 import * as ga4 from '../main/ga4';
 import { INSIGHT_SYSTEM, ASK_SYSTEM } from '../main/digestzadani';
 import { srovnejObrazky } from '../main/obrazkySdileni';
+import { stavPplZWebu } from '../main/pplWeb';
 import * as modely from '../main/modely';
 import { syncVault, vaultStatus, setVaultPassphrase, forgetVaultPassphrase, revealVaultPassphrase } from '../main/vault';
 import { specFromTemplate, listTemplates } from '../main/vouchers';
@@ -39,14 +40,13 @@ import { balikovnaSetup, saveBalikovnaSetup, FIELDS as BAL_FIELDS } from '../mai
 import { portalLogins, savePortalLogin } from '../main/portallogin';
 import { orderNotes } from '../main/shipexport';
 import { stavy as stavyBaleni } from '../main/baleniStav';
-import { plan as planOdeslani } from '../main/odeslani';
+import { plan as planOdeslani, stavApi } from '../main/odeslani';
 import { vyberTiskarnu, zapomenTiskarnu, zname } from './nahrady/tiskTelefon';
 import * as reviews from '../main/reviews';
 import * as ig from '../main/instagram';
 import * as igStore from '../main/instagram/store';
 import { plannedPosts } from '../main/instagram/planner';
 import * as navrhy from '../main/ads/proposals';
-import { stavDopravce } from './zasilky';
 import { potrebujeZavolat } from '../shared/zasilky';
 
 const jeZapnuta = () => { const c = getSyncConfig(); return c.enabled && c.folder ? c.folder : ''; };
@@ -277,10 +277,12 @@ const kanaly: Record<string, Kanal> = {
   'sledovani:seznam': (dni?: number) => { sledovani.nactiCisla(); return sledovani.seznam({ dni: Number(dni) || 45 }); },
   'sledovani:prehled': () => sledovani.prehled(),
   'sledovani:zkontroluj': async (vyber?: any[]) => {
-    const r = await sledovani.zkontroluj(Array.isArray(vyber) && vyber.length ? vyber : undefined, 25, stavDopravce);
+    const r = await sledovani.zkontroluj(Array.isArray(vyber) && vyber.length ? vyber : undefined, 25);
     syncBrzy();
     return r;
   },
+  /* Karta objednávky (OrderTrack.swift): stav PPL z webu */
+  'sledovani:ppl': (cislo: string) => stavPplZWebu(sledovani.normalizuj(String(cislo ?? ''))),
   'sledovani:nastavCislo': (code: string, cislo: string, dopravce?: string, puvodni?: string) => {
     const r = sledovani.nastavRucne(String(code ?? ''), String(cislo ?? ''), String(dopravce ?? ''), String(puvodni ?? ''));
     syncBrzy();
@@ -341,6 +343,7 @@ const kanaly: Record<string, Kanal> = {
   'dopravci:upgates': async () => { const r = await dopravci.nactiZUpgates(); return { ...r, seznam: dopravci.seznam() }; },
   'dopravci:packeta': (obnovit?: boolean) => dopravci.packetaDopravci(!!obnovit),
   'baleni:stavy': (codes: string[]) => stavyBaleni(kodyZ(codes)),
+  'odeslani:stav': () => stavApi(),
   'odeslani:plan': (codes: string[]) => planOdeslani(kodyZ(codes)),
   'ship:notes': (codes: string[], carrier?: string) => {
     const profil = carrier === 'ppl' ? pplSetup() : carrier === 'balikovna' ? balikovnaSetup() : carrier === 'packeta' ? packeta.packetaSetup() : null;

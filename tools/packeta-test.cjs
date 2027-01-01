@@ -134,6 +134,22 @@ global.fetch = async (url, init) => {
   sent.length = 0;
   const again = await packeta.createPackets(['024100']);
   check('podruhé se nezakládá', [again.created.length, sent.length], [1, 0]);
+
+  /* Tatáž objednávka z feedu dvou trhů (1. 1. 2027) — jedna zásilka, ne dvě */
+  {
+    const sl = db.prepare('PRAGMA table_info(shop_orders)').all().map(x => x.name);
+    const kopie = (kod, zmeny) => { const r = { ...db.prepare("SELECT * FROM shop_orders WHERE code = '024100' LIMIT 1").get(), code: kod, ...zmeny }; db.prepare(`INSERT INTO shop_orders (${sl.join(',')}) VALUES (${sl.map(() => '?').join(',')})`).run(...sl.map(x => r[x])); };
+    kopie('024190', { market: 'cz' }); kopie('024190', { market: 'sk' });
+    kopie('024191', { market: 'cz' }); kopie('024191', { market: 'sk', email: 'nekdo@jiny.sk' });
+    sent.length = 0;
+    const dva = await packeta.createPackets(['024190', '024191']);
+    check('objednávka ze dvou feedů = jedna zásilka', [dva.created.map(x => x.code), sent.filter(x => x.includes('<createPacket>')).length], [['024190'], 1]);
+    ok('dva různí zákazníci pod jedním číslem se nepošlou', /dvě různé objednávky/.test(dva.failed[0]?.reason ?? ''));
+    const { shipOrders } = require(path.join(DIST, 'shipexport.js'));
+    check('totéž pro PPL a Balíkovnu', shipOrders(['024190', '024191'], '').rows.map(x => x.code), ['024190']);
+    db.prepare("DELETE FROM shop_orders WHERE code IN ('024190','024191')").run();
+    sent.length = 0;
+  }
   check('a vrátí se ta původní zásilka', again.created[0].packetId, '1234567890');
 
   /*

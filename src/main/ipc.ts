@@ -693,6 +693,7 @@ export function registerIpc() {
     poznamky: Array.isArray(v?.poznamky) ? v.poznamky.filter((p: any) => p?.code && p?.text).map((p: any) => ({ code: String(p.code), text: String(p.text) })) : undefined
   });
   /* Plán odeslání: podle dopravce, způsob podání, co už je podané */
+  handle('odeslani:stav', async () => (await import('./odeslani')).stavApi());
   handle('odeslani:plan', async (codes: string[]) => (await import('./odeslani')).plan(kodyZ(codes)));
   handle('stitky:tiskni', (codes: string[], volby?: any) => stitky.tiskniObjednavky(kodyZ(codes), volbyZ(volby)));
   /* Zásobník: štítky postupně načítat a vytisknout najednou */

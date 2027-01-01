@@ -101,3 +101,36 @@ export async function renderPage(url: string, waitForSource?: string, timeoutMs 
     close();
   }
 }
+
+/**
+ * Spustí na stránce skript opakovaně, dokud nevrátí neprázdný text — pro
+ * stránky, kde se musí nejdřív něco vyhledat (pplWeb.ts). Když se nedočká,
+ * vrátí prázdno.
+ */
+export async function spustNaStrance(url: string, skript: string, limitMs = 30_000): Promise<string> {
+  installFilters();
+  const win = new BrowserWindow({
+    show: false, width: 1280, height: 900,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, partition: PARTITION, backgroundThrottling: false }
+  });
+  try {
+    win.webContents.setAudioMuted(true);
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    void win.loadURL(url).catch(() => { /* přesměrování jsou běžná */ });
+    const konec = Date.now() + limitMs;
+    while (Date.now() < konec && !win.isDestroyed()) {
+      await new Promise(res => setTimeout(res, 300));
+      try {
+        // Zaseknutá stránka odpověď nevrátí nikdy — nečeká se na ni déle než 5 s
+        const r = await Promise.race([
+          win.webContents.executeJavaScript(skript, true) as Promise<string>,
+          new Promise<string>(res => setTimeout(() => res(''), 5000))
+        ]);
+        if (typeof r === 'string' && r) return r;
+      } catch { /* stránka se zrovna překresluje nebo přechází jinam */ }
+    }
+    return '';
+  } finally {
+    if (!win.isDestroyed()) win.destroy();
+  }
+}

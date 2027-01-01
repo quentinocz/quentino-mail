@@ -22,6 +22,7 @@
 import { BrowserWindow } from 'electron';
 import { getDb, getSetting, setSetting } from './db';
 import { toCp1250 } from './ppl';
+import { adresaPpl } from './pplWeb';
 import { zapamatujSmazani } from './telefonSdileni';
 import type { ShipPhase, SledovanaZasilka, SledovaniNastaveni, SledovaniPrehled, CarrierId } from '../shared/types';
 import type { DopravceId } from '../shared/tisk';
@@ -275,7 +276,7 @@ const CARRIER: Record<string, CarrierId> = { zasilkovna: 'packeta', ppl: 'ppl', 
 export function odkaz(dopravce: string, cislo: string): string {
   const c = encodeURIComponent(normalizuj(cislo));
   if (dopravce === 'zasilkovna') return `https://tracking.packeta.com/cs/tracking/search?id=${c}`;
-  if (dopravce === 'ppl') return `https://www.ppl.cz/vyhledat-zasilku?shipmentId=${c}`;
+  if (dopravce === 'ppl') return adresaPpl(normalizuj(cislo));
   if (dopravce === 'balikovna') return `https://www.postaonline.cz/trackandtrace/-/zasilka/cislo?parcelNumbers=${c}`;
   return '';
 }
@@ -299,39 +300,59 @@ async function zaradit(text: string): Promise<ShipPhase> {
 
 /** Ze stránky sledování dopravce (bez API) */
 async function zeStranky(dopravce: string, cislo: string): Promise<ZjistenyStav | null> {
+  if (dopravce === 'ppl') {
+    const s = await (await import('./pplWeb')).stavPplZWebu(normalizuj(cislo));
+    return s ? { ...s, faze: s.faze === 'unknown' ? await zaradit(s.text) : s.faze, zdroj: 'web' } : null;
+  }
   const id = CARRIER[dopravce];
   if (!id) return null;
   const ot = await import('./ordertrack');
-  const ev = await ot.readShipmentStatus(id, normalizuj(cislo), odkaz(dopravce, cislo), dopravce === 'ppl', true);
+  const url = odkaz(dopravce, cislo);
+  // Nejdřív prosté stažení, a když na stránce nic není, i s JavaScriptem
+  const ev = await ot.readShipmentStatus(id, normalizuj(cislo), url, false, true)
+    ?? await ot.readShipmentStatus(id, normalizuj(cislo), url, true, true);
   if (!ev) return null;
   return { faze: ev.phase ?? await zaradit(`${ev.stage ?? ''} ${ev.description}`), text: [ev.stage, ev.description].filter(Boolean).join(' — '), kdy: ev.at, zdroj: 'web' };
 }
 
-/** Stav jedné zásilky: API dopravce, jinak stránka sledování */
+/** Stav z API dopravce; `null` = API není, nezná ho nebo nic neřeklo */
+async function zApi(dopravce: string, c: string): Promise<ZjistenyStav | null> {
+  if (dopravce === 'zasilkovna') {
+    const packeta = await import('./packeta');
+    if (!packeta.packetaSetup().hasPassword) return null;
+    const s = await packeta.stavZasilky(c.replace(/^Z/, ''));
+    return s ? { faze: fazePacketa(s.kod, s.kodText) ?? await zaradit(s.text), text: s.text || s.kodText, kdy: s.kdy, zdroj: 'api' } : null;
+  }
+  if (dopravce === 'ppl') {
+    const pplapi = await import('./pplapi');
+    // Zkušební prostředí skutečné zásilky nezná
+    if (!pplapi.pripraveno() || pplapi.nastaveni().test) return null;
+    const [s] = await pplapi.sledovani([c]);
+    return s && (s.text || s.stav) ? { faze: s.faze ?? await zaradit(`${s.stav} ${s.text}`), text: s.text || s.stav, kdy: s.kdy, zdroj: 'api' } : null;
+  }
+  if (dopravce === 'balikovna') {
+    const cp = await import('./cpostapi');
+    if (!cp.pripraveno() || cp.nastaveni().test) return null;
+    const s = await cp.stavZasilky(c);
+    return s ? { faze: await zaradit(s.text), text: s.text, kdy: s.kdy, zdroj: 'api' } : null;
+  }
+  return null;
+}
+
+/**
+ * Stav jedné zásilky: API dopravce, a když není, spadne, mlčí nebo vrátí
+ * něco, z čeho stav nejde poznat, tak stránka sledování.
+ */
 export async function zjistiStav(dopravce: string, cislo: string): Promise<ZjistenyStav | null> {
   const c = normalizuj(cislo);
+  const api = await zApi(dopravce, c).catch(() => null);
+  if (api && api.faze !== 'unknown') return api;
   try {
-    if (dopravce === 'zasilkovna') {
-      const packeta = await import('./packeta');
-      if (packeta.packetaSetup().hasPassword) {
-        const s = await packeta.stavZasilky(c.replace(/^Z/, ''));
-        if (s) return { faze: fazePacketa(s.kod, s.kodText) ?? await zaradit(s.text), text: s.text || s.kodText, kdy: s.kdy, zdroj: 'api' };
-      }
-    } else if (dopravce === 'ppl') {
-      const pplapi = await import('./pplapi');
-      if (pplapi.pripraveno()) {
-        const [s] = await pplapi.sledovani([c]);
-        if (s && (s.text || s.stav)) return { faze: s.faze ?? await zaradit(`${s.stav} ${s.text}`), text: s.text || s.stav, kdy: s.kdy, zdroj: 'api' };
-      }
-    } else if (dopravce === 'balikovna') {
-      const cp = await import('./cpostapi');
-      if (cp.pripraveno()) {
-        const s = await cp.stavZasilky(c);
-        if (s) return { faze: await zaradit(s.text), text: s.text, kdy: s.kdy, zdroj: 'api' };
-      }
-    }
-  } catch { /* API nevyšlo — zkusí se stránka */ }
-  return zeStranky(dopravce, c);
+    return await zeStranky(dopravce, c) ?? api;
+  } catch (e) {
+    if (api) return api;
+    throw e;
+  }
 }
 
 /** Jak dlouho nechat zásilku být, než se zeptá znovu */

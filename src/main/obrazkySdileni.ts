@@ -10,6 +10,7 @@
  * v `media/`, pojmenované podle obsahu. Chybějící soubor **nikdy neznamená
  * smazání** — to platí jen tehdy, když obrázek někdo opravdu odebral.
  */
+import { cekaNaICloud } from './icloud';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -58,8 +59,8 @@ export function srovnejObrazky(dir: string): number {
     // Rozečtený nebo ještě nestažený soubor se nesmí přepsat prázdnem
     try { vzdalene = JSON.parse(fs.readFileSync(soubor, 'utf8')).polozky ?? {}; } catch { return 0; }
   } else {
-    // Jen zástupce z iCloudu: výpis si o soubor řekne, srovná se příště
-    try { if (fs.readdirSync(dir).includes('.obrazky.json.icloud')) return 0; } catch { return 0; }
+    // Ještě nestažený z iCloudu: srovná se příště
+    if (cekaNaICloud(soubor)) return 0;
   }
   const pamet: Record<string, Pamet> = json(getSetting(PAMET, ''), {});
   const smazane: Record<string, string> = json(getSetting(SMAZANE, ''), {});

@@ -1,3 +1,4 @@
+import { jednou, sporne, SPORNE } from './jednou';
 import { net, BrowserWindow, dialog, app } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -268,11 +269,14 @@ export async function createPackets(
   schema();
 
   const marks = codes.map(() => '?').join(',');
-  const orders = codes.length === 0 ? [] : getDb().prepare(
+  const radky = codes.length === 0 ? [] : getDb().prepare(
     `SELECT code, market, name, email, phone, currency, total, shipment, payment, note,
-            pickup_id, pickup_name, weight, items_json, billing_json, postal_json
+            pickup_id, pickup_name, weight, items_json, billing_json, postal_json, updated_at, created_at
      FROM shop_orders WHERE code IN (${marks}) ORDER BY code`
   ).all(...codes) as any[];
+  /* Tatáž objednávka ze dvou feedů = jedna zásilka */
+  const orders = jednou(radky);
+  const dvoji = sporne(radky);
 
   const done = new Map(packetsFor(codes).map(one => [one.code, one]));
   const created: PacketaPacket[] = [];
@@ -292,6 +296,7 @@ export async function createPackets(
     // Podruhé už ne — z jedné objednávky by byly dva balíky
     const already = done.get(code);
     if (already?.packetId) { created.push(already); continue; }
+    if (dvoji.has(code)) { failed.push({ code, reason: SPORNE }); continue; }
 
     const where = addressOf(order.postal_json) ?? addressOf(order.billing_json);
     const name = String(where?.name ?? order.name ?? '').trim();

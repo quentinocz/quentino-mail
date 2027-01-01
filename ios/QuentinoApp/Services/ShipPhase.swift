@@ -22,9 +22,9 @@ enum ShipPhase {
     /// jako doručeno.
     private static let rules: [(phase: String, pattern: String)] = [
         ("problem", #"nedoru[čc]|nepoda[řr]ilo\s+(se\s+)?doru[čc]|nezasti[žz]|vr[áa]c|vr[áa]t[ií]|storn|zru[šs]|po[šs]kozen|zpo[žz]d|ztrac|reklamac|nevyzvednut|odm[íi]tn|returned|failed|damaged|lost|refus"#),
-        ("ready", #"p[řr]ipraven[aoáe]?\s*k\s*(vyzvednut|p[řr]evzet)|k\s*vyzvednut[ íi]|ready\s*(for|to)\s*(pick|collect)|\bulo[žz]en[aoáe]?\b.*\b(v[ýy]dejn|po[bš]|z-?box)"#),
+        ("ready", #"p[řr]ipraven[aoáe]?\s*k\s*(vyzvednut|p[řr]evzet)|(k|na)\s*vyzvednut[ íi]|doru[čc]en\S*\s+(na|do|v)\s+(v[ýy]dejn|ppl|parcel|box|shop|z-?box)|ready\s*(for|to)\s*(pick|collect)|\bulo[žz]en[aoáe]?\b.*\b(v[ýy]dejn|po[bš]|z-?box)"#),
         ("delivered", #"doru[čc]en|vyzvednut|p[řr]edan[aoáe]?\s*p[řr][íi]jemc|je\s*u\s*v[áa]s|delivered|picked\s*up|collected"#),
-        ("transit", #"na\s*cest|v\s*p[řr]eprav|do\s*p[řr]eprav|p[řr]eprav|depo|dep[óo]|t[řr][íi]d[íi]c|rozv[áa]|doru[čc]ova|v\s*ruk[áa]ch\s*[řr]idi[čc]|p[řr]evzal|p[řr]evzat[íi]|pod[áa]n|p[řr]ed[áa]n[oa]?\s*(k|do|dopravc|p[řr]epravc)|in\s*transit|out\s*for\s*delivery|on\s*the\s*way|shipped|dispatch|handed\s*over"#),
+        ("transit", #"na\s*cest|v\s*p[řr]eprav|do\s*p[řr]eprav|p[řr]eprav|depo|dep[óo]|t[řr][íi]d[íi]c|rozv[áa]|doru[čc]ova|v\s*ruk[áa]ch\s*[řr]idi[čc]|p[řr]evzal|p[řr]evzat[íiaáoé]|pod[áa]n|p[řr]ed[áa]n[oa]?\s*(k|do|dopravc|p[řr]epravc)|in\s*transit|out\s*for\s*delivery|on\s*the\s*way|shipped|dispatch|handed\s*over"#),
         ("pending", #"[čc]ek[áa]me|o\s*va[šs][íi]\s*z[áa]silce\s*u[žz]\s*v[íi]me|nep[řr]edan|p[řr]ipravuje\s*se\s*k\s*p[řr]ed[áa]n|awaiting|label\s*created|pre-?advice|registrov|o[čc]ek[áa]v[áa]me"#)
     ]
 
@@ -67,7 +67,10 @@ enum ShipPhase {
 
     /// Rozhodnutí podle pravidel; `nil` = pravidla hlášku neznají.
     static func byRules(_ text: String) -> String? {
-        for rule in rules where matches(rule.pattern, text) {
+        // „Připravena k doručení", „čeká na vyzvednutí" — podstatné jméno neříká, že se to stalo
+        let plain = text.replacingOccurrences(
+            of: #"(doru[čc]en|vyzvednut)[íi](?!\p{L})"#, with: " ", options: [.regularExpression, .caseInsensitive])
+        for rule in rules where matches(rule.pattern, rule.phase == "delivered" ? plain : text) {
             return rule.phase
         }
         return nil

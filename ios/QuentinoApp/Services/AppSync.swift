@@ -102,6 +102,13 @@ enum AppSync {
 
         var parts: [String] = []
         do {
+            // 0) Co iCloud ještě nestáhl, se nesmí přepsat prázdnou verzí
+            let placeholder = folder.url.appendingPathComponent(".state.json.icloud")
+            let pending = FileManager.default.fileExists(atPath: placeholder.path)
+            if pending {
+                try? FileManager.default.startDownloadingUbiquitousItem(at: folder.url.appendingPathComponent("state.json"))
+            }
+
             // 1) Stav — novější vyhrává
             let localStamp = Store.setting("stateStamp", "1970-01-01T00:00:00Z") ?? "1970-01-01T00:00:00Z"
             let remote = readJson(folder.url.appendingPathComponent("state.json")) as? [String: Any]
@@ -111,7 +118,7 @@ enum AppSync {
                 applyState(folder.url, remote ?? [:])
                 parts.append("nastavení přijato")
                 Bridge.notify("folders:changed")
-            } else if remote == nil || localStamp > remoteStamp {
+            } else if !pending, remote == nil || localStamp > remoteStamp {
                 try writeState(folder.url, stamp: localStamp)
                 parts.append("nastavení odesláno")
             }

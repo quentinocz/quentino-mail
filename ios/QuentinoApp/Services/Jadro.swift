@@ -271,6 +271,9 @@ final class Jadro {
             if let plain { return plain }
             return await OrderTrack.readShipmentStatus(
                 carrierId: carrier, code: text(args, 1), url: text(args, 2), useRenderer: true, force: true)
+        case "stranka":
+            return await HeadlessPage.run(url: text(args, 0), script: text(args, 1),
+                                          limit: Double(max(5000, number(args, 2))) / 1000)
         case "poukazPdf":
             return try await VoucherPdf.create(spec: args.first as? [String: Any] ?? [:])
         case "poukazySync":

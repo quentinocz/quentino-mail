@@ -412,6 +412,11 @@ orders().then(fromFeed).then(() => {
   check('z dvojice zůstane jedna', dvojice.length, 2);
   check('a je to ta s novějším stavem', dvojice[0].shop.status, 'Probíhá příprava');
   check('ostatní objednávky zůstávají', dvojice[1].shop.code, '023854');
+  const rozdelana = packing.__test.dedupe([
+    { messageId: -1, date: '2026-09-08T08:00:00', card: card('9'), packed: [0], counts: { 0: 1 }, done: true, doneAt: 'x', source: 'feed', shop: { code: '9', status: 'Přijata', at: '2026-09-08T08:00:00' } },
+    { messageId: -2, date: '2026-09-08T08:00:00', card: card('9'), packed: [], counts: {}, done: false, doneAt: null, source: 'feed', shop: { code: '9', status: 'Odesláno', at: '2026-09-09T08:00:00' } }
+  ])[0];
+  check('novější stav nezahodí, co už je zabalené', [rozdelana.shop.status, rozdelana.messageId, rozdelana.done], ['Odesláno', -1, true]);
 }
 
 console.log(failed === 0 ? '\n✓ balení sedí' : `\n✗ ${failed} nesedí`);

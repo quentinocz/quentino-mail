@@ -5146,6 +5146,14 @@ export interface VyberNastaveni {
  * (Patrik, 26. 12.): faktura, podání u dopravce, štítek, sledovací
  * číslo v e-shopu.
  */
+/** Připravenost podání přes API (telefon: okno Podání přes API) */
+export interface OdeslaniStav {
+  dopravci: { id: 'zasilkovna' | 'ppl' | 'balikovna'; nazev: string; pripraveno: boolean; test: boolean }[];
+  /** Je vybraná sdílená složka a synchronizace běží */
+  slozka: boolean;
+  trezor: 'odemceny' | 'zamceny' | 'nesedi' | 'neni';
+}
+
 export interface BaleniStav {
   code: string;
   dopravce: 'zasilkovna' | 'ppl' | 'balikovna' | null;
