@@ -30,7 +30,7 @@ declare const host: Host;
 export const h: Host = host;
 
 let citac = 0;
-const cekajici = new Map<number, { ok: (v: any) => void; ne: (e: Error) => void }>();
+const cekajici = new Map<number, { ok: (v: any) => void; ne: (e: Error) => void; kousek?: (v: any) => void }>();
 
 /** Dlouhá práce ve Swiftu (síť, okno, AI…) */
 export function cekej<T = any>(co: string, ...args: any[]): Promise<T> {
@@ -39,6 +39,20 @@ export function cekej<T = any>(co: string, ...args: any[]): Promise<T> {
     cekajici.set(id, { ok, ne });
     h.volej(id, co, JSON.stringify(args));
   });
+}
+
+/** Totéž pro odpověď, která chodí po kouscích: `kousek` dostane vždy celý dosavadní text. */
+export function cekejPrubezne<T = any>(co: string, kousek: (v: any) => void, ...args: any[]): Promise<T> {
+  return new Promise<T>((ok, ne) => {
+    const id = ++citac;
+    cekajici.set(id, { ok, ne, kousek });
+    h.volej(id, co, JSON.stringify(args));
+  });
+}
+
+/** Vstup volá Swift: dosavadní část odpovědi na `cekejPrubezne` */
+export function kousek(id: number, json: string): void {
+  try { cekajici.get(id)?.kousek?.(JSON.parse(json).data); } catch { /* celek dorazí na konci */ }
 }
 
 /** Vstup volá Swift: odpověď na `cekej` */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { IgOverview, ChatWaiting } from '@shared/types';
 import { api } from '../../api';
 import { useToast } from '../../toast';
@@ -7,6 +7,7 @@ import HelpButton from '../HelpPanel';
 import WorkspaceSwitch, { Workspace, AiTool } from '../WorkspaceSwitch';
 import { SidebarResizer } from '../../sidebar';
 import { useIsPhone } from '../../mobile';
+import { useEdgeBack } from '../../gestures';
 import { Sheet, SheetActions } from '../Sheet';
 import IgFeed from './IgFeed';
 import IgCompose from './IgCompose';
@@ -15,6 +16,9 @@ import IgQueue from './IgQueue';
 import IgAccounts from './IgAccounts';
 import IgBrand from './IgBrand';
 import IgVideo from './IgVideo';
+import PlanTelefon from '../telefon/PlanTelefon';
+import PrispevekTelefon from '../telefon/PrispevekTelefon';
+import VideoTelefon from '../telefon/VideoTelefon';
 
 /*
  * `compose` je seznam rozdělaných, `new` je psaní nového příspěvku.
@@ -46,18 +50,20 @@ interface Props {
   onAiTool: (tool: AiTool) => void;
   /** Který nástroj AI je zrovna otevřený */
   activeTool?: AiTool;
+  /** Příspěvek, který se má rovnou otevřít (ze schvalování v telefonu) */
+  startPost?: number | null;
 }
 
 /**
  * Instagramový pracovní prostor. Sdílí s poštou vzhled i postranní panel,
  * ale obsah okna je jiný — pošta a sociální sítě spolu nesoupeří o místo.
  */
-export default function InstagramWorkspace({ onOpenSettings, onWorkspace, chatUnread, chatCeka, onAiTool, activeTool }: Props) {
+export default function InstagramWorkspace({ onOpenSettings, onWorkspace, chatUnread, chatCeka, onAiTool, activeTool, startPost }: Props) {
   const toast = useToast();
   const phone = useIsPhone();
-  const [view, setView] = useState<IgView>('feed');
+  const [view, setView] = useState<IgView>(startPost ? 'new' : phone ? 'posts' : 'feed');
   const [overview, setOverview] = useState<IgOverview | null>(null);
-  const [postId, setPostId] = useState<number | null>(null);
+  const [postId, setPostId] = useState<number | null>(startPost ?? null);
   const [syncing, setSyncing] = useState(false);
   const [moreSheet, setMoreSheet] = useState(false);
 
@@ -84,6 +90,17 @@ export default function InstagramWorkspace({ onOpenSettings, onWorkspace, chatUn
       toast('Vyber, který účet se má připojit.');
     }
   }), [toast, load]);
+
+  /* Každá obrazovka začíná nahoře, jen do plánu se vrací tam, kde se z něj odešlo */
+  const hlavni = useRef<HTMLDivElement | null>(null);
+  const kdeVPlanu = useRef(0);
+  const predtim = useRef(view);
+  useLayoutEffect(() => {
+    if (phone && predtim.current !== view) hlavni.current?.scrollTo(0, view === 'posts' ? kdeVPlanu.current : 0);
+    predtim.current = view;
+  }, [view, phone]);
+
+  useEdgeBack(() => setView(v => (v === 'video' ? 'new' : 'posts')), phone && (view === 'new' || view === 'video'));
 
   const openPost = useCallback((id: number) => { setPostId(id); setView('new'); }, []);
 
@@ -154,11 +171,11 @@ export default function InstagramWorkspace({ onOpenSettings, onWorkspace, chatUn
 
   if (phone) {
     return (
-      <div className="app ig-app ig-phone">
-        <div className="ig-topbar">
+      <div className="app ig-app ig-phone" data-pane={view === 'new' || view === 'video' ? 'detail' : undefined}>
+        {view !== 'new' && view !== 'video' && <div className="ig-topbar">
           <div className="ig-nav">
-            {tab('feed', 'Feed')}
-            {tab('posts', 'Příspěvky')}
+            {tab('posts', 'Plán')}
+            {tab('feed', 'Instagram')}
             {tab('queue', 'Fronta', (overview?.queued ?? 0) + (overview?.failed ?? 0))}
           </div>
           <button
@@ -167,21 +184,22 @@ export default function InstagramWorkspace({ onOpenSettings, onWorkspace, chatUn
             aria-label="Účty, značka a nastavení">
             <Icon name="dots" size={18} />
           </button>
-        </div>
+        </div>}
 
-        <div className="ig-main">
+        <div className="ig-main" ref={hlavni} onScroll={e => { if (view === 'posts') kdeVPlanu.current = e.currentTarget.scrollTop; }}>
           {view === 'feed' && overview && (
             <IgFeed overview={overview} onOpenPost={openPost} onSyncAll={() => sync(true)} />
           )}
           {view === 'posts' && overview && (
-            <IgPosts overview={overview} onOpenPost={id => { setPostId(id); setView('new'); }} />
+            <PlanTelefon overview={overview} onOpen={openPost} onNovy={newPost} onVideo={async () => {
+              try { setPostId(await api.ig.videoNew()); setView('video'); } catch (e: any) { toast(e.message, 'error'); }
+            }} />
           )}
-          {/* Střih se na telefonu nenabízí — časová osa se na čtyřech
-              palcích neobslouží a ffmpeg tam stejně není */}
           {view === 'new' && overview && (
-            <IgCompose overview={overview} postId={postId} onPostId={setPostId}
-              onGoQueue={() => setView('queue')} />
+            <PrispevekTelefon overview={overview} postId={postId} onPostId={setPostId}
+              onBack={() => setView('posts')} onVideo={id => { setPostId(id); setView('video'); }} />
           )}
+          {view === 'video' && overview && <VideoTelefon overview={overview} postId={postId} onBack={() => setView('new')} />}
           {view === 'queue' && overview && <IgQueue overview={overview} onOpenPost={openPost} />}
           {view === 'accounts' && overview && <IgAccounts overview={overview} onChanged={load} />}
           {view === 'brand' && overview && <IgBrand overview={overview} onChanged={load} />}
@@ -189,7 +207,7 @@ export default function InstagramWorkspace({ onOpenSettings, onWorkspace, chatUn
 
         {/* Nový příspěvek je to, kvůli čemu se sem chodí — patří pod palec.
             Nad nastavením účtů by ale jen překážel, tam se nic nepíše. */}
-        {(view === 'feed' || view === 'queue') && (
+        {view === 'queue' && (
           <button className="ig-fab" onClick={newPost} aria-label="Nový příspěvek">
             <Icon name="plus" size={24} />
           </button>

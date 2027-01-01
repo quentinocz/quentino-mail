@@ -4,6 +4,9 @@ import UIKit
 /**
  Kanály sociálních sítí.
 
+ Plán, koncepty, texty a střih videa obsluhuje společné jádro
+ (Channels+Jadro.swift); tady jsou účty, feed a samotné vydávání.
+
  Jména i tvary parametrů jsou shodné se stolní verzí (`src/main/instagram/ipc.ts`),
  takže rozhraní běží beze změny. Jediný rozdíl je ve výběru médií: místo
  systémového dialogu se otevře knihovna fotek.
@@ -85,60 +88,12 @@ extension Bridge {
         register("ig:thumb") { args in
             await Instagram.thumb(sourcePostId: try Self.int(args.first))
         }
-        register("ig:createFromSource") { args in
-            try Instagram.createFromSource(sourcePostId: try Self.int(args.first))
-        }
-
         // MARK: Příspěvky
 
         register("ig:pickMedia") { _ in await MediaPicker.pickMedia(limit: 10) }
-        register("ig:preview") { args in Instagram.preview(path: args.first as? String ?? "") }
-        register("ig:createDraft") { args in
-            try Instagram.createDraft(
-                files: args.first as? [String] ?? [],
-                brief: args.count > 1 ? (args[1] as? String ?? "") : "",
-                mediaNote: args.count > 2 ? (args[2] as? String ?? "") : ""
-            )
-        }
-        register("ig:updateDraft") { args in
-            try Instagram.updateDraft(
-                postId: try Self.int(args.first),
-                patch: args.count > 1 ? (args[1] as? [String: Any] ?? [:]) : [:]
-            )
-        }
-        register("ig:post") { args in IgStore.post(id: try Self.int(args.first)) }
-        register("ig:drafts") { _ in IgStore.drafts() }
-        register("ig:deletePost") { args in
-            IgStore.deletePost(id: try Self.int(args.first))
-            self.emitAsync("ig:changed")
-            return true
-        }
-        register("ig:warnings") { args in Instagram.mediaWarnings(postId: try Self.int(args.first)) }
-
+        register("ig:preview") { args in await Instagram.preview(path: args.first as? String ?? "") }
         // MARK: Generování a publikace
 
-        register("ig:generate") { args in
-            try await Instagram.generate(
-                postId: try Self.int(args.first),
-                langs: args.count > 1 ? (args[1] as? [String] ?? []) : []
-            )
-        }
-        register("ig:blankCaptions") { args in
-            try Instagram.blankCaptions(
-                postId: try Self.int(args.first),
-                langs: args.count > 1 ? (args[1] as? [String] ?? []) : []
-            )
-        }
-        register("ig:chooseVariant") { args in
-            IgStore.updateCaption(id: try Self.int(args.first),
-                                  chosen: args.count > 1 ? (args[1] as? Int ?? 0) : 0)
-            return true
-        }
-        register("ig:editCaption") { args in
-            IgStore.updateCaption(id: try Self.int(args.first),
-                                  edited: args.count > 1 ? (args[1] as? String ?? "") : "")
-            return true
-        }
         register("ig:publish") { args in
             try IgPublisher.schedule(
                 captionId: try Self.int(args.first),

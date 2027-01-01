@@ -160,7 +160,7 @@ const ALLOWED_INVOKE = [
   'media:productUpload', 'media:productReveal', 'media:productSetup', 'media:productSetupSave',
   // Fotky produktů — knihovna po kódech
   // Jen telefon (na Macu je nikdo nevolá, seznam je ale společný)
-  'fotky:telefon', 'fotky:telefonStav', 'reviews:pridejFotku', 'ig:keSchvaleni', 'ads:telefon',
+  'fotky:telefon', 'fotky:telefonStav', 'reviews:pridejFotku', 'ig:keSchvaleni', 'ig:vyfot', 'ig:naplanuj', 'ig:videoSnimky', 'ig:hlasStart', 'ig:hlasStop', 'ads:telefon',
   'fotky:prehled', 'fotky:detail', 'fotky:nahled', 'fotky:precti', 'fotky:upravit', 'fotky:zapisWeb',
   'fotky:poradi', 'fotky:nahrat', 'fotky:oznacNahrane', 'fotky:vyhodit', 'fotky:pridat', 'fotky:ukazat',
   'fotky:ukazatSoubor', 'fotky:nastaveni', 'fotky:ulozNastaveni', 'fotky:vybratKoren', 'fotky:vybratSoubory',

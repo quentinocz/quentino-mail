@@ -134,6 +134,18 @@ export const INSTAGRAM: HelpTopic = {
         { text: 'Napiš titulky (nebo je nadiktuj) a [Přeložit všechny trhy].', area: 'main' },
         { text: 'Vykresli a publikuj — každý trh dostane video se svými titulky.', area: 'main' }
       ]
+    },
+    {
+      title: 'Totéž z iPhonu',
+      when: 'Fotíš zboží telefonem, nebo příspěvky dodělává někdo jiný.',
+      steps: [
+        { text: 'Funkce → Sociální sítě → **Plán**. U každého příspěvku je napsané, co mu chybí; '
+            + 'dole je vždycky jedno velké tlačítko s dalším krokem.', area: 'main' },
+        { text: 'Fotky, texty, schválení i hotová videa se srovnávají s Macem přes sdílenou složku. '
+            + 'Rozdělaný střih zůstává v zařízení, kde vznikl.', area: 'main' },
+        { text: 'Co v telefonu **naplánuješ**, vydá Mac — v tu dobu musí být zapnutý. '
+            + '**Zveřejnit hned** jde rovnou z telefonu.', area: 'main' }
+      ]
     }
   ],
   tips: [

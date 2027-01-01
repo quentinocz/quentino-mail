@@ -35,7 +35,7 @@ const problems = [];
 page.on('pageerror', e => problems.push('chyba stránky: ' + e.message));
 page.on('console', m => { if (m.type() === 'error' && !/favicon|ERR_TUNNEL|ERR_INTERNET/.test(m.text())) problems.push('konzole: ' + m.text()); });
 await page.addInitScript(() => {
-  document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; });
+  document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; document.documentElement.dataset.platform = 'mac'; });
 });
 
 const say = (label, cond, note = '') => {

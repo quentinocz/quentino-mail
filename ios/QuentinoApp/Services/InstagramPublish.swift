@@ -32,8 +32,8 @@ actor IgQueue {
      stahovač na nich selhává. Radši jednou stáhneme a nahrajeme k sobě;
      po zveřejnění se soubor z úložiště zase smaže.
      */
-    private func resolveMedia(postId: Int, source: (id: Int, token: String)?) async throws -> [IgGraph.Media] {
-        let rows = IgStore.postMedia(postId: postId)
+    private func resolveMedia(postId: Int, lang: String, source: (id: Int, token: String)?) async throws -> [IgGraph.Media] {
+        let rows = IgStore.postMedia(postId: postId, lang: lang)
         guard !rows.isEmpty else { throw BridgeError.message("Příspěvek nemá žádná média.") }
 
         var out: [IgGraph.Media] = []
@@ -110,7 +110,7 @@ actor IgQueue {
     /// Nahraná média se po vyřízení všech front smažou — Instagram už kopii má.
     private func cleanupPostMedia(postId: Int) async {
         guard IgStore.openJobs(postId: postId) == 0 else { return }
-        for row in IgStore.postMedia(postId: postId) {
+        for row in IgStore.allPostMedia(postId: postId) {
             guard let key = row["storage_key"] as? String, !key.isEmpty else { continue }
             await IgMedia.remove(key: key)
             IgStore.setMediaPublicUrl(mediaId: row["id"] as? Int ?? 0, url: nil, key: nil)
@@ -160,12 +160,13 @@ actor IgQueue {
             }
 
             let token = try IgStore.token(accountId: accountId)
-            let items = try await resolveMedia(postId: postId, source: sourceAccess())
+            let items = try await resolveMedia(postId: postId, lang: caption["lang"] as? String ?? "", source: sourceAccess())
             let text = IgStore.captionText(caption)
 
             if toInstagram {
                 let result = try await IgGraph.publish(
-                    igUserId: account["igUserId"] as? String ?? "", token: token, caption: text, media: items
+                    igUserId: account["igUserId"] as? String ?? "", token: token, caption: text, media: items,
+                    shareToFeed: IgStore.showInFeed(postId: postId)
                 )
                 IgStore.setJobState(id: jobId, [
                     ("state", .text("done")),
@@ -176,6 +177,9 @@ actor IgQueue {
                     ("finished_at", .text(Formats.iso()))
                 ])
                 IgStore.updateCaption(id: captionId, status: "published")
+                // Razítko, aby se „vyšlo“ dostalo i na Mac; schválení tím nepadá
+                _ = try? SQLite.shared.run("UPDATE ig_posts SET updated_at = ? WHERE id = ?",
+                                           [.text(Formats.iso()), .int(Int64(postId))])
                 // Zvlášť i sám fakt, že to na tomhle trhu vyšlo — ten se pak
                 // přenese na ostatní zařízení, aby ho nenabízela znovu
                 IgStore.recordPublished(
@@ -261,7 +265,7 @@ actor IgQueue {
         let postId = caption["post_id"] as? Int ?? 0
 
         do {
-            let items = try await resolveMedia(postId: postId, source: sourceAccess())
+            let items = try await resolveMedia(postId: postId, lang: caption["lang"] as? String ?? "", source: sourceAccess())
             await shareOnFacebook(jobId: jobId, pageId: pageId, token: token,
                                   text: IgStore.captionText(caption), items: items)
             await cleanupPostMedia(postId: postId)

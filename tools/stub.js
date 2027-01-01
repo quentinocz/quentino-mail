@@ -1779,6 +1779,8 @@
       hotovo: { CS: { soubor: '/videa/702-CS.mp4', kdy: new Date().toISOString(), delka: 10.9 } }
     },
     'ig:videoPick': [],
+    'ig:vyfot': ['/fotky/nova.jpg'], 'ig:hlasStart': null, 'ig:hlasStop': { soubor: '/zvuk/hlas.m4a', delka: 6.2, zvuk: true },
+    'ig:volneTerminy': ['2027-01-06 18:00', '2027-01-08 18:00', '2027-01-11 18:00'],
     'ig:videoPickAudio': null,
     'ig:videoProbe': { soubor: '/x.mp4', delka: 8, sirka: 1080, vyska: 1920, zvuk: true },
     /* Náhled si video čte vlastním protokolem; v prohlížeči se podstrčí
@@ -3954,6 +3956,15 @@
         kopie.videoLangs = Object.keys((answers['ig:video'] || {}).hotovo || {});
         kopie.reelFeed = true;
         return Promise.resolve({ ok: true, data: kopie });
+      }
+      // Nové video začíná prázdné
+      if (channel === 'ig:video' && Number(args[0]) === 777) return Promise.resolve({ ok: true, data: Object.assign({}, answers['ig:video'], { postId: 777, klipy: [], titulky: [], hotovo: {} }) });
+      if (channel === 'ig:videoSnimky') return Promise.resolve({ ok: true, data: args[1].map(function (c) { return answers['ig:thumb'][Math.floor(c) % answers['ig:thumb'].length]; }) });
+      if (channel === 'ig:naplanuj') {
+        var naplanovany = answers['ig:drafts'].filter(function (one) { return one.id === Number(args[0]); })[0];
+        naplanovany.vydat = args[1] ? { at: args[1], channels: args[2] } : null;
+        naplanovany.vydani = args[1] ? { at: args[1], kdo: 'MacBook Patrik', zarazeno: true } : null;
+        return Promise.resolve({ ok: true, data: naplanovany });
       }
       if (channel === 'ig:videoSave') return Promise.resolve({ ok: true, data: args[0] });
       if (channel === 'ig:videoFeed') {

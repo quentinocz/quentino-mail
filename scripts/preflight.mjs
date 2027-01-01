@@ -583,7 +583,7 @@ function checkChannels() {
     [...mainSrc.matchAll(/(?:handle|register)\(\s*'([a-zA-Z]+:[a-zA-Z-]+)'/g)].map((m) => m[1])
   );
   // Obsluhuje je jen telefon, na Macu je nikdo nevolá
-  const JEN_TELEFON = ['reviews:pridejFotku', 'fotky:telefon', 'fotky:telefonStav', 'ig:keSchvaleni', 'ads:telefon', 'tisk:vyberTiskarnu', 'tisk:zapomenTiskarnu'];
+  const JEN_TELEFON = ['reviews:pridejFotku', 'fotky:telefon', 'fotky:telefonStav', 'ig:keSchvaleni', 'ig:vyfot', 'ig:naplanuj', 'ig:videoSnimky', 'ig:hlasStart', 'ig:hlasStop', 'ads:telefon', 'tisk:vyberTiskarnu', 'tisk:zapomenTiskarnu'];
   const orphans = used.filter((channel) => !handled.has(channel) && !JEN_TELEFON.includes(channel));
   if (orphans.length) {
     warn(`Bez obsluhy v hlavním procesu: ${orphans.join(', ')}`);
@@ -658,37 +658,13 @@ const DESKTOP_ONLY = [
    */
   'mail:cleanupRun',
   /*
-   * Plánovač příspěvků: měsíc dopředu se sestavuje u počítače, kde jsou
-   * po ruce prodeje, katalog i fotky. Na telefonu se příspěvky dodělávají
-   * a publikují — a to kanály, které už tam jsou.
-   */
-  'ig:planSetup', 'ig:savePlanSetup', 'ig:planPropose', 'ig:planAccept',
-  /*
-   * Návrh jednoho příspěvku, přehazování termínů tažením, schvalování
-   * a připomínky toho, co se nestíhá — všechno je to práce nad plánem,
-   * a ta se dělá u počítače. Telefon dodělává a publikuje to, co už
-   * v plánu je.
-   */
-  'ig:proposeOne', 'ig:acceptOne', 'ig:planSwap',
-  'ig:doplnTexty', 'ig:volneTerminy',
-  'ig:produktFotky', 'ig:pripravFotky', 'ig:zProduktu', 'ig:vytvorObrazky', 'ig:obrazkyStav', 'ig:obrazkyStrop',
-  /*
    * Kde jsou uložená hesla. Na telefonu se na nic takového přepínat
    * nedá — iOS má klíčenku vázanou na aplikaci, ne na podpis sestavení,
    * takže se po aktualizaci z App Storu na nic neptá.
    */
   'secure:mode', 'secure:setMode',
-  /*
-   * Střih videa s titulky. Potřebuje soubory na disku, ffmpeg a plátno,
-   * na kterém se kreslí titulky pro vypálení — telefon nemá ani jedno
-   * a na čtyřech palcích by se časová osa neobsloužila. Hotové video se
-   * na telefonu publikuje jako kterékoli jiné médium.
-   */
-  'ig:video', 'ig:videoSave', 'ig:videoPick', 'ig:videoPickAudio', 'ig:videoProbe',
-  'ig:videoUrl', 'ig:videoRecord', 'ig:videoTranslate', 'ig:videoRender', 'ig:videoStop',
-  'ig:videoFeed', 'ig:videoExport', 'ig:videoExportAll', 'ig:videoReveal', 'ig:videoNew',
-  'ig:fonts', 'ig:fontAdd', 'ig:fontUrl',
-  'ig:stings', 'ig:stingAdd', 'ig:stingSave', 'ig:stingRemove',
+  // Mikrofon na telefonu nahrává systém (ig:hlasStart) a složku s videem není kde ukázat
+  'ig:videoRecord', 'ig:videoReveal',
   // „Vybrat vše" slouží tisku štítků, a ten je jen na počítači
   'catalog:codes',
   'files:openAttachment', 'files:showInFolder',

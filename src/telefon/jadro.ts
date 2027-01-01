@@ -12,7 +12,7 @@
 import './zaklad';
 import fs from 'fs';
 import path from 'path';
-import { h, cekej } from './most';
+import { h, cekej, cekejPrubezne } from './most';
 import { getDb, getSetting, setSetting } from './nahrady/db';
 import { getSyncConfig } from './nahrady/appsync';
 import { exportConfig, importConfig, getSettings, saveSettings } from '../main/settings';
@@ -46,7 +46,13 @@ import * as reviews from '../main/reviews';
 import * as ig from '../main/instagram';
 import * as igStore from '../main/instagram/store';
 import { plannedPosts } from '../main/instagram/planner';
+import * as produkty from '../main/instagram/produkty';
+import { naplanuj, odpovediMacu } from '../main/instagram/vydani';
+import { srovnejMedia } from '../main/instagram/mediaSdileni';
+import { nastavMotor, vlastniPisma, pridejPismo, pridejZnelku, nazevSouboru, type VidPopis } from '../main/instagram/videoedit';
+import { formatDef } from '../shared/videoedit';
 import * as navrhy from '../main/ads/proposals';
+import type { IgPost } from '../shared/types';
 import { potrebujeZavolat } from '../shared/zasilky';
 
 const jeZapnuta = () => { const c = getSyncConfig(); return c.enabled && c.folder ? c.folder : ''; };
@@ -65,7 +71,9 @@ function syncIgPosts(dir: string): number {
   if (moje.length && (moje.length !== posts.length || razitko(moje) > razitko(posts))) {
     fs.writeFileSync(soubor, JSON.stringify({ posts: moje }));
   }
-  return zmen;
+  let media = 0;
+  try { media = srovnejMedia(dir); } catch (e) { console.error('fotky příspěvků', e); }
+  return zmen + media;
 }
 
 /**
@@ -73,6 +81,7 @@ function syncIgPosts(dir: string): number {
  * Každý kus zvlášť — chyba v jednom nesmí zastavit ostatní.
  */
 function sync(): string[] {
+  try { uklidVidea(); } catch (e) { console.error('úklid videí', e); }
   const dir = jeZapnuta();
   if (!dir) return [];
   const zpravy: string[] = [];
@@ -125,6 +134,60 @@ function keSchvaleni() {
       texty: post.captions.filter(c => (c.text ?? '').trim()).map(c => ({ lang: c.lang, text: c.text }))
     };
   });
+}
+
+/* ---------- střih videa ---------- */
+
+/** Video čte i vykresluje systém (VideoStrih.swift); projekt, časy a překlad jsou společné s Macem */
+nastavMotor({
+  popis: soubor => cekej<VidPopis>('videoPopis', soubor),
+  vykresli: (plan, cil, postup) => cekejPrubezne('videoVykresli', v => postup(Number(v) || 0), plan, cil),
+  stop: () => { void cekej('videoStop').catch(() => {}); }
+});
+
+const adresaSouboru = (soubor: string) => `quentino://soubor/?p=${encodeURIComponent(soubor)}`;
+/** Písma systému jdou na plátno jménem, vlastní se nahrávají ze souboru */
+const pismaTelefonu = async () => {
+  const vlastni = vlastniPisma();
+  const system: string[] = await cekej('pisma');
+  return [...vlastni, ...system.filter(n => !vlastni.some(v => v.nazev === n)).map(nazev => ({ nazev, soubor: '' }))];
+};
+const hotoveVideo = (postId: number, lang: string) => {
+  const soubor = ig.videoProjekt(postId).hotovo?.[lang]?.soubor;
+  if (!soubor || !fs.existsSync(soubor)) throw new Error(`Pro trh ${lang} zatím žádné hotové video není.`);
+  return { soubor, nazev: nazevSouboru(postId, lang, path.extname(soubor).slice(1) || 'mp4') };
+};
+
+/**
+ * Videa zabírají stovky megabajtů. Co je starší než měsíc a půl a nepatří
+ * k žádnému živému příspěvku ani ke znělkám, se z telefonu smaže; originály
+ * zůstávají ve Fotkách. Jednou denně, jen videa a zvuk — fotky ve složce
+ * patří i podpisům.
+ */
+function uklidVidea(): void {
+  const dnes = new Date().toISOString().slice(0, 10);
+  if (getSetting('uklidVidea', '') === dnes) return;
+  setSetting('uklidVidea', dnes);
+  const hranice = new Date(Date.now() - 90 * 86_400_000).toISOString();
+  const zive = "SELECT id FROM ig_posts WHERE archived = 0 AND updated_at >= ?";
+  const potreba = [
+    ...getDb().prepare(`SELECT json AS t FROM ig_video WHERE post_id IN (${zive})`).all(hranice),
+    ...getDb().prepare(`SELECT path AS t FROM ig_post_media WHERE post_id IN (${zive})`).all(hranice)
+  ].map((r: any) => String(r.t)).join('\n') + JSON.stringify(ig.znelky());
+  const projdi = (dir: string, hloubka: number): void => {
+    let jmena: string[] = [];
+    try { jmena = fs.readdirSync(dir); } catch { return; }
+    for (const j of jmena) {
+      const cesta = path.join(dir, j);
+      try {
+        const s = fs.statSync(cesta);
+        if (s.isDirectory()) { if (hloubka) projdi(cesta, hloubka - 1); continue; }
+        if (/\.(mp4|mov|m4v|m4a)$/i.test(j) && Date.now() - s.mtimeMs > 45 * 86_400_000 && !potreba.includes(j)) fs.unlinkSync(cesta);
+      } catch { /* příště */ }
+    }
+  };
+  const data = JSON.parse(h.zarizeni()).data as string;
+  for (const d of ['ig-media', 'ig-sdilena', 'videa', 'videozvuk']) projdi(path.join(data, d), 1);
 }
 
 /* ---------- na co upozornit ---------- */
@@ -204,6 +267,20 @@ const volbyZ = (v: any) => ({
 });
 /** Co se podalo nebo vytisklo, musí co nejdřív vědět i Mac */
 const sdilej = <T>(p: Promise<T>): Promise<T> => p.finally(srovnejDoklady);
+/** Změna příspěvku: výsledek hned, sdílení s Macem za chvíli */
+const prispevek = <T>(v: T): T => {
+  if (v && typeof (v as any).then === 'function') return (v as any).finally(syncBrzy);
+  syncBrzy();
+  return v;
+};
+/** K naplánovaným přidá, co na to Mac */
+const sVydanim = (posty: IgPost[]): IgPost[] => {
+  const dir = jeZapnuta();
+  if (!dir || !posty.some(p => p.vydat)) return posty;
+  const odpoved = odpovediMacu(dir);
+  return posty.map(p => (p.vydat ? { ...p, vydani: odpoved(p) } : p));
+};
+const cisla = (ids: unknown) => (Array.isArray(ids) ? ids : []).map(Number).filter(Boolean);
 
 /* ---------- kanály ---------- */
 
@@ -212,6 +289,7 @@ const kanaly: Record<string, Kanal> = {
   'jadro:sync': sync,
   'jadro:pripominky': pripominky,
   'jadro:priprav': () => { getDb(); return true; },
+  'jadro:uklid': () => { uklidVidea(); return true; },
   'config:exportData': (heslo?: string) => exportConfig(heslo || undefined),
   'config:importData': (data: any, heslo?: string) => importConfig(data, heslo || undefined),
 
@@ -305,9 +383,80 @@ const kanaly: Record<string, Kanal> = {
   'ig:keSchvaleni': keSchvaleni,
   'ig:alerts': () => ig.planAlerts(),
   'ig:skrytAlerty': (items: any[]) => ig.skrytAlerty(Array.isArray(items) ? items : []),
-  'ig:approve': (id: number, on: boolean) => { const r = ig.approvePost(Number(id), !!on); syncBrzy(); return r; },
-  'ig:planMove': (id: number, at: string) => { const r = ig.movePlan(Number(id), String(at ?? '')); syncBrzy(); return r; },
-  'ig:hromadne': async (ids: number[], akce: string, arg: any) => { const r = await ig.hromadne(ids ?? [], String(akce ?? ''), arg ?? {}); syncBrzy(); return r; },
+  'ig:approve': (id: number, on: boolean) => prispevek(ig.approvePost(Number(id), !!on)),
+  'ig:planMove': (id: number, at: string) => prispevek(ig.movePlan(Number(id), String(at ?? ''))),
+  'ig:hromadne': (ids: number[], akce: string, arg: any) => prispevek(ig.hromadne(cisla(ids), String(akce ?? ''), arg ?? {})),
+  'ig:drafts': () => sVydanim(ig.listDrafts()),
+  'ig:post': (id: number) => { const p = ig.getPost(Number(id)); return p && sVydanim([p])[0]; },
+  'ig:naplanuj': (id: number, at: string, kam?: string) => {
+    if (at && !jeZapnuta()) throw new Error('Naplánované vydává Mac a sdílení s ním není zapnuté (Nastavení → Synchronizace). Hned zveřejnit jde i bez něj.');
+    return prispevek(naplanuj(Number(id), String(at ?? ''), kam));
+  },
+  'ig:createDraft': (files: string[], brief: string, pozn: string) => prispevek(ig.createDraft(files ?? [], brief ?? '', pozn ?? '')),
+  'ig:updateDraft': (id: number, patch: any) => prispevek(ig.updateDraft(Number(id), patch ?? {})),
+  'ig:createFromSource': (id: number) => prispevek(ig.createFromSource(Number(id))),
+  'ig:deletePost': (id: number) => prispevek(ig.deletePost(Number(id))),
+  'ig:warnings': (id: number) => ig.mediaWarnings(Number(id)),
+  'ig:generate': (id: number, langs: string[]) => prispevek(ig.generate(Number(id), langs ?? [])),
+  'ig:blankCaptions': (id: number, langs: string[]) => prispevek(ig.blankCaptions(Number(id), langs ?? [])),
+  'ig:chooseVariant': (id: number, i: number) => prispevek(ig.chooseVariant(Number(id), Number(i) || 0)),
+  'ig:editCaption': (id: number, text: string) => prispevek(ig.editCaption(Number(id), String(text ?? ''))),
+  'ig:doplnTexty': (ids: number[]) => prispevek(ig.doplnTexty(cisla(ids))),
+  'ig:volneTerminy': (kolik: number) => ig.volneTerminy(Math.max(1, Math.min(60, Number(kolik) || 1))),
+
+  'ig:planSetup': () => ig.planSetup(),
+  'ig:savePlanSetup': (v: any) => ig.savePlanSetup(v ?? {}),
+  'ig:planPropose': () => ig.proposeMonth(),
+  'ig:planAccept': (items: any[]) => prispevek(ig.acceptPlan(items ?? [])),
+  'ig:proposeOne': (prani: string) => ig.proposeOne(String(prani ?? '')),
+  'ig:acceptOne': (item: any) => prispevek(ig.acceptOne(item ?? {})),
+  'ig:planSwap': (x: number, y: number) => prispevek(ig.swapPlan(Number(x), Number(y))),
+  'ig:produktFotky': (kody: string[]) => produkty.fotkyProduktu(kodyZ(kody ?? [])),
+  'ig:pripravFotky': (p: any[]) => produkty.pripravFotky(Array.isArray(p) ? p : []),
+  'ig:zProduktu': (q: any) => prispevek(produkty.prispevekZProduktu(q ?? {})),
+  'ig:vytvorObrazky': (q: any) => produkty.vytvorObrazky(q ?? { fotky: [] }),
+  'ig:obrazkyStav': () => produkty.stavObrazku(),
+  'ig:obrazkyStrop': (usd: number) => produkty.nastavStrop(Number(usd)),
+  /* Fotoaparát nebo knihovna; vrací soubory, příspěvek si je přidá přes updateDraft */
+  'ig:vyfot': (odkud: string) => cekej<string[]>('fotkyVyber', odkud === 'knihovna' ? 'knihovna' : 'fotak'),
+
+  'ig:video': (id: number) => ig.videoProjekt(Number(id)),
+  'ig:videoSave': (p: any) => ig.saveVideoProjekt(p),
+  'ig:videoPick': (odkud?: string) => cekej<VidPopis[]>('videoVyber', odkud === 'kamera' ? 'kamera' : 'knihovna', 10),
+  'ig:videoPickAudio': () => cekej<VidPopis | null>('zvukVyber'),
+  'ig:videoProbe': (soubor: string) => ig.videoPopis(String(soubor ?? '')),
+  'ig:videoUrl': (soubor: string) => adresaSouboru(String(soubor ?? '')),
+  'ig:videoSnimky': (soubor: string, casy: number[], sirka?: number) => cekej<string[]>('videoSnimky', String(soubor ?? ''), casy ?? [], Number(sirka) || 120),
+  'ig:hlasStart': () => cekej('hlasStart'),
+  'ig:hlasStop': () => cekej<VidPopis | null>('hlasStop'),
+  'ig:videoTranslate': (id: number, langs: string[]) => ig.prelozTitulky(Number(id), langs ?? []),
+  'ig:videoRender': (id: number, lang: string, obrazky: any[]) => {
+    if (formatDef(ig.videoProjekt(Number(id)).format).id === 'webm-vp9') throw new Error('WebM umí vykreslit jen Mac. Vyber MP4.');
+    return prispevek(ig.vykresliVideo(Number(id), String(lang ?? ''), obrazky ?? []));
+  },
+  'ig:videoStop': () => ig.stopVideoRender(),
+  'ig:videoFeed': (id: number, on: boolean) => prispevek(ig.setDoMrizky(Number(id), !!on)),
+  'ig:videoExport': (id: number, lang: string) => cekej<string>('videoUloz', [hotoveVideo(Number(id), String(lang ?? ''))]),
+  'ig:videoExportAll': async (id: number, langs?: string[]) => {
+    const vse = langs?.length ? langs : Object.keys(ig.videoProjekt(Number(id)).hotovo ?? {});
+    const soubory = vse.map(l => hotoveVideo(Number(id), l));
+    return (await cekej<string>('videoUloz', soubory)) ? soubory.map(s => s.nazev) : [];
+  },
+  'ig:videoNew': () => prispevek(ig.novyVideoPrispevek()),
+  'ig:fonts': pismaTelefonu,
+  'ig:fontAdd': async () => {
+    const soubor = await cekej<string>('pismoVyber');
+    if (soubor) pridejPismo(soubor);
+    return pismaTelefonu();
+  },
+  'ig:fontUrl': (soubor: string) => adresaSouboru(String(soubor ?? '')),
+  'ig:stings': () => ig.znelky(),
+  'ig:stingAdd': async (kam: any) => {
+    const [v] = await cekej<VidPopis[]>('videoVyber', 'knihovna', 1);
+    return v ? pridejZnelku(v, kam === 'zacatek' || kam === 'konec' ? kam : 'kamkoli') : ig.znelky();
+  },
+  'ig:stingSave': (id: string, patch: any) => ig.saveZnelka(String(id ?? ''), patch ?? {}),
+  'ig:stingRemove': (id: string) => ig.removeZnelka(String(id ?? '')),
 
   'invoices:setup': () => faktury.invoiceSetup(),
   'invoices:saveSetup': (v: any) => faktury.saveInvoiceSetup(v ?? {}),

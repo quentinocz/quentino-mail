@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import WebKit
 
 /**
@@ -30,6 +31,8 @@ struct WebHost: UIViewRepresentable {
         ))
         config.userContentController = controller
         config.allowsInlineMediaPlayback = true
+        // Náhled střihu pouští dvě videa za sebou sám; bez tohohle by druhé čekalo na klepnutí
+        config.mediaTypesRequiringUserActionForPlayback = []
         config.defaultWebpagePreferences.allowsContentJavaScript = true
 
         let webView = WKWebView(frame: .zero, configuration: config)
@@ -100,6 +103,72 @@ final class Dotazy: NSObject, WKUIDelegate {
 }
 
 /**
+ Videa, zvuky a písma z dat aplikace (`quentino://soubor/?p=cesta`).
+
+ Posílají se po částech, jak si o ně přehrávač řekne hlavičkou `Range` —
+ jinak by v něm nešlo přeskakovat a celé video by leželo v paměti. Vydá se
+ jen soubor ze složky aplikace, stejně jako to na Macu hlídá `mediafile.ts`.
+ */
+@MainActor
+final class SouborHandler {
+    static let shared = SouborHandler()
+    private static let piece = 512 * 1024
+    /// Rozdělané odpovědi; po `stop` už se do úlohy nesmí zapsat ani bajt.
+    private var running: Set<ObjectIdentifier> = []
+
+    func stop(_ task: WKURLSchemeTask) { running.remove(ObjectIdentifier(task)) }
+
+    func start(_ task: WKURLSchemeTask, _ url: URL) {
+        let raw = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "p" }?.value ?? ""
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let root = support.appendingPathComponent("Quentino").standardizedFileURL.path + "/"
+        guard let found = Files.resolve(raw) else { return task.didFailWithError(URLError(.fileDoesNotExist)) }
+        let file = URL(fileURLWithPath: found).standardizedFileURL
+        guard file.path.hasPrefix(root), let handle = try? FileHandle(forReadingFrom: file),
+              let size = try? handle.seekToEnd(), size > 0 else {
+            return task.didFailWithError(URLError(.noPermissionsToReadFile))
+        }
+
+        var from: UInt64 = 0
+        var to = size - 1
+        let wanted = task.request.value(forHTTPHeaderField: "Range")
+        if let wanted, wanted.hasPrefix("bytes=") {
+            let ends = wanted.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
+            if let first = ends.first.flatMap({ UInt64($0) }) {
+                from = min(first, size - 1)
+                if ends.count > 1, let last = UInt64(ends[1]) { to = min(max(last, from), size - 1) }
+            } else if ends.count > 1, let tail = UInt64(ends[1]) {
+                from = size > tail ? size - tail : 0
+            }
+        }
+        var headers = [
+            "Content-Type": UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream",
+            "Content-Length": String(to - from + 1), "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*"
+        ]
+        if wanted != nil { headers["Content-Range"] = "bytes \(from)-\(to)/\(size)" }
+        guard let response = HTTPURLResponse(url: url, statusCode: wanted == nil ? 200 : 206, httpVersion: "HTTP/1.1", headerFields: headers),
+              (try? handle.seek(toOffset: from)) != nil else {
+            return task.didFailWithError(URLError(.cannotOpenFile))
+        }
+        running.insert(ObjectIdentifier(task))
+        task.didReceive(response)
+        send(task, handle, left: to - from + 1)
+    }
+
+    private func send(_ task: WKURLSchemeTask, _ handle: FileHandle, left: UInt64) {
+        let key = ObjectIdentifier(task)
+        guard running.contains(key) else { return }
+        guard left > 0, let data = try? handle.read(upToCount: Int(min(left, UInt64(Self.piece)))), !data.isEmpty else {
+            running.remove(key)
+            return task.didFinish()
+        }
+        task.didReceive(data)
+        // Další kus až v příštím kole, ať mezitím může přijít `stop`
+        DispatchQueue.main.async { self.send(task, handle, left: left - UInt64(data.count)) }
+    }
+}
+
+/**
  Servíruje sestavené rozhraní z balíčku aplikace.
 
  Soubory leží v `Resources/renderer` — tam je do balíčku zkopíruje sestavení
@@ -137,6 +206,7 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return task.didFailWithError(URLError(.badURL)) }
+        if url.host == "soubor" { return SouborHandler.shared.start(task, url) }
 
         var relative = url.path.isEmpty || url.path == "/" ? "index.html" : String(url.path.dropFirst())
         if relative.hasSuffix("/") { relative += "index.html" }
@@ -174,7 +244,7 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
         task.didFinish()
     }
 
-    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { SouborHandler.shared.stop(task) }
 
     /**
      Pravidla obsahu (CSP) přepsaná pro iOS.
@@ -193,6 +263,7 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
         "style-src 'self' quentino: 'unsafe-inline'",
         "img-src 'self' quentino: data: https:",
         "font-src 'self' quentino: data:",
+        "media-src 'self' quentino: data: blob:",
         "frame-src 'self' data: about:",
         "connect-src 'self' quentino: data: https:"
     ].joined(separator: "; ")

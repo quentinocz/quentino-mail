@@ -7,9 +7,8 @@ import Obrazovka, { Nacitam, usePrace } from './Obrazovka';
 /**
  * Naplánované příspěvky k přečtení a schválení.
  *
- * Plán vzniká na Macu, ale přečíst texty a říct „ano" jde odkudkoli. Fotky
- * se mezi zařízeními nepřenášejí celé — Mac k příspěvku posílá náhled
- * a počet, takže je vidět, co se schvaluje i komu fotka opravdu chybí.
+ * Rychlé čtení a „ano“ bez procházení plánu; na cokoli dalšího se odsud
+ * otevře celý příspěvek.
  */
 function termin(at: string): string {
   const d = new Date(at.replace(' ', 'T'));
@@ -32,7 +31,7 @@ function Nahled({ soubor }: { soubor: string }) {
   return src ? <img className="tn-foto" src={src} alt="" /> : null;
 }
 
-export default function SchvaleniTelefon({ onClose, onSite }: { onClose: () => void; onSite: () => void }) {
+export default function SchvaleniTelefon({ onClose, onSite }: { onClose: () => void; onSite: (id: number) => void }) {
   const { busy, run, toast } = usePrace();
   const [posty, setPosty] = useState<IgKeSchvaleni[] | null>(null);
   const [jazyk, setJazyk] = useState<Record<number, string>>({});
@@ -86,7 +85,7 @@ export default function SchvaleniTelefon({ onClose, onSite }: { onClose: () => v
                       : <button className="btn primary" disabled={!!busy || chybi || !p.texty.length} onClick={() => void schval(p, true)}>
                           {busy === `s-${p.id}` ? <span className="spinner-inline" /> : <Icon name="check" size={14} />} Schválit
                         </button>}
-                    <button className="btn ghost" onClick={onSite}>{chybi ? 'Přidat fotku' : 'Upravit'}</button>
+                    <button className="btn ghost" onClick={() => onSite(p.id)}>{chybi ? 'Přidat fotku' : 'Upravit'}</button>
                   </div>
                 </li>
               );

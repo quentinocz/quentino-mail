@@ -463,6 +463,8 @@ enum Schema {
         "ALTER TABLE ig_posts ADD COLUMN reel_feed INTEGER NOT NULL DEFAULT 1",
         "ALTER TABLE ig_posts ADD COLUMN alert_skryto TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE ig_posts ADD COLUMN media_jinde INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE ig_posts ADD COLUMN media_sdilena TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE ig_posts ADD COLUMN vydat TEXT NOT NULL DEFAULT ''",
         "CREATE INDEX IF NOT EXISTS idx_ig_posts_plan ON ig_posts(plan_at)",
         "CREATE INDEX IF NOT EXISTS idx_ig_posts_share ON ig_posts(share_id)",
         "ALTER TABLE messages ADD COLUMN reply_to TEXT NOT NULL DEFAULT ''",

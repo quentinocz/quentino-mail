@@ -102,6 +102,8 @@ export const igSchema = `
     -- Zavřená připomínka („druh@termín"): nevrací se, dokud se termín nezmění
     alert_skryto TEXT NOT NULL DEFAULT '',
     media_jinde INTEGER NOT NULL DEFAULT 0,
+    media_sdilena TEXT NOT NULL DEFAULT '',
+    vydat TEXT NOT NULL DEFAULT '',
     -- Má se video objevit i v mřížce profilu? Jedno video Instagram
     -- publikuje vždycky jako reel a v mřížce se ukáže jen na požádání;
     -- výchozí je ano, protože příspěvek, který v profilu není vidět,
@@ -229,6 +231,10 @@ export const igAlters: string[] = [
   // Video pro každý trh: médium si nese jazyk, pro který je vypálené
   "ALTER TABLE ig_post_media ADD COLUMN lang TEXT NOT NULL DEFAULT ''",
   'ALTER TABLE ig_posts ADD COLUMN reel_feed INTEGER NOT NULL DEFAULT 1',
+  // Fotky a videa, které na tohle zařízení teprve přijdou sdílenou složkou (mediaSdileni.ts)
+  "ALTER TABLE ig_posts ADD COLUMN media_sdilena TEXT NOT NULL DEFAULT ''",
+  // Kdy a kam ho má vydat Mac — naplánováno v telefonu (vydani.ts)
+  "ALTER TABLE ig_posts ADD COLUMN vydat TEXT NOT NULL DEFAULT ''",
   // Zavřená připomínka: „druh@termín" — vrátí se, až se termín nebo druh změní
   "ALTER TABLE ig_posts ADD COLUMN alert_skryto TEXT NOT NULL DEFAULT ''",
   // Kolik fotek a videí má příspěvek na jiném zařízení — samy se nepřenášejí

@@ -379,7 +379,11 @@ function nactiOdpoved(data: Buffer): Obraz {
  * vynechá, zapamatuje u modelu a požadavek jde znovu; zaplatí se až
  * obrázek, který opravdu přišel.
  */
-async function posli(cesta: string, poz: Pozadavek, pokusu = 3): Promise<Obraz> {
+const posli = async (cesta: string, poz: Pozadavek, pokusu = 3): Promise<Obraz> =>
+  nactiOdpoved(await posliPng(cesta, poz, pokusu));
+
+/** Totéž bez rozbalení do bodů — telefon si obrázek otevře sám. */
+async function posliPng(cesta: string, poz: Pozadavek, pokusu = 3): Promise<Buffer> {
   const modelId = String(poz.pole.model ?? '');
   let naposled = '';
   let oprav = 0;
@@ -455,7 +459,7 @@ async function posli(cesta: string, poz: Pozadavek, pokusu = 3): Promise<Obraz> 
       break;
     }
     zapisUtratu(1, typeof poz.pole.quality === 'string' ? poz.pole.quality : undefined, poz.ucet);
-    return nactiOdpoved(Buffer.from(b64, 'base64'));
+    return Buffer.from(b64, 'base64');
   }
   throw new Error(`Obrázek se nepodařilo nakreslit: ${naposled}${radaKChybe(naposled)}`);
 }
@@ -661,7 +665,7 @@ export async function kresliZFotek(
   fotky: { data: Buffer; typ: string }[],
   rozmer: Rozmer,
   kvalita?: string
-): Promise<Obraz> {
+): Promise<Buffer> {
   const m = model();
   const pole: Record<string, string | number> = bezOdmitnutych({
     model: m.id,
@@ -672,9 +676,9 @@ export async function kresliZFotek(
     n: 1,
     ...(fotky.length && m.verny === 'navolbu' ? { input_fidelity: 'high' } : {})
   }, m.id);
-  if (!fotky.length) return posli('/images/generations', { pole, ucet: 'social' });
+  if (!fotky.length) return posliPng('/images/generations', { pole, ucet: 'social' });
   const pripona = (typ: string) => (typ.includes('webp') ? 'webp' : typ.includes('jpeg') || typ.includes('jpg') ? 'jpg' : 'png');
-  return posli('/images/edits', {
+  return posliPng('/images/edits', {
     pole,
     ucet: 'social',
     soubory: { 'image[]': fotky.slice(0, 8).map((f, i) => ({ data: f.data, typ: f.typ, jmeno: `vyrobek-${i + 1}.${pripona(f.typ)}` })) }

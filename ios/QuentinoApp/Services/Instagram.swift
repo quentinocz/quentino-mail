@@ -1,4 +1,6 @@
 import Foundation
+import ImageIO
+import UIKit
 
 /**
  Instagram a Facebook — vnější rozhraní modulu.
@@ -257,157 +259,28 @@ extension Instagram {
         return "data:image/jpeg;base64,\(data.base64EncodedString())"
     }
 
-    /// Náhled souboru vybraného do nového příspěvku.
-    static func preview(path: String) -> String? {
-        guard !IgMedia.isVideo(path), let data = try? IgMedia.read(path),
-              data.count <= 12 * 1024 * 1024 else { return nil }
-        return "data:\(IgMedia.mime(for: path));base64,\(data.base64EncodedString())"
+    /**
+     Náhled souboru pro rozhraní. Zmenšený: fotka z telefonu má tři megabajty
+     a seznam jich ukazuje desítky. U videa je to první snímek.
+     */
+    static func preview(path rawPath: String) async -> String? {
+        guard let path = Files.resolve(rawPath) else { return nil }
+        if IgMedia.isVideo(path) {
+            return (try? await VideoStrih.frames(path, at: [0.1], width: 540))?.first { !$0.isEmpty }
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1080
+        ]
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let data = UIImage(cgImage: image).jpegData(compressionQuality: 0.8) else { return nil }
+        return "data:image/jpeg;base64,\(data.base64EncodedString())"
     }
 
     // MARK: Příspěvky
 
-    private static func mediaItems(_ files: [String]) -> [[String: Any]] {
-        files.map { file in
-            let mime = IgMedia.mime(for: file)
-            let isVideo = mime.hasPrefix("video/")
-            var item: [String: Any] = ["path": file, "mime": mime, "isVideo": isVideo]
-            if !isVideo, let data = try? IgMedia.read(file), let size = IgMedia.imageSize(data) {
-                item["width"] = size.width
-                item["height"] = size.height
-            }
-            return item
-        }
-    }
-
-    static func createDraft(files: [String], brief: String, mediaNote: String) throws -> [String: Any] {
-        let postId = try IgStore.createPost(kind: "new", sourcePostId: nil, brief: brief, mediaNote: mediaNote)
-        IgStore.setPostMedia(postId: postId, items: mediaItems(files))
-        Bridge.notify("ig:changed")
-        return IgStore.post(id: postId) ?? [:]
-    }
-
-    static func updateDraft(postId: Int, patch: [String: Any]) throws -> [String: Any] {
-        IgStore.updatePost(id: postId, brief: patch["brief"] as? String, mediaNote: patch["mediaNote"] as? String)
-        if let files = patch["files"] as? [String] {
-            IgStore.setPostMedia(postId: postId, items: mediaItems(files))
-        }
-        guard let post = IgStore.post(id: postId) else { throw BridgeError.message("Příspěvek nenalezen.") }
-        return post
-    }
-
-    /// Příspěvek převzatý z vlastního účtu — média zůstávají na Instagramu.
-    static func createFromSource(sourcePostId: Int) throws -> [String: Any] {
-        guard let row = IgStore.sourcePost(id: sourcePostId) else {
-            throw BridgeError.message("Původní příspěvek nenalezen.")
-        }
-        if let existing = IgStore.postIdFromSource(sourcePostId), let post = IgStore.post(id: existing) {
-            return post
-        }
-
-        var children: [[String: Any]] = []
-        if let json = row["children_json"] as? String, let data = json.data(using: .utf8) {
-            children = (try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
-        }
-
-        let items: [[String: Any]] = children.isEmpty
-            ? [[
-                "path": "", "mime": "",
-                "isVideo": ["VIDEO", "REELS"].contains(row["media_type"] as? String ?? ""),
-                "sourceUrl": "ig:\(row["ig_media_id"] as? String ?? "")"
-              ]]
-            : children.map { child in
-                [
-                    "path": "", "mime": "",
-                    "isVideo": (child["media_type"] as? String) == "VIDEO",
-                    "sourceUrl": "ig:\(child["id"] as? String ?? "")"
-                ]
-            }
-
-        let postId = try IgStore.createPost(kind: "source", sourcePostId: sourcePostId, brief: "", mediaNote: "")
-        IgStore.setPostMedia(postId: postId, items: items)
-        Bridge.notify("ig:changed")
-        return IgStore.post(id: postId) ?? [:]
-    }
-
-    /// Upozornění na poměr stran a formáty — ukazuje se před publikací.
-    static func mediaWarnings(postId: Int) -> [String] {
-        var out: [String] = []
-        for item in IgStore.postMedia(postId: postId) {
-            let path = item["path"] as? String ?? ""
-            let name = path.isEmpty ? "médium" : (path as NSString).lastPathComponent
-            if let width = item["width"] as? Int, let height = item["height"] as? Int,
-               let warning = IgMedia.aspectWarning(width: width, height: height) {
-                out.append("\(name): \(warning)")
-            }
-            let mime = item["mime"] as? String ?? ""
-            if (item["is_video"] as? Int ?? 0) == 0, !mime.isEmpty,
-               !["image/jpeg", "image/png"].contains(mime) {
-                out.append("\(name): Instagram spolehlivě bere jen JPEG a PNG.")
-            }
-        }
-        return out
-    }
-
     // MARK: Generování
-
-    /// Obrázky pro model: z disku, nebo stažené z Instagramu u převzatých příspěvků.
-    private static func imagesForModel(_ post: [String: Any]) async -> [(mime: String, base64: String)] {
-        var out: [(mime: String, base64: String)] = []
-        let source = IgStore.sourceAccount()
-        let token = (source?["id"] as? Int).flatMap { try? IgStore.token(accountId: $0) }
-
-        for item in (post["media"] as? [[String: Any]] ?? []).prefix(3) {
-            if (item["isVideo"] as? Bool ?? false) { continue }
-            let path = item["path"] as? String ?? ""
-            if !path.isEmpty {
-                guard let data = try? IgMedia.read(path), data.count <= 4_700_000 else { continue }
-                out.append((item["mime"] as? String ?? "image/jpeg", data.base64EncodedString()))
-            } else if let raw = item["sourceUrl"] as? String, let token {
-                let id = raw.hasPrefix("ig:") ? String(raw.dropFirst(3)) : raw
-                guard let info = try? await IgGraph.mediaUrls(igMediaId: id, token: token),
-                      let address = info["media_url"] as? String ?? info["thumbnail_url"] as? String,
-                      let data = try? await IgMedia.download(address), data.count <= 4_700_000 else { continue }
-                out.append(("image/jpeg", data.base64EncodedString()))
-            }
-        }
-        return out
-    }
-
-    static func generate(postId: Int, langs: [String]) async throws -> [String: Any] {
-        guard let post = IgStore.post(id: postId) else { throw BridgeError.message("Příspěvek nenalezen.") }
-        let brand = IgStore.brand()
-
-        let captions = try await IgCaptions.generate(IgCaptions.Input(
-            mode: (post["kind"] as? String) == "source" ? "source" : "brief",
-            brief: post["brief"] as? String ?? "",
-            source: post["sourceCaption"] as? String ?? "",
-            mediaNote: post["mediaNote"] as? String ?? "",
-            langs: langs,
-            variants: brand["variants"] as? Int ?? 2,
-            images: await imagesForModel(post)
-        ))
-
-        IgStore.saveCaptions(postId: postId, captions: captions)
-        Bridge.notify("ig:changed")
-        return IgStore.post(id: postId) ?? [:]
-    }
-
-    /**
-     Připraví prázdné popisky, aby se daly napsat ručně. Generování se tím
-     nevylučuje — kdo si to rozmyslí, dá později Vygenerovat texty.
-     */
-    static func blankCaptions(postId: Int, langs: [String]) throws -> [String: Any] {
-        guard !langs.isEmpty else { throw BridgeError.message("Vyber aspoň jeden trh.") }
-        guard let post = IgStore.post(id: postId) else { throw BridgeError.message("Příspěvek nenalezen.") }
-
-        let existing = Set((post["captions"] as? [[String: Any]] ?? []).compactMap { $0["lang"] as? String })
-        let fresh = langs.filter { !existing.contains($0) }
-        if fresh.isEmpty { return post }
-
-        IgStore.saveCaptions(postId: postId, captions: fresh.map { (lang: $0, variants: [""]) })
-        Bridge.notify("ig:changed")
-        return IgStore.post(id: postId) ?? [:]
-    }
 
     // MARK: Publikace
 

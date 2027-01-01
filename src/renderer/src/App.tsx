@@ -65,6 +65,7 @@ function AppInner() {
   const [digestChat, setDigestChat] = useState<string | null>(null);
   // Nástroje pod záložkou AI: překlady a články. Otevírají se přes celé okno,
   // ale běh (překlad) pokračuje i po zavření — proto je stav tady, ne v panelu.
+  const [igPost, setIgPost] = useState<number | null>(null);
   const [aiTool, setAiTool] = useState<AiTool | null>(null);
   const [orderPending, setOrderPending] = useState(0);
   // Pracovní prostor: pošta nebo Instagram. Pamatuje se mezi spuštěními.
@@ -440,7 +441,7 @@ function AppInner() {
       {/* Krátké úkony psané jen pro telefon; na Macu mají tytéž věci celá okna */}
       {aiTool === 'zasilky' && <ZasilkyTelefon onClose={() => setAiTool(null)} />}
       {aiTool === 'schvaleni' && (
-        <SchvaleniTelefon onClose={() => setAiTool(null)} onSite={() => { setAiTool(null); setWorkspace('instagram'); }} />
+        <SchvaleniTelefon onClose={() => setAiTool(null)} onSite={id => { setAiTool(null); setIgPost(id); setWorkspace('instagram'); }} />
       )}
       {aiTool === 'vyfotit' && <FotkaTelefon onClose={() => setAiTool(null)} />}
       {aiTool === 'reviews' && <RecenzeTelefon onClose={() => setAiTool(null)} />}
@@ -555,6 +556,8 @@ function AppInner() {
     return (
       <>
         <InstagramWorkspace
+          key={igPost ?? 0}
+          startPost={igPost}
           onOpenSettings={() => setSettingsOpen(true)}
           onWorkspace={setWorkspace}
           chatUnread={chatUnread}

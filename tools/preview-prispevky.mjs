@@ -73,7 +73,7 @@ page.on('console', m => {
 
 // Stub hlásí telefon; tady chceme počítač
 await page.addInitScript(() => {
-  document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; });
+  document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; document.documentElement.dataset.platform = 'mac'; });
 });
 await page.goto('http://localhost:4324/index.html', { waitUntil: 'load' });
 await page.waitForTimeout(900);

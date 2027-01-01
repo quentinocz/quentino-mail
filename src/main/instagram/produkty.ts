@@ -14,9 +14,10 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { app, BrowserWindow, nativeImage } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import * as store from './store';
 import * as media from './media';
+import { doJpeg, ulozObrazek } from './obraz';
 import { proposeOne, acceptOne } from './planner';
 import { listProducts, productDetail } from '../products';
 import { digestFacts } from '../digest';
@@ -77,19 +78,16 @@ export async function mistni(f: IgProduktFotka): Promise<string> {
  * Soubor, který Instagram vezme: JPEG nebo PNG. Knihovna má fotky pro web
  * ve WebP — ty se převedou do JPEG vedle do mezipaměti.
  */
-function proInstagram(soubor: string, kod: string): string {
+async function proInstagram(soubor: string, kod: string): Promise<string> {
   if (/\.(jpe?g|png)$/i.test(soubor)) return soubor;
-  const img = nativeImage.createFromPath(soubor);
-  if (img.isEmpty()) return soubor;
   const cil = path.join(cacheDir(kodBezpecny(kod)), `${path.basename(soubor).replace(/\.[^.]+$/, '')}.jpg`);
-  fs.writeFileSync(cil, img.toJPEG(92));
-  return cil;
+  return (await doJpeg(soubor, cil)) ? cil : soubor;
 }
 
 /** Vybrané fotky jako soubory pro příspěvek (JPEG/PNG na disku). */
 export async function pripravFotky(polozky: IgProduktFotka[]): Promise<string[]> {
   const out: string[] = [];
-  for (const f of (polozky ?? []).slice(0, 10)) out.push(proInstagram(await mistni(f), f.kod));
+  for (const f of (polozky ?? []).slice(0, 10)) out.push(await proInstagram(await mistni(f), f.kod));
   return out;
 }
 
@@ -273,12 +271,9 @@ export async function vytvorObrazky(q: {
       'Bez textu, bez loga, bez vodoznaku. Výrobek je hlavní a ostrý, kompozice s prostorem nahoře.'
     ].filter(Boolean).join('\n');
     try {
-      let obraz = await obrazky.kresliZFotek(zadani, reference, { sirka: fmt.sirka, vyska: fmt.vyska }, q.kvalita);
-      if (fmt.orez && obraz.vyska > fmt.orez * (obraz.sirka / fmt.sirka)) obraz = orezNaVysku(obraz, Math.round(fmt.orez * (obraz.sirka / fmt.sirka)));
-      const png = (await import('../zkusebna/png')).uloz(obraz);
-      const img = nativeImage.createFromBuffer(png);
+      const png = await obrazky.kresliZFotek(zadani, reference, { sirka: fmt.sirka, vyska: fmt.vyska }, q.kvalita);
       const cil = path.join(dir, `obrazek-${Date.now()}-${i + 1}.jpg`);
-      fs.writeFileSync(cil, img.isEmpty() ? png : img.toJPEG(92));
+      await ulozObrazek(png, cil, fmt.orez ? fmt.orez / fmt.sirka : undefined);
       hotove.push(cil);
       krok({ hotovo: i + 1, celkem: pocet });
     } catch (e: any) {
@@ -288,11 +283,6 @@ export async function vytvorObrazky(q: {
   }
   const u = obrazky.utrata('social');
   return { soubory: hotove, chyby, utraceno: Math.round(hotove.length * cena * 100) / 100, mesic: u.usd, strop: u.strop };
-}
-
-function orezNaVysku(o: { sirka: number; vyska: number; body: Uint8Array }, vyska: number) {
-  const od = Math.max(0, Math.round((o.vyska - vyska) / 2));
-  return { sirka: o.sirka, vyska, body: o.body.slice(od * o.sirka * 4, (od + vyska) * o.sirka * 4) };
 }
 
 /** Stav útraty za obrázky pro sociální sítě a cena jednoho */
@@ -315,4 +305,4 @@ function krok(payload: unknown) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('ig:obrazekKrok', payload);
 }
 
-export const __test = { orezNaVysku, popisProduktu };
+export const __test = { popisProduktu };

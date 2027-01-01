@@ -1,8 +1,11 @@
 import crypto from 'crypto';
+import path from 'path';
 import { getDb, getSetting, setSetting } from '../db';
 import { encrypt, decrypt } from '../secure';
+import { deviceId } from '../device';
 import { DEFAULT_MARKETS } from './schema';
 import type {
+  IgPrani,
   IgAccount, IgBrand, IgMarket, IgPost, IgCaption, IgMediaItem, IgSourcePost, IgJob, IgConnection, IgChannels
 } from '../../shared/types';
 
@@ -398,7 +401,33 @@ export function skrytAlert(id: number, klic: string): void {
 /** Přesun příspěvku na jiný den — plán se v praxi mění pořád. */
 export function setPlanAt(id: number, at: string): void {
   getDb().prepare('UPDATE ig_posts SET plan_at = ? WHERE id = ?').run(at, id);
+  // Naplánované v telefonu se posune s termínem, jinak by vyšlo v ten původní
+  const vydat = getPost(id)?.vydat;
+  if (vydat) setVydat(id, at ? { ...vydat, at } : null);
   touchPost(id);
+}
+
+/** Kdy a kam má příspěvek vydat Mac; `null` přání ruší. */
+export function setVydat(id: number, v: IgPrani | null): void {
+  getDb().prepare('UPDATE ig_posts SET vydat = ? WHERE id = ?').run(v ? JSON.stringify(v) : '', id);
+  touchPost(id);
+}
+
+/** Položky fronty, které ještě neodešly. */
+export function cekajiciVydani(shareId: string): { id: number }[] {
+  return getDb().prepare(
+    `SELECT j.id FROM ig_jobs j JOIN ig_captions c ON c.id = j.caption_id JOIN ig_posts p ON p.id = c.post_id
+     WHERE p.share_id = ? AND j.state = 'scheduled'`
+  ).all(shareId) as { id: number }[];
+}
+
+/** Proč poslední pokus o vydání nevyšel; prázdno, když vyšel nebo teprve čeká. */
+export function chybaVydani(postId: number): string {
+  const r = getDb().prepare(
+    `SELECT j.state, j.error FROM ig_jobs j JOIN ig_captions c ON c.id = j.caption_id
+     WHERE c.post_id = ? ORDER BY CASE j.state WHEN 'failed' THEN 0 ELSE 1 END, j.id DESC LIMIT 1`
+  ).get(postId) as any;
+  return r?.state === 'failed' ? String(r.error ?? 'Vydání se nepovedlo.') : '';
 }
 
 /** Co už v tom měsíci naplánováno je — ať se návrh neudělá dvakrát. */
@@ -435,7 +464,7 @@ export function setPostMedia(postId: number, media: IgMediaItem[], lang = ''): v
       m.width ?? null, m.height ?? null, m.coverOffset ?? null, m.sourceUrl ?? null, lang
     ));
     // Od teď platí, co je tady; počet z jiného zařízení už nic neříká
-    d.prepare('UPDATE ig_posts SET media_jinde = 0 WHERE id = ?').run(postId);
+    d.prepare("UPDATE ig_posts SET media_jinde = 0, media_sdilena = '' WHERE id = ?").run(postId);
     touchPost(postId);
   });
   tx();
@@ -550,6 +579,7 @@ export function getPost(id: number): IgPost | null {
     planTitle: p.plan_title ?? '', planIdea: p.plan_idea ?? '', planCode: p.plan_code ?? '',
     origin: String(p.origin ?? '') || (p.kind === 'source' ? 'repost' : 'hand'),
     approved: !!p.approved, approvedAt: p.approved_at ?? '',
+    vydat: p.vydat ? JSON.parse(p.vydat) : null,
     // Trhy, pro které je vypálené vlastní video s titulky. V rozhraní se
     // podle toho pozná, že příspěvek má média i tam, kde společná nejsou.
     videoLangs: mediaLangs(id),
@@ -610,9 +640,8 @@ export function pruneDeleted(days = 90): void {
 /**
  * Plánované a rozdělané příspěvky pro sdílení mezi zařízeními.
  *
- * Posílá se **záměr a texty**, ne média: fotky leží na disku toho
- * počítače, kde se nafotily, a cesta k nim je jinde bezcenná. Škrtnuté
- * jedou s sebou, jinak by se vrátily odtud, kde o smazání nikdo neví.
+ * Posílá se záměr, texty a **seznam** médií; fotky a videa samotná veze
+ * `mediaSdileni.ts` (cesta na disku je jinde bezcenná). Škrtnuté jedou s sebou, jinak by se vrátily odtud, kde o smazání nikdo neví.
  */
 export function postsForShare(days = 90): any[] {
   const d = getDb();
@@ -638,19 +667,98 @@ export function postsForShare(days = 90): any[] {
     planCode: r.plan_code,
     origin: r.origin,
     approved: r.approved ? 1 : 0,
+    reelFeed: r.reel_feed == null || r.reel_feed ? 1 : 0,
+    vydat: r.vydat || '',
     // Jen počet, ať druhé zařízení nehlásí „chybí fotky"
     media: Number((pocet.get(r.id) as any)?.n) || Number(r.media_jinde) || 0,
+    /* Která média k příspěvku patří; samotné soubory vozí mediaSdileni.ts */
+    soubory: r.kind === 'source' ? undefined : souboryProSdileni(r),
     captions: (texty.all(r.id) as any[]).map(c => ({
       lang: c.lang, variants: c.variants_json, chosen: c.chosen, edited: c.edited, status: c.status
     }))
   }));
 }
 
+export interface SdileneMedium {
+  jmeno: string; lang: string; mime: string; isVideo: boolean;
+  width: number | null; height: number | null; coverOffset: number | null;
+}
+
+/** Složka s médii převzatými z jiného zařízení — soubor si v ní drží společné jméno. */
+export const SLOZKA_PREVZATYCH = 'ig-sdilena';
+
+/**
+ * Jméno média ve sdílené složce. Na obou zařízeních musí vyjít stejně,
+ * jinak by si fotky posílala pořád dokola: převzatý soubor si nechává
+ * jméno, které dostal; vlastní ho má odvozené ze jména na disku (celá
+ * cesta se na iPhonu po každé aktualizaci mění).
+ */
+export function sdileneJmeno(shareId: string, cesta: string): string {
+  const jmeno = path.basename(cesta);
+  const slozka = path.basename(path.dirname(cesta));
+  if (slozka === SLOZKA_PREVZATYCH) return jmeno;
+  const otisk = crypto.createHash('sha1').update(`${deviceId()}|${slozka}|${jmeno}`).digest('hex').slice(0, 12);
+  return `${shareId}_${otisk}${path.extname(jmeno).toLowerCase()}`;
+}
+
+/** Média, která tady opravdu jsou, pod společnými jmény. */
+export function mistniSoubory(postId: number, shareId: string): (SdileneMedium & { path: string })[] {
+  return allPostMedia(postId).filter(m => m.path).map(m => ({
+    path: m.path, jmeno: sdileneJmeno(shareId, m.path), lang: m.lang ?? '', mime: m.mime ?? '', isVideo: !!m.is_video,
+    width: m.width ?? null, height: m.height ?? null, coverOffset: m.cover_offset ?? null
+  }));
+}
+
+function souboryProSdileni(r: any): SdileneMedium[] | undefined {
+  /* Co ještě nedorazilo, se posílá dál beze změny — jinak by úprava textu fotky shodila */
+  if (r.media_sdilena) { try { return JSON.parse(r.media_sdilena); } catch { /* níž */ } }
+  const moje = mistniSoubory(r.id, r.share_id).map(({ path: _p, ...m }) => m);
+  /* Jsou jinde a nevíme které: starší verze o souborech neříká */
+  if (!moje.length && Number(r.media_jinde)) return undefined;
+  return moje;
+}
+
+/** Příspěvky, jejichž média mají teprve přijít. */
+export function cekaNaMedia(): { id: number; shareId: string; soubory: SdileneMedium[] }[] {
+  const rows = getDb().prepare("SELECT id, share_id, media_sdilena FROM ig_posts WHERE media_sdilena != '' AND archived = 0").all() as any[];
+  return rows.map(r => {
+    let soubory: SdileneMedium[] = [];
+    try { soubory = JSON.parse(r.media_sdilena); } catch { /* nečitelné se přeskočí */ }
+    return { id: r.id, shareId: r.share_id, soubory };
+  }).filter(x => x.soubory.length);
+}
+
+/** Převzatá média nahradí dosavadní. Schválení ani razítko se nemění — obsah je týž. */
+export function prijmiMedia(postId: number, soubory: (SdileneMedium & { path: string })[]): void {
+  const d = getDb();
+  d.transaction(() => {
+    d.prepare('DELETE FROM ig_post_media WHERE post_id = ?').run(postId);
+    const ins = d.prepare(
+      `INSERT INTO ig_post_media (post_id, position, path, mime, is_video, width, height, cover_offset, source_url, lang)
+       VALUES (?,?,?,?,?,?,?,?,NULL,?)`);
+    const poradi: Record<string, number> = {};
+    for (const m of soubory) {
+      poradi[m.lang] = (poradi[m.lang] ?? -1) + 1;
+      ins.run(postId, poradi[m.lang], m.path, m.mime, m.isVideo ? 1 : 0, m.width, m.height, m.coverOffset, m.lang);
+    }
+    d.prepare("UPDATE ig_posts SET media_sdilena = '', media_jinde = 0 WHERE id = ?").run(postId);
+  })();
+}
+
+/** Příspěvky, na kterých se ještě pracuje — jejich média mají být ve sdílené složce. */
+export function proSdileniMedii(): { id: number; shareId: string }[] {
+  return (getDb().prepare(
+    `SELECT p.id, p.share_id AS shareId FROM ig_posts p
+     WHERE p.share_id != '' AND p.archived = 0 AND p.kind != 'source' AND p.updated_at >= ?
+       AND NOT EXISTS (SELECT 1 FROM ig_captions c WHERE c.post_id = p.id AND c.status = 'published')`
+  ).all(new Date(Date.now() - 90 * 86_400_000).toISOString()) as any[]);
+}
+
 /**
  * Přijetí sdílených příspěvků. Vrací, kolik se jich změnilo.
  *
- * Novější razítko vyhrává. Média se nesahají vůbec — ta jsou místní
- * a zpráva o nich nic neví; texty se přepisují jen tehdy, když ta
+ * Novější razítko vyhrává. Má-li příspěvek jiná média, poznamená se, která
+ * sem mají dorazit; texty se přepisují jen tehdy, když ta
  * druhá strana opravdu něco má.
  */
 export function applyPostsShare(list: any[]): number {
@@ -718,6 +826,15 @@ export function applyPostsShare(list: any[]): number {
       // Schválení i u právě založeného — jinak by se odsouhlasený příspěvek ptal znovu
       d.prepare('UPDATE ig_posts SET updated_at = ?, approved = ?, media_jinde = ? WHERE id = ?')
         .run(kdy, one?.approved ? 1 : 0, Number(one?.media) || 0, id);
+      if (typeof one?.vydat === 'string') d.prepare('UPDATE ig_posts SET vydat = ? WHERE id = ?').run(one.vydat, id);
+      if (one?.reelFeed !== undefined) d.prepare('UPDATE ig_posts SET reel_feed = ? WHERE id = ?').run(one.reelFeed ? 1 : 0, id);
+      if (Array.isArray(one?.soubory) && one?.kind !== 'source') {
+        const jmena = (l: any[]) => JSON.stringify(l.map(m => [m.lang ?? '', m.jmeno]));
+        const jinak = jmena(one.soubory) !== jmena(mistniSoubory(id, klic));
+        if (jinak && !one.soubory.length && !Number(one?.media)) d.prepare('DELETE FROM ig_post_media WHERE post_id = ?').run(id);
+        d.prepare('UPDATE ig_posts SET media_sdilena = ? WHERE id = ?')
+          .run(jinak && one.soubory.length ? JSON.stringify(one.soubory) : '', id);
+      }
       zmen++;
     }
   });

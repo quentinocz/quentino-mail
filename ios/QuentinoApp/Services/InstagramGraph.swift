@@ -355,7 +355,8 @@ enum IgGraph {
         let permalink: String?
     }
 
-    static func publish(igUserId: String, token: String, caption: String, media: [Media]) async throws -> Published {
+    static func publish(igUserId: String, token: String, caption: String, media: [Media],
+                        shareToFeed: Bool = true) async throws -> Published {
         try validateCaption(caption)
         guard !media.isEmpty else { throw BridgeError.message("Příspěvek nemá žádná média.") }
         guard media.count <= 10 else { throw BridgeError.message("Karusel může mít nejvýš 10 položek.") }
@@ -386,10 +387,11 @@ enum IgGraph {
             let item = media[0]
             var params: [String: String]
             if item.isVideo {
+                let feed = shareToFeed ? "true" : "false"
                 params = item.data != nil
                     // Video putuje Metě přímo: kontejner se založí prázdný a bajty se pošlou zvlášť
-                    ? ["media_type": "REELS", "upload_type": "resumable", "caption": caption, "share_to_feed": "true"]
-                    : ["media_type": "REELS", "video_url": item.publicUrl, "caption": caption, "share_to_feed": "true"]
+                    ? ["media_type": "REELS", "upload_type": "resumable", "caption": caption, "share_to_feed": feed]
+                    : ["media_type": "REELS", "video_url": item.publicUrl, "caption": caption, "share_to_feed": feed]
                 if let offset = item.coverOffset {
                     params["thumb_offset"] = String(Int((offset * 1000).rounded()))
                 }

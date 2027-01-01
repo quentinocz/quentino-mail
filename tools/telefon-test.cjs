@@ -509,12 +509,12 @@ const TAJNE = ['anthropicApiKey', 'upgatesKey', 'igAppSecret', 'igStorageKey', '
 
   /* ---------- Swift a jádro mluví stejně ---------- */
   console.log('\nnapojení na Swift');
-  const swift = fs.readFileSync(path.join(__dirname, '../ios/QuentinoApp/Services/Jadro.swift'), 'utf8') + fs.readFileSync(path.join(__dirname, '../ios/QuentinoApp/Services/Okna.swift'), 'utf8');
+  const swift = fs.readFileSync(path.join(__dirname, '../ios/QuentinoApp/Services/Jadro.swift'), 'utf8') + ['Okna', 'VideoStrih'].map(x => fs.readFileSync(path.join(__dirname, `../ios/QuentinoApp/Services/${x}.swift`), 'utf8')).join('\n');
   const most = fs.readFileSync(path.join(__dirname, '../src/telefon/most.ts'), 'utf8');
   const funkce = [...most.match(/export interface Host \{([\s\S]*?)\n\}/)[1].matchAll(/^\s+(\w+)\(/gm)].map(x => x[1]);
   ok('Swift nabízí všechny funkce mostu', funkce.every(x => swift.includes(`add("${x}"`)), funkce.filter(x => !swift.includes(`add("${x}"`)));
-  const zdroj = ['nahrady/ai', 'nahrady/appsync', 'nahrady/electron', 'nahrady/ordercard', 'nahrady/orderfeed', 'nahrady/voucher', 'nahrady/tiskTelefon', 'nahrady/render', 'nahrady/ordertrack', 'zaklad', 'jadro'].map(x => fs.readFileSync(path.join(__dirname, `../src/telefon/${x}.ts`), 'utf8')).join('\n');
-  const prace = [...new Set([...zdroj.matchAll(/cekej(?:<[^>]*>)?\('(\w+)'/g)].map(x => x[1]))];
+  const zdroj = ['nahrady/ai', 'nahrady/appsync', 'nahrady/electron', 'nahrady/ordercard', 'nahrady/orderfeed', 'nahrady/voucher', 'nahrady/tiskTelefon', 'nahrady/render', 'nahrady/ordertrack', 'nahrady/instagram/obraz', 'zaklad', 'jadro'].map(x => fs.readFileSync(path.join(__dirname, `../src/telefon/${x}.ts`), 'utf8')).join('\n');
+  const prace = [...new Set([...zdroj.matchAll(/cekej(?:Prubezne)?(?:<[^(]*>)?\('(\w+)'/g)].map(x => x[1]))];
   ok('a umí každou práci, o kterou jádro žádá', prace.length > 8 && prace.every(x => swift.includes(`case "${x}"`)), prace.filter(x => !swift.includes(`case "${x}"`)));
   const okno = [...new Set([...zdroj.matchAll(/this\.id, '(\w+)'/g)].map(x => x[1]))].filter(x => x !== 'zaloz');
   ok('i každou akci okna', okno.length > 5 && okno.every(x => swift.includes(`case "${x}"`)), okno.filter(x => !swift.includes(`case "${x}"`)));

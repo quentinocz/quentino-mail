@@ -127,18 +127,6 @@ extension IgStore {
 
     // MARK: - Příspěvky a média
 
-    static func createPost(kind: String, sourcePostId: Int?, brief: String, mediaNote: String) throws -> Int {
-        let result = try SQLite.shared.run(
-            "INSERT INTO ig_posts (kind, source_post_id, brief, media_note) VALUES (?,?,?,?)",
-            [
-                .text(kind),
-                sourcePostId.map { SQLite.Value.int(Int64($0)) } ?? .null,
-                .text(brief), .text(mediaNote)
-            ]
-        )
-        return Int(result.lastId)
-    }
-
     /**
      Změna příspěvku, který se sdílí s Macem: nové razítko, aby ji ostatní
      zařízení převzala, a zrušené schválení — schvaloval se jiný obsah.
@@ -150,46 +138,29 @@ extension IgStore {
         )
     }
 
-    static func updatePost(id: Int, brief: String?, mediaNote: String?) {
-        defer { touch(id) }
-        if let brief {
-            _ = try? SQLite.shared.run("UPDATE ig_posts SET brief = ? WHERE id = ?", [.text(brief), .int(Int64(id))])
+    /// Média pro trh: video s jeho titulky má přednost před tím, co je společné.
+    static func postMedia(postId: Int, lang: String = "") -> [[String: Any]] {
+        func rows(_ lang: String) -> [[String: Any]] {
+            (try? SQLite.shared.query(
+                "SELECT * FROM ig_post_media WHERE post_id = ? AND lang = ? ORDER BY position",
+                [.int(Int64(postId)), .text(lang)]
+            )) ?? []
         }
-        if let mediaNote {
-            _ = try? SQLite.shared.run("UPDATE ig_posts SET media_note = ? WHERE id = ?", [.text(mediaNote), .int(Int64(id))])
-        }
+        let own = lang.isEmpty ? [] : rows(lang)
+        return own.isEmpty ? rows("") : own
     }
 
-    static func setPostMedia(postId: Int, items: [[String: Any]]) {
-        defer { touch(postId) }
-        _ = try? SQLite.shared.transaction {
-            try SQLite.shared.run("DELETE FROM ig_post_media WHERE post_id = ?", [.int(Int64(postId))])
-            for (index, item) in items.enumerated() {
-                try SQLite.shared.run(
-                    """
-                    INSERT INTO ig_post_media (post_id, position, path, mime, is_video, width, height,
-                      cover_offset, source_url)
-                    VALUES (?,?,?,?,?,?,?,?,?)
-                    """,
-                    [
-                        .int(Int64(postId)), .int(Int64(index)),
-                        .text(item["path"] as? String ?? ""),
-                        .text(item["mime"] as? String ?? ""),
-                        .int((item["isVideo"] as? Bool ?? false) ? 1 : 0),
-                        (item["width"] as? Int).map { SQLite.Value.int(Int64($0)) } ?? .null,
-                        (item["height"] as? Int).map { SQLite.Value.int(Int64($0)) } ?? .null,
-                        (item["coverOffset"] as? Double).map { SQLite.Value.double($0) } ?? .null,
-                        (item["sourceUrl"] as? String).map { SQLite.Value.text($0) } ?? .null
-                    ]
-                )
-            }
-        }
-    }
-
-    static func postMedia(postId: Int) -> [[String: Any]] {
+    /// Všechna média bez ohledu na trh — pro úklid po vydání.
+    static func allPostMedia(postId: Int) -> [[String: Any]] {
         (try? SQLite.shared.query(
-            "SELECT * FROM ig_post_media WHERE post_id = ? ORDER BY position", [.int(Int64(postId))]
+            "SELECT * FROM ig_post_media WHERE post_id = ? ORDER BY lang, position", [.int(Int64(postId))]
         )) ?? []
+    }
+
+    /// Má se reel ukázat i v mřížce profilu?
+    static func showInFeed(postId: Int) -> Bool {
+        let row = (try? SQLite.shared.query("SELECT reel_feed FROM ig_posts WHERE id = ?", [.int(Int64(postId))]))?.first
+        return (row?["reel_feed"] as? Int ?? 1) != 0
     }
 
     static func setMediaPublicUrl(mediaId: Int, url: String?, key: String?) {
@@ -204,29 +175,6 @@ extension IgStore {
     }
 
     // MARK: - Popisky
-
-    /// Opakované generování nepřepíše popisek, který už vyšel — proto ta
-    /// podmínka na konci `ON CONFLICT`.
-    static func saveCaptions(postId: Int, captions: [(lang: String, variants: [String])]) {
-        defer { touch(postId) }
-        _ = try? SQLite.shared.transaction {
-            for caption in captions {
-                let json = (try? JSONSerialization.data(withJSONObject: caption.variants))
-                    .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-                try SQLite.shared.run(
-                    """
-                    INSERT INTO ig_captions (post_id, lang, variants_json, chosen, status, updated_at)
-                    VALUES (?,?,?,0,'draft',datetime('now'))
-                    ON CONFLICT(post_id, lang) DO UPDATE SET
-                      variants_json = excluded.variants_json, chosen = 0, edited = NULL,
-                      status = 'draft', updated_at = datetime('now')
-                    WHERE ig_captions.status != 'published'
-                    """,
-                    [.int(Int64(postId)), .text(caption.lang), .text(json)]
-                )
-            }
-        }
-    }
 
     /**
      Poznamená, že příspěvek na daném trhu vyšel.
@@ -367,35 +315,6 @@ extension IgStore {
             "sourceCaption": (source?["caption"] as? String) ?? "",
             "sourcePermalink": (source?["permalink"] as? String) ?? ""
         ]
-    }
-
-    static func drafts() -> [[String: Any]] {
-        let rows = (try? SQLite.shared.query(
-            """
-            SELECT p.id FROM ig_posts p
-            WHERE p.archived = 0
-              AND EXISTS (SELECT 1 FROM ig_captions c WHERE c.post_id = p.id AND c.status != 'published')
-            ORDER BY p.created_at DESC LIMIT 40
-            """
-        )) ?? []
-        return rows.compactMap { ($0["id"] as? Int).flatMap { post(id: $0) } }
-    }
-
-    static func deletePost(id: Int) {
-        // Sdílený příspěvek se jen škrtne — smazaný by se vrátil z druhého zařízení
-        let shared = (try? SQLite.shared.run(
-            "UPDATE ig_posts SET archived = 1, updated_at = ? WHERE id = ? AND share_id != ''",
-            [.text(Formats.iso()), .int(Int64(id))]
-        ))?.changes ?? 0
-        if shared > 0 { return }
-        _ = try? SQLite.shared.run("DELETE FROM ig_posts WHERE id = ?", [.int(Int64(id))])
-    }
-
-    static func postIdFromSource(_ sourcePostId: Int) -> Int? {
-        (try? SQLite.shared.query(
-            "SELECT id FROM ig_posts WHERE source_post_id = ? ORDER BY id DESC LIMIT 1",
-            [.int(Int64(sourcePostId))]
-        ))?.first?["id"] as? Int
     }
 
     // MARK: - Fronta publikací

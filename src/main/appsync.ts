@@ -14,6 +14,8 @@ import { digestShare, applyDigestShare } from './digest';
 import { eventsExport, eventsImport } from './events';
 import * as live from './live';
 import * as igStore from './instagram/store';
+import { srovnejMedia } from './instagram/mediaSdileni';
+import { srovnejVydani } from './instagram/vydani';
 import { syncVault } from './vault';
 import { srovnejObrazky } from './obrazkySdileni';
 import { syncZasilky, syncDoklady, vystavFaktury } from './telefonSdileni';
@@ -753,7 +755,10 @@ function syncIgPosts(dir: string): boolean {
     writeJson(file, { posts: mine });
   }
   try { nahledyPrispevku(dir); } catch { /* náhled není důležitější než plán */ }
-  return zmen > 0;
+  let media = 0;
+  try { media = srovnejMedia(dir); } catch { /* fotky dorazí příště */ }
+  try { srovnejVydani(dir); } catch { /* příště */ }
+  return zmen > 0 || media > 0;
 }
 
 /**

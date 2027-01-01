@@ -92,6 +92,62 @@ enum AI {
         return (text, response["stop_reason"] as? String ?? "unknown")
     }
 
+    /// Celý dotaz i s obrázky, jak ho sestaví společné jádro.
+    static func create(_ body: [String: Any]) async throws -> [String: Any] {
+        let response = try await Http.dictionary(
+            "https://api.anthropic.com/v1/messages", method: "POST",
+            headers: ["x-api-key": try apiKey(), "anthropic-version": "2023-06-01"], body: body, timeout: 180)
+        if let error = response["error"] as? [String: Any], let message = error["message"] as? String {
+            throw BridgeError.message(message)
+        }
+        record(model: body["model"] as? String ?? "", usage: response["usage"] as? [String: Any])
+        return response
+    }
+
+    /// Odpověď po kouscích: `progress` dostává celý dosavadní text.
+    static func stream(model: String, system: String, messages: [[String: Any]], maxTokens: Int,
+                       progress: (String) -> Void) async throws -> (text: String, stop: String) {
+        guard let url = URL(string: "https://api.anthropic.com/v1/messages") else { return ("", "") }
+        var request = URLRequest(url: url, timeoutInterval: 180)
+        request.httpMethod = "POST"
+        request.setValue(try apiKey(), forHTTPHeaderField: "x-api-key")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = ["model": model, "max_tokens": maxTokens, "system": system, "messages": messages, "stream": true]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        var text = ""
+        var stop = ""
+        var input = 0
+        var output = 0
+        var shown = Date.distantPast
+        for try await line in bytes.lines {
+            // Chyba přijde jako obyčejný JSON, ne jako proud událostí
+            let raw = line.hasPrefix("data:") ? String(line.dropFirst(5)) : status == 200 ? "" : line
+            guard let data = raw.data(using: .utf8),
+                  let event = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
+            if let error = event["error"] as? [String: Any] {
+                throw BridgeError.message(error["message"] as? String ?? "Model neodpověděl (\(status)).")
+            }
+            let delta = event["delta"] as? [String: Any]
+            if let piece = delta?["text"] as? String { text += piece }
+            if let reason = delta?["stop_reason"] as? String { stop = reason }
+            if let usage = (event["message"] as? [String: Any])?["usage"] as? [String: Any] {
+                input = usage["input_tokens"] as? Int ?? input
+            }
+            if let usage = event["usage"] as? [String: Any] { output = usage["output_tokens"] as? Int ?? output }
+            if Date().timeIntervalSince(shown) > 0.7 {
+                shown = Date()
+                progress(text)
+            }
+        }
+        guard status == 200 else { throw BridgeError.message("Model neodpověděl (\(status)).") }
+        record(model: model, usage: ["input_tokens": input, "output_tokens": output])
+        return (text, stop)
+    }
+
     /**
      Dlouhá odpověď na dvě kola.
 

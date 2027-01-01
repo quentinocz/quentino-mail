@@ -457,6 +457,7 @@ export default function IgPosts({ overview, onOpenPost }: {
               </button>
             </div>
           )}
+          {one.vydat && <span className="igd-origin ai" data-tip="Naplánováno v telefonu — vydá ho Mac">vyjde {denText(one.vydat.at)}</span>}
           {problem && problem.kind !== 'late' && (
             <div className={`igd-warn ${problem.kind}`}>
               <Icon name="alert" size={13} />

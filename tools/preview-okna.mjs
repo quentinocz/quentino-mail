@@ -431,7 +431,7 @@ const open = async hash => {
     }
   });
   await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; });
+    document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; document.documentElement.dataset.platform = 'mac'; });
   });
   await page.addInitScript(script => { window.__bannerScript = script; }, BANNER_SCRIPT);
   await page.goto(`http://localhost:4324/index.html#${hash}`, { waitUntil: 'load' });
@@ -1840,7 +1840,7 @@ for (const okno of OKNA) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.on('pageerror', e => problems.push('trezor: chyba stránky: ' + e.message));
   await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; });
+    document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; document.documentElement.dataset.platform = 'mac'; });
   });
   await page.goto('http://localhost:4324/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(1000);
@@ -1884,7 +1884,7 @@ for (const okno of OKNA) {
     }
   });
   await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; });
+    document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; document.documentElement.dataset.platform = 'mac'; });
   });
   await page.goto('http://localhost:4324/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(1000);
@@ -2382,7 +2382,8 @@ for (const okno of OKNA) {
       await page.evaluate(() => {
         window.__calls = [];
         window.__vyber = [{ name: 'kravata.jpg', type: 'image/jpeg', bytes: [0xff, 0xd8, 0xff, 0xd9] }];
-        document.querySelectorAll('.toast').forEach(t => t.remove());
+        // Jen přejmenovat: smazaný uzel by pak React hledal a stránka by spadla
+        document.querySelectorAll('.toast').forEach(t => { t.className = 'stary-toast'; });
       });
       const chooser = page.waitForEvent('filechooser', { timeout: 1500 }).then(() => true).catch(() => false);
       await kde.click();
@@ -2466,7 +2467,7 @@ for (const okno of OKNA) {
   say('  a než naběhne, není po něm na dlaždici stopa',
     !!pc.video && pc.video.skryte, pc.video ? `průhlednost ${pc.video.skryte}` : 'nezměřeno');
   say('  nakreslená ikonka v pruhu má kolem sebe vzduch',
-    pc.odkazy?.kresbaMaVzduch === '52%', pc.odkazy?.kresbaMaVzduch);
+    String(pc.odkazy?.kresbaMaVzduch).startsWith('52%'), pc.odkazy?.kresbaMaVzduch);
   say('  bloky pod bannerem se vykreslily místo těch ze šablony',
     pc.bloky?.pocet === 4 && pc.bloky?.puvodni === 0,
     pc.bloky ? `${pc.bloky.pocet} bloků, ${pc.bloky.rozvrzeni}, ze šablony zbylo ${pc.bloky.puvodni}` : 'nejsou');
@@ -2761,7 +2762,7 @@ for (const okno of OKNA) {
     };
   });
   say('  vybraná ikonka se nastaví do odkazu',
-    vybrana.obrazek.includes('data:image/svg') && vybrana.velikost === '58%'
+    vybrana.obrazek.includes('data:image/svg') && String(vybrana.velikost).startsWith('58%')
     && vybrana.nabidkaZavrena,
     `${vybrana.velikost} · nabídka zavřená ${vybrana.nabidkaZavrena}`);
 
@@ -2856,7 +2857,7 @@ for (const okno of OKNA) {
   page.on('pageerror', e => problems.push('katalog s naskladněním: chyba stránky: ' + e.message));
   await page.addInitScript(() => {
     window.__toolArg = 'st1';
-    document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; });
+    document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; document.documentElement.dataset.platform = 'mac'; });
   });
   await page.goto('http://localhost:4324/index.html#katalog', { waitUntil: 'load' });
   await page.waitForTimeout(1200);

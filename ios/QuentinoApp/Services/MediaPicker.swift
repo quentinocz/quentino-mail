@@ -44,6 +44,32 @@ enum MediaPicker {
         return paths
     }
 
+    /// Videa ke střihu. Berou se tak, jak jsou — převod by u delšího záběru trval minutu.
+    static func pickVideos(limit: Int) async -> [String] {
+        var configuration = PHPickerConfiguration(photoLibrary: .shared())
+        configuration.selectionLimit = limit
+        configuration.filter = .videos
+        configuration.preferredAssetRepresentationMode = .current
+        configuration.selection = .ordered
+
+        var paths: [String] = []
+        for result in await present(configuration) {
+            if let path = await store(result.itemProvider) { paths.append(path) }
+        }
+        return paths
+    }
+
+    /// Soubor z aplikace Soubory zkopírovaný do složky aplikace (zvuk, písmo).
+    static func pickCopy(types: [UTType], into folder: String) async -> String? {
+        guard let source = await pickFile(types: types) else { return nil }
+        let directory = IgMedia.mediaDirectory.deletingLastPathComponent().appendingPathComponent(folder, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let target = directory.appendingPathComponent(source.lastPathComponent)
+        try? FileManager.default.removeItem(at: target)
+        guard (try? FileManager.default.copyItem(at: source, to: target)) != nil else { return nil }
+        return target.path
+    }
+
     /// Jeden obrázek — používá se u podpisu a loga poukazu.
     static func pickImage() async -> String? {
         await pickMedia(limit: 1).first

@@ -1592,7 +1592,17 @@ export const api = {
     /* Střih videa s titulky */
     video: (postId: number) => call<VidProjekt>('ig:video', postId),
     videoSave: (p: VidProjekt) => call<VidProjekt>('ig:videoSave', p),
-    videoPick: () => call<VidPopis[]>('ig:videoPick'),
+    /** Odkud: jen na telefonu (kamera, nebo knihovna); Mac otevře výběr souboru */
+    videoPick: (odkud?: 'kamera' | 'knihovna') => call<VidPopis[]>('ig:videoPick', odkud),
+    /** Jen telefon: snímky do pásku bere systém, prohlížeč v něm skrytému videu obraz nedá */
+    videoSnimky: (soubor: string, casy: number[], sirka?: number) => call<string[]>('ig:videoSnimky', soubor, casy, sirka),
+    /** Jen telefon: mluvené slovo nahrává systém */
+    hlasStart: () => call<void>('ig:hlasStart'),
+    hlasStop: () => call<VidPopis | null>('ig:hlasStop'),
+    /** Jen telefon: fotka do příspěvku z fotoaparátu, nebo z knihovny */
+    /** Jen telefon: vydá Mac v daný čas; prázdné `at` naplánování zruší */
+    naplanuj: (id: number, at: string, channels?: IgChannels) => call<IgPost>('ig:naplanuj', id, at, channels),
+    vyfot: (odkud: 'fotak' | 'knihovna') => call<string[]>('ig:vyfot', odkud),
     videoPickAudio: () => call<VidPopis | null>('ig:videoPickAudio'),
     videoProbe: (soubor: string) => call<VidPopis>('ig:videoProbe', soubor),
     /** Adresa, pod kterou si `<video>` soubor přečte (vlastní protokol). */

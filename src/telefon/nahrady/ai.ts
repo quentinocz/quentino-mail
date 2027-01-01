@@ -1,8 +1,31 @@
 import { getSetting } from './db';
 import { decrypt } from './secure';
-import { cekej } from '../most';
+import { cekej, cekejPrubezne } from '../most';
 export const ask = (model: string, system: string, user: string, maxTokens = 1024): Promise<string> => cekej('ai', model, system, user, maxTokens);
-export const askLong = ask;
+
+/**
+ * Dlouhá odpověď, která se ukazuje, jak vzniká. Useknutou (strop délky)
+ * nechá jednou dopsat — stejně jako Mac.
+ */
+export async function askLong(model: string, system: string, user: string,
+  o: number | { maxTokens?: number; onChunk?: (text: string) => void } = {}): Promise<string> {
+  const volby = typeof o === 'number' ? { maxTokens: o } : o;
+  const strop = volby.maxTokens ?? 4000;
+  const onChunk = (volby as any).onChunk as ((text: string) => void) | undefined;
+  let text = '';
+  const zpravy: any[] = [{ role: 'user', content: user }];
+  for (let kolo = 0; kolo < 3; kolo++) {
+    const pred = text;
+    const r = await cekejPrubezne<{ text: string; stop: string }>('aiProud', kus => onChunk?.(pred + String(kus ?? '')), model, system, zpravy, strop);
+    text = pred + r.text;
+    if (r.stop !== 'max_tokens') break;
+    zpravy.splice(1, zpravy.length, { role: 'assistant', content: text.trimEnd() }, { role: 'user', content: 'Pokračuj přesně od místa, kde jsi skončil. Nic neopakuj.' });
+  }
+  return text;
+}
+
+/** Dotaz s obrázky (popisky příspěvků) */
+export const vytvor = (body: any): Promise<any> => cekej('aiVytvor', body);
 export const recordUsage = () => {};
 
 /** Kousek knihovny Anthropic, který potřebuje přehled modelů */

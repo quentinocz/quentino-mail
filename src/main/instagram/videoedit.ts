@@ -121,8 +121,12 @@ export async function addZnelka(kam: VidZnelka['kam'] = 'kamkoli'): Promise<VidZ
   });
   if (pick.canceled || pick.filePaths.length === 0) return znelky();
 
-  const soubor = pick.filePaths[0];
-  const info = await popis(soubor);
+  return pridejZnelku(await popis(pick.filePaths[0]), kam);
+}
+
+/** Vybrané video uloží mezi znělky. */
+export function pridejZnelku(info: VidPopis, kam: VidZnelka['kam'] = 'kamkoli'): VidZnelka[] {
+  const soubor = info.soubor;
   const list = znelky();
   list.push({
     id: crypto.randomUUID(),
@@ -228,10 +232,9 @@ export function umiOknoPrehrat(
  * program znamená, že polovina funkce spadne u někoho, kdo má jen ffmpeg.
  * Výpis `-i` obsahuje všechno potřebné a formát se nemění.
  */
-export async function popis(soubor: string): Promise<VidPopis> {
+async function popisFfmpeg(soubor: string): Promise<VidPopis> {
   const tool = await findFfmpeg();
   if (!tool.ok) throw new Error(tool.note);
-  povol(soubor);
 
   const text = await new Promise<string>(resolve => {
     execFile(tool.path, ['-hide_banner', '-i', soubor], { timeout: 20_000, maxBuffer: 4 << 20 },
@@ -256,6 +259,27 @@ export async function popis(soubor: string): Promise<VidPopis> {
     kodekZvuku,
     prehratelne: umiOknoPrehrat(soubor, kodek, kodekZvuku)
   };
+}
+
+/* ---------- kdo čte a vykresluje ---------- */
+
+/**
+ * Motor střihu. Na Macu ffmpeg, na iPhonu AVFoundation (`VideoStrih.swift`).
+ *
+ * Všechno ostatní — projekt, časy, překlad, znělky, co patří ke kterému
+ * trhu — je společné; motor dostane hotový plán a cestu k výsledku.
+ */
+export interface VidMotor {
+  popis(soubor: string): Promise<VidPopis>;
+  vykresli(plan: VidPlan, cil: string, hlasPostup: (percent: number) => void): Promise<void>;
+  stop(): void;
+}
+let motor: VidMotor = { popis: popisFfmpeg, vykresli: vykresliFfmpeg, stop: stopFfmpeg };
+export function nastavMotor(m: VidMotor): void { motor = m; }
+
+export async function popis(soubor: string): Promise<VidPopis> {
+  povol(soubor);
+  return motor.popis(soubor);
 }
 
 /* ---------- náhledová kopie ---------- */
@@ -373,6 +397,11 @@ export function saveNahravka(postId: number, lang: string, bytes: Uint8Array, pr
 }
 
 function nahravkyDir(): string {
+  if (process.platform === 'ios' as string) {
+    const dir = path.join(app.getPath('userData'), 'videozvuk');
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
   const base = path.join(os.homedir(), 'Library', 'Application Support');
   const dir = fs.existsSync(base)
     ? path.join(base, 'Quentino App', 'videozvuk')
@@ -456,7 +485,7 @@ export interface VidOverlay {
 }
 
 export interface VidPlan {
-  klipy: { soubor: string; od: number; do: number; zvuk: boolean; zoom?: number; x?: number; y?: number }[];
+  klipy: { soubor: string; od: number; do: number; zvuk: boolean; zoom?: number; x?: number; y?: number; start?: number }[];
   /** Přechody a časy — spočítané `osa()`, ať se náhled a výsledek shodují. */
   prechody: { xfade: string; delka: number }[];
   overlays: VidOverlay[];
@@ -724,13 +753,46 @@ export interface VidObrazek {
 
 let bezi: ReturnType<typeof spawn> | null = null;
 
-export function stopRender(): void {
+export function stopRender(): void { motor.stop(); }
+
+function stopFfmpeg(): void {
   try { bezi?.kill('SIGTERM'); } catch { /* už doběhlo */ }
   bezi = null;
 }
 
 function hlas(payload: unknown) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('ig:videoStep', payload);
+}
+
+async function vykresliFfmpeg(plan: VidPlan, cil: string, hlasPostup: (percent: number) => void): Promise<void> {
+  const tool = await findFfmpeg();
+  if (!tool.ok) throw new Error(tool.note);
+  const args = ffmpegArgy(plan, cil);
+
+  await new Promise<void>((resolve, reject) => {
+    const proc = spawn(tool.path, args);
+    bezi = proc;
+    let posledni = '';
+    proc.stderr.on('data', chunk => {
+      const text = String(chunk);
+      posledni = text.trim().split('\n').pop() ?? posledni;
+      const at = /time=\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)/.exec(text);
+      if (at) {
+        const kde = Number(at[1]) * 3600 + Number(at[2]) * 60 + Number(at[3]);
+        hlasPostup(Math.min(99, Math.round((kde / plan.delka) * 100)));
+      }
+    });
+    proc.on('error', err => { bezi = null; reject(err); });
+    proc.on('close', code => {
+      bezi = null;
+      if (code === 0) return resolve();
+      /*
+       * Hláška ffmpegu je konkrétnější než cokoli, co bychom vymysleli —
+       * jen se zkrátí, aby se vešla do okna.
+       */
+      reject(new Error(`ffmpeg skončil s chybou (${code}): ${posledni.slice(0, 240)}`));
+    });
+  });
 }
 
 /**
@@ -745,9 +807,6 @@ export async function vykresli(
   lang: string,
   obrazky: VidObrazek[]
 ): Promise<VidProjekt> {
-  const tool = await findFfmpeg();
-  if (!tool.ok) throw new Error(tool.note);
-
   const p = projekt(postId);
   const chyby = potize(p, [lang]);
   if (chyby.length > 0) throw new Error(chyby[0]);
@@ -757,7 +816,8 @@ export async function vykresli(
   const { místa, delka } = osa(klipy);
   if (delka < MIN_KLIP) throw new Error('Video by nemělo žádnou délku.');
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quentino-video-'));
+  const dir = path.join(nahravkyDir(), `titulky-${crypto.randomUUID()}`);
+  fs.mkdirSync(dir, { recursive: true });
   try {
     /* Obrázky s titulky na disk — ffmpeg je bere jako vstupy */
     const overlays: VidOverlay[] = [];
@@ -777,9 +837,10 @@ export async function vykresli(
 
     const zvuk = zvukTrhu(p, lang);
     const plan: VidPlan = {
-      klipy: klipy.map(k => {
+      klipy: klipy.map((k, i) => {
         const v = vyrez(k);
         return {
+          start: místa[i].start,
           soubor: k.soubor,
           od: Math.max(0, k.od),
           do: Math.max(k.od + MIN_KLIP, k.do),
@@ -801,32 +862,7 @@ export async function vykresli(
     };
 
     const cil = vystup(postId, lang, p.format);
-    const args = ffmpegArgy(plan, cil);
-
-    await new Promise<void>((resolve, reject) => {
-      const proc = spawn(tool.path, args);
-      bezi = proc;
-      let posledni = '';
-      proc.stderr.on('data', chunk => {
-        const text = String(chunk);
-        posledni = text.trim().split('\n').pop() ?? posledni;
-        const at = /time=\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)/.exec(text);
-        if (at) {
-          const kde = Number(at[1]) * 3600 + Number(at[2]) * 60 + Number(at[3]);
-          hlas({ lang, percent: Math.min(99, Math.round((kde / delka) * 100)) });
-        }
-      });
-      proc.on('error', err => { bezi = null; reject(err); });
-      proc.on('close', code => {
-        bezi = null;
-        if (code === 0) return resolve();
-        /*
-         * Hláška ffmpegu je konkrétnější než cokoli, co bychom vymysleli —
-         * jen se zkrátí, aby se vešla do okna.
-         */
-        reject(new Error(`ffmpeg skončil s chybou (${code}): ${posledni.slice(0, 240)}`));
-      });
-    });
+    await motor.vykresli(plan, cil, percent => hlas({ lang, percent }));
 
     povol(cil);
     p.hotovo = { ...p.hotovo, [lang]: { soubor: cil, kdy: new Date().toISOString(), delka } };
@@ -863,7 +899,7 @@ function vystup(postId: number, lang: string, format?: string): string {
  * v nich víc řezů naráz a prohlížeč je takhle načíst neumí; kdo chce
  * zrovna takové písmo, nahraje si jeho `.otf` nebo `.ttf` sám.
  */
-const PISMA_MISTA = process.platform === 'darwin'
+const pismaMista = () => process.platform === 'darwin'
   ? ['/System/Library/Fonts', '/Library/Fonts', path.join(os.homedir(), 'Library', 'Fonts')]
   : process.platform === 'win32'
     ? ['C:\\Windows\\Fonts', path.join(os.homedir(), 'AppData', 'Local', 'Microsoft', 'Windows', 'Fonts')]
@@ -905,17 +941,19 @@ function nazevPisma(soubor: string): string {
     .trim();
 }
 
+export function vlastniPisma(): VidPismo[] {
+  try {
+    const list = JSON.parse(getSetting(VLASTNI_PISMA, '[]') ?? '[]');
+    return Array.isArray(list) ? list.filter((f: any) => f?.soubor).map((f: any) => ({ ...f, vlastni: true })) : [];
+  } catch { return []; }
+}
+
 export function pisma(): VidPismo[] {
-  const vlastni: VidPismo[] = (() => {
-    try {
-      const list = JSON.parse(getSetting(VLASTNI_PISMA, '[]') ?? '[]');
-      return Array.isArray(list) ? list.filter((f: any) => f?.soubor) : [];
-    } catch { return []; }
-  })();
+  const vlastni = vlastniPisma();
 
   const systemove: VidPismo[] = [];
   const videno = new Set(vlastni.map(f => f.nazev));
-  for (const dir of PISMA_MISTA) {
+  for (const dir of pismaMista()) {
     for (const soubor of projdiPisma(dir)) {
       const nazev = nazevPisma(soubor);
       if (!nazev || videno.has(nazev)) continue;
@@ -925,7 +963,7 @@ export function pisma(): VidPismo[] {
   }
   systemove.sort((a, b) => a.nazev.localeCompare(b.nazev, 'cs'));
   for (const f of [...vlastni, ...systemove]) povol(f.soubor);
-  return [...vlastni.map(f => ({ ...f, vlastni: true })), ...systemove];
+  return [...vlastni, ...systemove];
 }
 
 /** Nahrání vlastního písma — třeba firemního, které v systému není. */
@@ -937,16 +975,17 @@ export async function addPismo(): Promise<VidPismo[]> {
     filters: [{ name: 'Písma', extensions: ['otf', 'ttf', 'woff2', 'woff'] }]
   });
   if (pick.canceled || pick.filePaths.length === 0) return pisma();
-  const soubor = pick.filePaths[0];
-  const list: VidPismo[] = (() => {
-    try { return JSON.parse(getSetting(VLASTNI_PISMA, '[]') ?? '[]'); } catch { return []; }
-  })();
+  pridejPismo(pick.filePaths[0]);
+  return pisma();
+}
+
+export function pridejPismo(soubor: string): void {
+  const list = vlastniPisma();
   if (!list.some(f => f.soubor === soubor)) {
     list.unshift({ nazev: nazevPisma(soubor), soubor, vlastni: true });
     setSetting(VLASTNI_PISMA, JSON.stringify(list));
   }
   povol(soubor);
-  return pisma();
 }
 
 /** Adresa, pod kterou si okno písmo načte vlastním protokolem. */
@@ -973,7 +1012,7 @@ export function pismoSoubor(soubor: string): string {
  * uložit ho pod jménem `.webm` by znamenalo soubor, který se nikde
  * neotevře.
  */
-function nazevSouboru(postId: number, lang: string, pripona = 'mp4'): string {
+export function nazevSouboru(postId: number, lang: string, pripona = 'mp4'): string {
   let zaklad = '';
   try {
     const post = store.getPost(postId);

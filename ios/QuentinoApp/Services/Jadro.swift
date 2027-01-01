@@ -222,7 +222,9 @@ final class Jadro {
         Task.detached(priority: .userInitiated) { [weak self] in
             var text: String
             do {
-                let value = try await Jadro.work(what, args)
+                let value = try await Jadro.work(what, args) { part in
+                    self?.piece(id, Jadro.json(["data": part]))
+                }
                 text = Jadro.json(["data": value ?? NSNull()])
             } catch {
                 text = Jadro.json(["chyba": error.readableMessage])
@@ -234,6 +236,13 @@ final class Jadro {
     private func reply(_ id: Int, _ text: String) {
         queue.async {
             _ = self.context?.objectForKeyedSubscript("__hotovo")?.call(withArguments: [id, text])
+        }
+    }
+
+    /// Část odpovědi, na kterou jádro čeká průběžně (`cekejPrubezne`).
+    private func piece(_ id: Int, _ text: String) {
+        queue.async {
+            _ = self.context?.objectForKeyedSubscript("__kousek")?.call(withArguments: [id, text])
         }
     }
 
@@ -252,13 +261,52 @@ final class Jadro {
         index < args.count ? ((args[index] as? NSNumber)?.intValue ?? 0) : 0
     }
 
-    private static func work(_ what: String, _ args: [Any]) async throws -> Any? {
+    private static func work(_ what: String, _ args: [Any], piece: @escaping (Any) -> Void) async throws -> Any? {
         switch what {
         case "fetch":
             return try await fetch(args.first as? [String: Any] ?? [:])
         case "ai":
             return try await AI.ask(model: text(args, 0), system: text(args, 1), user: text(args, 2),
                                     maxTokens: max(256, number(args, 3)))
+        case "aiProud":
+            let messages = args.count > 2 ? (args[2] as? [[String: Any]] ?? []) : []
+            let answer = try await AI.stream(model: text(args, 0), system: text(args, 1), messages: messages,
+                                             maxTokens: max(256, number(args, 3))) { piece($0) }
+            return ["text": answer.text, "stop": answer.stop]
+        case "aiVytvor":
+            return try await AI.create(args.first as? [String: Any] ?? [:])
+        case "fotkyVyber":
+            return try await Fotak.photos(fromLibrary: text(args, 0) == "knihovna")
+        case "obrazUprav":
+            return try Fotak.convert(args.first as? [String: Any] ?? [:])
+        case "videoVyber":
+            return try await pickVideos(camera: text(args, 0) == "kamera", limit: max(1, number(args, 1)))
+        case "zvukVyber":
+            guard let file = await MediaPicker.pickCopy(types: [.audio, .movie], into: "ig-media") else { return NSNull() }
+            return try await VideoStrih.describe(file)
+        case "pismoVyber":
+            return await MediaPicker.pickCopy(types: [.font], into: "pisma") ?? ""
+        case "pisma":
+            return await MainActor.run { UIFont.familyNames.sorted() }
+        case "videoPopis":
+            return try await VideoStrih.describe(text(args, 0))
+        case "videoSnimky":
+            let times = args.count > 1 ? (args[1] as? [NSNumber] ?? []) : []
+            return try await VideoStrih.frames(text(args, 0), at: times.map { $0.doubleValue }, width: CGFloat(max(40, number(args, 2))))
+        case "videoVykresli":
+            try await VideoStrih.render(args.first as? [String: Any] ?? [:], to: text(args, 1)) { piece($0) }
+            return true
+        case "videoStop":
+            VideoStrih.stop()
+            return true
+        case "videoUloz":
+            return try await Files.shareCopies(args.first as? [[String: Any]] ?? [])
+        case "hlasStart":
+            try await Mikrofon.start()
+            return true
+        case "hlasStop":
+            guard let file = await Mikrofon.stop() else { return NSNull() }
+            return try await VideoStrih.describe(file)
         case "objednavka":
             let live = args.count > 1 ? (args[1] as? Bool ?? true) : true
             return await Orders.card(dbId: number(args, 0), withLive: live)
@@ -315,6 +363,13 @@ final class Jadro {
         }
     }
 
+    private static func pickVideos(camera: Bool, limit: Int) async throws -> [[String: Any]] {
+        let paths = camera ? [try await Fotak.film()].compactMap { $0 } : await MediaPicker.pickVideos(limit: limit)
+        var out: [[String: Any]] = []
+        for path in paths { out.append(try await VideoStrih.describe(path)) }
+        return out
+    }
+
     // MARK: - Síť
 
     /// Nechá přesměrování na volajícím, když si o to řekne.
@@ -336,6 +391,8 @@ final class Jadro {
             request.setValue(value, forHTTPHeaderField: key)
         }
         if let body = input["telo"] as? String { request.httpBody = Data(base64Encoded: body) }
+
+        if let wait = input["cekat"] as? Double, wait > 0 { request.timeoutInterval = wait / 1000 }
 
         let follow = input["presmerovat"] as? Bool ?? true
         let (data, response) = try await URLSession.shared.data(for: request, delegate: follow ? nil : NoRedirect())

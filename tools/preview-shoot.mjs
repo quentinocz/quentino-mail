@@ -70,7 +70,7 @@ page.on('console', m => {
   if (m.type() === 'error' && !/favicon/.test(m.text() + m.location().url)) problems.push('konzole: ' + m.text());
 });
 await page.addInitScript(() => {
-  document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; });
+  document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.form = 'desktop'; document.documentElement.dataset.platform = 'mac'; });
 });
 
 // Vlastní okno focení se pozná podle `#foceni` v adrese

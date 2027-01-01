@@ -111,6 +111,10 @@ targets:
         NSCameraUsageDescription: >-
           Vyfocení přílohy, produktu nebo obrázku do příspěvku a čtení čárových a QR
           kódů ze štítků při naskladňování zboží.
+        NSPhotoLibraryAddUsageDescription: >-
+          Uložení hotového videa s titulky mezi Fotky.
+        NSMicrophoneUsageDescription: >-
+          Zvuk k natáčenému videu a mluvené slovo do videí s titulky.
         # Termotiskárna štítků připojená přímo k telefonu
         NSBluetoothAlwaysUsageDescription: >-
           Tisk štítků na zásilky rovnou na Bluetooth tiskárnu, kterou vybereš

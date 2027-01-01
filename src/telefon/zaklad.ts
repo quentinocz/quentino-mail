@@ -5,7 +5,7 @@
  * Importuje se jako první — moduly z Macu s tím počítají hned při načtení.
  */
 import { Buffer } from 'buffer/';
-import { h, cekej, hotovo } from './most';
+import { h, cekej, hotovo, kousek } from './most';
 
 const g = globalThis as any;
 g.global = g;
@@ -38,6 +38,7 @@ g.__casovac = (id: number) => {
   try { one.fn(); } catch (e) { vypis('časovač', e); }
 };
 g.__hotovo = hotovo;
+g.__kousek = kousek;
 
 /* ---------- texty ---------- */
 g.TextEncoder ??= class { encode(s = '') { return new Uint8Array(Buffer.from(String(s), 'utf8')); } };
@@ -129,7 +130,8 @@ class Signal {
   removeEventListener(_t: string, f: any) { this.fn = this.fn.filter(x => x !== f); }
   prerus(duvod?: any) { if (this.aborted) return; this.aborted = true; this.reason = duvod ?? Object.assign(new Error('Přerušeno'), { name: 'AbortError' }); this.onabort?.(); this.fn.forEach(f => f()); }
   throwIfAborted() { if (this.aborted) throw this.reason; }
-  static timeout(ms: number) { const s = new Signal(); g.setTimeout(() => s.prerus(Object.assign(new Error('Server neodpověděl včas'), { name: 'TimeoutError' })), ms); return s; }
+  ms = 0;
+  static timeout(ms: number) { const s = new Signal(); s.ms = ms; g.setTimeout(() => s.prerus(Object.assign(new Error('Server neodpověděl včas'), { name: 'TimeoutError' })), ms); return s; }
 }
 g.AbortSignal ??= Signal;
 g.AbortController ??= class { signal = new Signal(); abort(r?: any) { this.signal.prerus(r); } };
@@ -160,15 +162,34 @@ class Odpoved {
   async arrayBuffer() { return this.telo.buffer.slice(this.telo.byteOffset, this.telo.byteOffset + this.telo.length); }
   clone() { return new Odpoved(this.telo, this.status, this.headers, this.url); }
 }
+/* Formulář se soubory — jen to, co je potřeba k poslání obrázků modelu */
+class Soubor { data: Buffer; type: string; constructor(kusy: any[], o: any = {}) { this.data = Buffer.concat(kusy.map(k => Buffer.from(k))); this.type = o.type ?? ''; } }
+class Formular {
+  private p: { k: string; v: any; jmeno?: string }[] = [];
+  append(k: string, v: any, jmeno?: string) { this.p.push({ k, v, jmeno }); }
+  telo(hranice: string): Buffer {
+    const out: Buffer[] = [];
+    for (const { k, v, jmeno } of this.p) {
+      const je = v instanceof Soubor;
+      out.push(Buffer.from(`--${hranice}\r\nContent-Disposition: form-data; name="${k}"${je ? `; filename="${jmeno ?? 'soubor'}"\r\nContent-Type: ${v.type || 'application/octet-stream'}` : ''}\r\n\r\n`));
+      out.push(je ? v.data : Buffer.from(String(v)), Buffer.from('\r\n'));
+    }
+    return Buffer.concat([...out, Buffer.from(`--${hranice}--\r\n`)]);
+  }
+}
+g.Blob ??= Soubor; g.FormData ??= Formular;
 g.fetch = async (kam: any, o: any = {}) => {
   o.signal?.throwIfAborted?.();
   const hl: Record<string, string> = {};
   new Hlavicky(o.headers).forEach((v: string, k: string) => { hl[k] = v; });
   let telo: Buffer | null = null;
   if (o.body instanceof Parametry) { telo = Buffer.from(o.body.toString()); hl['content-type'] ??= 'application/x-www-form-urlencoded;charset=UTF-8'; }
-  else if (typeof o.body === 'string') { telo = Buffer.from(o.body, 'utf8'); hl['content-type'] ??= 'text/plain;charset=UTF-8'; }
+  else if (o.body instanceof Formular) {
+    const hranice = `quentino${Date.now()}${Math.random().toString(36).slice(2)}`;
+    telo = o.body.telo(hranice); hl['content-type'] = `multipart/form-data; boundary=${hranice}`;
+  } else if (typeof o.body === 'string') { telo = Buffer.from(o.body, 'utf8'); hl['content-type'] ??= 'text/plain;charset=UTF-8'; }
   else if (o.body) telo = Buffer.from(o.body as any);
-  const prace = cekej('fetch', { url: String(kam?.href ?? kam), metoda: o.method ?? 'GET', hlavicky: hl, telo: telo ? telo.toString('base64') : null, presmerovat: o.redirect !== 'manual' });
+  const prace = cekej('fetch', { url: String(kam?.href ?? kam), metoda: o.method ?? 'GET', hlavicky: hl, telo: telo ? telo.toString('base64') : null, presmerovat: o.redirect !== 'manual', cekat: o.signal?.ms || 0 });
   const stop = o.signal ? new Promise<never>((_, ne) => o.signal.addEventListener('abort', () => ne(o.signal.reason ?? new Error('Přerušeno')))) : null;
   const r = await (stop ? Promise.race([prace, stop]) : prace);
   return new Odpoved(Buffer.from(r.telo ?? '', 'base64'), r.status, r.hlavicky, r.url);

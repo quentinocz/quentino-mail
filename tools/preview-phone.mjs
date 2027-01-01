@@ -205,6 +205,9 @@ for (const device of DEVICES) {
           }
           if (visibleTop >= r.bottom) continue;   // odrolované úplně mimo
           if (visibleTop >= safeTop - 2) continue;
+          // Zakryté přilepenou hlavičkou stránky
+          const nad = document.elementFromPoint(r.left + r.width / 2, Math.max(visibleTop, 0) + 2);
+          if (nad && !el.contains(nad) && !nad.contains(el)) continue;
           const text = (el.textContent ?? '').trim().slice(0, 24);
           underNotch.push(`${String(el.className || el.tagName).slice(0, 24)}${text ? ` „${text}"` : ''}`);
         }
@@ -219,6 +222,51 @@ for (const device of DEVICES) {
     });
     rows.push({ device: device.name, label, ...data });
   };
+
+  /* Plán příspěvků, jeden příspěvek a střih videa (JEN=social pustí jen tohle) */
+  const dolu = async (px = 99999) => { await page.evaluate(y => { const m = document.querySelector('.ig-main'); if (m) m.scrollTop = y; }, px); await page.waitForTimeout(250); };
+  const social = async () => {
+    await check('plán'); await snap('07-plan');
+    await click('.pt-hlava .btn', { hasText: 'Přidat' }); await check('plán — přidat'); await snap('07-plan-pridat');
+    await page.locator('.sheet-x').click(); await page.waitForTimeout(300);
+    await click('.pt-pohled .lang-btn', { hasText: 'Kalendář' }); await check('plán — kalendář'); await snap('07-plan-kalendar');
+    await click('.pt-pohled .lang-btn', { hasText: 'Seznam' });
+    await click('.pt-pohled .btn', { hasText: 'Vybrat' }); await click('.pt-karta'); await click('.pt-karta >> nth=1');
+    await check('plán — výběr'); await snap('07-plan-vyber');
+    await click('.pt-vyber .btn.primary'); await snap('07-plan-vyber-co'); await page.locator('.sheet-x').click(); await page.waitForTimeout(300);
+    await click('.pt-pohled .btn', { hasText: 'Zrušit' });
+    await click('.pt-hlava .btn', { hasText: 'měsíc' }); await check('plán — měsíc'); await snap('07-plan-mesic');
+    await click('.pt-form .btn.primary'); await page.waitForTimeout(600); await check('plán — návrh'); await snap('07-plan-navrh');
+    await click('.modal-head .icon-btn');
+    await click('.pt-karta', { hasText: 'Hedvábné' }); await check('příspěvek — bez fotky'); await snap('07p-foto');
+    await dolu(420); await check('příspěvek — text'); await snap('07p-text');
+    await click('.pd-termin'); await check('příspěvek — termín'); await snap('07p-termin'); await page.locator('.sheet-x').click(); await page.waitForTimeout(300);
+    await click('.pd-hlava .btn');
+    await click('.pt-karta', { hasText: 'Sametový' }); await check('příspěvek — hotový'); await snap('07p-hotovy');
+    await dolu(); await snap('07p-vydat');
+    await click('.pd-paticka .btn'); await dolu(); await check('příspěvek — naplánovaný'); await snap('07p-naplanovany');
+    await dolu(0); await click('.pd-krok .btn', { hasText: 'Video s titulky' }); await page.waitForTimeout(700);
+    await check('video — záběry'); await snap('07v-1-zabery');
+    await click('.vt-zaber-hlava'); await page.waitForTimeout(500); await dolu(260); await check('video — střih'); await snap('07v-1-strih');
+    await dolu(0); await click('.vt-zaber-hlava'); await click('.vt-prechod > button'); await dolu(300); await snap('07v-1-prechod');
+    await dolu(0); await click('.vt-kroky button:nth-child(2)'); await page.waitForTimeout(500); await check('video — titulky'); await snap('07v-2-titulky');
+    await dolu(330); await snap('07v-2-titulek');
+    await click('.vt-titulek textarea'); await page.evaluate(() => window.__emit('telefon:klavesnice', { vyska: 336 })); await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelector('.vt-titulek textarea').scrollIntoView({ block: 'center' })); await snap('07v-2-klavesnice');
+    await page.evaluate(() => { document.activeElement?.blur(); window.__emit('telefon:klavesnice', { vyska: 0 }); }); await page.waitForTimeout(300);
+    await dolu(0); await click('.vt-kroky button:nth-child(3)'); await click('.pt-volba', { hasText: 'Hudba' }); await check('video — zvuk'); await snap('07v-3-zvuk');
+    await dolu(0); await click('.vt-kroky button:nth-child(4)'); await check('video — hotovo'); await snap('07v-4-hotovo');
+    await click('.pd-hlava .btn'); await click('.pd-hlava .btn');
+    await click('.pt-hlava .btn', { hasText: 'Přidat' }); await click('.pt-volba', { hasText: 'Začít od textu' }); await check('příspěvek — nový'); await snap('07p-novy'); await click('.pd-hlava .btn');
+    await click('.pt-hlava .btn', { hasText: 'Přidat' }); await click('.pt-volba', { hasText: 'Video' }); await check('video — prázdné'); await snap('07v-0-prazdne'); await click('.pd-hlava .btn'); await click('.pd-hlava .btn');
+    await click('.pt-hlava .btn', { hasText: 'Přidat' }); await click('.pt-volba', { hasText: 'O produktu' }); await check('plán — z produktu'); await snap('07-plan-produkt'); await click('.modal-head .icon-btn');
+    await click('.pt-karta', { hasText: 'Hedvábné' }); await click('.pd-krok .btn', { hasText: 'Z e-shopu' }); await page.waitForTimeout(500); await check('příspěvek — z e-shopu'); await snap('07p-eshop'); await click('.modal-head .icon-btn'); await click('.pd-hlava .btn');
+  };
+
+  if (process.env.JEN === 'social') {
+    await click('.m-tabs button:nth-child(3)'); await click('.fn-dlazdice', { hasText: 'Sociální' });
+    await social(); await page.close(); continue;
+  }
 
   await check('pošta — seznam'); await snap('01-seznam');
 
@@ -294,6 +342,7 @@ for (const device of DEVICES) {
   await click('.fn-dlazdice', { hasText: 'Sociální' });
   await check('social'); await snap('07-social');
   // Účty a značka jsou nově pod „…" — pás pilulek se na telefon nevešel
+  await social();
   await click('.ig-topbar .m-round');
   await check('social — panel'); await snap('07b-social-panel');
   await click('.sheet-action', { hasText: 'Účty a připojení' });

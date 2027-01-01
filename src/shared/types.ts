@@ -1672,6 +1672,11 @@ export interface IgCaption {
   edited: boolean;
 }
 
+/** Přání z telefonu: kdy a kam má příspěvek vydat Mac. */
+export interface IgPrani { at: string; channels: string }
+/** Odpověď Macu na přání (`instagram/vydani.ts`). */
+export interface IgVydani { at: string; od: string; kdo: string; zarazeno?: boolean; chyba?: string }
+
 export interface IgPost {
   id: number;
   kind: 'new' | 'source';
@@ -1711,6 +1716,10 @@ export interface IgPost {
    */
   approved: boolean;
   approvedAt: string;
+  /** Naplánováno v telefonu, vydá Mac */
+  vydat?: IgPrani | null;
+  /** Jen v telefonu: co na to Mac */
+  vydani?: IgVydani | null;
   media: IgMediaItem[];
   captions: IgCaption[];
   /** Trhy, pro které je vypálené vlastní video s titulky. */

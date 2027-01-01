@@ -272,7 +272,7 @@ export function planAlerts(now = new Date()): IgAlert[] {
        */
       if (-zbyva > PROPADLE_DNY * den) continue;
       kind = 'late';
-    } else if (one.media.length === 0 && !one.mediaJinde && zbyva <= 3 * den) {
+    } else if (one.media.length === 0 && !one.mediaJinde && !(one.videoLangs ?? []).length && zbyva <= 3 * den) {
       kind = 'media';
     } else if (!one.approved && zbyva <= den) {
       kind = 'approve';
@@ -360,7 +360,7 @@ export function hromadne(ids: number[], akce: string, arg: { at?: string; dny?: 
   } else if (akce === 'schvalit') {
     for (const p of posts) {
       if (p.approved) continue;
-      if (!p.media.length) { chyby.push(`${nazev(p)}: chybí fotka`); continue; }
+      if (!p.media.length && !p.mediaJinde && !(p.videoLangs ?? []).length) { chyby.push(`${nazev(p)}: chybí fotka`); continue; }
       if (p.captions.every(c => !c.text.trim())) { chyby.push(`${nazev(p)}: chybí text`); continue; }
       store.setApproved(p.id, true);
       hotovo++;
@@ -434,7 +434,7 @@ export function swapPlan(aId: number, bId: number): void {
 export function approvePost(id: number, on: boolean): IgPost | null {
   const post = store.getPost(id);
   if (!post) throw new Error('Příspěvek nenalezen.');
-  if (on && post.media.length === 0 && !post.mediaJinde) {
+  if (on && post.media.length === 0 && !post.mediaJinde && !(post.videoLangs ?? []).length) {
     throw new Error('Bez fotky nebo videa nejde příspěvek odsouhlasit — síť ho nepřijme.');
   }
   if (on && post.captions.every(c => !c.text.trim())) {
@@ -493,6 +493,8 @@ export async function generate(postId: number, langs: string[]): Promise<IgPost>
   });
 
   store.saveCaptions(postId, result.captions);
+  store.unapprove(postId);
+  store.touchPost(postId);
   emit();
   return store.getPost(postId)!;
 }
@@ -522,7 +524,10 @@ export function blankCaptions(postId: number, langs: string[]): IgPost {
  */
 function zrusSchvaleni(captionId: number): void {
   const row = store.captionRow(captionId);
-  if (row?.post_id) store.unapprove(Number(row.post_id));
+  if (!row?.post_id) return;
+  store.unapprove(Number(row.post_id));
+  // Razítko i u neschváleného — jinak by se oprava textu na druhé zařízení nedostala
+  store.touchPost(Number(row.post_id));
 }
 
 export function chooseVariant(captionId: number, index: number): void {

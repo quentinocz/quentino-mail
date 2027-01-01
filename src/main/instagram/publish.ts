@@ -173,6 +173,8 @@ export async function runJob(jobId: number): Promise<void> {
         finished_at: new Date().toISOString()
       });
       store.updateCaption(caption.id, { status: 'published' });
+      // Razítko, aby se „vyšlo“ dostalo i na ostatní zařízení
+      store.touchPost(caption.post_id);
       // Zvlášť se poznamená i sám fakt, že to na tomhle trhu vyšlo — ten se
       // pak přenese na ostatní zařízení, aby ho nenabízela k publikaci znovu
       store.recordPublished({

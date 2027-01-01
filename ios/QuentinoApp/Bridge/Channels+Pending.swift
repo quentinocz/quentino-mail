@@ -446,7 +446,7 @@ enum Files {
 
         let name = (path as NSString).lastPathComponent
         guard !name.isEmpty else { return nil }
-        for folder in ["soubory", "posta", "ig-media", "ig-thumbs", "osoby", "poukazy", "persons", "logos", "vouchers"] {
+        for folder in ["soubory", "posta", "ig-media", "ig-sdilena", "videa", "videozvuk", "pisma", "ig-thumbs", "osoby", "poukazy", "persons", "logos", "vouchers"] {
             let candidate = support
                 .appendingPathComponent("Quentino/\(folder)", isDirectory: true)
                 .appendingPathComponent(name).path
@@ -461,6 +461,36 @@ enum Files {
             .appendingPathComponent("Quentino/soubory", isDirectory: true)
         _ = try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
+    }
+
+    /// Nabídne hotová videa k uložení do Fotek nebo k poslání, pod srozumitelným jménem.
+    @MainActor
+    static func shareCopies(_ items: [[String: Any]]) async throws -> String {
+        let folder = scratch.appendingPathComponent("sdileni", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var copies: [URL] = []
+        for item in items {
+            guard let source = resolve(item["soubor"] as? String ?? "") else { continue }
+            let copy = folder.appendingPathComponent(item["nazev"] as? String ?? (source as NSString).lastPathComponent)
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: source), to: copy)
+            copies.append(copy)
+        }
+        guard let first = copies.first, let host = MediaPicker.topViewController() else { return "" }
+        let sheet = UIActivityViewController(activityItems: copies, applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = host.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.maxY - 60, width: 1, height: 1)
+        let done = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            // Systém ho umí zavolat i dvakrát (zrušené „Poslat zprávou"), pokračovat se ale smí jednou
+            var answered = false
+            sheet.completionWithItemsHandler = { _, completed, _, _ in
+                guard !answered else { return }
+                answered = true
+                continuation.resume(returning: completed)
+            }
+            host.present(sheet, animated: true)
+        }
+        return done ? first.lastPathComponent : ""
     }
 
     @MainActor
