@@ -20,10 +20,9 @@ const kam = path.resolve(process.argv[2] ?? path.join(KOREN, 'ios/QuentinoApp/Re
 /** Vestavěné moduly Node a knihovny */
 const VESTAVENE = { electron: 'electron.ts', fs: 'fs.ts', path: 'path.ts', crypto: 'crypto.ts' };
 /** Soubory z Macu s vlastní podobou pro telefon */
-const VLASTNI = ['db', 'secure', 'hesla', 'device', 'ai', 'voucher', 'ordercard', 'orderfeed', 'appsync'];
+const VLASTNI = ['db', 'secure', 'hesla', 'device', 'ai', 'voucher', 'ordercard', 'orderfeed', 'appsync', 'tiskTelefon'];
 /** Celé moduly, bez kterých se jádro obejde */
-const BEZ = ['digest', 'products', 'imap', 'accounts', 'ordertrack', 'shipphase', 'packeta', 'pplapi', 'cpostapi', 'balikovna',
-  'ppl', 'upgatesImport', 'stitky', 'postup', 'tisk', 'caller', 'media', 'webtexts', 'live', 'ptrans/index', 'articles/index',
+const BEZ = ['digest', 'products', 'imap', 'accounts', 'ordertrack', 'shipphase', 'upgatesImport', 'postup', 'caller', 'media', 'webtexts', 'live', 'ptrans/index', 'articles/index',
   'instagram/graph', 'instagram/media', 'instagram/captions', 'instagram/publish', 'instagram/oauth',
   'instagram/produkty', 'instagram/videoedit', 'ads/google', 'ads/sklik', 'ads/meta'];
 const BEZ_KNIHOVEN = ['better-sqlite3', 'imapflow', 'mailparser', 'nodemailer', '@anthropic-ai/sdk', 'os', 'child_process',

@@ -307,13 +307,121 @@ const TAJNE = ['anthropicApiKey', 'upgatesKey', 'igAppSecret', 'igStorageKey', '
   const fotky = require(path.join(DIST, 'fotky/index.js'));
   ok('Mac fotku převezme do knihovny', fotky.prevezmiZTelefonu(sd) === 1 && fs.existsSync(path.join(sd, 'Fotky produktů', 'KR-12', 'foceni', 'telefon-1.jpg')) && !fs.existsSync(inbox));
 
+  /* ---------- tisk ---------- */
+  console.log('\ntisk štítků a faktur');
+  {
+    const { PDFDocument } = require('pdf-lib');
+    const stranky = async (pocet, w = 595, v = 842) => { const d = await PDFDocument.create(); for (let i = 0; i < pocet; i++) d.addPage([w, v]).drawRectangle({ x: 20, y: 20, width: 50, height: 50 }); return Buffer.from(await d.save()); };
+    const strany = async b64 => (await PDFDocument.load(Buffer.from(b64, 'base64'))).getPages().map(p => { const s = p.getSize(); return [Math.round(s.width), Math.round(s.height)]; });
+    const tisky = []; const sdilene = []; const ble = []; const stazene = []; let zrusit = false; let odhlasen = false; const podano = [];
+    const S = fs.mkdtempSync(path.join(os.tmpdir(), 'tisk-'));
+    const nahrady = {
+      vykresli: (fn, a) => {
+        const [, o] = JSON.parse(a);
+        if (fn === 'rastr') return JSON.stringify([{ png: '', bajty: Buffer.alloc(Math.ceil(o.w / 8) * o.h).toString('base64'), w: o.w, h: o.h }]);
+        return JSON.stringify([{ strana: 0, box: [0, 0, 283, 425], text: 'x' }]);
+      },
+      tiskPdf: o => { if (zrusit) return false; tisky.push(o); return true; },
+      sdilejPdf: o => { sdilene.push(o); return true; },
+      vyberTiskarnu: () => ({ url: 'ipps://brother.local/ipp/print', nazev: 'Brother DCP' }),
+      bleHledej: sluzby => ({ id: 'AA-1', nazev: 'Y428BT', sluzba: sluzby[0] }),
+      bleTiskni: (kam, ulohy) => { ble.push({ kam, ulohy }); return ulohy.length; },
+      stahniOknem: async url => {
+        stazene.push(url);
+        if (odhlasen) return { status: 200, typ: 'text/html', telo: Buffer.from(`<html><head>${' '.repeat(900)}</head><input type="password">`).toString('base64') };
+        return { status: 200, typ: 'application/pdf', telo: (await stranky(1)).toString('base64') };
+      },
+      okno: () => true,
+      fetch: async q => { podano.push(Buffer.from(q.telo ?? '', 'base64').toString());
+        const t = podano.at(-1); const xml = /packetsLabelsPdf|packetLabelPdf/.test(t) ? `<response><status>ok</status><result>${(await stranky(1, 283, 425)).toString('base64')}</result></response>` : '<response><status>ok</status><result><id>1234567890</id><barcode>Z1234567890</barcode></result></response>';
+        return { status: 200, hlavicky: {}, telo: Buffer.from(xml).toString('base64'), url: q.url }; }
+    };
+    const T = telefon({ slozka: S, id: 'telefon-tisk', nahrady });
+    const nast = (k, h) => T.db.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').run(k, typeof h === 'string' ? h : JSON.stringify(h));
+    const obj = (x, code, doprava, o = {}) => x.prepare(`INSERT INTO shop_orders (code,market,name,email,phone,currency,total,shipment,payment,invoice,created_at,pickup_id,weight,postal_json,billing_json,items_json,note)
+      VALUES (?,?,'Jana Nová','jana@x.cz','+420777123456','CZK',990,?,'Kartou',?,?,?,300,?,?,'[{"title":"Kravata","qty":1,"price":990}]','')`)
+      .run(code, 'cz', doprava, o.faktura ?? '', ted.slice(0, 10), o.misto ?? '', ...Array(2).fill('{"name":"Jana Nová","street":"Dlouhá 12","city":"Ostrava","zip":"70030","country":"CZ"}'));
+    nast('syncEnabled', '1');
+    nast('tiskStitku', { rezim: 'system', tiskarna: 'Mac_fronta', a4Tiskarna: 'Mac_A4', dopravci: { ppl: { kam: 'a4', arch: '4xA6' } } });
+    nast('packetaSender', 'quentino.cz'); T.klicenka.set('packetaPassword', 'heslo-zasilkovny');
+    await T.volej('jadro:priprav');
+    const n0 = await T.volej('tisk:nastaveni');
+    ok('dopravci a archy se převezmou z Macu, tiskárna ne', n0.dopravci.ppl.kam === 'a4' && !n0.tiskarna && !n0.a4Tiskarna, n0);
+    const vy = await T.volej('tisk:vyberTiskarnu');
+    await T.volej('tisk:ulozNastaveni', { a4Tiskarna: vy.vybrana });
+    ok('vybraná tiskárna se pamatuje a na Macu zůstává jeho', (await T.volej('tisk:tiskarny'))[0].popis === 'Brother DCP'
+      && JSON.parse(T.db.prepare("SELECT value FROM settings WHERE key='tiskStitku'").get().value).a4Tiskarna === 'Mac_A4');
+    const za = await T.volej('tisk:zkusebniArch', '4xA6');
+    ok('zkušební arch A4', za.vytisknuto === 1 && tisky.at(-1).tiskarna === 'ipps://brother.local/ipp/print' && JSON.stringify(await strany(tisky.at(-1).pdf)) === '[[595,842]]', za);
+
+    /* štítek z administrace PPL, který stáhl Mac */
+    obj(T.db, '2001', 'PPL');
+    const maly = await stranky(1, 283, 425);
+    fs.mkdirSync(path.join(S, 'stitky'), { recursive: true });
+    fs.writeFileSync(path.join(S, 'stitky', '2001.pdf'), maly);
+    fs.writeFileSync(path.join(S, 'stitky', 'macmacma.json'), JSON.stringify({ podani: [{ code: '2001', dopravce: 'ppl', zpusob: 'portál', kdy: ted }, { code: '2002', dopravce: 'zasilkovna', zpusob: 'API', kdy: ted, zasilka: { packet_id: '7777777777', barcode: 'Z7777777777', carrier_id: '' } }, { code: '2004', dopravce: 'zasilkovna', zpusob: 'administrace', kdy: ted }],
+      stitky: [{ code: '2001', dopravce: 'ppl', cislo: '40012345678', zdroj: 'administrace', kdy: ted, vytisknuto: '' }] }));
+    await T.volej('jadro:sync');
+    const st1 = await T.volej('stitky:stav', ['2001']);
+    ok('štítek z Macu je v telefonu', Object.keys(st1).length === 1 || st1.length === 1, st1);
+    tisky.length = 0;
+    const t1 = await T.volej('stitky:tiskni', ['2001'], {});
+    ok('a vytiskne se na A4', tisky.length === 1 && JSON.stringify(await strany(tisky[0].pdf)) === '[[595,842]]' && t1.tisk?.vytisknuto !== 0, t1);
+    ok('načatý arch si pamatuje další políčko', (await T.volej('tisk:nastaveni')).archStart['4xA6'] === 2, (await T.volej('tisk:nastaveni')).archStart);
+    zrusit = true; const predtim = (await T.volej('tisk:nastaveni')).archStart['4xA6'];
+    await T.volej('stitky:tiskni', ['2001'], {}).catch(() => {});
+    ok('zrušený tisk políčko neubere', (await T.volej('tisk:nastaveni')).archStart['4xA6'] === predtim); zrusit = false;
+
+    /* Zásilkovna: podání z telefonu, a ne podruhé */
+    obj(T.db, '2002', 'Zásilkovna', { misto: '123' }); obj(T.db, '2003', 'Zásilkovna', { misto: '123' });
+    const plan = await T.volej('odeslani:plan', ['2001', '2002', '2003']);
+    const zas = JSON.stringify(plan);
+    ok('plán odeslání ví, co už podal Mac', /2003/.test(zas), plan);
+    podano.length = 0; tisky.length = 0;
+    await T.volej('tisk:ulozNastaveni', { rezim: 'bluetooth', bleId: 'AA-1', bleNazev: 'Y428BT' });
+    const r3 = await T.volej('stitky:tiskni', ['2003'], { podat: true });
+    ok('podá zásilku u Zásilkovny a štítek pošle na Bluetooth', podano.some(x => /createPacket/.test(x) && /2003/.test(x)) && ble.length === 1 && ble[0].kam.nazev === 'Y428BT' && /^SIZE|SIZE /.test(Buffer.from(ble[0].ulohy[0], 'base64').toString('latin1').slice(0, 200)), { r3, podano: podano.map(x => x.slice(0, 160)), ble: ble.length });
+    podano.length = 0;
+    const r2 = await T.volej('stitky:tiskni', ['2002'], { podat: true }).catch(e => ({ chyba: e.message }));
+    ok('co podal Mac, telefon znovu nezaloží, jen stáhne štítek', !podano.some(x => /createPacket/.test(x)) && podano.some(x => /7777777777/.test(x)) && r2.hotove?.[0] === '2002', { r2, podano: podano.map(x => x.slice(0, 200)) });
+
+    obj(T.db, '2004', 'Zásilkovna', { misto: '123' }); podano.length = 0;
+    const r4 = await T.volej('stitky:tiskni', ['2004'], { podat: true });
+    ok('ani když o zásilce nezná číslo', !podano.length && /už je podaná/.test(r4.chybi[0]?.proc), r4);
+
+    /* a zpátky na Mac */
+    mac('a'); a.db.getDb().prepare("INSERT OR IGNORE INTO shop_orders (code,market) VALUES ('2003','cz')").run();
+    a.sdileni.syncDoklady(S);
+    const naMacu = a.db.getDb().prepare("SELECT * FROM stitky_obj WHERE code='2003'").get();
+    ok('štítek i podání z telefonu má i Mac', !!naMacu && fs.readFileSync(naMacu.soubor).subarray(0, 4).toString() === '%PDF' && !!a.db.getDb().prepare("SELECT 1 FROM podani_obj WHERE code='2003'").get(), naMacu);
+    ok('druhé srovnání už nic nemění', a.sdileni.syncDoklady(S) === 0);
+
+    /* faktury */
+    obj(T.db, '3001', 'PPL', { faktura: '260001' }); obj(T.db, '3002', 'PPL', { faktura: '260002' });
+    nast('invoiceTemplate', 'https://q.admin.s1.upgates.com/manager/orders/view-invoice/{invoice}'); nast('upgatesUrl', 'https://q.admin.s1.upgates.com');
+    const klic = fs.readFileSync(path.join(__dirname, '../src/main/invoices.ts'), 'utf8').match(/const TPL_KEY = '(\w+)'/)[1];
+    nast(klic, 'https://q.admin.s1.upgates.com/manager/orders/view-invoice/{invoice}');
+    fs.mkdirSync(path.join(mac('a') && user('a'), 'faktury'), { recursive: true });
+    fs.writeFileSync(path.join(user('a'), 'faktury', '260001.pdf'), await stranky(2));
+    ok('Mac vystaví stažené faktury', a.sdileni.vystavFaktury(S) === 1 && fs.existsSync(path.join(S, 'faktury', '260001.pdf')));
+    tisky.length = 0;
+    const fa = await T.volej('invoices:download', ['3001', '3002']);
+    ok('faktury se vytisknou v jedné úloze; tu z Macu telefon znovu nestahuje', fa.ok === 2 && fa.pages === 3 && fa.vytisknuto === true && tisky.length === 1 && stazene.length === 1 && /260002/.test(stazene[0]), { fa, stazene });
+    const fp = await T.volej('invoices:download', ['3001'], 'pdf');
+    ok('nebo se pošlou jako PDF', fp.ok === 1 && sdilene.length === 1 && /^faktury-/.test(sdilene[0].nazev), fp);
+    obj(T.db, '3003', 'PPL', { faktura: '260003' }); odhlasen = true;
+    const fo = await T.volej('invoices:download', ['3003']);
+    ok('po odhlášení řekne o přihlášení', fo.needsLogin === true, fo);
+    mac('a');
+  }
+
   /* ---------- Swift a jádro mluví stejně ---------- */
   console.log('\nnapojení na Swift');
   const swift = fs.readFileSync(path.join(__dirname, '../ios/QuentinoApp/Services/Jadro.swift'), 'utf8') + fs.readFileSync(path.join(__dirname, '../ios/QuentinoApp/Services/Okna.swift'), 'utf8');
   const most = fs.readFileSync(path.join(__dirname, '../src/telefon/most.ts'), 'utf8');
   const funkce = [...most.match(/export interface Host \{([\s\S]*?)\n\}/)[1].matchAll(/^\s+(\w+)\(/gm)].map(x => x[1]);
   ok('Swift nabízí všechny funkce mostu', funkce.every(x => swift.includes(`add("${x}"`)), funkce.filter(x => !swift.includes(`add("${x}"`)));
-  const zdroj = ['nahrady/ai', 'nahrady/appsync', 'nahrady/electron', 'nahrady/ordercard', 'nahrady/orderfeed', 'nahrady/voucher', 'zaklad', 'zasilky', 'jadro'].map(x => fs.readFileSync(path.join(__dirname, `../src/telefon/${x}.ts`), 'utf8')).join('\n');
+  const zdroj = ['nahrady/ai', 'nahrady/appsync', 'nahrady/electron', 'nahrady/ordercard', 'nahrady/orderfeed', 'nahrady/voucher', 'nahrady/tiskTelefon', 'zaklad', 'zasilky', 'jadro'].map(x => fs.readFileSync(path.join(__dirname, `../src/telefon/${x}.ts`), 'utf8')).join('\n');
   const prace = [...new Set([...zdroj.matchAll(/cekej(?:<[^>]*>)?\('(\w+)'/g)].map(x => x[1]))];
   ok('a umí každou práci, o kterou jádro žádá', prace.length > 8 && prace.every(x => swift.includes(`case "${x}"`)), prace.filter(x => !swift.includes(`case "${x}"`)));
   const okno = [...new Set([...zdroj.matchAll(/this\.id, '(\w+)'/g)].map(x => x[1]))].filter(x => x !== 'zaloz');

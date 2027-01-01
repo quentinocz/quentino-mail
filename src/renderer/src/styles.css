@@ -9304,7 +9304,7 @@ html[data-form-factor="phone"] .kat-preview { --kat-zoom: 0.38; }
 .sh-top > * { -webkit-app-region: no-drag; }
 .sh-wrap.standalone .sh-top { padding-left: 84px; }
 .sh-top-space { flex: 1; }
-.sh-name {
+.sh-wrap .sh-name {
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -9314,8 +9314,8 @@ html[data-form-factor="phone"] .kat-preview { --kat-zoom: 0.38; }
   padding: 5px 8px;
   min-width: 180px;
 }
-.sh-name:hover { border-color: #33333f; }
-.sh-name:focus { border-color: var(--accent); outline: none; background: #24242e; }
+.sh-wrap .sh-name:hover { border-color: #33333f; }
+.sh-wrap .sh-name:focus { border-color: var(--accent); outline: none; background: #24242e; }
 .sh-when { color: #8b8799; }
 .sh-pick {
   background: #24242e;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import type { ChatConversation, ChatWaiting, ChatMessage as Msg, ChatOverview, OrderContact } from '@shared/types';
 import { api } from '../../api';
 import { useToast } from '../../toast';
@@ -125,7 +125,7 @@ export default function ChatWorkspace({ onOpenSettings, onWorkspace, chatUnread,
   const [toolSheet, setToolSheet] = useState(false);
   const [listSheet, setListSheet] = useState(false);
   const phone = useIsPhone();
-  const endRef = useRef<HTMLDivElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
   const active = useMemo(() => convs.find(c => c.id === activeId) ?? null, [convs, activeId]);
@@ -180,7 +180,7 @@ export default function ChatWorkspace({ onOpenSettings, onWorkspace, chatUnread,
   // Schované okno se neptá (šetří databázi chatu) — po návratu se načte hned
   useEffect(() => {
     if (!ready) return;
-    const t = setInterval(() => { if (!document.hidden) loadConvs(); }, 8000);
+    const t = setInterval(() => { if (!document.hidden) loadConvs(); }, 15_000);
     const zpet = () => { if (!document.hidden) loadConvs(); };
     document.addEventListener('visibilitychange', zpet);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', zpet); };
@@ -196,7 +196,31 @@ export default function ChatWorkspace({ onOpenSettings, onWorkspace, chatUnread,
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', zpet); };
   }, [activeId, loadMessages, loadOverview]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages.length]);
+  /*
+   * Vlákno se drží na konci.
+   *
+   * Roluje se jen vlákno samo: `scrollIntoView` hýbal i vším okolo a na
+   * telefonu tím poskočila celá obrazovka. Kdo si čte starší zprávy, toho
+   * nová zpráva neodtáhne; otevření klávesnice konec vlákna udrží.
+   */
+  const naKonci = useRef(true);
+  const otevrene = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const t = threadRef.current;
+    if (!t || !messages.length) return;
+    const jine = otevrene.current !== activeId;
+    otevrene.current = activeId;
+    if (jine || naKonci.current || messages[messages.length - 1].sender !== 'customer') t.scrollTop = t.scrollHeight;
+  }, [messages.length, activeId]);
+  useEffect(() => {
+    const t = threadRef.current;
+    if (!t) return;
+    const konec = () => { naKonci.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80; };
+    t.addEventListener('scroll', konec, { passive: true });
+    const ro = new ResizeObserver(() => { if (naKonci.current) t.scrollTop = t.scrollHeight; });
+    ro.observe(t);
+    return () => { t.removeEventListener('scroll', konec); ro.disconnect(); };
+  }, [activeId, active !== null]);
 
   // Pole odpovědi roste s textem — jeden řádek, dokud je co psát, nejvýš pět
   useEffect(() => {
@@ -324,7 +348,7 @@ export default function ChatWorkspace({ onOpenSettings, onWorkspace, chatUnread,
       <SidebarResizer />
       <div className="sidebar">
         <div className="ch-brandrow">
-          <div className="brand">quentino<span> chat</span></div>
+          <div className="brand">{phone ? 'Chat' : <>quentino<span> chat</span></>}</div>
           {!phone && <HelpButton topic="chat" />}
           {/* Na telefonu je nastavení pod ozubeným kolečkem — dvě tlačítka přes
               celou šířku dole braly místo konverzacím */}
@@ -398,12 +422,13 @@ export default function ChatWorkspace({ onOpenSettings, onWorkspace, chatUnread,
               }]}
             >
             <button
-              className={`ch-conv ${c.id === activeId ? 'active' : ''}`}
+              className={`ch-conv ${c.id === activeId ? 'active' : ''} ${!c.answered && c.status !== 'closed' ? 'ceka' : ''}`}
               onClick={() => setActiveId(c.id)}
             >
               <span className="ch-conv-flag">{FLAG[c.locale] ?? '🌍'}</span>
               <span className="ch-conv-body">
                 <span className="ch-conv-name">{label(c)}</span>
+                {phone && c.lastText && <span className="ch-conv-text">{c.answered ? 'Ty: ' : ''}{c.lastText}</span>}
                 <span className="ch-conv-meta">
                   {timeAgo(c.lastMessageAt)}
                   {c.status === 'closed' ? ' · uzavřeno' : ''}
@@ -484,7 +509,7 @@ export default function ChatWorkspace({ onOpenSettings, onWorkspace, chatUnread,
               )}
             </div>
 
-            <div className="ch-thread">
+            <div className="ch-thread" ref={threadRef}>
               {messages.map((m, i) => {
                 const prev = messages[i - 1];
                 const next = messages[i + 1];
@@ -506,7 +531,6 @@ export default function ChatWorkspace({ onOpenSettings, onWorkspace, chatUnread,
                   </div>
                 );
               })}
-              <div ref={endRef} />
             </div>
 
             {phone ? (
@@ -528,6 +552,8 @@ export default function ChatWorkspace({ onOpenSettings, onWorkspace, chatUnread,
                   />
                   <button
                     className="m-round send"
+                    /* Klepnutí nesmí vzít poli kurzor — klávesnice by se zavřela a zase otevřela */
+                    onPointerDown={e => e.preventDefault()}
                     onClick={send}
                     disabled={!reply.trim() || busy === 'send'}
                     aria-label="Odeslat"

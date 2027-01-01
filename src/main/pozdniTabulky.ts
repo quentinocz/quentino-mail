@@ -51,3 +51,37 @@ export const POZDNI = {
     'ALTER TABLE accounts ADD COLUMN signature_logo TEXT'
   ]
 };
+
+/** Štítky u objednávek, zásobník k tisku a co už je podané (stitky.ts, telefonSdileni.ts) */
+export const STITKY_SQL = `
+    CREATE TABLE IF NOT EXISTS stitky_obj (
+      code TEXT PRIMARY KEY,
+      dopravce TEXT NOT NULL DEFAULT '',
+      soubor TEXT NOT NULL DEFAULT '',
+      cislo TEXT NOT NULL DEFAULT '',
+      zdroj TEXT NOT NULL DEFAULT '',
+      kdy TEXT NOT NULL DEFAULT '',
+      vytisknuto TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS stitky_zasobnik (
+      code TEXT PRIMARY KEY,
+      pridano TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS podani_obj (
+      code TEXT PRIMARY KEY,
+      dopravce TEXT NOT NULL DEFAULT '',
+      zpusob TEXT NOT NULL DEFAULT '',
+      kdy TEXT NOT NULL DEFAULT ''
+    );
+  `;
+
+/** Zásilky založené přes API Zásilkovny (packeta.ts, telefonSdileni.ts) */
+export const PACKETA_SQL = `
+    CREATE TABLE IF NOT EXISTS packeta_packets (
+      code TEXT PRIMARY KEY,
+      packet_id TEXT NOT NULL DEFAULT '',
+      barcode TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT '',
+      carrier_id TEXT NOT NULL DEFAULT ''
+    );
+  `;

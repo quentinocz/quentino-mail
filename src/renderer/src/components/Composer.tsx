@@ -588,8 +588,15 @@ export default function Composer(p: Props) {
       )}
       <div className="composer" ref={composerRef} style={composerStyle}>
         <div className="composer-head">
+          {phone && <button className="composer-zavrit" onClick={zavrit}>Zavřít</button>}
           <span>{p.init.mode === 'reply' ? 'Odpověď' : p.init.mode === 'forward' ? 'Přeposlat' : 'Nová zpráva'}</span>
-          <div className="composer-head-tools" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          {phone && (
+            <button className="composer-odeslat" disabled={busy === 'send'} onClick={send}>
+              {busy === 'send' ? <span className="spinner-inline" /> : <Icon name={scheduleOpen && sendAt ? 'clock' : 'send'} size={14} />}
+              {scheduleOpen && sendAt ? 'Naplánovat' : 'Odeslat'}
+            </button>
+          )}
+          {!phone && <div className="composer-head-tools" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
             {/* Velikost okna se mění jen na počítači — na telefonu je zpráva vždy přes celou obrazovku */}
             {!phone && (size || maximized) && (
               <button className="icon-btn" data-tip="Vrátit výchozí velikost okna" onClick={resetSize}>
@@ -604,7 +611,7 @@ export default function Composer(p: Props) {
               </button>
             )}
             <button className="icon-btn" data-tip="Zavřít bez odeslání" onClick={zavrit}><Icon name="x" size={15} /></button>
-          </div>
+          </div>}
         </div>
 
         <div className="composer-body">
@@ -685,11 +692,11 @@ export default function Composer(p: Props) {
                 <input
                   value={aiNote}
                   onChange={e => setAiNote(e.target.value)}
-                  placeholder='např. „ok, pošleme zítra, omluva za zpoždění"'
+                  placeholder={phone ? 'Co chceš sdělit — AI napíše odpověď' : 'např. „ok, pošleme zítra, omluva za zpoždění"'}
                   onKeyDown={e => { if (e.key === 'Enter') generateReply(); }}
                 />
                 <button className="btn primary" disabled={busy === 'gen'} onClick={generateReply}>
-                  {busy === 'gen' ? <span className="spinner-inline" /> : 'Vygenerovat odpověď'}
+                  {busy === 'gen' ? <span className="spinner-inline" /> : phone ? 'Napsat' : 'Vygenerovat odpověď'}
                 </button>
               </div>
             </div>
@@ -797,11 +804,17 @@ export default function Composer(p: Props) {
         </div>
 
         <div className="composer-foot">
-          {phone && (
-            <button className="btn ghost" onClick={() => setToolsOpen(true)}>
-              <Icon name="sliders" size={14} /> Nástroje{basket.length > 0 ? ` (${basket.length})` : ''}
-            </button>
-          )}
+          {phone && (<>
+            <button className="composer-nastroj" onClick={() => api.files.pickAttachments().then(ps => setAttachments(prev => [...prev, ...ps]))}>
+              <Icon name="paperclip" size={19} />Příloha</button>
+            <button className="composer-nastroj" onClick={() => { rememberCaret(); setBrowserOpen(true); }}>
+              <Icon name="bag" size={19} />Produkt{basket.length > 0 ? ` (${basket.length})` : ''}</button>
+            <button className="composer-nastroj" onClick={() => setVoucherOpen(true)}><Icon name="card" size={19} />Poukaz</button>
+            <button className="composer-nastroj" disabled={busy === 'improve'} onClick={() => improve('improve')}>
+              {busy === 'improve' ? <span className="spinner-inline" /> : <Icon name="sparkles" size={19} />}Vylepšit</button>
+            <button className="composer-nastroj" onClick={() => setToolsOpen(true)}><Icon name="dots" size={19} />Více</button>
+          </>)}
+          {!phone && (<>
           <div className="ai-tools">
             <button className="toolbar-btn ai" disabled={busy === 'improve'} onClick={() => improve('improve')}>
               {busy === 'improve' ? <span className="spinner-inline" /> : <Icon name="sparkles" size={14} />} Vylepšit
@@ -829,6 +842,7 @@ export default function Composer(p: Props) {
           <button className="btn primary" disabled={busy === 'send'} onClick={send}>
             {busy === 'send' ? <span className="spinner-inline" /> : scheduleOpen && sendAt ? 'Naplánovat odeslání' : 'Odeslat'}
           </button>
+          </>)}
         </div>
 
         {toolsOpen && (
@@ -836,16 +850,8 @@ export default function Composer(p: Props) {
             <SheetActions
               onDone={() => setToolsOpen(false)}
               actions={[
-                { icon: 'sparkles', label: 'Vylepšit text', hint: 'AI uhladí formulace podle značky',
-                  busy: busy === 'improve', onClick: () => improve('improve') },
                 { icon: 'check', label: 'Opravit gramatiku', busy: busy === 'grammar',
                   onClick: () => improve('grammar') },
-                { icon: 'bag', label: basket.length > 0 ? `Produkty (${basket.length})` : 'Vložit produkty',
-                  onClick: () => { rememberCaret(); setBrowserOpen(true); } },
-                { icon: 'card', label: 'Dárkový poukaz', hint: 'Vytvoří PDF a přiloží ho',
-                  onClick: () => setVoucherOpen(true) },
-                { icon: 'paperclip', label: 'Přidat přílohu',
-                  onClick: () => { api.files.pickAttachments().then(ps => setAttachments(prev => [...prev, ...ps])); } },
                 { icon: 'globe', label: 'Přeložit text', hint: 'Přepíše rozepsanou zprávu do jiného jazyka',
                   onClick: () => setTranslateOpen(true) },
                 { icon: 'clock', label: scheduleOpen ? 'Zrušit plán odeslání' : 'Naplánovat odeslání',

@@ -492,6 +492,8 @@ enum Schema {
         // Adresy z feedu objednávek — balení se přestěhovalo z e-mailů na feed
         // a adresa je to jediné, co se při balení opisuje
         "ALTER TABLE shop_orders ADD COLUMN billing_json TEXT",
-        "ALTER TABLE shop_orders ADD COLUMN postal_json TEXT"
+        "ALTER TABLE shop_orders ADD COLUMN postal_json TEXT",
+        // Poznámka zákazníka — jde dopravci na štítek
+        "ALTER TABLE shop_orders ADD COLUMN note TEXT NOT NULL DEFAULT ''"
     ]
 }

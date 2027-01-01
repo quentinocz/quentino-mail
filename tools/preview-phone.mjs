@@ -69,7 +69,7 @@ for (const device of DEVICES) {
    * a platby. Náhled to zdrží schválně, aby bylo na snímku vidět, že
    * zkratky naskočí i bez něj.
    */
-  await page.addInitScript(() => { window.__badgeDelay = 4000; });
+  await page.addInitScript(() => { window.__badgeDelay = 4000; const oznac = () => { if (!document.documentElement) return setTimeout(oznac, 0); document.documentElement.dataset.platform = 'ios'; }; oznac(); });
   page.on('pageerror', e => problems.push(`${device.name}: chyba stránky: ${e.message}`));
   page.on('console', m => {
     // Chybějící favicona v náhledu nic neznamená
@@ -243,13 +243,13 @@ for (const device of DEVICES) {
   await click('.msg-item');
   await check('zpráva'); await snap('03-zprava');
 
-  await click('.m-round[aria-label="Další akce"]');
+  await click('.m-akce button', { hasText: 'Více' });
   await check('akce zprávy (panel)'); await snap('04-akce');
   await page.keyboard.press('Escape'); await page.waitForTimeout(350);
 
   // Odpověď je ten případ, kde se psaní na telefonu lámalo: hlavička je
   // předvyplněná, text dlouhý a pod ním ještě podpis
-  await click('.toolbar-btn.primary', { hasText: 'Odpovědět' });
+  await click('.m-akce .hlavni');
   await check('odpověď — hlavička sbalená'); await snap('04b-odpoved');
   await click('.compose-summary');
   await check('odpověď — hlavička rozbalená'); await snap('04c-odpoved-hlavicka');
@@ -261,27 +261,28 @@ for (const device of DEVICES) {
     if (body) body.scrollTop = body.scrollHeight;
   });
   await check('odpověď — podpis'); await snap('04d-odpoved-podpis');
-  await click('.composer-head button:last-child');
+  await click('.composer-zavrit');
   await page.waitForTimeout(300);
 
   await click('.m-head-btn');   // zpět na seznam
   await click('.m-head-btn.right');
   await check('psaní zprávy'); await snap('05-psani');
-  await click('.composer-foot .btn.ghost');
+  await click('.composer-nastroj', { hasText: 'Více' });
   await check('nástroje (panel)'); await snap('06-nastroje');
 
   // Poukazy: hláška o dvojím vydání kódu je hodně textu na úzký displej
-  await click('button', { hasText: 'Dárkový poukaz' });
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await click('.composer-nastroj', { hasText: 'Poukaz' });
   await check('poukazy — výběr'); await snap('06b-poukazy-vyber');
   await click('.btn.ghost', { hasText: 'Spravovat šablony' });
   await check('poukazy — kolize'); await snap('06c-poukazy-kolize');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
 
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await click('.composer-head button:last-child');
+  await click('.composer-zavrit');
 
   await click('.m-tabs button:nth-child(3)');
-  await click('.sheet-action', { hasText: 'Sociální sítě' });
+  await click('.fn-dlazdice', { hasText: 'Sociální' });
   await check('social'); await snap('07-social');
   // Účty a značka jsou nově pod „…" — pás pilulek se na telefon nevešel
   await click('.ig-topbar .m-round');
@@ -293,6 +294,22 @@ for (const device of DEVICES) {
   await check('chat — konverzace'); await snap('09-chat-seznam');
   await click('.ch-conv');
   await check('chat — vlákno'); await snap('10-chat-vlakno');
+  // Klávesnice: pole je hned nad ní, hlavička zůstává a konec rozhovoru je vidět
+  const klavesnice = async (px, selektory, nazev) => {
+    await page.evaluate(v => window.__emit('telefon:klavesnice', { vyska: v }), px);
+    await page.waitForTimeout(350);
+    const mimo = await page.evaluate(({ px, selektory }) => selektory.filter(s => {
+      const r = document.querySelector(s)?.getBoundingClientRect();
+      return !r || r.height < 2 || r.top < -1 || r.bottom > innerHeight - px + 1;
+    }), { px, selektory });
+    if (mimo.length) problems.push(`${device.name}: ${nazev} s klávesnicí není vidět: ${mimo.join(', ')}`);
+    const posun = await page.evaluate(() => [window.scrollY, document.documentElement.scrollTop, document.body.scrollTop].some(Boolean));
+    if (posun) problems.push(`${device.name}: ${nazev} — stránka se posunula`);
+  };
+  await click('.ch-composer textarea');
+  await klavesnice(336, ['.ch-head', '.ch-composer textarea', '.ch-composer .send'], 'chat');
+  await check('chat — klávesnice'); await snap('10b-chat-klavesnice');
+  await klavesnice(0, ['.ch-head', '.ch-composer textarea'], 'chat bez');
   await click('.ch-head .m-round');
   await check('chat — akce (panel)'); await snap('11-chat-akce');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
@@ -319,7 +336,7 @@ for (const device of DEVICES) {
    * s grafem — dlaždice se musí složit po dvou a proužky se nesmí vysypat
    * z šířky displeje.
    */
-  await click('.sheet-action', { hasText: 'AI Přehled' });
+  await click('.fn-dlazdice', { hasText: 'řehled' });
   await check('přehled dne'); await snap('13c-prehled-dne');
   /*
    * Zboží uprostřed přehledu. Je to nejširší tabulka v aplikaci — název,
@@ -340,7 +357,7 @@ for (const device of DEVICES) {
   await click('.dg-modal .modal-head .icon-btn:last-child');
   await click('.m-tabs button:nth-child(3)');
 
-  await click('.sheet-action', { hasText: 'Balení objednávek' });
+  await click('.fn-dlazdice', { hasText: 'Balení' });
   await check('balení — seznam'); await snap('14-baleni-seznam');
   /*
    * Otevírá se schválně objednávka **s poznámkou zákazníka** — ta se má
@@ -385,6 +402,18 @@ for (const device of DEVICES) {
    * musí udělat místo. V náhledu tam zůstane prázdno — kontroluje se právě to,
    * že se seznam položek vejde pod něj a nezůstane schovaný za spodní lištou.
    */
+  await click('.pk-m-rada button', { hasText: 'Více' });
+  await check('balení — další akce'); await snap('15a-baleni-vice');
+  await click('.sheet-x');
+  await click('.pk-head .m-back');
+  await page.locator('.pk-row .pk-pick').nth(0).click();
+  await page.locator('.pk-row .pk-pick').nth(1).click();
+  await page.waitForTimeout(600);
+  await check('balení — výběr'); await snap('14b-baleni-vyber');
+  await click('.pk-m-vyber button');
+  await click('.pk-m-filtr');
+  await check('balení — zobrazení'); await snap('14c-baleni-filtr');
+  await click('.sheet-x');
   await page.locator('.pk-modal .modal-head .icon-btn').last().click();
   await page.waitForTimeout(400);
   // Čtečka se ptá při otevření okna, takže se odpověď přepíše mezi otevřeními
@@ -393,7 +422,7 @@ for (const device of DEVICES) {
     window.__answers['scan:start'] = { panel: 267 };
   });
   await click('.m-tabs button:nth-child(3)');
-  await click('.sheet-action', { hasText: 'Balení objednávek' });
+  await click('.fn-dlazdice', { hasText: 'Balení' });
   await page.waitForTimeout(600);
   await click('.pk-row', { hasText: '022605' });
   /*
@@ -403,7 +432,7 @@ for (const device of DEVICES) {
    * Rozvržení s otevřeným hledáčkem se tím nikdy nezkusilo, a právě v něm
    * se ztrácela poznámka zákazníka.
    */
-  await click('.pk-scan');
+  await click('.pk-m-scan');
   await page.waitForTimeout(500);
   await page.evaluate(() => window.__emit?.('scan:code', { text: 'QM-042' }));
   await page.waitForTimeout(400);
@@ -428,8 +457,8 @@ for (const device of DEVICES) {
   await page.evaluate(() => window.__emit?.('scan:code', { text: '998700' }));
   await page.waitForTimeout(500);
   await check('balení — stará objednávka'); await snap('15c-baleni-stara');
-  await page.locator('.pk-modal .modal-head .icon-btn').first().click();
-  await page.waitForTimeout(300);
+  await click('.pk-m-scan');
+  await click('.pk-head .m-back');
   // V hlavičce balení jsou dvě ikony (obnovit, zavřít) — zavírá ta poslední
   try { await page.locator('.pk-modal .modal-head .icon-btn').last().click({ timeout: 3000 }); }
   catch { problems.push(`${device.name}: nešlo zavřít balení`); }
@@ -437,7 +466,7 @@ for (const device of DEVICES) {
   // Katalog: na telefonu je to hlavně naskladnění u regálu — pole pro čtečku
   // musí být palcem dosažitelné a mřížka produktů čitelná po dvou
   await click('.m-tabs button:nth-child(3)');
-  await click('.sheet-action', { hasText: 'Katalog a naskladnění' });
+  await click('.fn-dlazdice', { hasText: 'Katalog' });
   await check('katalog — produkty'); await snap('16-katalog');
   await click('.kat-open');
   await check('katalog — detail'); await snap('17-katalog-detail');
@@ -467,9 +496,32 @@ for (const device of DEVICES) {
   await click('.modal-head .icon-btn');
   await page.waitForTimeout(300);
 
-  await click('.m-head-picker');
-  await click('.sidebar .side-item', { hasText: 'Nastavení' });
-  await check('nastavení'); await snap('15-nastaveni');
+  await click('.m-tabs button:nth-child(3)');
+  await click('.fn-nastaveni .sheet-action', { hasText: 'Nastavení' });
+  await check('nastavení'); await snap('30-nastaveni');
+  const sekci = await page.locator('.ns-radek').allInnerTexts();
+  let n = 31;
+  for (const text of sekci) {
+    const nazev = text.split('\n')[0].trim();
+    if (/^(Zálohovat|Obnovit)/.test(nazev)) continue;
+    await click('.ns-radek', { hasText: nazev });
+    await page.waitForTimeout(250);
+    const klic = nazev.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\W+/g, '-').toLowerCase();
+    await check(`nastavení — ${nazev}`.slice(0, 40)); await snap(`${n}-${klic}`);
+    // Delší sekce i dole
+    const dole = await page.evaluate(() => { const b = document.querySelector('.modal-body'); if (b.scrollHeight < b.clientHeight + 40) return false; b.scrollTop = b.scrollHeight; return true; });
+    if (dole) await snap(`${n}-${klic}-dole`);
+    n++;
+    await click('.m-krok-zpet');
+  }
+  // Tah od kraje okno zavře
+  await page.evaluate(() => {
+    const el = document.querySelector('.modal-body');
+    const posli = (typ, x) => { const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 }); el.dispatchEvent(new TouchEvent(typ, { bubbles: true, cancelable: true, touches: typ === 'touchend' ? [] : [t], changedTouches: [t] })); };
+    posli('touchstart', 8); for (let x = 20; x < 140; x += 20) posli('touchmove', x); posli('touchend', 140);
+  });
+  await page.waitForTimeout(300);
+  if (await page.locator('.modal').count()) problems.push(`${device.name}: tah od kraje nastavení nezavřel`);
   await page.close();
 }
 

@@ -35,7 +35,8 @@ function ok(label, condition, detail) {
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
 const HOUR = 3_600_000;
 const isTime = (text) => /^\d{1,2}:\d{2}$/.test(text);
-const isDate = (text) => /^\d{1,2}\.\s*\d{1,2}\.?$/.test(text.trim());
+// Začátkem ledna je včerejšek loňský, a loňské datum nese i rok
+const isDate = (text) => /^\d{1,2}\.\s*\d{1,2}\.?(\s*\d{2,4})?$/.test(text.trim());
 
 /* ---------- čas nebo datum ---------- */
 

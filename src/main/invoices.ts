@@ -10,6 +10,7 @@ import { openUrl } from './formfile';
 import { signIn, keepSignedIn } from './portallogin';
 import type { InvoiceJob, InvoiceOutcome, InvoiceRun, InvoiceSetup, InvoiceLearned } from '../shared/types';
 import { callerWindow } from './caller';
+import { telefon } from './tiskTelefon';
 
 /**
  * Hromadné stažení faktur z administrace — bez API.
@@ -45,7 +46,7 @@ const MODE_KEY = 'invoiceMode';
 /** Adresa detailu objednávky se značkou {id} nebo {code} */
 const DETAIL_KEY = 'invoiceDetailUrl';
 /* Tisk faktur (Patrik, 26. 12.): rovnou na tiskárnu, jinou než pro štítky */
-const TISK_KEY = 'invoicePrint';
+const TISK_KEY = `invoicePrint${telefon?.pripona ?? ''}`;
 
 /* ---------- co se naposledy dělo ---------- */
 
@@ -88,7 +89,8 @@ function tiskFaktur(): Pick<InvoiceSetup, 'vystup' | 'tiskarna' | 'kopie' | 'obo
   let v: any = {};
   try { v = JSON.parse(getSetting(TISK_KEY, '') || '{}'); } catch { v = {}; }
   return {
-    vystup: v.vystup === 'tiskarna' && v.tiskarna ? 'tiskarna' : 'pdf',
+    /* Telefon tiskne i bez vybrané tiskárny (ukáže tiskový dialog) — výchozí je tisk */
+    vystup: telefon ? (v.vystup === 'pdf' ? 'pdf' : 'tiskarna') : v.vystup === 'tiskarna' && v.tiskarna ? 'tiskarna' : 'pdf',
     tiskarna: String(v.tiskarna ?? ''),
     kopie: Math.min(9, Math.max(1, Number(v.kopie) || 1)),
     oboustranne: !!v.oboustranne,
@@ -294,6 +296,7 @@ let fetcher: ((url: string) => Promise<Fetched>) | null = null;
 
 async function grab(url: string): Promise<Fetched> {
   if (fetcher) return fetcher(url);
+  if (telefon) return telefon.stahni(url);
   const ses = session.fromPartition(PARTITION);
   const res = await ses.fetch(url, { redirect: 'follow' });
   const body = Buffer.from(await res.arrayBuffer());
@@ -443,6 +446,7 @@ function jeSkorapka(one: Fetched): boolean {
  * administrace pošle jen skořápku, jako kliknutí ve skrytém okně.
  */
 async function ziskej(url: string): Promise<Fetched> {
+  if (telefon) return grab(url);
   if (getSetting(GRAB_KEY, '') === 'okno') return grabOknem(url);
   const prvni = await grab(url);
   if (!jeSkorapka(prvni)) return prvni;
@@ -550,6 +554,10 @@ export async function mergePdfs(parts: { name: string; body: Buffer }[]):
  * cizího programu neumí — PDF se otevře k tisku.
  */
 export async function tiskniPdf(pdf: Buffer, nazev: string, t = tiskFaktur()): Promise<{ vytisknuto: boolean; poznamka: string }> {
+  if (telefon) {
+    const ano = await telefon.tiskniPdf(pdf, { tiskarna: t.tiskarna, kopie: t.kopie, oboustranne: t.oboustranne, nazev });
+    return { vytisknuto: ano, poznamka: ano ? '' : 'Tisk zrušen.' };
+  }
   const tmp = path.join(app.getPath('temp'), `${nazev}-${Date.now()}.pdf`);
   fs.writeFileSync(tmp, pdf);
   if (process.platform === 'win32') {
@@ -578,7 +586,7 @@ function lp(args: string[]): Promise<void> {
 /** Zkušební stránka na tiskárnu faktur — ověří tiskárnu, okraje a oboustranný tisk */
 export async function zkusebniFaktura(): Promise<{ vytisknuto: boolean; poznamka: string }> {
   const t = tiskFaktur();
-  if (!t.tiskarna) throw new Error('Není vybraná tiskárna faktur.');
+  if (!t.tiskarna && !telefon) throw new Error('Není vybraná tiskárna faktur.');
   const { StandardFonts, rgb } = await import('pdf-lib');
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -716,19 +724,27 @@ export async function downloadInvoices(codes: string[], volby: { vystup?: 'pdf' 
 
   /* Rovnou na tiskárnu faktur (bez dialogu); kopie PDF do Stažených, je-li zapnutá */
   const vystup = volby.vystup ?? setup.vystup;
-  if (vystup === 'tiskarna' && setup.tiskarna) {
+  if (vystup === 'tiskarna' && (setup.tiskarna || telefon)) {
     let file: string | null = null;
-    if (setup.ulozitKopii) {
+    if (setup.ulozitKopii && !telefon) {
       const cas = new Date().toTimeString().slice(0, 5).replace(':', '');
       file = path.join(app.getPath('downloads'), `faktury-${stamp}-${cas}.pdf`);
       fs.writeFileSync(file, merged.pdf);
     }
     const t = await tiskniPdf(merged.pdf, `faktury-${stamp}`, setup);
-    zapisFaktury(okKody, t.vytisknuto ? 'tisk' : 'pdf', t.vytisknuto ? setup.tiskarna : (file ?? 'otevřeno k tisku'));
+    // Zrušený dialog na telefonu: nic se nevytisklo ani neuložilo
+    if (telefon && !t.vytisknuto) return { ...empty, ok, pages: merged.pages, failed, poznamka: t.poznamka };
+    zapisFaktury(okKody, t.vytisknuto ? 'tisk' : 'pdf', t.vytisknuto ? (telefon ? 'iPhone' : setup.tiskarna) : (file ?? 'otevřeno k tisku'));
     return {
       file, ok, pages: merged.pages, failed, needsLogin: false, needsTemplate: false,
-      vytisknuto: t.vytisknuto, tiskarna: setup.tiskarna, poznamka: t.poznamka
+      vytisknuto: t.vytisknuto, tiskarna: telefon ? '' : setup.tiskarna, poznamka: t.poznamka
     };
+  }
+
+  if (telefon) {
+    const ano = await telefon.sdilej(merged.pdf, `faktury-${stamp}`);
+    if (ano) zapisFaktury(okKody, 'pdf', 'telefon');
+    return { ...empty, ok, pages: merged.pages, failed, poznamka: ano ? `Faktury v PDF: ${ok}, stran ${merged.pages}.` : 'Uložení zrušeno.' };
   }
 
   const res = await dialog.showSaveDialog(callerWindow()!, {
@@ -938,7 +954,7 @@ function cacheFile(job: InvoiceJob): string {
 function fromCache(job: InvoiceJob): Buffer | null {
   try {
     const file = cacheFile(job);
-    if (!fs.existsSync(file)) return null;
+    if (!fs.existsSync(file)) return telefon?.zeSdilene('faktury', path.basename(file, '.pdf')) ?? null;
     const body = fs.readFileSync(file);
     // Poškozený soubor v meziskladu by tiše zkazil celý tisk
     return body.length > 4 && body.subarray(0, 4).toString('latin1') === '%PDF' ? body : null;
@@ -1098,6 +1114,7 @@ let learning: BrowserWindow | null = null;
 export async function learnInvoiceUrl(timeoutMs = 5 * 60_000):
   Promise<InvoiceLearned | { error: string }> {
   lastDetail = [];
+  if (telefon) return { error: 'Adresu faktury nauč na Macu (Balení → Faktury) — do telefonu se přenese se sdíleným nastavením.' };
   const cfg = getUpgatesConfig();
   if (!cfg.url) return { error: 'Není vyplněná adresa administrace (Nastavení → AI → Upgates).' };
 

@@ -24,7 +24,22 @@ extension Bridge {
             "reviews:state", "reviews:save", "reviews:delete", "reviews:move", "reviews:publish", "reviews:pull",
             "reviews:translate", "reviews:path", "reviews:nextSort",
             "ig:planned", "ig:keSchvaleni", "ig:alerts", "ig:skrytAlerty", "ig:approve", "ig:planMove", "ig:hromadne",
-            "ads:telefon", "ads:decide"
+            "ads:telefon", "ads:decide",
+            "invoices:setup", "invoices:saveSetup", "invoices:learn", "invoices:login", "invoices:since",
+            "invoices:download", "invoices:zkusebni", "invoices:detail", "invoices:prefetch", "invoices:ready",
+            "invoices:forget",
+            "tisk:nastaveni", "tisk:ulozNastaveni", "tisk:tiskarny", "tisk:porty", "tisk:zkusebni", "tisk:bleHledej",
+            "tisk:bleVyber", "tisk:historie", "tisk:znovu", "tisk:ukaz", "tisk:zkusebniArch", "tisk:nastavStart",
+            "tisk:vyberTiskarnu", "tisk:zapomenTiskarnu", "tisk:zname",
+            "dopravci:seznam", "dopravci:uloz", "dopravci:upgates", "dopravci:packeta", "logins:list", "logins:save",
+            "baleni:stavy", "odeslani:plan", "ship:notes",
+            "stitky:stav", "stitky:tiskni", "stitky:doZasobniku", "stitky:zasobnik", "stitky:zeZasobniku",
+            "stitky:vyprazdni", "stitky:tiskniZasobnik", "stitky:ukaz", "stitky:dopravce",
+            "packeta:setup", "packeta:saveSetup", "packeta:test", "packeta:packets", "packeta:create", "packeta:labels", "packeta:formats",
+            "packeta:sendPrint", "ppl:setup", "ppl:saveSetup", "ppl:apiNastaveni",
+            "ppl:apiUloz", "ppl:apiVyzkouset", "ppl:apiOdeslat",
+            "balikovna:setup", "balikovna:saveSetup", "balikovna:fields", "balikovna:apiNastaveni",
+            "balikovna:apiUloz", "balikovna:apiVyzkouset", "balikovna:apiOdeslat"
         ])
 
         // MARK: Záloha — stejná jako na Macu, včetně klíčů a všech tabulek

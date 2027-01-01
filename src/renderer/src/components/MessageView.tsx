@@ -336,15 +336,14 @@ export default function MessageView(p: Props) {
         />
       )}
       {phone ? (
-        <div className="read-toolbar">
-          <button className="toolbar-btn primary" onClick={reply}><Icon name="reply" size={14} /> Odpovědět</button>
-          <button className="toolbar-btn ai" disabled={busy === 'suggest'} onClick={suggestReply}>
-            {busy === 'suggest' ? <span className="spinner-inline" /> : <Icon name="zap" size={14} />} Navrhnout
+        /* Dole u palce, na místě přepínače prostorů — ten v otevřené zprávě není k ničemu */
+        <div className="m-akce">
+          <button disabled={busy === 'del'} onClick={doDelete}><Icon name="trash" size={20} />Smazat</button>
+          <button disabled={busy === 'suggest'} onClick={suggestReply}>
+            {busy === 'suggest' ? <span className="spinner-inline" /> : <Icon name="sparkles" size={20} />}Navrhnout
           </button>
-          <span className="toolbar-spacer" />
-          <button className="m-round" onClick={() => setMenuOpen(true)} aria-label="Další akce">
-            <Icon name="dots" size={18} />
-          </button>
+          <button onClick={() => setMenuOpen(true)} aria-label="Další akce"><Icon name="dots" size={20} />Více</button>
+          <button className="hlavni" onClick={reply}><Icon name="reply" size={17} />Odpovědět</button>
         </div>
       ) : (
       <div className="read-toolbar">

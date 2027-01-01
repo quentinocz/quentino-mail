@@ -12,6 +12,7 @@ export const app = {
 };
 export const shell = { openExternal: (url: string) => cekej('otevri', url) };
 export const safeStorage = { isEncryptionAvailable: () => true };
+export const session = {} as any;
 export const dialog = {};
 export const net = { fetch: (url: string, o?: any) => fetch(url, o) };
 export const nativeImage = {};

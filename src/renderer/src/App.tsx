@@ -533,7 +533,7 @@ function AppInner() {
         />
         {phone && (
           <MobileTabs current="chat" onChange={setWorkspace} chatUnread={chatUnread}
-            chatCeka={chatCeka} onAiTool={openAiTool} activeTool={aiTool ?? undefined} />
+            chatCeka={chatCeka} onAiTool={openAiTool} activeTool={aiTool ?? undefined} onSettings={() => setSettingsOpen(true)} />
         )}
         {settingsOpen && (
           <SettingsModal
@@ -562,7 +562,7 @@ function AppInner() {
         />
         {phone && (
           <MobileTabs current="instagram" onChange={setWorkspace} chatUnread={chatUnread}
-            chatCeka={chatCeka} onAiTool={openAiTool} activeTool={aiTool ?? undefined} />
+            chatCeka={chatCeka} onAiTool={openAiTool} activeTool={aiTool ?? undefined} onSettings={() => setSettingsOpen(true)} />
         )}
         {settingsOpen && (
           <SettingsModal
@@ -750,7 +750,7 @@ function AppInner() {
       )}
       {phone && (
           <MobileTabs current="mail" onChange={setWorkspace} chatUnread={chatUnread}
-            onAiTool={openAiTool} activeTool={aiTool ?? undefined} />
+            onAiTool={openAiTool} activeTool={aiTool ?? undefined} onSettings={() => setSettingsOpen(true)} />
         )}
       {aiLayer}
       <TooltipLayer />

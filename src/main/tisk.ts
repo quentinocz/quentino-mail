@@ -24,17 +24,29 @@ import { app, BrowserWindow, session, shell } from 'electron';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { getSetting, setSetting } from './db';
 import {
-  JE_STITKOVA, JE_TISKARNA, TiskNastaveni, normalizujTisk, rozmerVBodech, tsplStitek, zBase64,
-  archPodleId, polickaArchu, rozvrhni, pocetPolicek
+  BLE_SLUZBY, JE_STITKOVA, JE_TISKARNA, TiskNastaveni, normalizujTisk, rozmerVBodech, tsplStitek, zBase64,
+  archPodleId, polickaArchu, rozvrhni, pocetPolicek, vmestnej
 } from '../shared/tisk';
 import type { ArchId, DopravceId, Rozlozeni, TiskKam } from '../shared/tisk';
 import type { TiskTiskarna, TiskVysledek, TiskUloha } from '../shared/types';
+import { telefon } from './tiskTelefon';
 
-const KLIC = 'tiskStitku';
+const PRIPONA = telefon?.pripona ?? '';
+const KLIC = `tiskStitku${PRIPONA}`;
+const HISTORIE = `tiskHistorie${PRIPONA}`;
 
 export function nastaveni(): TiskNastaveni {
   let v: any = {};
   try { v = JSON.parse(getSetting(KLIC, '') || '{}'); } catch { v = {}; }
+  /*
+   * Telefon začíná s tím, jak tiskne Mac (dopravci, archy, rozměry), ale
+   * tiskárny má vlastní — fronta z Macu tu nic neznamená. Bluetooth
+   * tiskárna se najde podle jména.
+   */
+  if (telefon && !Object.keys(v).length) {
+    try { v = JSON.parse(getSetting('tiskStitku', '') || '{}'); } catch { v = {}; }
+    v = { ...v, rezim: v.rezim === 'bluetooth' ? 'bluetooth' : 'system', tiskarna: '', a4Tiskarna: '', bleId: v.rezim === 'bluetooth' ? String(v.bleNazev ?? '') : '', archStart: {} };
+  }
   if (!v.dopravci) v.dopravci = vychoziDopravci(v);
   return normalizujTisk(v);
 }
@@ -70,7 +82,8 @@ export function ulozNastaveni(patch: Partial<TiskNastaveni>): TiskNastaveni {
 /** Tiskne se rovnou (ne do souboru)? */
 export function tiskneRovnou(): boolean {
   const n = nastaveni();
-  return n.rezim === 'system' ? !!n.tiskarna
+  // Bez vybrané tiskárny ukáže telefon tiskový dialog — taky se tiskne
+  return n.rezim === 'system' ? !!n.tiskarna || !!telefon
     : n.rezim === 'bluetooth' ? !!n.bleId
       : n.rezim === 'serial' ? !!n.portNazev
         : false;
@@ -80,7 +93,7 @@ export function tiskneRovnou(): boolean {
 export function tiskneRovnouPro(dopravce: DopravceId): boolean {
   const n = nastaveni();
   const kam = n.dopravci[dopravce].kam;
-  return kam === 'a4' ? !!n.a4Tiskarna : kam === 'termo' ? tiskneRovnou() : false;
+  return kam === 'a4' ? !!n.a4Tiskarna || !!telefon : kam === 'termo' ? tiskneRovnou() : false;
 }
 
 /* ---------- skryté okno ---------- */
@@ -143,6 +156,7 @@ export function zavriProces(): void {
 }
 
 async function zavolej<T>(fn: string, ...args: unknown[]): Promise<T> {
+  if (telefon) return telefon.zavolej<T>(fn, ...args);
   const win = await okno();
   const kod = `window.__tisk.${fn}(...${JSON.stringify(args)})`;
   /* `true` = jako by klikl uživatel: bez toho Bluetooth ani sériový port nejdou otevřít */
@@ -174,6 +188,7 @@ function oznam(kanal: string, data: unknown) {
 /* ---------- tiskárny ---------- */
 
 export async function tiskarny(): Promise<TiskTiskarna[]> {
+  if (telefon) return telefon.tiskarny();
   const win = BrowserWindow.getAllWindows().find(w => !w.isDestroyed() && w !== proces) ?? await okno();
   const list = await win.webContents.getPrintersAsync();
   return list.map(p => ({
@@ -186,7 +201,7 @@ export async function tiskarny(): Promise<TiskTiskarna[]> {
 
 /** Sériové porty (Bluetooth SPP) — na Macu je párovaná tiskárna vidět jako /dev/cu.… */
 export function porty(): string[] {
-  if (process.platform === 'win32') return [];
+  if (process.platform === 'win32' || telefon) return [];
   try {
     return fs.readdirSync('/dev').filter(f => f.startsWith('cu.') && !/debug-console|wlan/i.test(f)).map(f => `/dev/${f}`);
   } catch { return []; }
@@ -196,6 +211,11 @@ export function porty(): string[] {
 
 /** Spustí hledání; zařízení přicházejí událostí `tisk:bleZarizeni` */
 export async function bleHledej(): Promise<{ id: string; nazev: string; sluzba: string } | null> {
+  if (telefon) {
+    const out = await telefon.bleHledej();
+    if (out) ulozNastaveni({ bleId: out.id, bleNazev: out.nazev, rezim: 'bluetooth' });
+    return out;
+  }
   bleRezim = { hledani: true, seznam: [] };
   try {
     const out = await zavolej<{ id: string; nazev: string; sluzba: string }>('bleHledej');
@@ -208,6 +228,7 @@ export async function bleHledej(): Promise<{ id: string; nazev: string; sluzba: 
 
 /** Výběr zařízení ze seznamu (prázdné = zrušit hledání) */
 export function bleVyber(id: string): void {
+  if (telefon) { telefon.bleVyber(id); return; }
   bleRezim.vyber?.(id);
 }
 
@@ -220,7 +241,7 @@ function archivDir(): string {
 }
 
 function historie(): TiskUloha[] {
-  try { return JSON.parse(getSetting('tiskHistorie', '[]') || '[]'); } catch { return []; }
+  try { return JSON.parse(getSetting(HISTORIE, '[]') || '[]'); } catch { return []; }
 }
 
 export function posledni(): TiskUloha[] {
@@ -229,7 +250,7 @@ export function posledni(): TiskUloha[] {
 
 function zapisHistorii(u: TiskUloha) {
   const h = [u, ...historie().filter(x => x.id !== u.id)].slice(0, 60);
-  setSetting('tiskHistorie', JSON.stringify(h));
+  setSetting(HISTORIE, JSON.stringify(h));
   /* Starší PDF než 60 dní pryč — zabírají místo a nikdo je znovu tisknout nebude */
   try {
     const hranice = Date.now() - 60 * 86_400_000;
@@ -313,6 +334,14 @@ export async function vytiskni(pdf: Buffer, popis: string, kody: string[] = [], 
     return cil;
   };
   try {
+    if (telefon) {
+      const t = await vytiskniTelefonem(pdf, n, kam, popis, rozlozeni, volby.start, volby.cil?.arch ?? dop?.arch ?? '4xA6');
+      uloha.stitku = t.stitku;
+      zapisHistorii(uloha);
+      oznam('tisk:hotovo', uloha);
+      if (t.vysledek.vytisknuto) await oznacVytisknute(kody);
+      return { ...t.vysledek, soubor };
+    }
     if (kam === 'a4') {
       const arch = archPodleId(volby.cil?.arch ?? dop?.arch ?? '4xA6');
       const od = volby.start ?? n.archStart[arch.id] ?? 1;
@@ -360,6 +389,84 @@ export async function vytiskni(pdf: Buffer, popis: string, kody: string[] = [], 
     oznam('tisk:hotovo', uloha);
     throw new Error(`Tisk štítků: ${uloha.chyba}`);
   }
+}
+
+/* ---------- telefon ---------- */
+
+/** Štítek z PDF dopravce do obdélníku na stránce — ve vektorech, bez převodu na obrázek */
+function vlozStitek(page: any, emb: any, zdroj: { w: number; h: number; otoceni: number }, cil: { x: number; y: number; w: number; h: number }, degrees: (n: number) => any): void {
+  const naBoku = zdroj.otoceni % 180 !== 0;
+  const vw = naBoku ? zdroj.h : zdroj.w;
+  const vh = naBoku ? zdroj.w : zdroj.h;
+  const v = vmestnej(vw, vh, cil.w, cil.h);
+  const uhel = (zdroj.otoceni + (v.otocit ? 90 : 0)) % 360;
+  const W = zdroj.w * v.k; const H = zdroj.h * v.k;
+  const cx = cil.x + cil.w / 2; const cy = cil.y + cil.h / 2;
+  const [x, y] = uhel === 90 ? [cx - H / 2, cy + W / 2] : uhel === 180 ? [cx + W / 2, cy + H / 2] : uhel === 270 ? [cx + H / 2, cy - W / 2] : [cx - W / 2, cy - H / 2];
+  page.drawPage(emb, { x, y, width: W, height: H, rotate: degrees(-uhel) });
+}
+
+/**
+ * Štítky z PDF na stránky: po jednom (role), nebo do políček archu.
+ * Mac skládá obrázky v 300 dpi; telefon nemá na převod výkon a vektor je
+ * stejně ostřejší.
+ */
+export async function slozVektorove(pdf: Buffer, kusy: { strana: number; box: [number, number, number, number] }[],
+  n: TiskNastaveni, a4?: { arch: ArchId; od: number }): Promise<{ pdf: Buffer; dalsi: number; listu: number }> {
+  const { degrees } = await import('pdf-lib');
+  const src = await PDFDocument.load(pdf, { ignoreEncryption: true });
+  const doc = await PDFDocument.create();
+  const arch = archPodleId(a4?.arch ?? '4xA6');
+  const policka = polickaArchu(arch, n.a4PosunX, n.a4PosunY);
+  const { mista, dalsi } = rozvrhni(kusy.length, arch, a4?.od ?? 1);
+  const listy: any[] = [];
+  for (let i = 0; i < kusy.length; i++) {
+    const sp = src.getPage(kusy[i].strana);
+    const [l, b, r, t] = kusy[i].box;
+    const emb = await doc.embedPage(sp, { left: l, bottom: b, right: r, top: t });
+    const zdroj = { w: r - l, h: t - b, otoceni: ((sp.getRotation().angle % 360) + 360) % 360 };
+    if (!a4) {
+      const page = doc.addPage([MM(n.sirka), MM(n.vyska)]);
+      listy.push(page);
+      vlozStitek(page, emb, zdroj, { x: 0, y: 0, w: MM(n.sirka), h: MM(n.vyska) }, degrees);
+      continue;
+    }
+    while (listy.length <= mista[i].list) listy.push(doc.addPage([MM(210), MM(297)]));
+    const p = policka[mista[i].policko - 1];
+    const o = Math.min(n.a4Okraj, p.w / 4, p.h / 4);
+    vlozStitek(listy[mista[i].list], emb, zdroj, { x: MM(p.x + o), y: MM(297 - p.y - p.h + o), w: MM(p.w - 2 * o), h: MM(p.h - 2 * o) }, degrees);
+  }
+  return { pdf: Buffer.from(await doc.save()), dalsi, listu: listy.length };
+}
+
+async function vytiskniTelefonem(pdf: Buffer, n: TiskNastaveni, kam: TiskKam, popis: string, rozlozeni: Rozlozeni, start: number | undefined, archId: ArchId):
+  Promise<{ stitku: number; vysledek: TiskVysledek }> {
+  const t = telefon!;
+  const nazev = popis.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '-') || 'stitky';
+  const prazdny = () => { throw new Error('V PDF od dopravce není žádný štítek.'); };
+  if (kam === 'pdf' || (kam === 'termo' && n.rezim === 'pdf')) {
+    await t.sdilej(pdf, nazev);
+    return { stitku: 0, vysledek: { vytisknuto: 0, soubor: '', rezim: 'pdf', poznamka: 'Štítky jsou v PDF — tisk na tiskárnu zapneš v Nastavení → Tisk.' } };
+  }
+  if (kam === 'termo' && n.rezim === 'bluetooth') {
+    const { w, h } = rozmerVBodech(n);
+    const st = await t.zavolej<{ bajty: string; w: number; h: number }[]>('rastr', pdf.toString('base64'), { w, h, dpi: n.dpi, rozlozeni });
+    if (!st.length) prazdny();
+    await t.zavolej('bleTiskni', { id: n.bleId, nazev: n.bleNazev, sluzby: BLE_SLUZBY },
+      st.map(s => Buffer.from(tsplStitek(zBase64(s.bajty), s.w, s.h, n)).toString('base64')));
+    return { stitku: st.length, vysledek: { vytisknuto: st.length, soubor: '', rezim: 'bluetooth', poznamka: '' } };
+  }
+  const kusy = await rozdelPdf(pdf, rozlozeni);
+  if (!kusy.length) prazdny();
+  const a4 = kam === 'a4';
+  const arch = archPodleId(archId);
+  const od = Math.min(pocetPolicek(arch), Math.max(1, Math.round(start ?? n.archStart[arch.id] ?? 1)));
+  const s = await slozVektorove(pdf, kusy, n, a4 ? { arch: arch.id, od } : undefined);
+  const ano = await t.tiskniPdf(s.pdf, { tiskarna: a4 ? n.a4Tiskarna : n.tiskarna, kopie: n.kopie, nazev });
+  if (!ano) return { stitku: 0, vysledek: { vytisknuto: 0, soubor: '', rezim: 'pdf', poznamka: 'Tisk zrušen.' } };
+  if (a4) ulozNastaveni({ archStart: { ...n.archStart, [arch.id]: s.dalsi } });
+  return { stitku: kusy.length, vysledek: { vytisknuto: kusy.length, soubor: '', rezim: a4 ? 'a4' : 'system', poznamka: '',
+    ...(a4 ? { pozice: { arch: arch.id, od, dalsi: s.dalsi, listu: s.listu } } : {}) } };
 }
 
 async function oznacVytisknute(kody: string[]) {
@@ -458,6 +565,10 @@ export async function zkusebniArchPdf(archId: ArchId, n = nastaveni()): Promise<
 export async function zkusebniArch(archId: ArchId): Promise<TiskVysledek> {
   const n = nastaveni();
   const pdf = await zkusebniArchPdf(archId, n);
+  if (telefon) {
+    const ano = await telefon.tiskniPdf(pdf, { tiskarna: n.a4Tiskarna, kopie: 1, nazev: 'zkusebni-arch' });
+    return { vytisknuto: ano ? 1 : 0, soubor: '', rezim: 'a4', poznamka: ano ? '' : 'Tisk zrušen.' };
+  }
   if (!n.a4Tiskarna) {
     const cil = path.join(app.getPath('downloads'), `zkusebni-arch-${Date.now().toString(36)}.pdf`);
     fs.writeFileSync(cil, pdf);
@@ -586,6 +697,7 @@ export async function znovu(id: string, start?: number): Promise<TiskVysledek> {
 
 export function ukazVArchivu(id: string): void {
   const u = historie().find(x => x.id === id);
+  if (u && telefon) { void telefon.sdilej(fs.readFileSync(u.soubor), 'stitky').catch(() => {}); return; }
   if (u) shell.showItemInFolder(u.soubor);
 }
 

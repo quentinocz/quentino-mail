@@ -22,31 +22,14 @@ import { app, BrowserWindow } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { getDb } from './db';
+import { telefon } from './tiskTelefon';
+import { STITKY_SQL } from './pozdniTabulky';
+import { srovnejDoklady } from './telefonSdileni';
 import type { DopravceId } from '../shared/tisk';
 import type { StitekObjednavky, StitkyVysledek, TiskVysledek, ZasobnikPolozka } from '../shared/types';
 
 function schema(): void {
-  getDb().exec(`
-    CREATE TABLE IF NOT EXISTS stitky_obj (
-      code TEXT PRIMARY KEY,
-      dopravce TEXT NOT NULL DEFAULT '',
-      soubor TEXT NOT NULL DEFAULT '',
-      cislo TEXT NOT NULL DEFAULT '',
-      zdroj TEXT NOT NULL DEFAULT '',
-      kdy TEXT NOT NULL DEFAULT '',
-      vytisknuto TEXT NOT NULL DEFAULT ''
-    );
-    CREATE TABLE IF NOT EXISTS stitky_zasobnik (
-      code TEXT PRIMARY KEY,
-      pridano TEXT NOT NULL DEFAULT ''
-    );
-    CREATE TABLE IF NOT EXISTS podani_obj (
-      code TEXT PRIMARY KEY,
-      dopravce TEXT NOT NULL DEFAULT '',
-      zpusob TEXT NOT NULL DEFAULT '',
-      kdy TEXT NOT NULL DEFAULT ''
-    );
-  `);
+  getDb().exec(STITKY_SQL);
 }
 
 /** Rozhraní ať si obnoví zásobník a značky štítků */
@@ -366,6 +349,7 @@ export function vyprazdniZasobnik(): void {
  */
 export async function ziskejStitky(kody: string[], volby: { podat?: boolean; podano?: boolean; poznamky?: { code: string; text: string }[] } = {}):
   Promise<Pick<StitkyVysledek, 'hotove' | 'podat' | 'chybi'>> {
+  srovnejDoklady();
   const hotove: string[] = [];
   const podat: StitkyVysledek['podat'] = [];
   const chybi: StitkyVysledek['chybi'] = [];
@@ -376,6 +360,16 @@ export async function ziskejStitky(kody: string[], volby: { podat?: boolean; pod
     if (!d) { chybi.push({ code, proc: 'nepoznám dopravce — přiřaď dopravu v okně Dopravci' }); continue; }
     skupiny[d].push(code);
   }
+  /*
+   * Pojistka proti druhému balíku: podaná jinde (na druhém zařízení,
+   * v administraci) a tady o ní chybí číslo. Znovu se nezakládá.
+   */
+  const podaneJinde = volby.podat ? podaniPro(kody) : {};
+  const bezPodanych = (nezname: string[]) => nezname.filter(c => {
+    const p = podaneJinde[c];
+    if (p) chybi.push({ code: c, proc: `zásilka už je podaná (${p.zpusob}) — štítek přijde ze zařízení, kde se podávala` });
+    return !p;
+  });
   const hotovo = (cs: string[]) => cs.forEach(c => { if (stitekPro(c)) hotove.push(c); else if (!chybi.some(x => x.code === c)) chybi.push({ code: c, proc: 'štítek nepřišel' }); });
 
   /* Zásilkovna */
@@ -384,7 +378,7 @@ export async function ziskejStitky(kody: string[], volby: { podat?: boolean; pod
     if (!packeta.packetaSetup().hasPassword) skupiny.zasilkovna.forEach(c => chybi.push({ code: c, proc: 'Zásilkovna: chybí API heslo' }));
     else {
       const zname = new Set(packeta.packetsFor(skupiny.zasilkovna, true).filter(p => p.packetId).map(p => p.code));
-      const nezname = skupiny.zasilkovna.filter(c => !zname.has(c));
+      const nezname = bezPodanych(skupiny.zasilkovna.filter(c => !zname.has(c)));
       if (volby.podat && nezname.length) {
         const res = await packeta.createPackets(nezname, volby.poznamky ?? []);
         res.created.forEach(p => zname.add(p.code));
@@ -404,10 +398,10 @@ export async function ziskejStitky(kody: string[], volby: { podat?: boolean; pod
     const pplapi = await import('./pplapi');
     if (pplapi.pripraveno()) {
       const zname = new Set(pplapi.zasilkyPro(skupiny.ppl).map(z => z.code));
-      const nezname = skupiny.ppl.filter(c => !zname.has(c));
+      const nezname = bezPodanych(skupiny.ppl.filter(c => !zname.has(c)));
       if (!volby.podat && !volby.podano) nezname.forEach(c => podat.push({ code: c, dopravce: 'ppl' }));
       if (volby.podano) pplPortal.push(...nezname);
-      const ty = volby.podat ? skupiny.ppl : skupiny.ppl.filter(c => zname.has(c));
+      const ty = skupiny.ppl.filter(c => zname.has(c) || (volby.podat && nezname.includes(c)));
       if (ty.length) {
         const r = await pplapi.odeslat(ty, volby.poznamky ?? [], async () => ({ vytisknuto: 0, soubor: '', poznamka: '' }), {
           ulozit: (code, pdf, cislo) => { ulozStitek(code, 'ppl', pdf, { cislo, zdroj: 'api' }); }
@@ -424,10 +418,10 @@ export async function ziskejStitky(kody: string[], volby: { podat?: boolean; pod
     const cpostapi = await import('./cpostapi');
     if (cpostapi.pripraveno()) {
       const zname = new Set(cpostapi.zasilkyPro(skupiny.balikovna).map(z => z.code));
-      const nezname = skupiny.balikovna.filter(c => !zname.has(c));
+      const nezname = bezPodanych(skupiny.balikovna.filter(c => !zname.has(c)));
       if (!volby.podat && !volby.podano) nezname.forEach(c => podat.push({ code: c, dopravce: 'balikovna' }));
       if (volby.podano) balPortal.push(...nezname);
-      const ty = volby.podat ? skupiny.balikovna : skupiny.balikovna.filter(c => zname.has(c));
+      const ty = skupiny.balikovna.filter(c => zname.has(c) || (volby.podat && nezname.includes(c)));
       if (ty.length) {
         const r = await cpostapi.odeslat(ty, volby.poznamky ?? [], async () => ({ vytisknuto: 0, soubor: '', poznamka: '' }), {
           ulozit: (code, pdf, cislo) => { ulozStitek(code, 'balikovna', pdf, { cislo, zdroj: 'api' }); }
@@ -436,6 +430,14 @@ export async function ziskejStitky(kody: string[], volby: { podat?: boolean; pod
         hotovo(ty.filter(c => !r.failed.some(f => f.code === c)));
       }
     } else balPortal.push(...skupiny.balikovna);
+  }
+
+  /* Telefon administraci dopravce neobsluhuje — štítek mu pošle Mac přes sdílenou složku */
+  if (telefon) {
+    for (const [dopravce, cs] of [['PPL', pplPortal], ['Balíkovna', balPortal]] as const) {
+      cs.forEach(c => chybi.push({ code: c, proc: `${dopravce} bez API: štítek stáhni na Macu, do telefonu přijde sám` }));
+    }
+    return { hotove: [...new Set(hotove)], podat: podat.filter(p => !chybi.some(x => x.code === p.code)), chybi };
   }
 
   /* Administrace bez API (PPL, Balíkovna): podané → štítky naučeným postupem */
@@ -457,6 +459,7 @@ export async function ziskejStitky(kody: string[], volby: { podat?: boolean; pod
       podane.forEach(c => chybi.push({ code: c, proc: String(e?.message ?? e) }));
     }
   }
+  if (volby.podat) srovnejDoklady();
   return { hotove: [...new Set(hotove)], podat, chybi: chybi.filter((x, i, a) => a.findIndex(y => y.code === x.code) === i) };
 }
 

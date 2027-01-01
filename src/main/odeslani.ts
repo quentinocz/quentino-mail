@@ -11,6 +11,8 @@
  * podle dopravce, u každého je způsob podání (API / naučený postup
  * v administraci / nejde) a co už je podané — to se znovu neposílá.
  */
+import { telefon } from './tiskTelefon';
+import { srovnejDoklady } from './telefonSdileni';
 import type { DopravceId } from '../shared/tisk';
 import type { OdeslaniPlan, OdeslaniDopravce } from '../shared/types';
 
@@ -21,6 +23,7 @@ export async function plan(kody: string[]): Promise<OdeslaniPlan> {
   const packeta = await import('./packeta');
   const pplapi = await import('./pplapi');
   const cpostapi = await import('./cpostapi');
+  srovnejDoklady();
 
   const skupiny: Record<DopravceId, OdeslaniDopravce> = {} as any;
   const bezDopravce: string[] = [];
@@ -40,12 +43,14 @@ export async function plan(kody: string[]): Promise<OdeslaniPlan> {
       else g.duvod = 'přes API';
     } else if (g.id === 'ppl') {
       if (pplapi.pripraveno()) g.duvod = 'přes API';
+      else if (telefon) { g.zpusob = 'nelze'; g.duvod = 'bez API jde PPL podat jen z Macu'; }
       else {
         g.zpusob = 'administrace';
         g.duvod = (await import('./postup')).stav('ppl').nauceno ? 'přes administraci na pozadí (naučený postup)' : 'poprvé se otevře administrace a postup se naučí';
       }
     } else if (g.id === 'balikovna') {
       if (cpostapi.pripraveno()) g.duvod = 'přes API České pošty';
+      else if (telefon) { g.zpusob = 'nelze'; g.duvod = 'bez API jde Balíkovna podat jen z Macu'; }
       else {
         g.zpusob = 'administrace';
         g.duvod = (await import('./postup')).stav('cposta').nauceno ? 'přes Podání Online na pozadí (naučený postup)' : 'poprvé se otevře Podání Online a postup se naučí';

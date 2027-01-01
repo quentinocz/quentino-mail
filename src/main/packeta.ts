@@ -8,6 +8,7 @@ import { contentOf } from './ppl';
 import { shortNote, approvedNotes } from './shipexport';
 import { callerWindow } from './caller';
 import { rozpoznej } from './dopravci';
+import { PACKETA_SQL } from './pozdniTabulky';
 
 /**
  * Zásilkovna (Packeta) přes API.
@@ -150,14 +151,7 @@ async function call(method: string, body: string): Promise<string> {
 
 /** Co už je založené — druhé založení téže objednávky by znamenalo dva balíky. */
 function schema(): void {
-  getDb().exec(`
-    CREATE TABLE IF NOT EXISTS packeta_packets (
-      code TEXT PRIMARY KEY,
-      packet_id TEXT NOT NULL DEFAULT '',
-      barcode TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT ''
-    );
-  `);
+  getDb().exec(PACKETA_SQL);
   /* Dopravce zásilky (na adresu, cizí výdejna) — jeho štítek se tiskne jinak */
   const sloupce = getDb().prepare('PRAGMA table_info(packeta_packets)').all() as any[];
   if (!sloupce.some(c => c.name === 'carrier_id')) getDb().exec("ALTER TABLE packeta_packets ADD COLUMN carrier_id TEXT NOT NULL DEFAULT ''");

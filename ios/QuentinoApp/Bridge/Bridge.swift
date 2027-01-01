@@ -45,6 +45,32 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
         Task { @MainActor in Bridge.current?.emit(channel, payload) }
     }
 
+    /**
+     Vykreslení PDF v rozhraní (`src/renderer/src/tisk/telefon.ts`).
+
+     Jádro plátno nemá; stránka ano. Výsledek chodí jako text s JSON.
+     */
+    @MainActor
+    static func render(_ function: String, _ args: String) async throws -> Any? {
+        guard let webView = Bridge.current?.webView else {
+            throw BridgeError.message("Aplikace teď není otevřená, štítek nejde vykreslit.")
+        }
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Any?, Error>) in
+            webView.callAsyncJavaScript(
+                "return await window.__tiskTelefon(fn, args)",
+                arguments: ["fn": function, "args": args], in: nil, in: .page
+            ) { result in
+                switch result {
+                case .success(let value):
+                    continuation.resume(returning: value)
+                case .failure(let error):
+                    let detail = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+                    continuation.resume(throwing: BridgeError.message(detail ?? error.localizedDescription))
+                }
+            }
+        }
+    }
+
     func attach(webView: WKWebView) {
         self.webView = webView
     }

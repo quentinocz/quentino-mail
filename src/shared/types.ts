@@ -1923,6 +1923,8 @@ export interface ChatConversation {
   leftAt: string | null;
   /** Poslední zpráva je od nás — odpovězeno (i z Telegramu nebo webového adminu) */
   answered: boolean;
+  /** Začátek poslední zprávy (telefon ji ukazuje v seznamu) */
+  lastText?: string;
 }
 
 export interface ChatMessage {

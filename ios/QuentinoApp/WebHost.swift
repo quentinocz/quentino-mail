@@ -37,6 +37,8 @@ struct WebHost: UIViewRepresentable {
         webView.backgroundColor = .systemBackground
         webView.scrollView.bounces = false
         webView.scrollView.keyboardDismissMode = .interactive
+        webView.scrollView.automaticallyAdjustsScrollIndicatorInsets = false
+        Klavesnice.shared.attach(webView)
         // Odsazení pod stavový řádek si počítá rozhraní samo z
         // `env(safe-area-inset-*)`. Kdyby ho WKWebView přidal ještě jednou
         // svým vlastním, sečetlo by se to a hlavička by se propadla dolů.

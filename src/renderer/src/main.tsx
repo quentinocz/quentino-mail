@@ -2,6 +2,11 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles.css';
+import './telefon.css';
+import { hlidejKlavesnici } from './klavesnice';
+import { hlidejTahZpet } from './tahZpet';
+import { zapniTiskTelefonu } from './tisk/telefon';
+import { jeIos } from './mobile';
 
 /*
  * Skryté okno tisku štítků (#tisk) nemá rozhraní — jen funkce pro hlavní
@@ -21,6 +26,9 @@ window.addEventListener('drop', e => { if (jsouSoubory(e)) e.preventDefault(); }
 if (window.location.hash === '#tisk') {
   void import('./tisk/proces').then(m => m.spustTiskovyProces());
 } else {
+  hlidejKlavesnici();
+  hlidejTahZpet();
+  if (jeIos()) zapniTiskTelefonu();
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <App />

@@ -11,3 +11,12 @@ export function adminBase(): string | null {
   const m = String(row?.image ?? '').match(/^https?:\/\/([a-z0-9-]+)\.([a-z0-9]+)\.cdn-upgates\.com\//i);
   return m ? `https://${m[1]}.admin.${m[2]}.upgates.com` : null;
 }
+/** Číslo záznamu v administraci z čísla objednávky — stejná rovnice jako v src/main/ordercard.ts */
+export function adminOrderId(orderNumber: string): number | null {
+  const ref = (getSetting('adminOrderRef', '') ?? '').trim();
+  const num = Number((orderNumber ?? '').replace(/\D/g, ''));
+  const m = ref.match(/^(\d+)\s*[:/]\s*(\d+)$/);
+  if (!m || num <= 0) return null;
+  const id = num - (Number(m[1]) - Number(m[2]));
+  return id > 0 ? id : null;
+}

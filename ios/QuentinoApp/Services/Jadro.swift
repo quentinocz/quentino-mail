@@ -284,6 +284,25 @@ final class Jadro {
                 if let url = URL(string: address) { UIApplication.shared.open(url) }
             }
             return true
+        case "vykresli":
+            return try await Bridge.render(text(args, 0), text(args, 1))
+        case "vyberTiskarnu":
+            return try await Tisk.shared.pickPrinter()
+        case "tiskPdf":
+            return try await Tisk.shared.printPdf(args.first as? [String: Any] ?? [:])
+        case "sdilejPdf":
+            return try await Tisk.shared.share(args.first as? [String: Any] ?? [:])
+        case "stahniOknem":
+            return try await Stahovani.shared.fetch(text(args, 0))
+        case "bleHledej":
+            return try await TiskBluetooth.shared.search(args.first as? [String] ?? [])
+        case "bleVyber":
+            await TiskBluetooth.shared.choose(text(args, 0))
+            return true
+        case "bleTiskni":
+            let target = args.first as? [String: Any] ?? [:]
+            let jobs = args.count > 1 ? (args[1] as? [String] ?? []) : []
+            return try await TiskBluetooth.shared.send(jobs, to: target)
         case "okno":
             let options = args.count > 2 ? (args[2] as? [String: Any] ?? [:]) : [:]
             return try await Okna.shared.work(number(args, 0), text(args, 1), options)

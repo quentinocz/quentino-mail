@@ -9,6 +9,8 @@ import { useToast } from '../toast';
 import Icon from './Icon';
 import TiskarnaStitku from './TiskarnaStitku';
 import TiskFaktur from './TiskFaktur';
+import { TiskTelefonuOkno } from './TiskTelefonu';
+import { Sheet, SheetActions } from './Sheet';
 import BaleniStavIkony, { LegendaStavu, SledovaniInfo, radekSledovani, stavKarty } from './BaleniStavIkony';
 import ArchVolba from './ArchVolba';
 import DopravciOkno, { nepoznane } from './DopravciOkno';
@@ -407,9 +409,9 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
    */
   const kodyVsech = useMemo(() => orders.map(o => o.card.orderNumber ?? '').filter(Boolean), [orders]);
   const obnovStavy = useCallback(() => {
-    if (phone || !kodyVsech.length) return;
+    if (!kodyVsech.length) return;
     api.baleni.stavy(kodyVsech).then(setStavy).catch(() => {});
-  }, [kodyVsech, phone]);
+  }, [kodyVsech]);
   useEffect(() => {
     obnovStavy();
     const t = setInterval(obnovStavy, 120_000);
@@ -540,9 +542,11 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
    */
   const [invReady, setInvReady] = useState(0);
   useEffect(() => {
-    if (phone || withInvoice.length === 0) return;
+    if (withInvoice.length === 0) return;
     let alive = true;
     api.invoices.ready(withInvoice).then(one => { if (alive) setInvReady(one.ready); }).catch(() => {});
+    /* Telefon dopředu nestahuje — jen řekne, co už má (i od Macu) */
+    if (phone) return () => { alive = false; };
     const timer = setTimeout(() => {
       api.invoices.prefetch(withInvoice)
         .then(one => { if (alive) setInvReady(one.ready); })
@@ -556,9 +560,9 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   const [tiskFaktur, setTiskFaktur] = useState(false);
   const [invNast, setInvNast] = useState<InvoiceSetup | null>(null);
   const nactiInvNast = useCallback(() => { api.invoices.setup().then(setInvNast).catch(() => {}); }, []);
-  useEffect(() => { if (!phone) nactiInvNast(); }, [phone, nactiInvNast]);
+  useEffect(() => { nactiInvNast(); }, [nactiInvNast]);
   /** Faktury jdou rovnou na tiskárnu (je zapnuto a vybraná) */
-  const invNaTiskarnu = invNast?.vystup === 'tiskarna' && !!invNast.tiskarna;
+  const invNaTiskarnu = invNast?.vystup === 'tiskarna' && (phone || !!invNast.tiskarna);
 
   /**
    * Objednávky, na které míří Odeslat, Štítky i Faktury: zaškrtnuté,
@@ -572,15 +576,19 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   /* Plán odeslání (dopravci, způsob, podané, štítky) — počty na tlačítkách Odeslat a Štítky */
   const [plan, setPlan] = useState<OdeslaniPlan | null>(null);
   const obnovPlan = useCallback(() => {
+    if (phone && !picked.size) { setPlan(null); return; }
     if (!pplCandidates.length) { setPlan({ dopravci: [], bezDopravce: [] }); return; }
     api.odeslani.plan(pplCandidates).then(setPlan).catch(() => setPlan(null));
-  }, [pplCandidates]);
+  }, [pplCandidates, phone, picked.size]);
   useEffect(() => {
     const t = setTimeout(obnovPlan, 250);
     return () => clearTimeout(t);
   }, [obnovPlan]);
   useEffect(() => api.on('stitky:zmena', () => obnovPlan()), [obnovPlan]);
   const [odesilam, setOdesilam] = useState('');
+  /* Telefon: panel se zobrazením a tiskem, panel s dalšími akcemi */
+  const [filtrPanel, setFiltrPanel] = useState(false);
+  const [vicPanel, setVicPanel] = useState(false);
 
   /**
    * Poznámky zákazníků před vývozem.
@@ -903,12 +911,12 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   }, [podatDotaz, zpracujStitky, odeslat]);
 
   /** Faktury: stáhnout, spojit do jednoho PDF a podle nastavení vytisknout, nebo uložit */
-  const grabInvoices = useCallback(async (vystup?: 'pdf' | 'tiskarna') => {
-    if (withInvoice.length === 0) return;
+  const grabInvoices = useCallback(async (vystup?: 'pdf' | 'tiskarna', kody: string[] = withInvoice) => {
+    if (kody.length === 0) return;
     setInvoicing(true);
-    setInvDone({ done: 0, total: withInvoice.length });
+    setInvDone({ done: 0, total: kody.length });
     try {
-      const run = await api.invoices.download(withInvoice, vystup);
+      const run = await api.invoices.download(kody, vystup);
       /*
        * Dvě zvláštní odpovědi, dvě různé opravy — a obě má smysl nabídnout
        * rovnou, ne jen oznámit. „Nepovedlo se" bez další cesty je slepá ulička.
@@ -935,7 +943,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
       }
       const nepovedlo = run.failed.length > 0 ? `, ${run.failed.length} se nepovedlo` : '';
       if (run.vytisknuto) {
-        toast(`${run.ok} faktur (${run.pages} stran) jde na tiskárnu ${run.tiskarna}${nepovedlo}.`
+        toast(`${run.ok} faktur (${run.pages} stran) jde na tiskárnu${run.tiskarna ? ` ${run.tiskarna}` : ''}${nepovedlo}.`
           + `${run.file ? ' Kopie PDF je ve Stažených.' : ''}`, run.failed.length ? 'info' : undefined);
         return;
       }
@@ -1393,8 +1401,9 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
   return (
     <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       {notesDialog}
-      {tiskarna && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
-      {tiskFaktur && <TiskFaktur toast={toast} onClose={() => { setTiskFaktur(false); nactiInvNast(); }} />}
+      {(tiskarna || tiskFaktur) && phone && <TiskTelefonuOkno onClose={() => { setTiskarna(false); setTiskFaktur(false); nactiTisk(); nactiInvNast(); }} />}
+      {tiskarna && !phone && <TiskarnaStitku toast={toast} onClose={() => { setTiskarna(false); nactiTisk(); }} />}
+      {tiskFaktur && !phone && <TiskFaktur toast={toast} onClose={() => { setTiskFaktur(false); nactiInvNast(); }} />}
       {dopravciOkno && <DopravciOkno toast={toast} onClose={() => { setDopravciOkno(false); nactiDopravy(); }} />}
       {sledovaniOkno && jeIos() && <ZasilkyTelefon onClose={() => { setSledovaniOkno(false); obnovSledovani(); }} />}
       {sledovaniOkno && !jeIos() && <SledovaniOkno toast={toast} onClose={() => { setSledovaniOkno(false); obnovSledovani(); obnovStavy(); }} />}
@@ -1491,6 +1500,34 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
           )}
         </div>
 
+        {phone ? (
+          <div className="pk-m-filtry">
+            <div className="pk-m-hledat">
+              <form className="pk-find" onSubmit={e => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); void findByNumber(lookup, findAs); }}>
+                <Icon name="search" size={15} />
+                <input value={lookup} onChange={e => setLookup(e.target.value)} inputMode="numeric" enterKeyHint="search"
+                  placeholder={findAs === 'invoice' ? 'Číslo faktury' : 'Číslo objednávky'}
+                  aria-label={findAs === 'invoice' ? 'Najít podle čísla faktury' : 'Najít podle čísla objednávky'} />
+                {looking ? <span className="spinner-inline" />
+                  : lookup.trim() ? <button type="submit" className="pk-m-najit">Najít</button>
+                    : <button type="button" className="pk-m-podle" onClick={() => setFindAs(findAs === 'invoice' ? 'code' : 'invoice')}
+                        aria-label="Přepnout, podle čeho hledat">{findAs === 'invoice' ? 'faktura' : 'objednávka'}</button>}
+              </form>
+              <button className={`icon-btn pk-m-filtr ${country || !oldestFirst ? 'on' : ''}`} onClick={() => setFiltrPanel(true)} aria-label="Období, země a řazení">
+                <Icon name="sliders" size={18} />
+              </button>
+            </div>
+            <div className="pk-phases">
+              {PHASES.filter(one => (counts[one.key] ?? 0) > 0 || shown.has(one.key)).map(one => (
+                <button key={one.key} aria-pressed={shown.has(one.key)}
+                  className={`pk-phase ${one.key} ${shown.has(one.key) ? 'on' : ''} ${skryta(one.key) ? 'off' : ''}`}
+                  onClick={e => togglePhase(one.key, e.shiftKey)}>
+                  <span className="pk-phase-dot" />{one.label}<b>{counts[one.key] ?? 0}</b>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (<>
         <div className="pk-filters">
           <div className="pk-seg">
             {WINDOWS.map(w => (
@@ -1808,6 +1845,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
           </span>
 
         </div>
+        </>)}
 
         <div className="pk-body">
           <div className="pk-list">
@@ -1916,7 +1954,7 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                             : o.card.paymentName && <span className="pk-row-pay">{o.card.paymentName}</span>}
                         </div>
                         <div className="pk-row-bot">
-                          {!phone && <BaleniStavIkony stav={st} />}
+                          <BaleniStavIkony stav={st} />
                           {sledRadek && !phone
                             ? <button type="button" className={`pk-row-sled ${otevreno ? 'on' : ''} ${st?.sledovani?.faze ?? ''}`}
                                 aria-expanded={otevreno}
@@ -1963,6 +2001,11 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                     <div className="pk-head-name">{customerName(current)}</div>
                   </div>
                   <span style={{ flex: 1 }} />
+                  {phone && hasCamera && (
+                    <button className="icon-btn pk-m-scan" onClick={toggleCamera} aria-label={panelH ? 'Zavřít čtečku' : 'Skenovat kódy'}>
+                      <Icon name={panelH ? 'x' : 'camera'} size={19} />
+                    </button>
+                  )}
                   {current.card.orderNumber && !phone && (() => {
                     const code = current.card.orderNumber;
                     const st = stitkyObj[code];
@@ -2110,11 +2153,11 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                             orderCode={current.card.orderNumber} compact /></b>
                         </div>
                       )}
-                      {current.card.tracking?.trackingCode && (phone || !stavy[current.card.orderNumber ?? '']) && (
+                      {current.card.tracking?.trackingCode && (!stavy[current.card.orderNumber ?? '']) && (
                         <div className="pk-kv"><span>Zásilka</span><b>{current.card.tracking.trackingCode}</b></div>
                       )}
                       {/* Sledování zásilky i v detailu (26. 12.): kde je, Zjistit teď, u dopravce, zápis do e-shopu */}
-                      {!phone && (() => {
+                      {(() => {
                         const st = stavy[current.card.orderNumber ?? ''];
                         if (!st || (!st.podano && !st.sledovani && !st.cislo)) return null;
                         return (
@@ -2131,6 +2174,31 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                   </div>
                 </div>
 
+                {phone ? (
+                  <div className="pk-m-akce">
+                    {!!current.card.orderNumber && (
+                      <div className="pk-m-rada">
+                        <button disabled={invoicing || stavy[current.card.orderNumber]?.faktura === 'zadna'}
+                          onClick={() => void grabInvoices(undefined, [current.card.orderNumber!])}>
+                          {invoicing ? <span className="spinner-inline" /> : <Icon name="fileText" size={18} />}Faktura
+                        </button>
+                        <button disabled={!!stitekBusy} onClick={() => void tiskniStitek(current.card.orderNumber!)}>
+                          {stitekBusy === current.card.orderNumber ? <span className="spinner-inline" /> : <Icon name="printer" size={18} />}
+                          {stitkyObj[current.card.orderNumber]?.vytisknuto ? 'Štítek znovu' : 'Štítek'}
+                        </button>
+                        <button onClick={() => void openMail(current)}><Icon name="mail" size={18} />E-mail</button>
+                        <button onClick={() => setVicPanel(true)}><Icon name="dots" size={18} />Více</button>
+                      </div>
+                    )}
+                    {current.done
+                      ? <button className="btn ghost" onClick={() => markDone(current.messageId, false)}>
+                          <Icon name="check" size={16} /> Zabaleno — vrátit zpět
+                        </button>
+                      : <button className={`btn primary ${allPacked ? '' : 'pk-btn-wait'}`} onClick={() => markDone(current.messageId, true)}>
+                          <Icon name="check" size={16} /> {allPacked ? 'Zabaleno' : `Zabaleno (zbývá ${totalPieces(current.card.items) - packedPieces(current)} ks)`}
+                        </button>}
+                  </div>
+                ) : (
                 <div className="pk-foot">
                   {/*
                     Objednávka ze seznamu je z feedu, takže k ní číslo zprávy
@@ -2167,10 +2235,89 @@ export default function PackingModal({ onClose, onOpenMessage, openOrder }: Prop
                           : `Zabaleno (zbývá ${totalPieces(current.card.items) - packedPieces(current)} ks)`}
                       </button>}
                 </div>
+                )}
               </>
             )}
           </div>
         </div>
+
+        {/* Telefon: co udělat se zaškrtnutými objednávkami */}
+        {phone && !selected && picked.size > 0 && (() => {
+          const dopravci = plan?.dopravci ?? [];
+          const kodyDopravcu = dopravci.flatMap(d => d.kody);
+          const kOdeslani = dopravci.filter(d => d.zpusob !== 'nelze').reduce((n, d) => n + d.kOdeslani.length, 0);
+          return (
+            <div className="pk-m-akce">
+              <div className="pk-m-vyber">
+                <b>Vybráno {picked.size}</b>
+                <button onClick={() => setPicked(new Set())}>Zrušit výběr</button>
+              </div>
+              <div className="pk-m-rada">
+                <button disabled={invoicing || !withInvoice.length} onClick={() => void grabInvoices()}>
+                  {invoicing ? <span className="spinner-inline" /> : <Icon name="fileText" size={18} />}
+                  {invoicing && invDone ? `${invDone.done}/${invDone.total}` : `Faktury ${withInvoice.length}`}
+                </button>
+                <button disabled={!!stitekBusy || !kodyDopravcu.length} onClick={() => void tiskniStitky(kodyDopravcu)}>
+                  {stitekBusy ? <span className="spinner-inline" /> : <Icon name="printer" size={18} />}Štítky {kodyDopravcu.length}
+                </button>
+                <button disabled={!!odesilam || !kOdeslani} onClick={() => void odeslat()}>
+                  {odesilam ? <span className="spinner-inline" /> : <Icon name="truck" size={18} />}Podat {kOdeslani}
+                </button>
+                <button onClick={() => setVicPanel(true)}><Icon name="dots" size={18} />Více</button>
+              </div>
+            </div>
+          );
+        })()}
+        {filtrPanel && (
+          <Sheet title="Zobrazení a tisk" onClose={() => setFiltrPanel(false)}>
+            <div className="ns-nadpis">Období</div>
+            <div className="pk-seg">
+              {WINDOWS.map(w => <button key={w.days} className={`pk-seg-btn ${days === w.days ? 'on' : ''}`} onClick={() => setDays(w.days)}>{w.label}</button>)}
+            </div>
+            <div className="ns-nadpis">Pořadí</div>
+            <div className="pk-seg">
+              <button className={`pk-seg-btn ${oldestFirst ? 'on' : ''}`} onClick={() => setOldestFirst(true)}>Nejstarší první</button>
+              <button className={`pk-seg-btn ${oldestFirst ? '' : 'on'}`} onClick={() => setOldestFirst(false)}>Nejnovější první</button>
+            </div>
+            {countries.length > 1 && (
+              <>
+                <div className="ns-nadpis">Země doručení</div>
+                <div className="pk-lands">
+                  <button className={`filter-chip ${country ? '' : 'on'}`} onClick={() => setCountry('')}>Všechny</button>
+                  {countries.map(([code, count]) => (
+                    <button key={code} className={`filter-chip ${country === code ? 'on' : ''}`} onClick={() => setCountry(v => (v === code ? '' : code))}>
+                      {flagOf(code)} {code} <b>{count}</b>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="ns-nadpis">Tisk a zásilky</div>
+            <SheetActions onDone={() => setFiltrPanel(false)} actions={[
+              { icon: 'printer', label: 'Nastavení tisku', onClick: () => setTiskarna(true) },
+              { icon: 'layers', label: `Zásobník štítků${zasobnik.length ? ` (${zasobnik.length})` : ''}`, onClick: () => setZasobnikOkno(true) },
+              { icon: 'truck', label: `Dopravci${neznamychDoprav ? ` — ${neznamychDoprav} nepřiřazených` : ''}`, onClick: () => setDopravciOkno(true) },
+              { icon: 'package', label: `Sledování zásilek${sledovani?.problem ? ` — ${sledovani.problem} s problémem` : ''}`, onClick: () => setSledovaniOkno(true) },
+              { icon: 'refresh', label: 'Načíst objednávky znovu', onClick: () => { void load(days, true); } }
+            ]} />
+          </Sheet>
+        )}
+        {vicPanel && (
+          <Sheet title={current && selected ? `Objednávka ${numbers(current).main}` : `Vybráno ${picked.size}`} onClose={() => setVicPanel(false)}>
+            <SheetActions onDone={() => setVicPanel(false)} actions={current && selected ? [
+              { icon: 'download', label: 'Faktura jako PDF', onClick: () => void grabInvoices('pdf', [current.card.orderNumber ?? ''].filter(Boolean)) },
+              { icon: 'layers', label: vZasobniku.has(current.card.orderNumber ?? '') ? 'Štítek už je v zásobníku' : 'Štítek do zásobníku', onClick: () => { if (!vZasobniku.has(current.card.orderNumber ?? '')) void zpracujStitky([current.card.orderNumber ?? ''], 'zasobnik'); } },
+              ...(current.card.historyUrl ? [{ icon: 'fileText', label: 'Detail v e-shopu', onClick: () => { void api.shell.openUrl(current.card.historyUrl!); } }] : []),
+              ...(current.card.adminUrl ? [{ icon: 'settings', label: 'Administrace', onClick: () => { void api.shell.openUrl(current.card.adminUrl!); } }] : []),
+              ...(current.packed.length > 0 || current.done ? [{ icon: 'eraser', label: 'Vynulovat odškrtání', onClick: () => resetOrder(current.messageId) }] : [])
+            ] : [
+              { icon: 'download', label: `Faktury jako PDF (${withInvoice.length})`, onClick: () => void grabInvoices('pdf') },
+              { icon: 'layers', label: 'Štítky do zásobníku', onClick: () => void zpracujStitky((plan?.dopravci ?? []).flatMap(d => d.kody), 'zasobnik') },
+              { icon: 'printer', label: `Vytisknout zásobník (${zasobnik.length})`, onClick: () => void tiskniZasobnik() },
+              { icon: 'settings', label: 'Nastavení tisku', onClick: () => setTiskarna(true) }
+            ]} />
+          </Sheet>
+        )}
 
         <div className="pk-hint">
           <kbd>↑</kbd><kbd>↓</kbd> mezi objednávkami · <kbd>1</kbd>–<kbd>9</kbd> odškrtnout položku · <kbd>Esc</kbd> zavřít

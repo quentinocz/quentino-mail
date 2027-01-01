@@ -22,7 +22,21 @@ import { vydejKod, vydejVlastni, vratKod, VLASTNI } from '../main/vydaniPoukazu'
 import { poukazyObjednavky, pripravMailSPoukazem, textyPoukazu, ulozTextyPoukazu } from '../main/poukazObjednavky';
 import { createVouchers } from './nahrady/voucher';
 import * as sledovani from '../main/sledovani';
-import { syncZasilky, prehledReklam } from '../main/telefonSdileni';
+import { syncZasilky, syncDoklady, srovnejDoklady, prehledReklam } from '../main/telefonSdileni';
+import * as faktury from '../main/invoices';
+import * as tisk from '../main/tisk';
+import * as stitky from '../main/stitky';
+import * as dopravci from '../main/dopravci';
+import * as packeta from '../main/packeta';
+import * as pplapi from '../main/pplapi';
+import * as cpostapi from '../main/cpostapi';
+import { pplSetup, savePplSetup } from '../main/ppl';
+import { balikovnaSetup, saveBalikovnaSetup, FIELDS as BAL_FIELDS } from '../main/balikovna';
+import { portalLogins, savePortalLogin } from '../main/portallogin';
+import { orderNotes } from '../main/shipexport';
+import { stavy as stavyBaleni } from '../main/baleniStav';
+import { plan as planOdeslani } from '../main/odeslani';
+import { vyberTiskarnu, zapomenTiskarnu, zname } from './nahrady/tiskTelefon';
 import * as reviews from '../main/reviews';
 import * as ig from '../main/instagram';
 import * as igStore from '../main/instagram/store';
@@ -68,6 +82,7 @@ function sync(): string[] {
   });
   zkus('příspěvky', () => { if (syncIgPosts(dir)) h.udalost('ig:changed', '{}'); });
   zkus('zásilky', () => { sledovani.nactiCisla(); if (syncZasilky(dir)) h.udalost('sledovani:zmena', '{}'); });
+  zkus('štítky', () => { if (syncDoklady(dir)) h.udalost('stitky:zmena', '{}'); });
   zkus('reklamy', () => { if (navrhy.shareProposals()) h.udalost('ads:changed', '{}'); });
   return zpravy;
 }
@@ -156,6 +171,16 @@ function reklamy() {
   return { sdileni: !!dir, prehled: p, navrhy: rows.open, cekaji: rows.waiting };
 }
 
+/* ---------- tisk a odeslání ---------- */
+
+const kodyZ = (codes: unknown) => (Array.isArray(codes) ? codes : [codes]).map(c => String(c ?? '')).filter(Boolean);
+const volbyZ = (v: any) => ({
+  start: Number(v?.start) || undefined, podat: !!v?.podat, podano: !!v?.podano,
+  poznamky: Array.isArray(v?.poznamky) ? v.poznamky.filter((p: any) => p?.code && p?.text).map((p: any) => ({ code: String(p.code), text: String(p.text) })) : undefined
+});
+/** Co se podalo nebo vytisklo, musí co nejdřív vědět i Mac */
+const sdilej = <T>(p: Promise<T>): Promise<T> => p.finally(srovnejDoklady);
+
 /* ---------- kanály ---------- */
 
 type Kanal = (...a: any[]) => any;
@@ -238,6 +263,84 @@ const kanaly: Record<string, Kanal> = {
   'ig:approve': (id: number, on: boolean) => { const r = ig.approvePost(Number(id), !!on); syncBrzy(); return r; },
   'ig:planMove': (id: number, at: string) => { const r = ig.movePlan(Number(id), String(at ?? '')); syncBrzy(); return r; },
   'ig:hromadne': async (ids: number[], akce: string, arg: any) => { const r = await ig.hromadne(ids ?? [], String(akce ?? ''), arg ?? {}); syncBrzy(); return r; },
+
+  'invoices:setup': () => faktury.invoiceSetup(),
+  'invoices:saveSetup': (v: any) => faktury.saveInvoiceSetup(v ?? {}),
+  'invoices:learn': () => faktury.learnInvoiceUrl(),
+  'invoices:login': () => faktury.openAdminLogin(),
+  'invoices:since': (dni: number) => faktury.jobsSince(dni ?? 7),
+  'invoices:download': (codes: string[], vystup?: string) =>
+    faktury.downloadInvoices(codes ?? [], { vystup: vystup === 'pdf' || vystup === 'tiskarna' ? vystup : undefined }),
+  'invoices:zkusebni': () => faktury.zkusebniFaktura(),
+  'invoices:detail': () => faktury.invoicesLastDetail(),
+  'invoices:prefetch': (codes: string[]) => faktury.prefetchInvoices(codes ?? []),
+  'invoices:ready': (codes: string[]) => faktury.invoicesReady(codes ?? []),
+  'invoices:forget': (codes: string[]) => faktury.forgetInvoices(codes ?? []),
+
+  'tisk:nastaveni': () => tisk.nastaveni(),
+  'tisk:ulozNastaveni': (p: any) => tisk.ulozNastaveni(p ?? {}),
+  'tisk:tiskarny': () => tisk.tiskarny(),
+  'tisk:porty': () => tisk.porty(),
+  'tisk:zkusebni': () => tisk.zkusebni(),
+  'tisk:bleHledej': () => tisk.bleHledej(),
+  'tisk:bleVyber': (id: string) => tisk.bleVyber(String(id ?? '')),
+  'tisk:historie': () => tisk.posledni(),
+  'tisk:znovu': (id: string, start?: number) => tisk.znovu(String(id ?? ''), Number(start) || undefined),
+  'tisk:ukaz': (id: string) => tisk.ukazVArchivu(String(id ?? '')),
+  'tisk:zkusebniArch': (arch: string) => tisk.zkusebniArch(String(arch ?? '4xA6') as any),
+  'tisk:nastavStart': (arch: string, start: number) => tisk.nastavStart(String(arch ?? '4xA6') as any, Number(start) || 1),
+  'tisk:vyberTiskarnu': vyberTiskarnu,
+  'tisk:zapomenTiskarnu': (url: string) => zapomenTiskarnu(String(url ?? '')),
+  'tisk:zname': zname,
+
+  'dopravci:seznam': () => dopravci.seznam(),
+  'dopravci:uloz': (nazev: string, p: any) => { dopravci.ulozPrirazeni(String(nazev ?? ''), p ?? null); return dopravci.seznam(); },
+  'dopravci:upgates': async () => { const r = await dopravci.nactiZUpgates(); return { ...r, seznam: dopravci.seznam() }; },
+  'dopravci:packeta': (obnovit?: boolean) => dopravci.packetaDopravci(!!obnovit),
+  'baleni:stavy': (codes: string[]) => stavyBaleni(kodyZ(codes)),
+  'odeslani:plan': (codes: string[]) => planOdeslani(kodyZ(codes)),
+  'ship:notes': (codes: string[], carrier?: string) => {
+    const profil = carrier === 'ppl' ? pplSetup() : carrier === 'balikovna' ? balikovnaSetup() : carrier === 'packeta' ? packeta.packetaSetup() : null;
+    const limit = profil?.noteLimit ?? 100;
+    return { limit, notes: orderNotes(codes ?? [], carrier === 'packeta' ? 'zasilkovna' : carrier === 'ppl' || carrier === 'balikovna' ? carrier : '', limit) };
+  },
+
+  'stitky:stav': (codes: string[]) => stitky.stitkyPro(kodyZ(codes)),
+  'stitky:tiskni': (codes: string[], v?: any) => sdilej(stitky.tiskniObjednavky(kodyZ(codes), volbyZ(v))),
+  'stitky:doZasobniku': (codes: string[], v?: any) => sdilej(stitky.doZasobniku(kodyZ(codes), volbyZ(v))),
+  'stitky:zasobnik': () => stitky.zasobnik(),
+  'stitky:zeZasobniku': (codes: string[]) => { stitky.odeberZeZasobniku(kodyZ(codes)); return stitky.zasobnik(); },
+  'stitky:vyprazdni': () => { stitky.vyprazdniZasobnik(); return stitky.zasobnik(); },
+  'stitky:tiskniZasobnik': (v?: any) => sdilej(stitky.tiskniZasobnik({ start: Number(v?.start) || undefined, kody: Array.isArray(v?.kody) ? kodyZ(v.kody) : undefined })),
+  'stitky:ukaz': async (code: string) => {
+    const s = stitky.stitekPro(String(code ?? ''));
+    if (s) await cekej('sdilejPdf', { pdf: (fs.readFileSync(s.soubor) as any).toString('base64'), nazev: `stitek-${code}` });
+  },
+  'stitky:dopravce': (code: string) => stitky.dopravceObjednavky(String(code ?? '')),
+
+  'packeta:setup': () => packeta.packetaSetup(),
+  'packeta:saveSetup': (v: any) => packeta.savePacketaSetup(v ?? {}),
+  'packeta:test': () => packeta.testPacketa(),
+  'packeta:packets': (codes: string[]) => packeta.packetsFor(codes ?? []),
+  'packeta:create': (codes: string[], notes?: any[]) => sdilej(packeta.createPackets(codes ?? [], notes ?? [])),
+  'packeta:labels': (codes: string[], v?: any) => sdilej(packeta.labelsPdf(codes ?? [], { start: Number(v?.start) || undefined })),
+  'packeta:formats': () => packeta.LABEL_FORMATS,
+  'packeta:sendPrint': (codes: string[], notes?: any[]) => sdilej(packeta.sendAndPrint(codes ?? [], notes ?? [])),
+  'ppl:setup': () => pplSetup(),
+  'ppl:saveSetup': (v: any) => savePplSetup(v ?? {}),
+  'ppl:apiNastaveni': () => pplapi.nastaveni(),
+  'ppl:apiUloz': (v: any) => pplapi.ulozNastaveni(v ?? {}),
+  'ppl:apiVyzkouset': () => pplapi.vyzkouset(),
+  'ppl:apiOdeslat': (codes: string[], notes?: any[], start?: number) => sdilej(pplapi.odeslat(codes ?? [], notes ?? [], undefined, { start: Number(start) || undefined })),
+  'balikovna:setup': () => balikovnaSetup(),
+  'balikovna:saveSetup': (v: any) => saveBalikovnaSetup(v ?? {}),
+  'balikovna:fields': () => BAL_FIELDS,
+  'balikovna:apiNastaveni': () => cpostapi.nastaveni(),
+  'balikovna:apiUloz': (v: any) => cpostapi.ulozNastaveni(v ?? {}),
+  'balikovna:apiVyzkouset': () => cpostapi.vyzkouset(),
+  'logins:list': () => portalLogins(),
+  'logins:save': (id: any, v: any) => savePortalLogin(id, v ?? {}),
+  'balikovna:apiOdeslat': (codes: string[], notes?: any[], start?: number) => sdilej(cpostapi.odeslat(codes ?? [], notes ?? [], undefined, { start: Number(start) || undefined })),
 
   'ads:telefon': reklamy,
   'ads:decide': (id: string, co: string) => {

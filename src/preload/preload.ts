@@ -119,7 +119,7 @@ const ALLOWED_INVOKE = [
   'packeta:setup', 'packeta:saveSetup', 'packeta:test', 'packeta:packets',
   'packeta:create', 'packeta:labels', 'packeta:formats', 'packeta:sendPrint',
   'tisk:nastaveni', 'tisk:ulozNastaveni', 'tisk:tiskarny', 'tisk:porty', 'tisk:zkusebni', 'tisk:bleHledej', 'tisk:bleVyber',
-  'tisk:historie', 'tisk:znovu', 'tisk:ukaz', 'tisk:zkusebniArch', 'tisk:nastavStart',
+  'tisk:historie', 'tisk:znovu', 'tisk:ukaz', 'tisk:zkusebniArch', 'tisk:nastavStart', 'tisk:vyberTiskarnu', 'tisk:zapomenTiskarnu',
   'stitky:stav', 'stitky:tiskni', 'stitky:ukaz', 'stitky:dopravce',
   'stitky:doZasobniku', 'stitky:zasobnik', 'stitky:zeZasobniku', 'stitky:vyprazdni', 'stitky:tiskniZasobnik',
   'dopravci:seznam', 'dopravci:uloz', 'dopravci:upgates', 'dopravci:packeta',

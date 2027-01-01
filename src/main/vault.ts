@@ -69,7 +69,9 @@ const DEVICE_ONLY = new Set([
   // Zprávy o posledním běhu na tomhle Macu
   'chatNudgeAt', 'ga4LastAt', 'ga4LastDetail', 'ga4LastError', 'zkVystavenoKdy',
   // Upozornění přímo na tomhle zařízení
-  'notifyPhoneLocal'
+  'notifyPhoneLocal',
+  // Co se na tomhle zařízení tisklo (soubory leží jen tady)
+  'tiskHistorie', 'tiskHistorie@ios'
 ]);
 
 /**

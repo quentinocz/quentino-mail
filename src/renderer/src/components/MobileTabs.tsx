@@ -11,6 +11,16 @@ const TABS: { id: Workspace | 'funcs'; icon: string; label: string }[] = [
   { id: 'funcs', icon: 'sliders', label: 'Funkce' }
 ];
 
+/** Co k sobě patří při práci — ne podle toho, čím to běží */
+const SKUPINY: { nazev: string; id: AiTool[] }[] = [
+  { nazev: 'Objednávky a sklad', id: ['packing', 'zasilky', 'catalog', 'vyfotit'] },
+  { nazev: 'Obsah', id: ['instagram', 'schvaleni', 'reviews'] },
+  { nazev: 'Čísla', id: ['digest', 'ads'] }
+];
+const KRATCE: Partial<Record<AiTool, string>> = {
+  packing: 'Balení', catalog: 'Katalog a sklad', schvaleni: 'Ke schválení', reviews: 'Recenze'
+};
+
 /**
  * Spodní přepínač prostorů pro telefon.
  *
@@ -24,13 +34,14 @@ const TABS: { id: Workspace | 'funcs'; icon: string; label: string }[] = [
  * se schovával v zásuvce pod složkami — o dvě klepnutí dál, než má být, a
  * nebylo o tom vidět, že to existuje.
  */
-export default function MobileTabs({ current, onChange, onAiTool, activeTool, chatUnread, chatCeka }: {
+export default function MobileTabs({ current, onChange, onAiTool, activeTool, onSettings, chatUnread, chatCeka }: {
   current: Workspace;
   onChange: (w: Workspace) => void;
   /** Otevření nástroje z nabídky Funkce */
   onAiTool?: (tool: AiTool) => void;
   /** Který nástroj je zrovna otevřený — kvůli zvýraznění lišty */
   activeTool?: AiTool;
+  onSettings?: () => void;
   chatUnread?: number;
   /** Kdo čeká na odpověď — na telefonu musí být vidět i bez otevření chatu. */
   chatCeka?: ChatWaiting | null;
@@ -76,18 +87,26 @@ export default function MobileTabs({ current, onChange, onAiTool, activeTool, ch
 
       {funcs && (
         <Sheet title="Funkce" onClose={() => setFuncs(false)}>
-          <SheetActions
-            onDone={() => setFuncs(false)}
-            // Překlady a články se na malé obrazovce dělat nedají
-            actions={nastroje(true)
-              .map(tool => ({
-                icon: tool.icon,
-                label: tool.label,
-                hint: tool.hint,
-                active: tool.id === 'instagram' ? current === 'instagram' : activeTool === tool.id,
-                onClick: () => onAiTool?.(tool.id)
-              }))}
-          />
+          {SKUPINY.map(s => (
+            <div key={s.nazev}>
+              <div className="fn-skupina">{s.nazev}</div>
+              <div className="fn-mrizka">
+                {s.id.map(id => nastroje(true).find(t => t.id === id)).filter(t => !!t).map(tool => (
+                  <button key={tool!.id}
+                    className={`fn-dlazdice ${(tool!.id === 'instagram' ? current === 'instagram' : activeTool === tool!.id) ? 'on' : ''}`}
+                    onClick={() => { setFuncs(false); onAiTool?.(tool!.id); }}>
+                    <span style={{ color: tool!.color, lineHeight: 0 }}><Icon name={tool!.icon} size={24} /></span>
+                    {KRATCE[tool!.id] ?? tool!.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="fn-nastaveni">
+            <SheetActions onDone={() => setFuncs(false)} actions={[
+              { icon: 'settings', label: 'Nastavení', hint: 'Účty, tisk, upozornění, AI, záloha', onClick: () => onSettings?.() }
+            ]} />
+          </div>
         </Sheet>
       )}
     </>

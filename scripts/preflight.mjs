@@ -583,7 +583,7 @@ function checkChannels() {
     [...mainSrc.matchAll(/(?:handle|register)\(\s*'([a-zA-Z]+:[a-zA-Z-]+)'/g)].map((m) => m[1])
   );
   // Obsluhuje je jen telefon, na Macu je nikdo nevolá
-  const JEN_TELEFON = ['reviews:pridejFotku', 'fotky:telefon', 'fotky:telefonStav', 'ig:keSchvaleni', 'ads:telefon'];
+  const JEN_TELEFON = ['reviews:pridejFotku', 'fotky:telefon', 'fotky:telefonStav', 'ig:keSchvaleni', 'ads:telefon', 'tisk:vyberTiskarnu', 'tisk:zapomenTiskarnu'];
   const orphans = used.filter((channel) => !handled.has(channel) && !JEN_TELEFON.includes(channel));
   if (orphans.length) {
     warn(`Bez obsluhy v hlavním procesu: ${orphans.join(', ')}`);
@@ -608,7 +608,7 @@ function checkChannels() {
  * oblasti a dvě data. Na telefonu by se v tom nedalo pracovat a nastavení
  * se stejně vystavuje na web, odkud si ho vezme kdokoli.
  */
-const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:', 'fotky:', 'tisk:', 'stitky:', 'stitky2:', 'dopravci:', 'postup:', 'odeslani:',
+const DESKTOP_ONLY_PREFIXES = ['ptrans:', 'articles:', 'labels:', 'webtexts:', 'fotky:', 'stitky2:', 'postup:',
   /*
    * Bannery jsou totéž o patro výš: mřížka, tři jazyky, živý náhled ve
    * třech šířkách a nahrávání fotek. Na telefonu se to neobslouží a plán
@@ -706,22 +706,14 @@ const DESKTOP_ONLY = [
    * zůstává, ten se sdílí spolu s postřehy.
    */
   'ga4:deep', 'ga4:notes',
+  // Výběr souborů z disku počítače
+  'soubory:nastaveni', 'soubory:ulozNastaveni', 'soubory:zacatek', 'soubory:zkusit', 'soubory:denik',
   /*
-   * Faktury se stahují z okna administrace a slučují do PDF k tisku —
-   * telefon nemá ani okno, ani tiskárnu.
+   * Podání bez API: soubor pro administraci dopravce a naučený postup v jejím
+   * okně. Telefon podává jen přes API, štítky z administrace mu pošle Mac.
    */
-  'invoices:setup', 'invoices:saveSetup', 'invoices:learn', 'invoices:login', 'invoices:zkusebni', 'soubory:nastaveni', 'soubory:ulozNastaveni', 'soubory:zacatek', 'soubory:zkusit', 'soubory:denik', 'baleni:stavy',
-  'invoices:since', 'invoices:download', 'invoices:detail', 'invoices:prefetch', 'invoices:ready', 'invoices:forget',
-  'ppl:setup', 'ppl:saveSetup', 'ppl:rows', 'ppl:export', 'ppl:import', 'ppl:labels',
-  'packeta:setup', 'packeta:saveSetup', 'packeta:test', 'packeta:packets',
-  'ppl:apiNastaveni', 'ppl:apiUloz', 'ppl:apiVyzkouset', 'ppl:apiOdeslat',
-  'packeta:create', 'packeta:labels', 'packeta:formats', 'packeta:sendPrint',
-  'balikovna:setup', 'balikovna:saveSetup', 'balikovna:fields', 'balikovna:rows',
-  'balikovna:export', 'balikovna:open', 'balikovna:import',
-  'balikovna:apiNastaveni', 'balikovna:apiUloz', 'balikovna:apiVyzkouset', 'balikovna:apiOdeslat',
-  'logins:list', 'logins:save',
-  // Poznámky se schvalují u počítače, odkud se vyváží dopravcům
-  'ship:notes',
+  'ppl:rows', 'ppl:export', 'ppl:import', 'ppl:labels',
+  'balikovna:rows', 'balikovna:export', 'balikovna:open', 'balikovna:import',
   // Převzetí recenzí z původního skriptu bylo jednorázové
   'reviews:import',
   // Zápis čísel do Upgates a jeho nastavení dělá Mac

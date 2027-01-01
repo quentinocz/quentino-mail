@@ -14,9 +14,37 @@ import HelpButton from './HelpPanel';
 import UpdateCard from './UpdateCard';
 import HlidacCard from './HlidacCard';
 import VyberSouboruNastaveni from './VyberSouboruNastaveni';
+import TiskTelefonu from './TiskTelefonu';
+import { jeIos, useIsPhone } from '../mobile';
 import { buildBrandSignature, DEFAULT_SIG_CONFIG } from '../signature';
 
-type Tab = 'accounts' | 'persons' | 'ai' | 'knowledge' | 'rules' | 'sync' | 'phone';
+type Tab = 'accounts' | 'persons' | 'ai' | 'knowledge' | 'rules' | 'sync' | 'phone' | 'menu' | 'tisk';
+/** Na telefonu je záložka AI rozdělená — na Macu je to jedna dlouhá stránka */
+type Cast = 'ai' | 'vzhled' | 'eshop' | 'doprava' | 'analytika';
+
+interface Sekce { tab: Tab; cast?: Cast; icon: string; nazev: string; popis?: string }
+const SEKCE: Sekce[][] = [
+  [
+    { tab: 'accounts', icon: 'mail', nazev: 'Účty a podpisy' },
+    { tab: 'phone', icon: 'phone', nazev: 'Upozornění', popis: 'Pošta, objednávky a chat' },
+    { tab: 'ai', cast: 'vzhled', icon: 'sun', nazev: 'Vzhled a obrázky' }
+  ],
+  [
+    { tab: 'tisk', icon: 'printer', nazev: 'Tisk', popis: 'Faktury, štítky, tiskárny' },
+    { tab: 'ai', cast: 'doprava', icon: 'truck', nazev: 'Doprava a doklady', popis: 'Zásilkovna, PPL, Balíkovna, administrace' },
+    { tab: 'ai', cast: 'eshop', icon: 'bag', nazev: 'E-shop a feedy', popis: 'Upgates, objednávky, katalog, zásoby' },
+    { tab: 'ai', cast: 'analytika', icon: 'eye', nazev: 'Google Analytics' }
+  ],
+  [
+    { tab: 'ai', cast: 'ai', icon: 'sparkles', nazev: 'AI', popis: 'Klíč, modely, znění značky' },
+    { tab: 'knowledge', icon: 'fileText', nazev: 'Znalosti' },
+    { tab: 'persons', icon: 'user', nazev: 'Osoby' },
+    { tab: 'rules', icon: 'sliders', nazev: 'Třídění pošty' }
+  ],
+  [
+    { tab: 'sync', icon: 'refresh', nazev: 'Synchronizace a trezor', popis: 'Sdílená složka, hesla mezi zařízeními' }
+  ]
+];
 
 interface SyncCfg { folder: string | null; enabled: boolean; lastRun: string | null; lastResult: string | null }
 
@@ -69,7 +97,12 @@ interface Props {
 
 export default function SettingsModal(p: Props) {
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>(p.accounts.length === 0 ? 'accounts' : 'ai');
+  const [tab, setTab] = useState<Tab>('ai');
+  const phone = useIsPhone();
+  const [cast, setCast] = useState<Cast>('ai');
+  /* Část záložky AI: na Macu je vidět všechno, na telefonu jen vybraná */
+  const je = (c: Cast) => !phone || cast === c;
+  useEffect(() => { setTab(p.accounts.length === 0 ? 'accounts' : phone ? 'menu' : 'ai'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /** Verze běžící aplikace — po vydání je dobré vidět, jestli běží to nové */
   const [version, setVersion] = useState('');
 
@@ -291,6 +324,14 @@ export default function SettingsModal(p: Props) {
       : 'Záloha uložena — obsahuje účty, hesla, klíče i obrázky. Ulož ji na bezpečné místo.');
   });
 
+  /** Telefon: o úroveň zpět — z úpravy do seznamu, ze sekce do nabídky */
+  const zpet = () => {
+    if (tab === 'accounts' && editing && p.accounts.length) { setEditing(null); return; }
+    if (tab === 'persons' && editingPerson) { setEditingPerson(null); return; }
+    if (tab === 'knowledge' && editingDoc) { setEditingDoc(null); return; }
+    setTab('menu');
+  };
+
   const importCfg = () => run('importCfg', async () => {
     const res = await api.config.import();
     if (!res) return;
@@ -313,6 +354,19 @@ export default function SettingsModal(p: Props) {
   return (
     <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) p.onClose(); }}>
       <div className="modal">
+        {phone ? (
+          <div className="modal-head">
+            {tab !== 'menu' && (
+              <button className="icon-btn m-krok-zpet" aria-label="Zpět" onClick={zpet}><Icon name="chevLeft" size={20} /></button>
+            )}
+            <span className="modal-title">{tab === 'menu' ? 'Nastavení'
+              : editing && tab === 'accounts' ? (editing.email || 'Nový účet')
+                : SEKCE.flat().find(x => x.tab === tab && (!x.cast || x.cast === cast))?.nazev}</span>
+            <span style={{ flex: 1 }} />
+            <HelpButton topic="settings" />
+            <button className="icon-btn" aria-label="Zavřít" onClick={p.onClose}><Icon name="x" size={17} /></button>
+          </div>
+        ) : (
         <div className="modal-head">
           <span>Nastavení</span>
           {/* Po vydání je užitečné vidět, jestli běží to, co se právě sestavilo */}
@@ -330,6 +384,7 @@ export default function SettingsModal(p: Props) {
             <button className="icon-btn" data-tip="Zavřít nastavení" onClick={p.onClose}><Icon name="x" size={15} /></button>
           </div>
         </div>
+        )}
 
         {backupBox && (
           <div className="backup-box">
@@ -357,6 +412,7 @@ export default function SettingsModal(p: Props) {
             </div>
           </div>
         )}
+        {!phone && (
         <div className="tabs">
           <button className={`tab ${tab === 'accounts' ? 'active' : ''}`} onClick={() => setTab('accounts')}>Účty a podpisy</button>
           <button className={`tab ${tab === 'persons' ? 'active' : ''}`} onClick={() => setTab('persons')}>Osoby</button>
@@ -366,8 +422,37 @@ export default function SettingsModal(p: Props) {
           <button className={`tab ${tab === 'sync' ? 'active' : ''}`} onClick={() => setTab('sync')}>Sync</button>
           <button className={`tab ${tab === 'phone' ? 'active' : ''}`} onClick={() => setTab('phone')}>Telefon</button>
         </div>
+        )}
 
-        <div className="modal-body">
+        <div className={`modal-body ${phone && (tab === 'menu' || tab === 'tisk') ? 'ns-menu' : ''}`} key={phone ? `${tab}-${cast}` : 'vse'}>
+          {phone && tab === 'menu' && (
+            <>
+              {SEKCE.map((blok, i) => (
+                <div key={i} className="ns-blok">
+                  {blok.filter(x => x.tab !== 'tisk' || jeIos()).map(x => (
+                    <button key={x.nazev} className="ns-radek" onClick={() => { setTab(x.tab); if (x.cast) setCast(x.cast); }}>
+                      <span className="ns-ikona"><Icon name={x.icon} size={18} /></span>
+                      <span className="ns-text">{x.nazev}{x.popis && <small>{x.popis}</small>}</span>
+                      <Icon name="chevRight" size={16} />
+                    </button>
+                  ))}
+                </div>
+              ))}
+              <div className="ns-blok">
+                <button className="ns-radek" disabled={busy === 'export'} onClick={() => { setBackupBox('export'); setBackupPass(''); }}>
+                  <span className="ns-ikona"><Icon name="download" size={18} /></span>
+                  <span className="ns-text">Zálohovat<small>Účty, hesla, klíče i obrázky do souboru</small></span>
+                </button>
+                <button className="ns-radek" disabled={busy === 'importCfg'} onClick={importCfg}>
+                  <span className="ns-ikona"><Icon name="upload" size={18} /></span>
+                  <span className="ns-text">Obnovit ze zálohy<small>I ze souboru vytvořeného na Macu</small></span>
+                </button>
+              </div>
+              {version && <div className="ns-verze">Quentino App {version}</div>}
+            </>
+          )}
+          {tab === 'tisk' && <TiskTelefonu />}
+
           {/* ===================== ÚČTY ===================== */}
           {tab === 'accounts' && !editing && (
             <>
@@ -604,6 +689,7 @@ export default function SettingsModal(p: Props) {
           {/* ===================== AI ===================== */}
           {tab === 'ai' && settings && (
             <>
+              {je('ai') && (<>
               <div className="field">
                 <label>Anthropic API klíč {settings.hasApiKey ? '· nastaven ✓' : '· nenastaven'}</label>
                 <input
@@ -629,12 +715,14 @@ export default function SettingsModal(p: Props) {
                   </div>
                 </div>
               )}
+              </>)}
               {/*
                 * Google Analytics (napřímo přes Google, nebo Sequel). Je to jediné místo, kde
                 * aplikace sáhne po číslech mimo vlastní feed — návštěvnost
                 * a konverzní poměr z objednávek nevykoukáš.
                 */}
-              <Ga4Box />
+              {je('analytika') && <Ga4Box />}
+              {je('ai') && (<>
               <div className="field">
                 <label>Znění značky (brand prompt)</label>
                 <textarea rows={6} value={settings.brandPrompt}
@@ -670,11 +758,15 @@ export default function SettingsModal(p: Props) {
                   onChange={e => setSettings(s => s ? { ...s, autoCategorize: e.target.checked } : s)} />
                 Automaticky třídit doručenou poštu (objednávky / lidé / firmy)
               </label>
+              </>)}
+              {je('vzhled') && (<>
               <label className="check-row">
                 <input type="checkbox" checked={settings.loadRemoteImages}
                   onChange={e => setSettings(s => s ? { ...s, loadRemoteImages: e.target.checked } : s)} />
                 Vždy načítat vzdálené obrázky v e-mailech (méně soukromí)
               </label>
+              </>)}
+              {!phone && (<>
               <label className="check-row">
                 <input type="checkbox" checked={settings.notifyNewMail}
                   onChange={e => setSettings(s => s ? { ...s, notifyNewMail: e.target.checked } : s)} />
@@ -684,14 +776,18 @@ export default function SettingsModal(p: Props) {
                 Aplikace drží se serverem otevřené spojení, takže nová pošta dorazí hned,
                 bez čekání na synchronizaci. Upozornění se neukáže, když je okno v popředí.
               </div>
+              </>)}
               {/*
                 * Modely pro všechny úlohy na jednom místě, se seznamem od
                 * poskytovatelů a nabídkou novějších verzí (Patrik, 18. 12.).
                 */}
+              {je('ai') && (<>
               <div className="field" style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
                 <label>Modely AI</label>
                 <ModelyAi />
               </div>
+              </>)}
+              {je('vzhled') && (<>
               <div className="field" style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
                 <label>Vzhled aplikace</label>
                 <div className="lang-switch" style={{ alignSelf: 'flex-start' }}>
@@ -709,8 +805,8 @@ export default function SettingsModal(p: Props) {
                     })}><Icon name="moon" size={13} /> Tmavý</button>
                 </div>
               </div>
-
-              {upgates && (
+              </>)}
+              {je('eshop') && upgates && (
                 <div className="field" style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
                   <label><Icon name="bag" size={13} /> Upgates API (objednávky zákazníků)</label>
                   <div className="desc">
@@ -752,12 +848,13 @@ export default function SettingsModal(p: Props) {
                 </div>
               )}
 
-              <OrderFeedsField />
+              {je('eshop') && <OrderFeedsField />}
 
-              <ShorthandField />
+              {je('doprava') && <ShorthandField />}
 
-              <ShippingField />
+              {je('doprava') && <ShippingField />}
 
+              {je('eshop') && (<>
               <div className="field" style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
                 <label><Icon name="settings" size={13} /> Odkaz na objednávku v administraci</label>
                 <input value={settings.adminOrderRef} placeholder="023702:1185"
@@ -854,9 +951,12 @@ export default function SettingsModal(p: Props) {
                   {busy === 'cats' ? <span className="spinner-inline" /> : <Icon name="refresh" size={14} />} Načíst kategorie teď
                 </button>
               </div>
-              <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={busy === 'saveAi'} onClick={saveAi}>
-                Uložit nastavení AI
-              </button>
+              </>)}
+              {(!phone || cast === 'ai' || cast === 'eshop' || cast === 'vzhled') && (
+                <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={busy === 'saveAi'} onClick={saveAi}>
+                  {phone ? 'Uložit' : 'Uložit nastavení AI'}
+                </button>
+              )}
             </>
           )}
 
@@ -977,8 +1077,10 @@ export default function SettingsModal(p: Props) {
                 * odjinud a co se s tím udělá" — a vlastní záložka kvůli třem
                 * tlačítkům by v nastavení jen přibyla.
                 */}
-              <h4 style={{ margin: '18px 0 6px' }}>Záloha dat ze Supabase</h4>
-              <SupabaseZaloha />
+              {!phone && (<>
+                <h4 style={{ margin: '18px 0 6px' }}>Záloha dat ze Supabase</h4>
+                <SupabaseZaloha />
+              </>)}
 
               <h4 style={{ margin: '18px 0 6px' }}>Aktualizace aplikace</h4>
               <UpdateCard />
@@ -996,8 +1098,10 @@ export default function SettingsModal(p: Props) {
                 * každém sestavení jiný — systém proto po každé aktualizaci
                 * považuje aplikaci za cizí a ptá se na heslo.
                 */}
-              <h4 style={{ margin: '18px 0 6px' }}>Uložená hesla</h4>
-              <SecureCard />
+              {!phone && (<>
+                <h4 style={{ margin: '18px 0 6px' }}>Uložená hesla</h4>
+                <SecureCard />
+              </>)}
             </>
           )}
 
@@ -1588,7 +1692,8 @@ function ShippingField() {
                 }));
                 toast('Uloženo.');
               })}>Uložit</button>
-            <button className="btn ghost" disabled={busy === 'invLearn'}
+            {/* Učení sleduje provoz okna prohlížeče — to telefon neumí, adresa přijde z Macu */}
+            {!jeIos() && <button className="btn ghost" disabled={busy === 'invLearn'}
               onClick={() => run('invLearn', async () => {
                 const out = await api.invoices.learn();
                 if ('error' in out) { toast(out.error, 'error'); return; }
@@ -1596,7 +1701,7 @@ function ShippingField() {
                 toast(`Naučeno podle: ${out.kind}.`);
               })}>
               {busy === 'invLearn' ? <span className="spinner-inline" /> : null} Naučit z administrace
-            </button>
+            </button>}
             <label className="check-row" style={{ marginLeft: 4 }}>
               <input type="checkbox" checked={inv.openAfter}
                 onChange={e => setInv(v => v ? { ...v, openAfter: e.target.checked } : v)} />
@@ -1882,9 +1987,9 @@ function ShippingField() {
                 setBal(await api.balikovna.saveSetup(bal));
                 toast('Uloženo.');
               })}>Uložit</button>
-            <button className="btn ghost" onClick={() => { void api.balikovna.open(); }}>
+            {!jeIos() && <button className="btn ghost" onClick={() => { void api.balikovna.open(); }}>
               Otevřít Podání Online
-            </button>
+            </button>}
           </div>
         </div>
       )}

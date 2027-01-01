@@ -74,7 +74,7 @@ enum Chat {
         // Poslední zpráva chodí rovnou s konverzací — vnořený výběr s vlastním
         // řazením a limitem, jeden dotaz místo dvou
         let rows = (try await rest(
-            "conversations?select=*,messages(sender,created_at)"
+            "conversations?select=*,messages(sender,created_at,content)"
             + "&messages.order=created_at.desc&messages.limit=1"
             + "&order=last_message_at.desc&limit=150\(filter)"
         )) as? [[String: Any]] ?? []
@@ -82,6 +82,7 @@ enum Chat {
         var out: [[String: Any]] = []
         for row in rows {
             let last = (row["messages"] as? [[String: Any]])?.first?["sender"] as? String
+            let lastText = (row["messages"] as? [[String: Any]])?.first?["content"] as? String ?? ""
             let counter = row["unread_operator"] as? Int ?? 0
             let unread: Int = {
                 if let last, last != "customer" { return 0 }
@@ -104,16 +105,60 @@ enum Chat {
                 "channel": row["channel"] ?? "widget",
                 "createdAt": row["created_at"] ?? "",
                 "leftAt": row["left_at"] ?? NSNull(),
+                "lastText": String(lastText.prefix(140)),
                 "answered": (last != nil && last != "customer")
             ])
         }
         return out
     }
 
+    /// Poslední načtené vlákno — otevřený rozhovor se ptá jen na to, co přibylo.
+    private actor Thread {
+        private var id = ""
+        private var rows: [[String: Any]] = []
+        private var wholeAt = Date.distantPast
+
+        /// Čas poslední zprávy, nebo nic, když je potřeba načíst vlákno celé.
+        func since(_ conversation: String) -> String? {
+            guard id == conversation, Date().timeIntervalSince(wholeAt) < 120 else { return nil }
+            return rows.last?["created_at"] as? String
+        }
+
+        func replace(_ conversation: String, _ fresh: [[String: Any]]) -> [[String: Any]] {
+            id = conversation
+            rows = fresh
+            wholeAt = Date()
+            return rows
+        }
+
+        func append(_ conversation: String, _ fresh: [[String: Any]]) -> [[String: Any]] {
+            guard id == conversation else { return fresh }
+            let known = Set(rows.map { "\($0["id"] ?? "")" })
+            rows += fresh.filter { !known.contains("\($0["id"] ?? "")") }
+            return rows
+        }
+    }
+    private static let thread = Thread()
+
+    /**
+     Zprávy rozhovoru, nejvýš posledních 500.
+
+     Otevřený rozhovor se ptá každých pár vteřin. Celé vlákno se stahuje jednou
+     za dvě minuty (kvůli přečtení), mezitím jen nové zprávy — databáze
+     bezplatného tarifu na víc nemá výkon.
+     */
     static func messages(_ conversationId: String) async throws -> [[String: Any]] {
-        let rows = (try await rest(
-            "messages?select=*&conversation_id=eq.\(Http.escaped(conversationId))&order=created_at.asc&limit=500"
-        )) as? [[String: Any]] ?? []
+        let base = "messages?select=*&conversation_id=eq.\(Http.escaped(conversationId))"
+        let rows: [[String: Any]]
+        if let last = await thread.since(conversationId) {
+            // Plus v časovém pásmu by databáze přečetla jako mezeru
+            let time = Http.escaped(last).replacingOccurrences(of: "+", with: "%2B")
+            let fresh = (try await rest("\(base)&created_at=gt.\(time)&order=created_at.asc&limit=200")) as? [[String: Any]] ?? []
+            rows = await thread.append(conversationId, fresh)
+        } else {
+            let fresh = (try await rest("\(base)&order=created_at.desc&limit=500")) as? [[String: Any]] ?? []
+            rows = await thread.replace(conversationId, fresh.reversed())
+        }
         return rows.map { row -> [String: Any] in
             [
                 "id": row["id"] ?? "",

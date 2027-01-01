@@ -239,6 +239,8 @@ enum OrderFeed {
                 // Váha celé objednávky v gramech, jak ji spočítal e-shop
                 "weight": Double(tag(block, "TOTAL_WEIGHT")) ?? 0,
                 "payment": tag(paymentBlock, "NAME"),
+                "note": tag(block, "CUSTOMER_NOTE", "CUSTOMER_COMMENT", "NOTE_CUSTOMER")
+                    .trimmingCharacters(in: .whitespacesAndNewlines),
                 "items": items,
                 "billing": billing ?? NSNull(),
                 "postal": postal ?? NSNull()
@@ -310,9 +312,9 @@ enum OrderFeed {
             _ = try? SQLite.shared.run("""
                 INSERT INTO shop_orders (code, market, status, paid, paid_date, resolved, invoice,
                   created_at, updated_at, currency, total, tracking, customer_id, name, email, phone,
-                  shipment, payment, pickup_id, pickup_name, weight,
+                  shipment, payment, note, pickup_id, pickup_name, weight,
                   items_json, billing_json, postal_json, seen_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(code, market) DO UPDATE SET
                   status = excluded.status, paid = excluded.paid, paid_date = excluded.paid_date,
                   resolved = excluded.resolved, invoice = excluded.invoice,
@@ -322,6 +324,7 @@ enum OrderFeed {
                   -- ho občas nemá a přišli bychom o jediné, co potřebujeme
                   phone = CASE WHEN excluded.phone <> '' THEN excluded.phone ELSE shop_orders.phone END,
                   shipment = excluded.shipment, payment = excluded.payment,
+                  note = CASE WHEN excluded.note <> '' THEN excluded.note ELSE shop_orders.note END,
                   items_json = excluded.items_json, seen_at = excluded.seen_at,
                   -- Prázdné číslo výdejny ani nulovou váhu nepřepisujeme:
                   -- rychlý feed je nemusí nést
@@ -355,6 +358,7 @@ enum OrderFeed {
                 .text(order["phone"] as? String ?? ""),
                 .text(order["shipment"] as? String ?? ""),
                 .text(order["payment"] as? String ?? ""),
+                .text(order["note"] as? String ?? ""),
                 .text(order["pickupId"] as? String ?? ""),
                 .text(order["pickupName"] as? String ?? ""),
                 .double(order["weight"] as? Double ?? 0),

@@ -936,7 +936,10 @@ export const api = {
     /** Zkušební arch A4 — obrysy políček na obyčejný papír, kalibrace posunu */
     zkusebniArch: (arch: ArchId) => call<TiskVysledek>('tisk:zkusebniArch', arch),
     /** Kde na načatém archu začíná volné místo */
-    nastavStart: (arch: ArchId, start: number) => call<TiskNastaveni>('tisk:nastavStart', arch, start)
+    nastavStart: (arch: ArchId, start: number) => call<TiskNastaveni>('tisk:nastavStart', arch, start),
+    /** Jen telefon: výběr tiskárny AirPrint a zapomenutí uložené */
+    vyberTiskarnu: () => call<{ vybrana: string } | null>('tisk:vyberTiskarnu'),
+    zapomenTiskarnu: (url: string) => call<unknown>('tisk:zapomenTiskarnu', url)
   },
 
   /** Rozpoznání dopravců (23. 12.): druh dopravy z e-shopu → dopravce */

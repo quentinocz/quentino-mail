@@ -15,7 +15,7 @@ import { eventsExport, eventsImport } from './events';
 import * as live from './live';
 import * as igStore from './instagram/store';
 import { syncVault } from './vault';
-import { syncZasilky } from './telefonSdileni';
+import { syncZasilky, syncDoklady, vystavFaktury } from './telefonSdileni';
 import zlib from 'zlib';
 import { webStorage } from './webtexts';
 import { KBELIK, stahniZPrace, nahrajDoPrace } from './zkusebna/synchronizace';
@@ -1174,6 +1174,14 @@ export async function runSync(): Promise<string> {
       if (syncZasilky(dir)) emit('sledovani:zmena', null);
     } catch (e: any) {
       parts.push(`zásilky: ${e?.message ?? e}`);
+    }
+
+    // 4b2) Štítky, podané zásilky a stažené faktury — ať se dá tisknout i z telefonu
+    try {
+      if (syncDoklady(dir)) emit('stitky:zmena', null);
+      vystavFaktury(dir);
+    } catch (e: any) {
+      parts.push(`štítky a faktury: ${e?.message ?? e}`);
     }
 
     // 4c) Fotky vyfocené telefonem rovnou k produktu

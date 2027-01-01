@@ -52,7 +52,7 @@ export default function TiskarnaStitku({ onClose, toast }: {
   }, [toast]);
 
   useEffect(() => { void nacti(); }, [nacti]);
-  useEffect(() => api.on('tisk:bleZarizeni', (list: any) => setBle(Array.isArray(list) ? list : [])), []);
+  useEffect(() => api.on('tisk:bleZarizeni', (list: any) => setBle(Array.isArray(list) ? list : list?.zarizeni ?? [])), []);
   useEffect(() => api.on('tisk:hotovo', () => { api.tisk.historie().then(setHistorie).catch(() => {}); }), []);
 
   const uloz = async (patch: Partial<TiskNastaveni>) => {

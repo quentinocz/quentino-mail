@@ -1,0 +1,370 @@
+/* ==========================================================================
+   Telefon — ovládání (1. 1. 2027)
+   --------------------------------------------------------------------------
+   Načítá se až po styles.css. Co je tu, má přednost před staršími pravidly
+   pro telefon. Tři zásady, podle kterých je to postavené:
+
+   1. Výška obrazovky je `--vyska`, ne 100dvh. Klávesnice ji zkrátí
+      (`klavesnice.ts`) a všechno se přeskládá nad ni — nic se neposouvá.
+   2. Jedna obrazovka = jedna hlavička a jedna lišta dole. V otevřené zprávě
+      a konverzaci je dole to, co se s ní dělá, ne přepínač prostorů.
+   3. Na co se sahá, má aspoň 44 bodů a je v dosahu palce.
+   ========================================================================== */
+
+html[data-form-factor="phone"] { --vyska: calc(100dvh - var(--kb, 0px)); }
+/* S klávesnicí není dole ani ovládací proužek, ani přepínač prostorů */
+html[data-form-factor="phone"][data-kb="on"] { --safe-bottom: 0px; --m-tabs-h: 0px; }
+html[data-form-factor="phone"][data-kb="on"] .m-tabs { display: none; }
+
+html[data-form-factor="phone"],
+html[data-form-factor="phone"] body { height: 100%; overflow: hidden; position: fixed; inset: 0; width: 100%; }
+
+html[data-form-factor="phone"] .app { height: var(--vyska); }
+html[data-form-factor="phone"] .composer,
+html[data-form-factor="phone"] .modal { height: var(--vyska) !important; bottom: auto !important; }
+html[data-form-factor="phone"] .overlay { align-items: flex-start; backdrop-filter: none; }
+html[data-form-factor="phone"] .sheet-scrim { bottom: var(--kb, 0px); }
+html[data-form-factor="phone"] .sheet { max-height: calc((var(--vyska) - var(--safe-top)) * 0.9); }
+
+/* Rolující plochy neposílají pohyb dál — jinak se s nimi hýbe i okolí */
+html[data-form-factor="phone"] .modal-body,
+html[data-form-factor="phone"] .composer-body,
+html[data-form-factor="phone"] .sheet-body,
+html[data-form-factor="phone"] .ch-thread,
+html[data-form-factor="phone"] .msg-list,
+html[data-form-factor="phone"] .read-scroll,
+html[data-form-factor="phone"] .side-scroll { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* Stín zasunuté zásuvky přesahoval do obrazovky jako šedý pruh vlevo */
+html[data-form-factor="phone"] .app:not(.ch-app):not(.ig-app)[data-drawer="closed"] .sidebar { box-shadow: none; }
+
+/* ---------- Otevřená zpráva a konverzace: bez přepínače prostorů ---------- */
+
+html[data-form-factor="phone"] .app[data-pane="detail"] { padding-bottom: 0; }
+html[data-form-factor="phone"] .app[data-pane="detail"] > .m-tabs,
+html[data-form-factor="phone"] .app[data-pane="detail"] ~ .m-tabs { display: none; }
+
+html[data-form-factor="phone"] .read-pane { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
+html[data-form-factor="phone"] .read-pane > .read-scroll { flex: 1; min-height: 0; }
+
+.m-akce { display: none; }
+html[data-form-factor="phone"] .m-akce {
+  order: 9;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px calc(6px + var(--safe-bottom));
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+.m-akce > button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 46px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 10.5px;
+}
+.m-akce > button:active { background: var(--accent-soft); }
+.m-akce > button:disabled { opacity: .5; }
+.m-akce > button.hlavni {
+  flex: 2.4;
+  flex-direction: row;
+  gap: 7px;
+  margin-left: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+/* ---------- Hlavičky ---------- */
+
+/* Hlavička okna stejně vysoká jako hlavička pošty */
+html[data-form-factor="phone"] .modal-head,
+html[data-form-factor="phone"] .kat-modal .modal-head {
+  min-height: var(--m-head-h);
+  padding: 4px 6px 4px 14px;
+  gap: 4px;
+  font-size: 16px;
+}
+html[data-form-factor="phone"] .modal-head .icon-btn,
+html[data-form-factor="phone"] .kat-sheet-head .icon-btn { width: var(--tap); height: var(--tap); flex-shrink: 0; }
+html[data-form-factor="phone"] .modal-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-form-factor="phone"] .modal-head .hp-btn { width: 36px; height: 36px; }
+
+/* ---------- Psaní zprávy ---------- */
+
+html[data-form-factor="phone"] .composer-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: var(--m-head-h);
+  padding: 4px 8px;
+}
+.composer-zavrit { justify-self: start; min-height: 44px; padding: 0 8px; color: var(--accent); font-size: 15px; font-weight: 500; }
+.composer-odeslat {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.composer-odeslat:disabled { opacity: .5; }
+html[data-form-factor="phone"] .composer-body { flex: 1; min-height: 0; }
+html[data-form-factor="phone"] .ai-note-box { padding: 8px; }
+html[data-form-factor="phone"] .ai-note-box .hint { display: none; }
+html[data-form-factor="phone"] .ai-note-row { flex-direction: row; gap: 8px; }
+html[data-form-factor="phone"] .ai-note-row input { flex: 1; min-width: 0; }
+html[data-form-factor="phone"] .ai-note-row .btn { width: auto; flex: 0 0 auto; padding: 0 12px; }
+html[data-form-factor="phone"] .rt-editor { min-height: 30vh; }
+html[data-form-factor="phone"] .rt-toolbar { top: -10px; }
+html[data-form-factor="phone"] .rt-toolbar button { min-width: 36px; min-height: 38px; }
+
+/* Nástroje psaní: jedna řada ikon, drží se nad klávesnicí */
+html[data-form-factor="phone"] .composer-foot { padding: 4px 6px; gap: 0; justify-content: space-between; }
+.composer-nastroj {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 46px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 10.5px;
+}
+.composer-nastroj:active { background: var(--accent-soft); }
+.composer-nastroj:disabled { opacity: .45; }
+html[data-form-factor="phone"][data-kb="on"] .composer-nastroj { min-height: 38px; font-size: 0; gap: 0; }
+
+/* ---------- Chat ---------- */
+
+html[data-form-factor="phone"] .ch-main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+html[data-form-factor="phone"] .ch-app[data-pane="list"] .ch-main { display: none; }
+html[data-form-factor="phone"] .ch-thread { flex: 1; min-height: 0; overflow-y: auto; }
+html[data-form-factor="phone"] .ch-app .sidebar { padding-top: var(--safe-top); background: var(--panel); min-height: 0; }
+html[data-form-factor="phone"] .ch-brandrow { min-height: var(--m-head-h); padding: 0 6px 0 14px; }
+html[data-form-factor="phone"] .ch-app .brand { margin: 0; padding: 0; font-size: 18px; }
+html[data-form-factor="phone"] .ch-app .side-scroll { padding: 0; }
+html[data-form-factor="phone"] .ch-conv {
+  min-height: 68px;
+  padding: 10px 14px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  align-items: flex-start;
+  gap: 10px;
+}
+html[data-form-factor="phone"] .ch-conv-flag { font-size: 19px; margin-top: 1px; }
+html[data-form-factor="phone"] .ch-conv-body { gap: 2px; }
+html[data-form-factor="phone"] .sidebar .ch-conv-name { font-size: 15px; font-weight: 600; color: var(--text); }
+.ch-conv-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+html[data-form-factor="phone"] .ch-conv.ceka .ch-conv-text { color: var(--text); font-weight: 500; }
+html[data-form-factor="phone"] .ch-ceka { margin: 4px 12px 8px; }
+html[data-form-factor="phone"] .ch-app .ig-seg { margin: 0 12px 8px !important; }
+/* Pole odpovědi: s klávesnicí nic než řádek nad ní */
+html[data-form-factor="phone"] .ch-composer.phone { padding: 8px 10px calc(8px + var(--safe-bottom)); }
+html[data-form-factor="phone"][data-kb="on"] .ch-sign-strip { display: none; }
+
+/* ---------- Funkce ---------- */
+
+.fn-skupina { padding: 12px 8px 6px; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.fn-mrizka { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 4px; }
+.fn-dlazdice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  min-height: 86px;
+  padding: 12px 4px 8px;
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+}
+.fn-dlazdice:active { background: var(--accent-soft); }
+.fn-dlazdice.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.fn-nastaveni { margin: 10px 4px 4px; }
+.fn-nastaveni .sheet-action { background: var(--bg); }
+
+/* ---------- Nastavení jako seznam ---------- */
+
+html[data-form-factor="phone"] .modal-body.ns-menu { padding: 12px 12px 24px; gap: 14px; background: var(--bg); }
+.ns-blok { border-radius: 14px; background: var(--panel); overflow: hidden; border: 1px solid var(--border); flex-shrink: 0; }
+.ns-radek {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.ns-radek:last-child { border-bottom: 0; }
+.ns-radek:active { background: var(--accent-soft); }
+.ns-ikona { display: inline-flex; color: var(--accent); width: 22px; justify-content: center; flex-shrink: 0; }
+.ns-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 15px; }
+.ns-text small { font-size: 12px; color: var(--text-3); line-height: 1.35; }
+.ns-radek > svg { color: var(--text-3); flex-shrink: 0; }
+.ns-verze { text-align: center; font-size: 12px; color: var(--text-3); }
+
+/* Formuláře: zaškrtávátka a řádky s tlačítkem na palec */
+html[data-form-factor="phone"] .check-row { min-height: 40px; font-size: 14.5px; align-items: center; }
+html[data-form-factor="phone"] .check-row input[type="checkbox"] { width: 21px; height: 21px; flex-shrink: 0; }
+html[data-form-factor="phone"] .field > div[style*="flex"] { flex-wrap: wrap; }
+html[data-form-factor="phone"] .field input:not([type="checkbox"]):not([type="radio"]),
+html[data-form-factor="phone"] .field select { min-height: 42px; }
+html[data-form-factor="phone"] .account-list-item { flex-wrap: wrap; }
+html[data-form-factor="phone"] .backup-row { flex-wrap: wrap; }
+html[data-form-factor="phone"] .backup-row input { flex: 1 1 100%; }
+html[data-form-factor="phone"] .modal-body code,
+html[data-form-factor="phone"] .modal-body pre { overflow-wrap: anywhere; }
+html[data-form-factor="phone"] .modal-body table { display: block; overflow-x: auto; max-width: 100%; }
+html[data-form-factor="phone"] .modal-head .m-krok-zpet { margin-left: -10px; color: var(--accent); }
+
+/* Řádek nastavení s volbou vpravo */
+.ns-nadpis { margin: 4px 4px -8px; font-size: 12.5px; font-weight: 600; color: var(--text-3); }
+.sheet-body > .ns-nadpis { margin: 14px 4px 7px; }
+.ns-volba { justify-content: space-between; }
+html[data-form-factor="phone"] .ns-volba select {
+  max-width: 56%;
+  min-height: 40px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 15px;
+  text-align: right;
+  text-align-last: right;
+  text-overflow: ellipsis;
+}
+html[data-form-factor="phone"] .ns-volba input:not([type="checkbox"]) {
+  width: 84px;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 16px;
+  text-align: right;
+}
+.ns-volba input[type="checkbox"] { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--accent); }
+.ns-volba .ns-text { flex: 1 1 auto; }
+.ns-jednotka { font-size: 14px; color: var(--text-3); }
+.ns-pod { padding-left: 28px; }
+.ns-blok > div > .ns-radek:last-child { border-bottom: 1px solid var(--border); }
+.ns-blok > div:last-child > .ns-radek:last-child { border-bottom: 0; }
+.ns-akce .ns-text { color: var(--accent); font-weight: 500; }
+.ns-radek:disabled { opacity: .5; }
+.ns-arch .arch-mapa { width: 84px; flex-shrink: 0; }
+
+/* ---------- Balení ---------- */
+
+html[data-form-factor="phone"] .pk-modal { display: flex; flex-direction: column; }
+html[data-form-factor="phone"] .pk-modal > .pk-body { flex: 1; min-height: 0; }
+html[data-form-factor="phone"] .pk-modal[data-pane="detail"] > .modal-head,
+html[data-form-factor="phone"] .pk-modal[data-pane="detail"] > .pk-m-filtry { display: none; }
+html[data-form-factor="phone"] .pk-modal[data-pane="detail"] .pk-head { padding-top: calc(8px + var(--safe-top)); }
+html[data-form-factor="phone"] .pk-modal[data-pane="detail"][data-scan="on"] .pk-head { padding-top: 8px; }
+.pk-modal[data-scan="on"] .pk-m-filtry { display: none; }
+.pk-m-filtry { border-bottom: 1px solid var(--border); padding: 8px 0 0; flex-shrink: 0; }
+.pk-m-hledat { display: flex; align-items: center; gap: 6px; padding: 0 12px 8px; }
+.pk-m-hledat .pk-find { flex: 1 1 0 !important; min-width: 0; }
+.pk-m-hledat .pk-find input { min-width: 0; flex: 1; }
+.pk-m-podle { flex-shrink: 0; padding: 7px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-dark); font-size: 12.5px; font-weight: 500; }
+.pk-m-najit { flex-shrink: 0; padding: 7px 12px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600; }
+html[data-form-factor="phone"] .pk-m-filtr { width: 44px; height: 44px; flex-shrink: 0; }
+.pk-m-filtr.on { color: var(--accent); background: var(--accent-soft); }
+.pk-m-filtry .pk-phases { display: flex; flex-wrap: nowrap; gap: 7px; overflow-x: auto; padding: 0 12px 9px; scrollbar-width: none; }
+.pk-m-filtry .pk-phases::-webkit-scrollbar { display: none; }
+.pk-m-filtry .pk-phase { flex-shrink: 0; min-height: 36px; white-space: nowrap; }
+.pk-m-scan { color: var(--accent); }
+.pk-m-akce {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 7px 10px calc(8px + var(--safe-bottom));
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+.pk-m-rada { display: flex; gap: 2px; }
+.pk-m-rada > button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 11.5px;
+}
+.pk-m-rada > button > svg { color: var(--accent); }
+.pk-m-rada > button:active { background: var(--accent-soft); }
+.pk-m-rada > button:disabled { opacity: .4; }
+.pk-m-akce > .btn { min-height: 48px; justify-content: center; font-size: 15.5px; }
+.pk-m-vyber { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; font-size: 14px; }
+.pk-m-vyber button { min-height: 34px; color: var(--accent); font-weight: 500; }
+html[data-form-factor="phone"] .pk-pick { width: 21px; height: 21px; }
+html[data-form-factor="phone"] .pk-row-bot { flex-wrap: wrap; row-gap: 4px; }
+.sheet-body .pk-lands { display: flex; flex-wrap: wrap; gap: 7px; }
+.sheet-body .pk-seg-btn { min-height: 40px; }
+
+/* ---------- Drobnosti: co přetékalo nebo se mačkalo ---------- */
+
+html[data-form-factor="phone"] .ig-cols { grid-template-columns: minmax(0, 1fr); }
+html[data-form-factor="phone"] .ig-card { min-width: 0; }
+html[data-form-factor="phone"] .dg-ask input { min-width: 0; }
+html[data-form-factor="phone"] .dg-when { display: none; }
+html[data-form-factor="phone"] .dg-pick { max-width: 128px; text-overflow: ellipsis; }
+html[data-form-factor="phone"] .kat-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; align-items: center; }
+html[data-form-factor="phone"] .kat-line-thumb { grid-row: 1 / span 2; }
+html[data-form-factor="phone"] .kat-line-main { grid-column: 2; min-width: 0; }
+html[data-form-factor="phone"] .kat-line-var { grid-column: 2; grid-row: 2; justify-self: start; }
+html[data-form-factor="phone"] .kat-line-qty { grid-column: 3; grid-row: 1 / span 2; }
+html[data-form-factor="phone"] .pk-head-num { font-size: 20px; white-space: nowrap; }
+html[data-form-factor="phone"] .pk-head-code { margin-left: 6px; }
+html[data-form-factor="phone"] .pk-head-right { min-width: 74px; }
+html[data-form-factor="phone"] .vch-tpl-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+html[data-form-factor="phone"] .vch-tpl-value { justify-self: start; }
+html[data-form-factor="phone"] .vch-tpl-body { grid-column: 1; }
+html[data-form-factor="phone"] .vch-tpl-cta { grid-column: 2; grid-row: 1 / span 2; }
+html[data-form-factor="phone"] .vch-tpl-name { white-space: normal; }
+html[data-form-factor="phone"] .kat-tabs { width: auto; flex: 1 1 100%; margin-right: 8px; }
+html[data-form-factor="phone"] .modal-body .ig-seg,
+html[data-form-factor="phone"] .modal-foot .ig-seg,
+html[data-form-factor="phone"] .ch-pick .ig-seg { width: auto; max-width: 100%; margin-left: 0 !important; margin-right: 0 !important; }
+html[data-form-factor="phone"] .dg-modal .modal-head .hp-btn { display: none; }
+html[data-form-factor="phone"] .dg-modal .modal-head > span:last-child { min-width: 0; gap: 0 !important; margin-left: auto; }
+html[data-form-factor="phone"] .dg-pick { width: 104px; max-width: 104px; }
+html[data-form-factor="phone"] .modal-body > .desc { font-size: 13px; line-height: 1.45; color: var(--text-3); }
+html[data-form-factor="phone"] .modal-body > div[style*="flex"] { flex-wrap: wrap; }
+html[data-form-factor="phone"] .sh-name b { flex-shrink: 0; line-height: 1.45; }
+html[data-form-factor="phone"] .oc-ship-head { flex-wrap: wrap; row-gap: 2px; }
+html[data-form-factor="phone"] .oc-ship-head > * { white-space: nowrap; }
