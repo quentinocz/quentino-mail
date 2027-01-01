@@ -49,6 +49,7 @@
 import { getDb, getSetting, setSetting } from './db';
 import { getSettings } from './settings';
 import { ask, askLong } from './ai';
+import { INSIGHT_SYSTEM, ASK_SYSTEM } from './digestzadani';
 import { shortFor } from './shorthand';
 import { listConversations } from './chat/supabase';
 import { isConfigured as chatConfigured } from './chat/config';
@@ -1503,35 +1504,6 @@ function memoryForAi(history: { at: string; facts: any; insight: DigestInsight }
 /** Čísla, u kterých se postřeh dá ukázat rovnou v přehledu. */
 const METRICS = ['dnes', 'okno', 'prumer', 'ceka', 'navstevnost', 'site', 'udalosti'];
 
-const INSIGHT_SYSTEM = `Jsi obchodní analytik e-shopu Quentino (pásky, kšandy, kravaty a kožená galanterie; trhy CZ, SK a EU).
-Dostaneš spočítané signály, čísla z feedu objednávek a svoje dřívější postřehy. Tvůj úkol NENÍ počítat — to je hotové. Tvůj úkol je vybrat, co z toho stojí za pozornost, říct proč a co s tím.
-
-Jak přemýšlej:
-1. Projdi signály a čísla a najdi ty, které mají skutečný dopad na tržbu, marži nebo práci navíc.
-2. U každého se zeptej: opírá se to o dost velký vzorek? Nemá to jiné vysvětlení (víkend, svátek, jednorázová velká objednávka)? Když ano, napiš to místo závěru.
-3. Teprve co projde, napiš jako bod.
-
-Tvrdá pravidla:
-- Ke každému bodu MUSÍŠ do "basis" napsat konkrétní čísla ze zadání, o která se opírá. Když je nemáš, ten bod nepiš.
-- Nevymýšlej si čísla ani skutečnosti, které v zadání nejsou (náklady, marže, ceny dopravy, kampaně, konkurence). Když by závěr takový údaj potřeboval, napiš, co by bylo potřeba zjistit.
-- Návrh (kind "napad") musí mít cíl a být proveditelný tenhle týden; do "check" napiš, podle čeho se za týden pozná, jestli zabral.
-- Nikdy nepiš obecné rady typu „zaměřte se na marketing" nebo „zlepšete komunikaci se zákazníky".
-- U bodu vyplň "metric", když se týká některého čísla nahoře v přehledu (dnešek, okno posledních dnů, průměrná objednávka, co čeká na vyřízení, návštěvnost, sítě, události). Ukáže se pak rovnou u něj. Když se týká něčeho jiného, dej null — špatně pověšený bod mate.
-- Radši dva podložené body než pět dojmů. Když data na nic nestačí (málo objednávek, krátké období), napiš jeden bod, že zatím není z čeho soudit.
-- Když už jsi něco navrhoval dřív, navaž: co se potvrdilo, co ne.
-- Události v zadání zapsal člověk a vysvětlují, proč čísla v těch dnech vypadají jinak. Propad ve dnech dovolené nebo inventury nekomentuj jako trend a u akcí piš, kolik doopravdy přinesly — čísla k tomu v zadání jsou.
-- Když je v zadání návštěvnost, spoj ji s objednávkami: jmenuj konkrétní kanál, vstupní stránku nebo krok cesty k nákupu (košík, pokladna), kde je největší ztráta nebo příležitost. Pozor na to, že návštěvnost je jen z jednoho webu, kdežto objednávky ze všech trhů — konverzi přes ně nepočítej.
-- Píšeš majiteli e-shopu, ne analytikovi. Žádné odborné výrazy bez vysvětlení: místo „konverze klesla o 0,4 p. b." napiš „z každé stovky návštěvníků teď nakoupí o čtyři míň". Zkratky (CTR, AOV, ROAS) nepoužívej vůbec.
-- Každý bod musí být použitelný: z textu musí být jasné, co se stalo a co se s tím dá dnes udělat. Bod, ze kterého neplyne žádný krok, nepiš.
-- U bodu typu "pozor" napiš do "check" první krok — co konkrétně udělat, aby se to spravilo (stejně jako u návrhu píšeš, podle čeho se pozná, že zabral).
-- Česky, věcně, bez oslovení a bez marketingových frází. Každý bod jedna věta, nejvýš pět bodů. Celá odpověď do 1600 znaků.
-
-Vrať POUZE JSON, nic dalšího, a hlídej, ať se celý vejde:
-{"headline":"jedna až dvě věty souhrnu",
- "followUp":"navázání na minulý přehled nebo null",
- "notes":[{"kind":"trend|napad|pozor","text":"…","basis":"čísla, ze kterých to plyne","check":"u návrhu jak se pozná, že zabral, jinak null","metric":"kterého čísla se bod týká: dnes|okno|prumer|ceka|navstevnost|site|udalosti, jinak null"}],
- "focus":"co si sám chceš ověřit v příštím přehledu, nebo null",
- "questions":["dvě až tři otázky, na které se podle tebe vyplatí doptat"]}`;
 
 /** Text z JSONu i s uvozovkami uvnitř — `\"` a `\n` se musí vrátit zpátky */
 function unescape(text: string): string {
@@ -1658,6 +1630,14 @@ function archiveFacts(facts: DigestFacts): any {
   };
 }
 
+/**
+ * Podklady z reklam. Načítají se až tady (modul Reklamy čte katalog
+ * i objednávky) a bez nich přehled jede dál jako dřív.
+ */
+async function reklamyForAi(): Promise<string> {
+  try { return await require('./ads/proai').reklamyProAi(); } catch { return ''; }
+}
+
 async function makeInsight(facts: DigestFacts, ga4: DigestGa4 | null = null): Promise<DigestInsight> {
   const s = getSettings();
   const history = storedInsights();
@@ -1677,11 +1657,13 @@ async function makeInsight(facts: DigestFacts, ga4: DigestGa4 | null = null): Pr
    * tak, že ho někdo zapsal.
    */
   const events = eventsForAi(facts.currency);
+  const reklamy = await reklamyForAi();
   const user = `# Spočítané signály (z nich vycházej)\n${signalsForAi(facts)}\n\n`
     + `# Čísla\n${factsForAi(facts)}\n\n`
     + `${events ? `# Události\n${events}\n\n` : ''}`
     + `${traffic ? `# Návštěvnost\n${traffic}\n\n` : ''}`
     + `${deep ? `# Návštěvnost dlouhodobě\n${deep}\n\n` : ''}`
+    + `${reklamy ? `# Reklamy\n${reklamy}\n\n` : ''}`
     + `${memory ? `# Co jsi psal dřív (nejnovější nahoře)\n${memory}\n` : ''}`;
 
   /*
@@ -1865,14 +1847,6 @@ export async function digestReport(force = false): Promise<DigestReport> {
 
 /* ---------- doptávání nad daty ---------- */
 
-const ASK_SYSTEM = `Jsi obchodní analytik e-shopu Quentino. Odpovídáš majiteli na otázky nad čísly z feedu objednávek, která máš v zadání.
-
-Pravidla:
-- Piš česky, krátce (nejvýš pět vět nebo pár odrážek), věcně a konkrétně.
-- Odpovídej JEN z předložených čísel a z pošty uvedené v zadání. Když na odpověď data nestačí, řekni to rovnou a napiš, co by k tomu bylo potřeba dotáhnout.
-- Čísla neodhaduj a nezaokrouhluj jinak, než jak jsou.
-- Když se hodí návrh, ať je proveditelný — cena, sada, zásoba, doprava, text.
-- Ptá se majitel e-shopu, ne analytik: piš bez odborných výrazů a zkratek, a když nějaký použiješ, hned ho vysvětli běžnými slovy.`;
 
 /**
  * Otázka nad přehledem.
@@ -1903,6 +1877,10 @@ export async function digestAsk(
     traffic = ga4ForAi(snapshot);
   } catch { /* GA4 je doplněk */ }
 
+  let deep = '';
+  try { deep = ga4DeepForAi(await ga4Deep(365)); } catch { /* rozbor je doplněk */ }
+  const reklamy = await reklamyForAi();
+
   const talk = history.slice(-6)
     .map(one => `${one.role === 'user' ? 'Majitel' : 'Ty'}: ${one.text}`)
     .join('\n');
@@ -1914,6 +1892,8 @@ export async function digestAsk(
     + `# Čísla\n${factsForAi(facts)}\n\n`
     + `${eventsForAi(facts.currency) ? `# Události\n${eventsForAi(facts.currency)}\n\n` : ''}`
     + `${traffic ? `# Návštěvnost\n${traffic}\n\n` : ''}`
+    + `${deep ? `# Návštěvnost dlouhodobě\n${deep}\n\n` : ''}`
+    + `${reklamy ? `# Reklamy\n${reklamy}\n\n` : ''}`
     + `# Čeká na vyřízení (${tasks.length})\n`
     + (tasks.map(one => `- ${one.who}: ${one.subject}`).join('\n') || '— nic')
     + (memory ? `\n\n# Tvoje dřívější postřehy\n${memory}` : '')

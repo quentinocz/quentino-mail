@@ -15,7 +15,11 @@ import path from 'path';
 import { h, cekej } from './most';
 import { getDb, getSetting, setSetting } from './nahrady/db';
 import { getSyncConfig } from './nahrady/appsync';
-import { exportConfig, importConfig } from '../main/settings';
+import { exportConfig, importConfig, getSettings, saveSettings } from '../main/settings';
+import * as ga4 from '../main/ga4';
+import { INSIGHT_SYSTEM, ASK_SYSTEM } from '../main/digestzadani';
+import { srovnejObrazky } from '../main/obrazkySdileni';
+import * as modely from '../main/modely';
 import { syncVault, vaultStatus, setVaultPassphrase, forgetVaultPassphrase, revealVaultPassphrase } from '../main/vault';
 import { specFromTemplate, listTemplates } from '../main/vouchers';
 import { vydejKod, vydejVlastni, vratKod, VLASTNI } from '../main/vydaniPoukazu';
@@ -80,6 +84,7 @@ function sync(): string[] {
     if (z) h.udalost('folders:changed', '{}');
     return z;
   });
+  zkus('obrázky podpisu', () => { if (srovnejObrazky(dir)) h.udalost('folders:changed', '{}'); });
   zkus('příspěvky', () => { if (syncIgPosts(dir)) h.udalost('ig:changed', '{}'); });
   zkus('zásilky', () => { sledovani.nactiCisla(); if (syncZasilky(dir)) h.udalost('sledovani:zmena', '{}'); });
   zkus('štítky', () => { if (syncDoklady(dir)) h.udalost('stitky:zmena', '{}'); });
@@ -171,6 +176,25 @@ function reklamy() {
   return { sdileni: !!dir, prehled: p, navrhy: rows.open, cekaji: rows.waiting };
 }
 
+/**
+ * Podklady pro AI přehled, které telefon sám nemá: reklamy spočítané na Macu
+ * (sdílená složka), roční rozbor návštěvnosti a společné zadání.
+ */
+async function podkladyPrehledu(jenSignaly = false) {
+  const dir = jeZapnuta();
+  const p = dir ? prehledReklam(dir) : null;
+  const stari = p?.kdy ? Math.floor((Date.now() - Date.parse(p.kdy)) / 86_400_000) : 0;
+  let dlouhodobe = '';
+  // Otevření přehledu chce jen signály — na rozbor ze sítě nečeká
+  if (!jenSignaly) try { dlouhodobe = ga4.ga4DeepForAi(await ga4.ga4Deep(365)); } catch { /* rozbor je doplněk */ }
+  return {
+    reklamy: p?.proAi ? `${stari >= 2 ? `POZOR: čísla z reklam jsou ${stari} dní stará (${p.kdy.slice(0, 10)}).\n` : ''}${p.proAi}` : '',
+    // Starší než tři dny už o dnešku nevypovídají
+    signaly: p && stari < 3 ? p.signaly ?? [] : [],
+    dlouhodobe, zadani: INSIGHT_SYSTEM, zadaniDotaz: ASK_SYSTEM
+  };
+}
+
 /* ---------- tisk a odeslání ---------- */
 
 const kodyZ = (codes: unknown) => (Array.isArray(codes) ? codes : [codes]).map(c => String(c ?? '')).filter(Boolean);
@@ -190,6 +214,25 @@ const kanaly: Record<string, Kanal> = {
   'jadro:priprav': () => { getDb(); return true; },
   'config:exportData': (heslo?: string) => exportConfig(heslo || undefined),
   'config:importData': (data: any, heslo?: string) => importConfig(data, heslo || undefined),
+
+  'settings:get': () => getSettings(),
+  'settings:save': (v: any) => { saveSettings(v ?? {}); return true; },
+
+  'ga4:get': () => ga4.getGa4Config(),
+  'ga4:save': (v: any) => ga4.saveGa4Config(v ?? {}),
+  'ga4:test': () => ga4.ga4Test(),
+  'ga4:apps': () => ga4.ga4Apps(),
+  'ga4:diagnostics': () => ga4.ga4Diagnostics(),
+  'ga4:detail': () => ga4.ga4LastDetail(),
+  'ga4:snapshot': (znovu?: boolean) => ga4.ga4Snapshot(znovu === true),
+
+  'digest:podklady': podkladyPrehledu,
+
+  'modely:stav': () => modely.stav(),
+  'modely:nastav': (uloha: string, model: string) => modely.nastav(String(uloha ?? ''), String(model ?? '')),
+  'modely:zkontroluj': () => modely.zkontroluj(false),
+  'modely:odloz': (uloha: string, model: string) => modely.odloz(String(uloha ?? ''), String(model ?? '')),
+  'modely:videno': () => modely.videno(),
 
   'vault:status': vaultStatus,
   'vault:set': (pass: string) => setVaultPassphrase(String(pass ?? '')),

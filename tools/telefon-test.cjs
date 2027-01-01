@@ -44,7 +44,7 @@ function mac(jmeno) {
   if (macy[jmeno]) return macy[jmeno];
   for (const k of Object.keys(require.cache)) if (k.startsWith(DIST)) delete require.cache[k];
   const n = m => require(path.join(DIST, `${m}.js`));
-  const m = { db: n('db'), settings: n('settings'), vault: n('vault'), secure: n('secure'), sdileni: n('telefonSdileni'), ig: n('instagram/store'), navrhy: n('ads/proposals'), sled: n('sledovani') };
+  const m = { db: n('db'), settings: n('settings'), vault: n('vault'), secure: n('secure'), sdileni: n('telefonSdileni'), ig: n('instagram/store'), navrhy: n('ads/proposals'), sled: n('sledovani'), obrazky: n('obrazkySdileni') };
   m.db.getDb();
   if (jmeno === 'a') m.sled.prehled();
   // Mac A už moduly používal, Mac B je čerstvá instalace — tabulky si musí založit obnovení
@@ -133,6 +133,51 @@ const TAJNE = ['anthropicApiKey', 'upgatesKey', 'igAppSecret', 'igStorageKey', '
   ok('znalosti a osoby', JSON.stringify(za.knowledge) === JSON.stringify(zb.knowledge) && zb.persons[0]?.name === 'Petra' && !!zb.persons[0].photoFile);
   ok('totožnost zařízení se nepřenesla', b.db.getSetting('deviceId') === 'mac-b-0002');
 
+  /* ---------- po obnovení musí všechno rovnou fungovat ---------- */
+  console.log('\npo obnovení zálohy na iPhonu je nastavené:');
+  {
+    const { generateKeyPairSync, createVerify } = require('crypto');
+    const klice = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+    const c = mac('c'); const S = c.db.setSetting; const E = c.secure.encrypt;
+    S('adsGoogleService', E(JSON.stringify({ client_email: 'ucet@q.iam.gserviceaccount.com', private_key: klice.privateKey })));
+    S('ga4Enabled', '1'); S('ga4Provider', 'google'); S('ga4PropertyIds', '["111","222"]'); S('ga4PropertyId', '111'); S('ga4Properties', '[{"id":"111","name":"CZ"},{"id":"222","name":"SK"}]');
+    for (const [k, v] of Object.entries({ anthropicApiKey: 'ak', upgatesKey: 'uk', chatAnonKey: 'ck', packetaPassword: 'pp', openaiApiKey: 'ok' })) S(k, E(v));
+    Object.entries({ upgatesUrl: 'https://q.admin.s1.upgates.com', upgatesLogin: 'api', draftModel: 'claude-sonnet-5-1', categoryFeedUrl: 'https://x/k.xml', notifyChatMode: 'repeat', notifyChatEvery: '20', theme: 'dark', ga4LastError: '' }).forEach(([k, v]) => S(k, v));
+    S('vaultPass', E('heslo-trezoru'));
+    S('adsSklikToken', 'enc:cizi'); // klíčenka jiného Macu — nejde přečíst
+    const z = JSON.parse(JSON.stringify(c.settings.exportConfig('h')));
+    const dotazy = [];
+    const P = telefon({ nahrady: { fetch: q => {
+      dotazy.push(q); const o = x => ({ status: 200, hlavicky: { 'content-type': 'application/json' }, telo: Buffer.from(JSON.stringify(x)).toString('base64'), url: q.url });
+      if (/oauth2/.test(q.url)) return o({ access_token: 'tok', expires_in: 3600 });
+      if (/api.anthropic.com/.test(q.url)) return o({ data: [{ id: 'claude-sonnet-5-6', display_name: 'Claude Sonnet 5.6', created_at: '2026-12-01T00:00:00Z' }] });
+      if (/analyticsdata/.test(q.url)) {
+        const t = JSON.parse(Buffer.from(q.telo, 'base64').toString()); const jeden = r => ({ dimensionHeaders: (r.dimensions ?? []).map(d => ({ name: d.name })), metricHeaders: (r.metrics ?? []).map(m => ({ name: m.name })), rows: [{ dimensionValues: (r.dimensions ?? []).map(() => ({ value: 'google / cpc' })), metricValues: (r.metrics ?? []).map(() => ({ value: '50' })) }] });
+        return o(t.requests ? { reports: t.requests.map(jeden) } : jeden(t));
+      }
+      return o({});
+    } } });
+    const hlaska = await P.volej('config:importData', z, 'h');
+    ok('obnovení řekne, který klíč v záloze chyběl', /chybí čitelné klíče: Sklik/.test(hlaska), hlaska);
+    const g = await P.volej('ga4:get');
+    ok('Google Analytics: servisní účet, weby i zapnutí', g.ready && g.serviceEmail === 'ucet@q.iam.gserviceaccount.com' && g.propertyIds.length === 2 && g.apps.length === 2, g);
+    const sn = await P.volej('ga4:snapshot', true);
+    ok('a čísla se opravdu stáhnou', sn?.window?.sessions > 0 && !sn.error, { sn, chyba: (await P.volej('ga4:get')).lastError });
+    const jwt = new URLSearchParams(Buffer.from(dotazy.find(q => /oauth2/.test(q.url)).telo, 'base64').toString()).get('assertion').split('.');
+    ok('přihlášení je správně podepsané', createVerify('RSA-SHA256').update(`${jwt[0]}.${jwt[1]}`).verify(klice.publicKey, Buffer.from(jwt[2], 'base64url')));
+    const n = await P.volej('settings:get');
+    ok('obecné nastavení do posledního políčka', n.hasApiKey && !n.secretsLocked && n.draftModel === 'claude-sonnet-5-1' && n.categoryFeedUrl === 'https://x/k.xml' && n.notifyChatMode === 'repeat' && n.notifyChatEvery === 20 && n.theme === 'dark', n);
+    const mo = await P.volej('modely:zkontroluj');
+    ok('modely AI', (mo.ulohy ?? (await P.volej('modely:stav')).ulohy).find(u => u.id === 'psani').model === 'claude-sonnet-5-1', mo);
+    ok('Zásilkovna', (await P.volej('packeta:setup')).hasPassword === true);
+    ok('heslo trezoru', (await P.volej('vault:status')).unlocked === true);
+    await P.volej('settings:save', { categoryFeedUrl: 'https://y', notifyChatEvery: 5 });
+    ok('a dá se měnit', (await P.volej('settings:get')).notifyChatEvery === 5);
+    const stara = JSON.parse(JSON.stringify(z)); stara.settings.adsMetaToken = 'enc:abcd'; delete stara.neprectene;
+    ok('záloha ze staré verze se přizná, že klíč nenese', /Meta reklamy/.test(await telefon({}).volej('config:importData', stara, 'h')));
+    mac('a');
+  }
+
   /* ---------- sdílená složka ---------- */
   console.log('\nsdílená složka Mac ↔ iPhone');
   const sd = fs.mkdtempSync(path.join(os.tmpdir(), 'sdilena-'));
@@ -217,6 +262,42 @@ const TAJNE = ['anthropicApiKey', 'upgatesKey', 'igAppSecret', 'igStorageKey', '
   a.sdileni.vystavPrehledReklam(sd, dni => ({ days: dni, cost: { value: 100 * dni, prev: 1 } }));
   const r1 = await f.volej('ads:telefon');
   ok('souhrn i návrh jsou na telefonu', r1.prehled?.obdobi['30'].cost.value === 3000 && r1.navrhy[0]?.title === 'Přidat rozpočet', r1);
+  a.sdileni.vystavPrehledReklam(sd, () => ({}), 0, { proAi: 'Kampaň PMax prodělává 900 Kč', signaly: [{ kind: 'watch', text: 'Reklama', basis: '' }] });
+  const pod = await f.volej('digest:podklady');
+  ok('AI přehled na telefonu dostane reklamy i zadání z Macu', /PMax/.test(pod.reklamy) && pod.signaly.length === 1 && /reklamy/.test(pod.zadani) && pod.zadaniDotaz.length > 100, pod);
+  a.sdileni.vystavPrehledReklam(sd, dni => ({ days: dni, cost: { value: 100 * dni, prev: 1 } }));
+
+  console.log('\nfotky a loga v podpisu');
+  {
+    mac('a');
+    const O = a.obrazky; const D = a.db.getDb();
+    const soub = (j, b) => { const c = path.join(user('a'), j); fs.writeFileSync(c, Buffer.from(b)); return c; };
+    D.prepare('DELETE FROM persons').run();
+    D.prepare("INSERT INTO persons (name, position, photo_path) VALUES ('Petra','',?),('David','',?)").run(soub('petra.jpg', [1, 2, 3]), soub('david.jpg', [4, 5]));
+    const ucet = D.prepare('SELECT email FROM accounts').get().email;
+    D.prepare('UPDATE accounts SET signature_logo = ? WHERE email = ?').run(soub('l.png', [9, 9]), ucet);
+    a.db.setSetting('voucherLogo', soub('v.png', [7]));
+    O.srovnejObrazky(sd);
+    f.db.exec("DELETE FROM persons; INSERT INTO persons (name, position) VALUES ('Petra',''),('David','');");
+    f.db.prepare('DELETE FROM accounts').run();
+    f.db.prepare("INSERT INTO accounts (name,email,imap_host,imap_port,smtp_host,smtp_port,username,pass_enc) VALUES ('Q',?,'',993,'',465,'','')").run(ucet);
+    await f.volej('jadro:sync');
+    const cti = (q, ...p) => { const c = Object.values(f.db.prepare(q).get(...p) ?? {})[0]; return c && fs.existsSync(c) ? [...fs.readFileSync(c)].join() : String(c ?? ''); };
+    ok('fotky osob dojedou', cti("SELECT photo_path FROM persons WHERE name='Petra'") === '1,2,3' && cti("SELECT photo_path FROM persons WHERE name='David'") === '4,5');
+    ok('logo účtu i logo na poukazu', cti('SELECT signature_logo FROM accounts WHERE email=?', ucet) === '9,9' && cti("SELECT value FROM settings WHERE key='voucherLogo'") === '7');
+    f.db.exec("UPDATE persons SET photo_path = NULL WHERE name='Petra'");
+    await f.volej('jadro:sync'); mac('a');
+    ok('ztracená fotka se na telefonu vrátí a na Macu zůstane', cti("SELECT photo_path FROM persons WHERE name='Petra'") === '1,2,3' && O.srovnejObrazky(sd) === 0);
+    D.prepare("UPDATE persons SET photo_path=? WHERE name='Petra'").run(soub('petra2.jpg', [8, 8, 8, 8]));
+    O.srovnejObrazky(sd); await f.volej('jadro:sync');
+    ok('vyměněná fotka přijde všude', cti("SELECT photo_path FROM persons WHERE name='Petra'") === '8,8,8,8');
+    mac('a');
+    const dv = a.settings.listPersons().find(x => x.name === 'David');
+    a.settings.savePerson({ ...dv, photoPath: null }); O.srovnejObrazky(sd); await f.volej('jadro:sync');
+    ok('odebraná fotka zmizí i jinde, ostatní zůstanou', cti("SELECT photo_path FROM persons WHERE name='David'") === '' && cti("SELECT photo_path FROM persons WHERE name='Petra'") === '8,8,8,8');
+    mac('a');
+  }
+
   await new Promise(r => setTimeout(r, 10));
   await f.volej('ads:decide', 'n1', 'approve'); await f.volej('jadro:sync');
   mac('a'); a.navrhy.shareProposals();

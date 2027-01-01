@@ -4,6 +4,7 @@ import type { AccountPublic, MessageFull, Settings, OrderCard as OrderCardData }
 import { api } from '../api';
 import { useToast } from '../toast';
 import type { ComposerInit } from './Composer';
+import { odNas, zakaznikZpravy } from '../prijemce';
 import Icon from './Icon';
 import PoukazObjednavky from './PoukazObjednavky';
 import { Sheet, SheetActions } from './Sheet';
@@ -48,6 +49,8 @@ interface Props {
   detail: MessageFull | null;
   selectedId: number | null;
   account: AccountPublic | null;
+  /** Adresy všech našich schránek */
+  nase: string[];
   settings: Settings | null;
   onCompose: (init: ComposerInit) => void;
   onChanged: () => void;
@@ -61,13 +64,14 @@ interface Props {
  * Používá to okno zprávy i tah přes řádek v seznamu. Dvě kopie by se dřív
  * nebo později rozešly a odpověď ze seznamu by přišla o citaci nebo o vlákno.
  */
-export function replyInitFor(d: MessageFull, shownLang: string | null = null): ComposerInit {
+export function replyInitFor(d: MessageFull, shownLang: string | null = null, komu = ''): ComposerInit {
   return {
     mode: 'reply',
     accountId: d.accountId,
     // Ne `fromAddr`: u rozesílek si odesílatel přeje odpověď jinam (Reply-To)
     // a u formulářů na webu je odesílatelem e-shop, ne zákazník
-    to: d.replyTarget?.address || d.fromAddr,
+    // `komu`: u zprávy, kterou poslal e-shop, je to zákazník z objednávky (prijemce.ts)
+    to: komu || d.replyTarget?.address || d.fromAddr,
     subject: d.subject.match(/^re:/i) ? d.subject : `Re: ${d.subject}`,
     inReplyTo: d.messageId,
     references: d.messageId,
@@ -211,6 +215,17 @@ export default function MessageView(p: Props) {
     return sanitizeEmailHtml(src, (p.settings?.loadRemoteImages ?? false) || showRemote);
   }, [d, inlineHtml, p.settings, showRemote]);
 
+  /* Zprávu poslal e-shop: zákazník se dohledá z objednávky */
+  const [zakaznik, setZakaznik] = useState('');
+  const nase = p.nase.join(',');
+  useEffect(() => {
+    setZakaznik('');
+    if (!d || !odNas(d, p.nase)) return;
+    let plati = true;
+    zakaznikZpravy(d, p.nase, order).then(a => { if (plati) setZakaznik(a); }).catch(() => {});
+    return () => { plati = false; };
+  }, [d?.id, order?.customerEmail, order?.orderNumber, nase]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!p.selectedId) {
     return (
       <div className="read-pane" ref={p.paneRef}>
@@ -250,6 +265,7 @@ export default function MessageView(p: Props) {
   const viaForm = target?.source === 'formulář';
   const customerEmail = viaForm && target
     ? target.address
+    : zakaznik ? zakaznik
     : fromIsShop
       ? (d.toAddr.split(',')[0] ?? '').trim()
       : d.fromAddr;
@@ -307,12 +323,15 @@ export default function MessageView(p: Props) {
 
   const replyInit: ComposerInit = replyInitFor(d, shownTranslation?.lang ?? null);
 
-  const reply = () => p.onCompose(replyInit);
+  /** Komu: u zprávy od e-shopu zákazník — když ještě není dohledaný, počká se na něj */
+  const komu = async () => (odNas(d, p.nase) ? zakaznik || await zakaznikZpravy(d, p.nase, order).catch(() => '') : '');
+  const reply = () => { void komu().then(to => p.onCompose(to ? { ...replyInit, to } : replyInit)); };
 
   /** Na jedno kliknutí: AI navrhne odpověď dle vlákna, znalostí a předešlých odpovědí */
   const suggestReply = () => run('suggest', async () => {
     const text = await api.ai.reply({ messageDbId: d.id, note: '', language: 'auto' });
-    p.onCompose({ ...replyInit, body: text });
+    const to = await komu();
+    p.onCompose({ ...replyInit, ...(to ? { to } : {}), body: text });
   });
 
   const forward = () => p.onCompose({

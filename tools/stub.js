@@ -333,7 +333,10 @@
     'messages:get': full,
     'messages:thread': [messages[0]],
     'stats:categories': { orders: { cnt: 4, unseen: 1 }, people: { cnt: 5, unseen: 2 }, companies: { cnt: 3, unseen: 0 } },
-    'persons:list': [{ id: 1, name: 'Petra', positions: { cz: '', sk: '', en: '' }, displayNames: { cz: 'Petra', sk: '', en: '' }, photoPath: null }],
+    'persons:list': [
+      { id: 1, name: 'Petra', positions: { cz: 'Zakladatelka', sk: 'Zakladateľka', en: 'Founder' }, displayNames: { cz: 'Petra z Quentino', sk: '', en: '' }, photoPath: '/osoby/petra.jpg' },
+      { id: 2, name: 'David', positions: { cz: 'Zakladatel', sk: '', en: '' }, displayNames: { cz: '', sk: '', en: '' }, photoPath: null }
+    ],
     'knowledge:list': [],
     'outbox:list': [],
     'quota:get': { used: 2000000000, limit: 10000000000 },

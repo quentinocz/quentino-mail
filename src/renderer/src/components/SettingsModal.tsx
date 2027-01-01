@@ -312,6 +312,21 @@ export default function SettingsModal(p: Props) {
     setPersons(await api.persons.list());
     p.onAccountsChanged();
     p.onSettingsChanged();
+    /*
+     * Ke složce musí dát svolení člověk, to žádná záloha nepřenese. Je to ale
+     * jediný zbylý krok, tak se nabídne hned — jinak by chyběly štítky,
+     * faktury, reklamy i další synchronizace a nebylo by vidět proč.
+     */
+    if (jeIos()) {
+      const sync = await api.appsync.get().catch(() => null);
+      if (sync && !sync.folder && window.confirm('Skoro hotovo. Zbývá vybrat sdílenou složku — tu, kterou používá Mac. Přes ni chodí štítky, faktury a reklamy. Vybrat teď?')) {
+        const folder = await api.appsync.pickFolder();
+        if (folder) {
+          setSyncCfg(await api.appsync.save({ folder, enabled: true }));
+          toast(`Synchronizace: ${await api.appsync.run()}`);
+        }
+      }
+    }
   };
 
   const exportCfg = () => run('export', async () => {

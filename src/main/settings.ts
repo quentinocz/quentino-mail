@@ -1,3 +1,4 @@
+import { obrazekOdebran, klicOsoby } from './obrazkySdileni';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -103,7 +104,10 @@ export function saveSettings(s: Partial<Settings>) {
   if (s.stockFeedUrl !== undefined) setSetting('stockFeedUrl', s.stockFeedUrl);
   if (s.categoryFeedUrl !== undefined) setSetting('categoryFeedUrl', s.categoryFeedUrl.trim());
   if (s.adminOrderRef !== undefined) setSetting('adminOrderRef', s.adminOrderRef.trim());
-  if (s.voucherLogo !== undefined) setSetting('voucherLogo', s.voucherLogo);
+  if (s.voucherLogo !== undefined) {
+    if (!s.voucherLogo && getSetting('voucherLogo', '')) obrazekOdebran('poukaz');
+    setSetting('voucherLogo', s.voucherLogo);
+  }
   if (s.notifyNewMail !== undefined) setSetting('notifyNewMail', s.notifyNewMail ? '1' : '0');
   if (s.notifyPhone !== undefined) setSetting('notifyPhone', s.notifyPhone ? '1' : '0');
   if (s.notifyServer !== undefined) setSetting('notifyServer', s.notifyServer.trim());
@@ -184,6 +188,7 @@ export function savePerson(p: {
 }): Person[] {
   const d = getDb();
   const photo = importPhoto(p.photoPath);
+  if (p.id && !photo && (d.prepare('SELECT photo_path FROM persons WHERE id = ?').get(p.id) as any)?.photo_path) obrazekOdebran(klicOsoby(p.name));
   const dn = p.displayNames ?? { cz: '', sk: '', en: '' };
   if (p.id) {
     d.prepare(
@@ -251,7 +256,11 @@ const SECRET_LABELS: Record<string, string> = {
   igStorageKey: 'úložiště médií',
   igUserToken: 'přístup k Instagramu',
   chatAnonKey: 'klíč k chatu',
-  webTextsKey: 'klíč k úložišti textů na webu'
+  webTextsKey: 'klíč k úložišti textů na webu',
+  adsGoogleService: 'servisní účet Google', adsGoogleSecret: 'Google Ads', adsGoogleRefresh: 'přihlášení ke Google Ads',
+  adsGoogleDevToken: 'vývojářský token Google Ads', adsSklikToken: 'Sklik', adsMetaToken: 'Meta reklamy', adsMergadoToken: 'Mergado',
+  openaiApiKey: 'OpenAI', ga4SequelKey: 'Sequel', pplApiSecret: 'PPL API', cpostApiToken: 'Česká pošta', cpostApiSecret: 'Česká pošta',
+  kabinaResend: 'Resend', hlidacKlic: 'hlídač', zdrojeAnon: 'měření zdrojů', zdrojeTajny: 'měření zdrojů'
 };
 
 /**
@@ -592,17 +601,26 @@ export function exportConfig(passphrase?: string): object {
    * a přitom nefungovaly.
    */
   secrets.settings = {} as Record<string, string>;
+  const neprectene: string[] = [];
   for (const r of vsechnaNastaveni()) {
     if (isVolatile(r.key)) continue;
     if (SECRET_SETTING_KEYS.includes(r.key) || isEncrypted(r.value)) {
       let plain = '';
       try { plain = r.value ? decrypt(r.value) : ''; } catch { plain = ''; }
+      // Klíč z cizí klíčenky: do zálohy se nedostane, obnovení to ale musí říct
+      if (!plain && r.value) neprectene.push(r.key);
       if (SECRET_SETTING_KEYS.includes(r.key)) secrets[r.key] = plain;
       else if (plain) secrets.settings[r.key] = plain;
       continue;
     }
     settings[r.key] = r.value;
   }
+  /*
+   * Heslo trezoru. Trezor samotný ho nikdy nepřenáší, záloha ano: všechny
+   * klíče, které chrání, v ní stejně jsou — a bez něj by se na obnoveném
+   * zařízení přestaly klíče srovnávat s ostatními.
+   */
+  try { const heslo = getSetting('vaultPass', ''); if (heslo) secrets.vaultPass = decrypt(heslo); } catch { /* zadá se ručně */ }
 
   // Logo na dárkových poukazech
   const voucherLogoFile = embedFile(files, settings.voucherLogo, 'voucher-logo');
@@ -655,6 +673,7 @@ export function exportConfig(passphrase?: string): object {
     exportedAt: new Date().toISOString(),
     encrypted: !!passphrase,
     zarizeni: process.platform,
+    neprectene,
     settings,
     voucherLogoFile,
     knowledge: listKnowledge().map(k => ({ title: k.title, content: k.content })),
@@ -693,6 +712,7 @@ export function importConfig(data: any, passphrase?: string): string {
     : (data.secrets ?? {});
   const accountPasswords: Record<string, string> = secrets.accountPasswords ?? {};
   const igTokens: Record<string, string> = secrets.igTokens ?? {};
+  const neprectene = new Set<string>(Array.isArray(data.neprectene) ? data.neprectene.map(String) : []);
 
   /* ---- Nastavení ---- */
   if (data.settings) {
@@ -718,7 +738,8 @@ export function importConfig(data: any, passphrase?: string): string {
           continue;
         }
         // Šifra z cizí klíčenky by tu byla nečitelná — klíče jdou zvlášť v `secrets`
-        if (isEncrypted(String(value ?? ''))) continue;
+        // (zálohy ze starších verzí v nich nesly jen tuhle šifru)
+        if (isEncrypted(String(value ?? ''))) { neprectene.add(key); continue; }
         setSetting(key, String(value ?? ''));
       }
       const voucherLogo = restoreFile(files, data.voucherLogoFile, 'vouchers');
@@ -747,6 +768,7 @@ export function importConfig(data: any, passphrase?: string): string {
     otherCount++;
   }
   if (otherCount) parts.push(`${otherCount}× další klíč`);
+  if (typeof secrets.vaultPass === 'string' && secrets.vaultPass && !getSetting('vaultPass', '')) setSetting('vaultPass', encrypt(secrets.vaultPass));
 
   /* ---- Znalostní báze (bez duplikátů podle názvu) ---- */
   if (Array.isArray(data.knowledge)) {
@@ -874,7 +896,10 @@ export function importConfig(data: any, passphrase?: string): string {
   if (embedded) parts.push(`${embedded}× obrázek`);
 
   touchState();
-  return parts.length ? `Importováno: ${parts.join(', ')}.` : 'V souboru nebylo co importovat.';
+  const chybi = [...neprectene].filter(k => !getSetting(k, '')).map(k => SECRET_LABELS[k] ?? k);
+  const pozor = chybi.length
+    ? ` Pozor, v záloze chybí čitelné klíče: ${chybi.join(', ')}. Udělej novou zálohu na Macu s aktuální verzí aplikace.` : '';
+  return parts.length ? `Importováno: ${parts.join(', ')}.${pozor}` : 'V souboru nebylo co importovat.';
 }
 
 export function getApiKey(): string | null {

@@ -38,4 +38,32 @@ export const randomUUID = () => {
   const x = b.toString('hex');
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 };
-export default { createHash, createHmac, createCipheriv, createDecipheriv, scryptSync, randomBytes, randomUUID };
+/**
+ * Podpis RSA (klíč servisního účtu Google). Telefon bere klíč ve tvaru
+ * PKCS#1, Google ho dává v PKCS#8 — vnitřek se vyjme tady.
+ */
+function klicRsa(pem: string): Buffer {
+  const der = Buffer.from(pem.replace(/-----[^-]+-----|\s+/g, ''), 'base64');
+  if (/BEGIN RSA PRIVATE KEY/.test(pem)) return der;
+  let i = 0;
+  const kus = (znacka: number) => {
+    if (der[i] !== znacka) throw new Error('Soukromý klíč má neznámý tvar.');
+    i++;
+    let n = der[i++];
+    if (n & 0x80) { let k = n & 0x7f; n = 0; while (k--) n = n * 256 + der[i++]; }
+    return n;
+  };
+  kus(0x30);
+  const verze = kus(0x02); i += verze;
+  const alg = kus(0x30); i += alg;
+  const n = kus(0x04);
+  return der.subarray(i, i + n) as Buffer;
+}
+class Podpis extends Sber {
+  sign(klic: any, tvar?: any): any {
+    const b = Buffer.from(vola('podpis', { klic: klicRsa(String(klic?.key ?? klic)).toString('base64'), data: this.data() }), 'base64');
+    return tvar ? b.toString(tvar) : b;
+  }
+}
+export const createSign = (alg: string) => { if (!/^(rsa-)?sha256$/i.test(alg)) throw new Error(`Podpis ${alg} telefon neumí.`); return new Podpis(); };
+export default { createHash, createSign, createHmac, createCipheriv, createDecipheriv, scryptSync, randomBytes, randomUUID };

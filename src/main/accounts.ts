@@ -1,3 +1,4 @@
+import { obrazekOdebran, klicUctu } from './obrazkySdileni';
 import fs from 'fs';
 import path from 'path';
 import { app } from 'electron';
@@ -123,6 +124,8 @@ export function saveAccount(cfg: AccountConfig): AccountPublic {
   const d = getDb();
   if (cfg.id) {
     const existing = d.prepare('SELECT pass_enc FROM accounts WHERE id = ?').get(cfg.id) as { pass_enc: string } | undefined;
+    const byloLogo = (d.prepare('SELECT signature_logo FROM accounts WHERE id = ?').get(cfg.id) as any)?.signature_logo;
+    if (!cfg.logoPath && byloLogo && fs.existsSync(byloLogo)) obrazekOdebran(klicUctu(cfg.email));
     const passEnc = cfg.password ? encrypt(cfg.password) : existing?.pass_enc ?? encrypt('');
     d.prepare(
       `UPDATE accounts SET name=?, email=?, imap_host=?, imap_port=?, imap_secure=?, smtp_host=?, smtp_port=?, smtp_secure=?, username=?, pass_enc=?, signature_html=?, signature_logo=?, sig_json=?, color=? WHERE id=?`

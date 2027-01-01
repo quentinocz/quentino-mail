@@ -930,6 +930,32 @@ console.log('\nAutopilot');
  * se tahle část přeskočí — výpočty samotné ověřily části výš.
  */
 const feedFile = process.env.ADS_FEED || '/mnt/user-data/uploads/export-full-products.xml';
+/* --- podklady pro AI přehled: jede i bez ostrého katalogu --- */
+if (!fs.existsSync(feedFile)) {
+  const src = fs.readFileSync(path.join(__dirname, '../src/main/db.ts'), 'utf8');
+  for (const m of src.matchAll(/CREATE TABLE IF NOT EXISTS (?:products|product_variants|shop_orders) \([\s\S]*?\);/g)) db.exec(m[0]);
+  for (const m of src.matchAll(/d\.exec\((["'])(ALTER TABLE (?:products|product_variants|shop_orders) ADD COLUMN .*?)\1\)/g)) { try { db.exec(m[2]); } catch { /* sloupec už je */ } }
+  db.exec('DELETE FROM ads_campaign_day; DELETE FROM ads_item_day; DELETE FROM ads_campaigns;');
+  db.exec(`INSERT INTO products (code, title_cz, purchase, price_novat, stock) VALUES ('KS1','Kšandy bordó',150,500,12),('MO1','Motýlek modrý',60,300,0);`);
+  const ads = require(path.join(DIST, 'ads/index.js'));
+  const den = econ.shiftDay(econ.localDay(), -2);
+  const at = new Date().toISOString();
+  store.saveAdsConfig({ markets: ['cz'], targetProfitShare: 0.5, google: { ...store.getAdsConfig().google, accounts: [{ id: '1234567890', name: 'CZ', currency: 'CZK', market: 'cz', enabled: true }] } });
+  db.prepare(`INSERT INTO shop_orders (code, market, status, created_at, currency, total, shipment, items_json) VALUES ('P1','cz','Vyřizuje se',?,'CZK',1210,'PPL',?)`)
+    .run(`${den}T10:00:00+01:00`, JSON.stringify([{ title: 'Kšandy', code: 'KS1', quantity: 2, price: 605 }]));
+  store.saveCampaigns('google', [{ id: '9', name: 'PMax', type: 'PERFORMANCE_MAX', status: 'ENABLED', budget: 300, bidding: 'MAXIMIZE_CONVERSION_VALUE', targetRoas: null }], at, '1234567890');
+  store.saveDays('ads_campaign_day', 'google', den, den, [{ date: den, id: '9', cost: 250, clicks: 60, impressions: 900, conversions: 1, value: 1210 }], at, '1234567890');
+  store.saveDays('ads_item_day', 'google', den, den, [{ date: den, id: 'ks1', cost: 100, clicks: 30, impressions: 500, conversions: 1, value: 1210 }, { date: den, id: 'mo1', cost: 150, clicks: 30, impressions: 400, conversions: 0, value: 0 }], at, '1234567890');
+  const text = await require(path.join(DIST, 'ads/proai.js')).reklamyProAi();
+  if (process.env.UKAZ) console.log(text);
+  for (const [co, vzor] of [['útrata a zisk proti cíli', /útrata za reklamu 250 Kč.*cíl je 50 %/], ['uzavřený týden', /uzavřený týden/], ['trh', /Trhy: CZ obrat/],
+    ['systém', /Google Ads útrata 250/], ['kampaň', /- PMax \(Google Ads, CZ\): útrata 250/], ['co vydělává', /nejvíc vydělávají:\n- Kšandy bordó/],
+    ['co prodělává', /prodělává:\n- Motýlek modrý/], ['vyprodané s reklamou', /Vyprodané, ale[^\n]*\n- Motýlek modrý/]])
+    check(`AI přehled z reklam: ${co}`, vzor.test(text), true);
+  db.exec('DELETE FROM ads_campaign_day');
+  check('bez dat z reklam se do přehledu nic nepřidá', await require(path.join(DIST, 'ads/proai.js')).reklamyProAi(), '');
+}
+
 if (fs.existsSync(feedFile)) {
   console.log('\nCelý průchod nad skutečným katalogem');
   // Tabulky katalogu a objednávek tak, jak je zakládá aplikace
@@ -1049,6 +1075,14 @@ if (fs.existsSync(feedFile)) {
     [Math.round(czOnly.cost.value + sk.cost.value), Math.round(czOnly.revenue.value + sk.revenue.value)]);
   close('slovenská tržba bez slovenské DPH (40 € × 25 / 1,23)', sk.revenue.value, 40 * 25 / 1.23);
   check('rozpad po trzích v přehledu', all.markets.map(m => m.market), ['cz', 'sk']);
+  {
+    // AI přehled dostává z Reklam všechno, ne jen tři věty za týden
+    const text = await require(path.join(DIST, 'ads/proai.js')).reklamyProAi();
+    if (process.env.UKAZ) console.log(text);
+    for (const [co, vzor] of [['zisk po reklamě a cíl', /zisk po reklamě .* cíl je 50 %/], ['trhy', /Trhy: .*CZ obrat.*SK obrat/], ['systémy', /Google Ads útrata/],
+      ['kampaně', /- PMax \(Google Ads, CZ\): útrata/], ['produkty', /Produkty, (které|na kterých)/]])
+      check(`AI přehled z reklam: ${co}`, vzor.test(text), true);
+  }
   const kampane = ads.campaigns(30, 'all');
   close('hodnota slovenské kampaně bez slovenské DPH', kampane.find(c => c.id === '19').value, 40 * 25 / 1.23);
   check('kampaň ví, ze kterého je účtu a trhu', [kampane.find(c => c.id === '19').account, kampane.find(c => c.id === '19').market],

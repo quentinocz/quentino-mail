@@ -208,12 +208,17 @@ enum AppSync {
         var settings = Settings.current()
         settings["hasApiKey"] = nil
         settings["defaultPersonId"] = nil
+        // Cesta platí jen na svém zařízení; obrázek nosí společné jádro
+        settings["voucherLogo"] = nil
+        // Fotka, která tu chybí, se ostatním nesmí smazat
+        let earlier = (readJson(folder.appendingPathComponent("state.json")) as? [String: Any])?["persons"] as? [[String: Any]] ?? []
 
         let mediaDir = folder.appendingPathComponent("media", isDirectory: true)
         var persons: [[String: Any]] = []
         let all = Settings.persons()
         for person in all {
-            var photoFile: Any = NSNull()
+            let known = earlier.first { ($0["name"] as? String) == (person["name"] as? String) }
+            var photoFile: Any = (known?["photoFile"] as? String) as Any? ?? NSNull()
             if let path = person["photoPath"] as? String, !path.isEmpty,
                FileManager.default.fileExists(atPath: path) {
                 let name = "\(stableHash(person["name"] as? String ?? ""))-\(sanitize((path as NSString).lastPathComponent))"
@@ -254,6 +259,7 @@ enum AppSync {
         settings["hasApiKey"] = nil
         settings["anthropicApiKey"] = nil
         settings["defaultPersonId"] = nil
+        settings["voucherLogo"] = nil
         Settings.save(settings)
 
         // Znalosti — kompletní náhrada novějším stavem
@@ -268,11 +274,16 @@ enum AppSync {
 
         // Osoby — kompletní náhrada, fotky ze složky media
         if let persons = remote["persons"] as? [[String: Any]] {
+            // Co iCloud ještě nestáhl, se nesmí ztratit: platí dosavadní fotka
+            var photos: [String: String] = [:]
+            for one in Settings.persons() {
+                if let name = one["name"] as? String, let path = one["photoPath"] as? String { photos[name] = path }
+            }
             _ = try? SQLite.shared.run("DELETE FROM persons")
             for person in persons {
                 guard let name = person["name"] as? String, !name.isEmpty else { continue }
-                var photoPath: String?
-                if let file = person["photoFile"] as? String, !file.isEmpty {
+                var photoPath: String? = photos[name]
+                if photoPath == nil, let file = person["photoFile"] as? String, !file.isEmpty {
                     let source = folder.appendingPathComponent("media").appendingPathComponent(file)
                     let target = Files.scratch.appendingPathComponent(file)
                     if FileManager.default.fileExists(atPath: source.path) {

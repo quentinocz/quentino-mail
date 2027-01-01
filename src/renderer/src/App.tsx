@@ -9,6 +9,7 @@ import ToolWindow from './components/ToolWindow';
 import Sidebar, { View } from './components/Sidebar';
 import Icon from './components/Icon';
 import MessageList from './components/MessageList';
+import { odNas, zakaznikZpravy } from './prijemce';
 import MessageView, { replyInitFor } from './components/MessageView';
 import Composer, { ComposerInit, UndoInfo } from './components/Composer';
 import SettingsModal from './components/SettingsModal';
@@ -404,11 +405,12 @@ function AppInner() {
   const replyToMessage = useCallback(async (dbId: number) => {
     try {
       const full = await api.messages.get(dbId);
-      setComposer(replyInitFor(full));
+      const nase = accounts.map(a => a.email.toLowerCase());
+      setComposer(replyInitFor(full, null, odNas(full, nase) ? await zakaznikZpravy(full, nase).catch(() => '') : ''));
     } catch (e: any) {
       toast(e.message, 'error');
     }
-  }, [toast]);
+  }, [toast, accounts]);
 
   // Přišlo z chatu: jakmile je pošta připravená, otevře se nová zpráva na zákazníka
   useEffect(() => {
@@ -694,6 +696,7 @@ function AppInner() {
         detail={detail}
         selectedId={selectedId}
         account={activeAccount}
+        nase={accounts.map(a => a.email.toLowerCase())}
         settings={settings}
         onCompose={startCompose}
         onChanged={() => { loadMessages(); loadStats(); }}

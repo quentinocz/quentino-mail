@@ -15,6 +15,7 @@ import { eventsExport, eventsImport } from './events';
 import * as live from './live';
 import * as igStore from './instagram/store';
 import { syncVault } from './vault';
+import { srovnejObrazky } from './obrazkySdileni';
 import { syncZasilky, syncDoklady, vystavFaktury } from './telefonSdileni';
 import zlib from 'zlib';
 import { webStorage } from './webtexts';
@@ -77,8 +78,11 @@ function writeJson(file: string, data: unknown): void {
 
 function writeState(dir: string, stamp: string) {
   const s = getSettings();
+  // Fotka, která tu chybí, se ostatním nesmí smazat — nechá se, co ve složce bylo
+  let drive: any[] = [];
+  try { drive = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).persons ?? []; } catch { /* první zápis */ }
   const persons = listPersons().map(person => {
-    let photoFile: string | null = null;
+    let photoFile: string | null = person.photoPath ? drive.find(x => x?.name === person.name)?.photoFile ?? null : null;
     if (person.photoPath && fs.existsSync(person.photoPath)) {
       photoFile = `${hash(person.name)}-${sanitize(path.basename(person.photoPath))}`;
       const dest = path.join(dir, 'media', photoFile);
@@ -94,7 +98,7 @@ function writeState(dir: string, stamp: string) {
     app: 'quentino-mail-sync',
     version: 1,
     updatedAt: stamp,
-    settings: { ...s, hasApiKey: undefined, anthropicApiKey: undefined, defaultPersonId: undefined },
+    settings: { ...s, hasApiKey: undefined, anthropicApiKey: undefined, defaultPersonId: undefined, voucherLogo: undefined },
     defaultPersonName,
     knowledge: listKnowledge().map(k => ({ title: k.title, content: k.content })),
     persons
@@ -107,7 +111,8 @@ function writeState(dir: string, stamp: string) {
 function applyState(dir: string, remote: any): void {
   const d = getDb();
   // Nastavení (bez klíčů a hesel)
-  const { hasApiKey, anthropicApiKey, defaultPersonId, ...rest } = remote.settings ?? {};
+  // (cesta k logu poukazu platí jen na svém zařízení, obrázek nosí obrazkySdileni)
+  const { hasApiKey, anthropicApiKey, defaultPersonId, voucherLogo, ...rest } = remote.settings ?? {};
   saveSettings(rest);
   // Znalosti — kompletní náhrada novějším stavem
   if (Array.isArray(remote.knowledge)) {
@@ -117,6 +122,7 @@ function applyState(dir: string, remote: any): void {
   }
   // Osoby — kompletní náhrada, fotky ze složky media
   if (Array.isArray(remote.persons)) {
+    const fotky = new Map((d.prepare('SELECT name, photo_path FROM persons').all() as any[]).map(r => [r.name, r.photo_path]));
     d.prepare('DELETE FROM persons').run();
     const ins = d.prepare(
       'INSERT INTO persons (name, position, position_cz, position_sk, position_en, display_cz, display_sk, display_en, photo_path) VALUES (?,?,?,?,?,?,?,?,?)'
@@ -124,8 +130,10 @@ function applyState(dir: string, remote: any): void {
     const photoDir = path.join(app.getPath('userData'), 'persons');
     for (const person of remote.persons) {
       if (!person?.name) continue;
-      let photoPath: string | null = null;
-      if (person.photoFile) {
+      // Co iCloud ještě nestáhl, se nesmí ztratit: platí dosavadní fotka
+      let photoPath: string | null = fotky.get(person.name) ?? null;
+      if (photoPath && !fs.existsSync(photoPath)) photoPath = null;
+      if (!photoPath && person.photoFile) {
         const src = path.join(dir, 'media', person.photoFile);
         if (fs.existsSync(src)) {
           fs.mkdirSync(photoDir, { recursive: true });
@@ -1134,6 +1142,13 @@ export async function runSync(): Promise<string> {
       }
     } catch (e: any) {
       parts.push(`nastavení: ${e?.message ?? e}`);
+    }
+
+    // 1c) Fotky osob, loga v podpisech a na poukazech
+    try {
+      if (srovnejObrazky(dir)) emit('folders:changed', {});
+    } catch (e: any) {
+      parts.push(`obrázky podpisu: ${e?.message ?? e}`);
     }
 
     // 2) Kontakty — sjednocení

@@ -413,7 +413,7 @@ enum MailSync {
         }
         let html = draft["html"] as? String ?? ""
         // Logo podpisu se přiloží samo, když na něj text odkazuje
-        if let logo = row["signature_logo"] as? String, !logo.isEmpty,
+        if let logo = (row["signature_logo"] as? String).flatMap({ Files.resolve($0) }),
            html.contains("cid:sig-logo"), !inline.contains(where: { $0.cid == "sig-logo" }) {
             inline.append(("sig-logo", logo))
         }

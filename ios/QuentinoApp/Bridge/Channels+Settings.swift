@@ -8,12 +8,6 @@ import Foundation
  */
 extension Bridge {
     func registerSettingsChannels() {
-        register("settings:get") { _ in Settings.current() }
-        register("settings:save") { args in
-            Settings.save(args.first as? [String: Any] ?? [:])
-            return true
-        }
-
         register("knowledge:list") { _ in Settings.knowledge() }
         register("knowledge:save") { args in
             guard let doc = args.first as? [String: Any],
@@ -172,7 +166,8 @@ enum Settings {
                 "displayNames": [
                     "cz": row["display_cz"] ?? "", "sk": row["display_sk"] ?? "", "en": row["display_en"] ?? ""
                 ],
-                "photoPath": row["photo_path"] ?? NSNull()
+                // Cesta z minulé instalace už neplatí — dohledá se v dnešní složce
+                "photoPath": (row["photo_path"] as? String).flatMap { Files.resolve($0) } as Any? ?? NSNull()
             ]
         }
     }

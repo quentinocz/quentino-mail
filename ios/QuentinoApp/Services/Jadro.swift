@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import JavaScriptCore
+import Security
 import UIKit
 
 /**
@@ -419,12 +420,28 @@ final class Jadro {
         Data(base64Encoded: value as? String ?? "") ?? Data()
     }
 
+    /// Podpis RSA-SHA256 klíčem servisního účtu Google (PKCS#1).
+    private static func sign(_ data: Data, key: Data) throws -> Data {
+        let attributes: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeyClass as String: kSecAttrKeyClassPrivate
+        ]
+        var failure: Unmanaged<CFError>?
+        guard let secret = SecKeyCreateWithData(key as CFData, attributes as CFDictionary, &failure),
+              let signature = SecKeyCreateSignature(secret, .rsaSignatureMessagePKCS1v15SHA256, data as CFData, &failure) else {
+            throw BridgeError.message("Klíč servisního účtu Google nejde použít.")
+        }
+        return signature as Data
+    }
+
     private static func cipher(_ action: String, _ input: [String: Any]) throws -> Any? {
         let data = bytes(input["data"])
         switch action {
         case "otisk":
             return try digest(input["alg"] as? String ?? "", data, input["klic"] == nil ? nil : bytes(input["klic"]))
                 .base64EncodedString()
+        case "podpis":
+            return try sign(data, key: bytes(input["klic"])).base64EncodedString()
         case "nahoda":
             var out = [UInt8](repeating: 0, count: max(1, (input["n"] as? NSNumber)?.intValue ?? 16))
             guard SecRandomCopyBytes(kSecRandomDefault, out.count, &out) == errSecSuccess else {

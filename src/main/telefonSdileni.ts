@@ -264,6 +264,9 @@ export interface AdsPrehledTelefon {
   zarizeni: string;
   /** Přehledy podle počtu dní — stejná čísla, jaká ukazuje Mac */
   obdobi: Record<string, any>;
+  /** Podklady a signály pro AI přehled — telefon reklamní data nemá */
+  proAi?: string;
+  signaly?: { kind: string; text: string; basis: string }[];
 }
 
 const souborReklam = (dir: string) => path.join(dir, 'reklamy', 'prehled.json');
@@ -272,12 +275,17 @@ const souborReklam = (dir: string) => path.join(dir, 'reklamy', 'prehled.json');
  * Souhrn reklam pro telefon počítá Mac: jen on má nákupní ceny a data
  * z reklamních systémů. Telefon čísla jen ukáže, takže se nemůžou lišit.
  */
-export function vystavPrehledReklam(dir: string, spocti: (dni: number) => any, stariMs = 0): boolean {
+/** Má se souhrn přepočítat? Ve starší verzi chybí podklady pro AI. */
+export function prehledReklamStary(dir: string, stariMs: number): boolean {
   const bylo = cti(souborReklam(dir));
-  if (stariMs && bylo?.kdy && Date.now() - Date.parse(bylo.kdy) < stariMs) return false;
+  return !(bylo?.kdy && 'signaly' in bylo && Date.now() - Date.parse(bylo.kdy) < stariMs);
+}
+
+export function vystavPrehledReklam(dir: string, spocti: (dni: number) => any, stariMs = 0, navic: Pick<AdsPrehledTelefon, 'proAi' | 'signaly'> = {}): boolean {
+  if (stariMs && !prehledReklamStary(dir, stariMs)) return false;
   const obdobi: Record<string, any> = {};
   for (const dni of [7, 30, 90]) obdobi[String(dni)] = spocti(dni);
-  pis(souborReklam(dir), { kdy: new Date().toISOString(), zarizeni: deviceLabel(), obdobi });
+  pis(souborReklam(dir), { kdy: new Date().toISOString(), zarizeni: deviceLabel(), obdobi, proAi: navic.proAi ?? '', signaly: navic.signaly ?? [] });
   return true;
 }
 

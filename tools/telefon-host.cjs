@@ -73,6 +73,8 @@ function telefon({ slozka = '', nahrady = {}, id = 'telefon-0001', data } = {}) 
     sifra: (akce, vstup) => obal(() => {
       const v = JSON.parse(vstup);
       if (akce === 'otisk') return b64((v.klic ? crypto.createHmac(v.alg, z64(v.klic)) : crypto.createHash(v.alg)).update(z64(v.data)).digest());
+      // Stejně jako Swift: klíč přijde v PKCS#1
+      if (akce === 'podpis') return b64(crypto.createSign('RSA-SHA256').update(z64(v.data)).sign({ key: z64(v.klic), format: 'der', type: 'pkcs1' }));
       if (akce === 'nahoda') return b64(crypto.randomBytes(v.n));
       if (akce === 'scrypt') return b64(crypto.scryptSync(v.heslo, z64(v.sul), v.delka));
       if (akce === 'zamkni') { const c = crypto.createCipheriv('aes-256-gcm', z64(v.klic), z64(v.iv)); const d = Buffer.concat([c.update(z64(v.data)), c.final()]); return { data: b64(d), znacka: b64(c.getAuthTag()) }; }

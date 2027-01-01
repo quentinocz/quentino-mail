@@ -127,12 +127,90 @@ html[data-form-factor="phone"] .ai-note-box .hint { display: none; }
 html[data-form-factor="phone"] .ai-note-row { flex-direction: row; gap: 8px; }
 html[data-form-factor="phone"] .ai-note-row input { flex: 1; min-width: 0; }
 html[data-form-factor="phone"] .ai-note-row .btn { width: auto; flex: 0 0 auto; padding: 0 12px; }
-html[data-form-factor="phone"] .rt-editor { min-height: 30vh; }
-html[data-form-factor="phone"] .rt-toolbar { top: -10px; }
 html[data-form-factor="phone"] .rt-toolbar button { min-width: 36px; min-height: 38px; }
 
+/*
+ * Hlavička psaní: tři řádky bez rámečků (Komu, Předmět, Od). Schránka, osoba,
+ * jazyk a podpis se mění v jednom panelu pod „Od" — dřív zabíraly polovinu
+ * obrazovky, i když se na ně skoro nesahá.
+ */
+html[data-form-factor="phone"] .composer-body { padding: 0 16px 12px; gap: 0; }
+.cm-hlava { display: flex; flex-direction: column; flex: none; }
+.cm-radek {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  color: var(--text);
+}
+.cm-radek > label { flex: 0 0 60px; color: var(--text-3); font-size: 14px; }
+html[data-form-factor="phone"] .cm-radek input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  font-size: 16px;
+}
+.cm-radek .addr-wrap { min-width: 0; }
+.cm-kopie { min-height: 44px; padding: 0 0 0 10px; color: var(--accent); font-size: 14px; }
+.cm-od > svg { color: var(--text-3); }
+.cm-od-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.cm-od-text b { font-size: 15px; font-weight: 500; }
+.cm-od-text small { color: var(--text-3); font-size: 12px; }
+.cm-od-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+html[data-form-factor="phone"] .compose-summary { flex: none; margin-top: 10px; }
+html[data-form-factor="phone"] .composer-body > .ai-note-box { flex: none; margin-top: 10px; }
+html[data-form-factor="phone"] .rt-wrap { flex: 1 0 auto; display: flex; flex-direction: column; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+html[data-form-factor="phone"] .rt-editor { flex: 1; min-height: 22vh; padding: 14px 0; font-size: 16px; line-height: 1.5; }
+html[data-form-factor="phone"] .composer-body > .attachments-row,
+html[data-form-factor="phone"] .composer-body > .basket-strip,
+html[data-form-factor="phone"] .composer-body > .schedule-box,
+html[data-form-factor="phone"] .composer-body > .check-row { flex: none; margin-top: 8px; }
+
+.cm-podpis {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 13px;
+  text-align: left;
+}
+.cm-podpis > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-podpis b { color: var(--text-2); font-weight: 500; }
+
+.cm-format[data-open="off"] { display: none; }
+.cm-format { flex: none; border-top: 1px solid var(--border); background: var(--panel); }
+html[data-form-factor="phone"] .cm-format .rt-toolbar { position: static; display: flex; justify-content: space-between; padding: 2px 8px; border: 0; background: transparent; }
+html[data-form-factor="phone"] .cm-format .rt-sep,
+html[data-form-factor="phone"] .cm-format .rt-toolbar button:last-child { display: none; }
+html[data-form-factor="phone"] .cm-format .rt-toolbar svg { width: 17px; height: 17px; }
+.composer-nastroj.zapnuto { color: var(--accent); background: var(--accent-soft); }
+
+html[data-form-factor="phone"] .cm-jazyk { display: flex; }
+html[data-form-factor="phone"] .cm-jazyk .lang-btn { flex: 1; min-height: 38px; }
+.cm-osoby { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.cm-osoby button { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 6px 12px; text-align: left; color: var(--text); }
+.cm-osoby button + button { border-top: 1px solid var(--border); }
+.cm-osoby button > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cm-osoby b { font-weight: 500; font-size: 15px; }
+.cm-osoby small { color: var(--text-3); font-size: 12px; }
+.cm-osoby .vybrana { background: var(--accent-soft); }
+.cm-osoby .vybrana svg { color: var(--accent); }
+
 /* Nástroje psaní: jedna řada ikon, drží se nad klávesnicí */
-html[data-form-factor="phone"] .composer-foot { padding: 4px 6px; gap: 0; justify-content: space-between; }
+html[data-form-factor="phone"] .composer-foot { padding: 4px 6px; gap: 0; justify-content: space-between; background: transparent; }
 .composer-nastroj {
   flex: 1;
   display: flex;
@@ -287,8 +365,7 @@ html[data-form-factor="phone"] .pk-modal { display: flex; flex-direction: column
 html[data-form-factor="phone"] .pk-modal > .pk-body { flex: 1; min-height: 0; }
 html[data-form-factor="phone"] .pk-modal[data-pane="detail"] > .modal-head,
 html[data-form-factor="phone"] .pk-modal[data-pane="detail"] > .pk-m-filtry { display: none; }
-html[data-form-factor="phone"] .pk-modal[data-pane="detail"] .pk-head { padding-top: calc(8px + var(--safe-top)); }
-html[data-form-factor="phone"] .pk-modal[data-pane="detail"][data-scan="on"] .pk-head { padding-top: 8px; }
+/* Výřez a spodní proužek započítává už samo okno (`.modal`) — tady se nepřidávají podruhé */
 .pk-modal[data-scan="on"] .pk-m-filtry { display: none; }
 .pk-m-filtry { border-bottom: 1px solid var(--border); padding: 8px 0 0; flex-shrink: 0; }
 .pk-m-hledat { display: flex; align-items: center; gap: 6px; padding: 0 12px 8px; }
@@ -307,7 +384,7 @@ html[data-form-factor="phone"] .pk-m-filtr { width: 44px; height: 44px; flex-shr
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding: 7px 10px calc(8px + var(--safe-bottom));
+  padding: 7px 10px 4px;
   background: var(--panel);
   border-top: 1px solid var(--border);
 }
@@ -368,3 +445,9 @@ html[data-form-factor="phone"] .modal-body > div[style*="flex"] { flex-wrap: wra
 html[data-form-factor="phone"] .sh-name b { flex-shrink: 0; line-height: 1.45; }
 html[data-form-factor="phone"] .oc-ship-head { flex-wrap: wrap; row-gap: 2px; }
 html[data-form-factor="phone"] .oc-ship-head > * { white-space: nowrap; }
+
+/* Panel „Od koho a jak": pole od sebe, ne nalepená */
+html[data-form-factor="phone"] .composer .sheet-body > .field + .field { margin-top: 18px; }
+html[data-form-factor="phone"] .composer .sheet-body > .field { padding: 0 8px; }
+/* Šipka zpět blíž k číslu objednávky — plocha pro prst zůstává */
+html[data-form-factor="phone"] .pk-head > button:first-child { margin: 0 -12px 0 -10px; }

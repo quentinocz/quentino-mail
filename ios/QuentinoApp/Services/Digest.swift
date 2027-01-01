@@ -1377,43 +1377,36 @@ enum Digest {
         }.joined(separator: "\n\n")
     }
 
-    private static let insightSystem = """
-    Jsi obchodní analytik e-shopu Quentino (pásky, kšandy, kravaty a kožená galanterie; trhy CZ, SK a EU).
-    Dostaneš spočítané signály, čísla z feedu objednávek a svoje dřívější postřehy. Tvůj úkol NENÍ počítat — \
-    to je hotové. Tvůj úkol je vybrat, co z toho stojí za pozornost, říct proč a co s tím.
+    /**
+     Co telefon sám nemá: výsledky reklam spočítané na Macu, roční rozbor
+     návštěvnosti a zadání pro model (stejné jako na Macu). Skládá to
+     společné jádro.
+     */
+    private struct Extras {
+        var ads = ""
+        var longTerm = ""
+        var signals: [[String: Any]] = []
+        var insight = ""
+        var question = ""
 
-    Jak přemýšlej:
-    1. Projdi signály a čísla a najdi ty, které mají skutečný dopad na tržbu, marži nebo práci navíc.
-    2. U každého se zeptej: opírá se to o dost velký vzorek? Nemá to jiné vysvětlení (víkend, svátek, \
-    jednorázová velká objednávka)? Když ano, napiš to místo závěru.
-    3. Teprve co projde, napiš jako bod.
+        /// Oddíly zadání ve stejném znění, jaké dostává model na Macu
+        var sections: String {
+            (longTerm.isEmpty ? "" : "# Návštěvnost dlouhodobě\n\(longTerm)\n\n")
+                + (ads.isEmpty ? "" : "# Reklamy\n\(ads)\n\n")
+        }
+    }
 
-    Tvrdá pravidla:
-    - Ke každému bodu MUSÍŠ do "basis" napsat konkrétní čísla ze zadání, o která se opírá. Když je nemáš, \
-    ten bod nepiš.
-    - Nevymýšlej si čísla ani skutečnosti, které v zadání nejsou (náklady, marže, ceny dopravy, kampaně, \
-    konkurence). Když by závěr takový údaj potřeboval, napiš, co by bylo potřeba zjistit.
-    - Návrh (kind "napad") musí mít cíl a být proveditelný tenhle týden; do "check" napiš, podle čeho se \
-    za týden pozná, jestli zabral.
-    - Nikdy nepiš obecné rady typu „zaměřte se na marketing" nebo „zlepšete komunikaci se zákazníky".
-    - Radši dva podložené body než pět dojmů. Když data na nic nestačí (málo objednávek, krátké období), \
-    napiš jeden bod, že zatím není z čeho soudit.
-    - Když už jsi něco navrhoval dřív, navaž: co se potvrdilo, co ne.
-    - Píšeš majiteli e-shopu, ne analytikovi: bez odborných výrazů a zkratek. Místo „konverze klesla \
-    o 0,4 p. b." napiš „z každé stovky návštěvníků teď nakoupí o čtyři míň".
-    - Každý bod musí být použitelný: musí být jasné, co se stalo a co se s tím dá dnes udělat. \
-    U bodu „pozor" napiš do "check" první krok, kterým se to spraví.
-    - Česky, věcně, bez oslovení a bez marketingových frází. Každý bod jedna věta, nejvýš čtyři body. \
-    Celá odpověď do 1200 znaků.
-
-    Vrať POUZE JSON, nic dalšího, a hlídej, ať se celý vejde:
-    {"headline":"jedna až dvě věty souhrnu",
-     "followUp":"navázání na minulý přehled nebo null",
-     "notes":[{"kind":"trend|napad|pozor","text":"…","basis":"čísla, ze kterých to plyne",\
-    "check":"u návrhu jak se pozná, že zabral, jinak null"}],
-     "focus":"co si sám chceš ověřit v příštím přehledu, nebo null",
-     "questions":["dvě až tři otázky, na které se podle tebe vyplatí doptat"]}
-    """
+    private static func extras(signalsOnly: Bool = false) async throws -> Extras {
+        guard let raw = try await Jadro.shared.call("digest:podklady", [signalsOnly]) as? [String: Any] else {
+            throw BridgeError.message("Podklady pro přehled se nepodařilo připravit.")
+        }
+        return Extras(
+            ads: raw["reklamy"] as? String ?? "",
+            longTerm: raw["dlouhodobe"] as? String ?? "",
+            signals: raw["signaly"] as? [[String: Any]] ?? [],
+            insight: raw["zadani"] as? String ?? "",
+            question: raw["zadaniDotaz"] as? String ?? "")
+    }
 
     /**
      Záchrana z nedopsané odpovědi.
@@ -1466,6 +1459,8 @@ enum Digest {
     }
 
     /// Odpověď modelu na strukturu; když se JSON nepovede, zachrání se text
+    private static let metrics: Set<String> = ["dnes", "okno", "prumer", "ceka", "navstevnost", "site", "udalosti"]
+
     private static func parseInsight(_ raw: String, model: String) -> [String: Any] {
         let at = Formats.iso(Date())
         var out: [String: Any] = [:]
@@ -1490,6 +1485,9 @@ enum Digest {
                 if let basis = note["basis"] as? String, !basis.isEmpty { entry["basis"] = basis }
                 entry["check"] = NSNull()
                 if let check = note["check"] as? String, !check.isEmpty { entry["check"] = check }
+                // U kterého čísla nahoře se má bod ukázat
+                let metric = note["metric"] as? String ?? ""
+                entry["metric"] = metrics.contains(metric) ? metric as Any : NSNull()
                 notes.append(entry)
                 if notes.count >= 6 { break }
             }
@@ -1542,6 +1540,7 @@ enum Digest {
     }
 
     private static func makeInsight(_ facts: [String: Any], ga4: [String: Any]? = nil) async throws -> [String: Any] {
+        let more = try await extras()
         let history = stored()
         let memory = memoryForAi(history)
         let traffic = ga4ForAi(ga4)
@@ -1555,6 +1554,7 @@ enum Digest {
             + "# Čísla\n\(factsForAi(facts))\n\n"
             + (events.isEmpty ? "" : "# Události\n\(events)\n\n")
             + (traffic.isEmpty ? "" : "# Návštěvnost\n\(traffic)\n\n")
+            + more.sections
             + (memory.isEmpty ? "" : "# Co jsi psal dřív (nejnovější nahoře)\n\(memory)\n")
 
         /*
@@ -1564,12 +1564,12 @@ enum Digest {
          */
         let model = AI.insightModel
         var answer = try await AI.askLong(
-            model: model, system: insightSystem, user: user, maxTokens: 4000, endMark: "}")
+            model: model, system: more.insight, user: user, maxTokens: 4000, endMark: "}")
         var insight = parseInsight(answer, model: model)
         if !usable(insight) {
             answer = try await AI.askLong(
                 model: model,
-                system: insightSystem + "\n\nMinulý pokus se nevešel do limitu. Piš výrazně stručněji: "
+                system: more.insight + "\n\nMinulý pokus se nevešel do limitu. Piš výrazně stručněji: "
                     + "nejvýš dva body, každý do 140 znaků, \"basis\" do 60 znaků.",
                 user: user,
                 maxTokens: 4000,
@@ -1656,6 +1656,11 @@ enum Digest {
             if !extra.isEmpty {
                 facts["signals"] = (facts["signals"] as? [[String: Any]] ?? []) + extra
             }
+        }
+
+        // Reklamy: signály spočítané na Macu (přes sdílenou složku)
+        if let more = try? await extras(signalsOnly: true), !more.signals.isEmpty {
+            facts["signals"] = (facts["signals"] as? [[String: Any]] ?? []) + more.signals
         }
 
         let history = stored(1)
@@ -1800,17 +1805,6 @@ enum Digest {
 
     // MARK: - Doptávání
 
-    private static let askSystem = """
-    Jsi obchodní analytik e-shopu Quentino. Odpovídáš majiteli na otázky nad čísly z feedu objednávek, \
-    která máš v zadání.
-
-    Pravidla:
-    - Piš česky, krátce (nejvýš pět vět nebo pár odrážek), věcně a konkrétně.
-    - Odpovídej JEN z předložených čísel a z pošty uvedené v zadání. Když na odpověď data nestačí, řekni to \
-    rovnou a napiš, co by k tomu bylo potřeba dotáhnout.
-    - Čísla neodhaduj a nezaokrouhluj jinak, než jak jsou.
-    - Když se hodí návrh, ať je proveditelný — cena, sada, zásoba, doprava, text.
-    """
 
     /**
      Otázka nad přehledem.
@@ -1836,17 +1830,19 @@ enum Digest {
         }.joined(separator: "\n")
 
         let traffic = ga4ForAi(await Ga4.snapshot())
+        let more = try await extras()
         var user = "# Spočítané signály\n\(signalsForAi(facts))\n\n"
         user += "# Čísla\n\(factsForAi(facts))\n\n"
         // Bez událostí nejde odpovědět na „o kolik přijdu, když zavřu na týden"
         let events = Events.forAi(currency: facts["currency"] as? String ?? "CZK")
         if !events.isEmpty { user += "# Události\n\(events)\n\n" }
         if !traffic.isEmpty { user += "# Návštěvnost\n\(traffic)\n\n" }
+        user += more.sections
         user += "# Čeká na vyřízení (\(tasks.count))\n\(waiting.isEmpty ? "— nic" : waiting)"
         if !memory.isEmpty { user += "\n\n# Tvoje dřívější postřehy\n\(memory)" }
         if !talk.isEmpty { user += "\n\n# Dosavadní hovor\n\(talk)" }
         user += "\n\n# Otázka\n\(asked)"
 
-        return try await AI.ask(model: AI.insightModel, system: askSystem, user: user, maxTokens: 900)
+        return try await AI.ask(model: AI.insightModel, system: more.question, user: user, maxTokens: 900)
     }
 }

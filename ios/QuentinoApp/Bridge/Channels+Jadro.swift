@@ -17,6 +17,9 @@ extension Bridge {
 
     func registerCoreChannels() {
         forward([
+            "settings:get", "settings:save",
+            "ga4:get", "ga4:save", "ga4:test", "ga4:apps", "ga4:diagnostics", "ga4:detail",
+            "modely:stav", "modely:nastav", "modely:zkontroluj", "modely:odloz", "modely:videno",
             "vault:status", "vault:set", "vault:forget", "vault:reveal",
             "vouchers:forOrder", "vouchers:mailForOrder", "vouchers:mailTexts", "vouchers:saveMailTexts",
             "vouchers:use", "vouchers:useCustom", "vouchers:release",
@@ -118,7 +121,15 @@ extension Bridge {
         Orders.resetShopDomains()
         Bridge.notify("folders:changed")
         Bridge.notify("ig:changed")
-        Task { await Push.sendToken() }
+        // Ať se aplikace rozjede hned, ne až po dalším spuštění
+        await MainActor.run { _ = Live.saveConfig([:]) }
+        Task {
+            await Push.sendToken()
+            _ = await OrderFeed.refreshDue(force: true)
+            _ = try? await Products.refresh()
+            await Widgets.refresh()
+            Bridge.notify("orders:changed")
+        }
         return message
     }
 

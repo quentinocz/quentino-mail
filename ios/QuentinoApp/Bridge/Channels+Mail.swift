@@ -221,10 +221,6 @@ extension Bridge {
         register("digest:facts") { args in
             Digest.facts(now: Date(), windowDays: (args.first as? Int) ?? 30)
         }
-        /*
-         Návštěvnost z GA4 přes Sequel. Klíč se ukládá do klíčenky a ven
-         z aplikace jde jeden dotaz denně.
-         */
         // Starší přehledy — postřeh se nedá spočítat znovu, drží se půl roku
         register("digest:archive") { args in
             Digest.archive((args.first as? Int) ?? 200)
@@ -247,18 +243,6 @@ extension Bridge {
             _ = Events.remove(args.first as? Int ?? 0)
             return Events.withImpact(currency: args.count > 1 ? (args[1] as? String ?? "CZK") : "CZK")
         }
-        register("ga4:get") { _ in Ga4.config() }
-        register("ga4:save") { args in Ga4.save(args.first as? [String: Any] ?? [:]) }
-        register("ga4:test") { _ in try await Ga4.test() }
-        /*
-         Sequel má pod jedním klíčem víc zdrojů (GA4, databáze, HubSpot…)
-         a u dotazu chce vědět který — bez toho odpovídá „app_id is required
-         when action='connect'". Zdroje se proto dají načíst a vybrat.
-         */
-        register("ga4:apps") { _ in try await Ga4.apps() }
-        register("ga4:diagnostics") { _ in try await Ga4.diagnostics() }
-        // Celá poslední odpověď Sequelu — do bubliny se nevejde, do nastavení ano
-        register("ga4:detail") { _ in Ga4.lastDetail() }
         register("digest:ask") { args in
             let question = args.first as? String ?? ""
             let history = args.count > 1 ? (args[1] as? [[String: Any]] ?? []) : []

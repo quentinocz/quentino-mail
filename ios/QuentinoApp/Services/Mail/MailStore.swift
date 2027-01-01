@@ -11,8 +11,8 @@ enum MailStore {
     // MARK: - Účty
 
     static func account(_ row: [String: Any]) -> [String: Any] {
-        let logo = row["signature_logo"] as? String
-        let hasLogo = logo.map { FileManager.default.fileExists(atPath: $0) } ?? false
+        // Po aktualizaci má aplikace jinou složku, cesta se proto dohledává
+        let logo = (row["signature_logo"] as? String).flatMap { Files.resolve($0) }
         var sig: Any = NSNull()
         if let json = row["sig_json"] as? String, let data = json.data(using: .utf8),
            let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -33,7 +33,7 @@ enum MailStore {
             "sigConfig": sig,
             // Chybějící soubor hlásíme jako „logo není" — jinak by se do e-mailu
             // vložil prázdný obrázek
-            "logoPath": hasLogo ? (logo ?? "") : NSNull(),
+            "logoPath": logo as Any? ?? NSNull(),
             "color": row["color"] ?? "#7c5cff"
         ]
     }

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AccountPublic, ComposeDraft, Person, ProductHit, MailLang, ProductCardStyle } from '@shared/types';
 import { api } from '../api';
@@ -102,6 +103,8 @@ function RichEditor(p: {
   /** Zapamatuje si pozici kurzoru, aby se produkt vložil tam, kde uživatel psal */
   onCaret: () => void;
   onInsertProduct: () => void;
+  /** Telefon: formátování nesedí nad textem, ale otevírá se v liště nad klávesnicí */
+  lista?: HTMLElement | null;
 }) {
   useEffect(() => {
     if (p.editorRef.current) p.editorRef.current.innerHTML = p.initialHtml;
@@ -129,8 +132,7 @@ function RichEditor(p: {
       emitChange();
     } catch { /* velký obrázek apod. */ }
   };
-  return (
-    <div className="rt-wrap">
+  const nastroje = (
       <div className="rt-toolbar">
         <button data-tip="Tučně" onMouseDown={cmd('bold')}><Icon name="bold" size={13} /></button>
         <button data-tip="Kurzíva" onMouseDown={cmd('italic')}><Icon name="italic" size={13} /></button>
@@ -147,6 +149,10 @@ function RichEditor(p: {
           <Icon name="bag" size={13} />
         </button>
       </div>
+  );
+  return (
+    <div className="rt-wrap">
+      {p.lista === undefined ? nastroje : p.lista ? createPortal(nastroje, p.lista) : null}
       <div
         ref={p.editorRef}
         className="rt-editor"
@@ -214,6 +220,10 @@ export default function Composer(p: Props) {
   const [toolsOpen, setToolsOpen] = useState(false);
   /** Panel s překladem — na telefonu je řádek s výběrem jazyka trvale v cestě */
   const [translateOpen, setTranslateOpen] = useState(false);
+  /** Telefon: kdo píše, odkud, jakým jazykem a s jakým podpisem — jeden panel */
+  const [odOpen, setOdOpen] = useState(false);
+  const [formatOpen, setFormatOpen] = useState(false);
+  const [listaFormatu, setListaFormatu] = useState<HTMLDivElement | null>(null);
   /**
    * Hlavička (komu, předmět, podepsán) rozbalená?
    *
@@ -222,8 +232,6 @@ export default function Composer(p: Props) {
    * a zbytek obrazovky patří textu. Klepnutím se rozbalí.
    */
   const [headOpen, setHeadOpen] = useState(p.init.mode === 'new');
-  /** Podpis na telefonu: ukazuje se na vyžádání, ne pořád (a hlavně celý) */
-  const [sigOpen, setSigOpen] = useState(false);
   const [sendAt, setSendAt] = useState('');
   const [translateOut, setTranslateOut] = useState(false);
   const [targetLang, setTargetLang] = useState('');
@@ -317,6 +325,10 @@ export default function Composer(p: Props) {
     const brand = account?.sigConfig?.names?.[mailLang] || account?.sigConfig?.names?.cz || account?.name || 'Quentino';
     return mailLang === 'en' ? `${first} from ${brand}` : `${first} z ${brand}`;
   }, [person, mailLang, account]);
+  const popisObrazku = [
+    person?.photoPath && sigHtml.includes('cid:sig-person') ? 'fotka' : '',
+    account?.logoPath && sigHtml.includes('cid:sig-logo') ? 'logo' : ''
+  ].filter(Boolean).map((x, i) => `${i ? ' a ' : ' · '}${x}`).join('');
   const foreignLang = p.init.originalLang && !['cs', 'sk', ''].includes(p.init.originalLang) ? p.init.originalLang : null;
 
   // Osoby + výchozí osoba z nastavení
@@ -628,7 +640,30 @@ export default function Composer(p: Props) {
               <Icon name="chevDown" size={15} />
             </button>
           )}
-          {(!phone || headOpen) && (<>
+          {phone && headOpen && (
+            <div className="cm-hlava">
+              <div className="cm-radek">
+                <label>Komu</label>
+                <AddressInput value={to} onChange={setTo} placeholder="jméno nebo e-mail" />
+                {!showCc && <button className="cm-kopie" onClick={() => setShowCc(true)}>Kopie</button>}
+              </div>
+              {showCc && (<>
+                <div className="cm-radek"><label>Kopie</label><AddressInput value={cc} onChange={setCc} /></div>
+                <div className="cm-radek"><label>Skrytá</label><AddressInput value={bcc} onChange={setBcc} /></div>
+              </>)}
+              <div className="cm-radek">
+                <label>Předmět</label>
+                <input value={subject} onChange={e => setSubject(e.target.value)} />
+              </div>
+              <button className="cm-radek cm-od" onClick={() => setOdOpen(true)}>
+                <label>Od</label>
+                <span className="cm-od-text"><b>{senderName || account?.email}</b><small>{account?.email}</small></span>
+                <span className="compose-summary-lang">{mailLang.toUpperCase()}</span>
+                <Icon name="chevDown" size={14} />
+              </button>
+            </div>
+          )}
+          {!phone && (<>
           {p.accounts.length > 1 && (
             <div className="compose-row">
               <label>Od</label>
@@ -672,17 +707,12 @@ export default function Composer(p: Props) {
                   return <option key={x.id} value={x.id}>{x.name}{pos ? ` · ${pos}` : ''}</option>;
                 })}
               </select>
-              <span style={{ fontSize: 12, color: 'var(--text-3)', whiteSpace: phone ? 'normal' : 'nowrap' }}>
+              <span style={{ fontSize: 12, color: 'var(--text-3)', whiteSpace: 'nowrap' }}>
                 odesílatel: <b style={{ color: 'var(--text-2)' }}>{senderName}</b>
               </span>
             </div>
           )}
 
-          {phone && (
-            <button className="compose-collapse" onClick={() => setHeadOpen(false)}>
-              <Icon name="chevDown" size={14} /> Sbalit hlavičku
-            </button>
-          )}
           </>)}
 
           {p.init.mode === 'reply' && (
@@ -708,22 +738,19 @@ export default function Composer(p: Props) {
             editorRef={editorRef}
             onCaret={rememberCaret}
             onInsertProduct={() => setBrowserOpen(true)}
+            lista={phone ? (formatOpen ? listaFormatu : null) : undefined}
           />
 
           {/* Na telefonu se podpis dřív ukazoval pořád a ještě uříznutý v půlce
               — vlastní rolování uvnitř rolující stránky. Teď je z něj jeden
               řádek, a když se rozbalí, je vidět celý. */}
-          {sigPreview && !sigEdit && phone && (
-            <div className="sig-row">
-              <Icon name="pen" size={13} />
-              <span>Podpis se přidá při odeslání</span>
-              <button className="linkish" onClick={() => setSigOpen(v => !v)}>
-                {sigOpen ? 'Skrýt' : 'Zobrazit'}
-              </button>
-              <button className="linkish" onClick={() => setSigEdit(true)}>Upravit</button>
-            </div>
+          {sigPreview && phone && (
+            <button className="cm-podpis" onClick={() => setOdOpen(true)}>
+              <span>Podpis: <b>{person?.name ?? 'jen značka'}</b>{popisObrazku}</span>
+              <Icon name="chevDown" size={13} />
+            </button>
           )}
-          {sigPreview && !sigEdit && (!phone || sigOpen) && (
+          {sigPreview && !sigEdit && !phone && (
             <div className="signature-preview" style={{ position: 'relative' }}>
               <div dangerouslySetInnerHTML={{ __html: sigPreview }} />
               {!phone && (
@@ -734,7 +761,7 @@ export default function Composer(p: Props) {
               )}
             </div>
           )}
-          {sigEdit && (
+          {sigEdit && !phone && (
             <div className="field">
               <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-2)' }}>Podpis pro tuto zprávu (HTML)</label>
               <textarea rows={5} value={sigHtml} onChange={e => setSigHtml(e.target.value)} />
@@ -803,13 +830,16 @@ export default function Composer(p: Props) {
           )}
         </div>
 
+        {phone && <div className="cm-format" ref={setListaFormatu} data-open={formatOpen ? 'on' : 'off'} />}
         <div className="composer-foot">
           {phone && (<>
+            <button className={`composer-nastroj ${formatOpen ? 'zapnuto' : ''}`}
+              onMouseDown={e => e.preventDefault()} onClick={() => setFormatOpen(v => !v)}>
+              <Icon name="bold" size={19} />Formát</button>
             <button className="composer-nastroj" onClick={() => api.files.pickAttachments().then(ps => setAttachments(prev => [...prev, ...ps]))}>
               <Icon name="paperclip" size={19} />Příloha</button>
             <button className="composer-nastroj" onClick={() => { rememberCaret(); setBrowserOpen(true); }}>
               <Icon name="bag" size={19} />Produkt{basket.length > 0 ? ` (${basket.length})` : ''}</button>
-            <button className="composer-nastroj" onClick={() => setVoucherOpen(true)}><Icon name="card" size={19} />Poukaz</button>
             <button className="composer-nastroj" disabled={busy === 'improve'} onClick={() => improve('improve')}>
               {busy === 'improve' ? <span className="spinner-inline" /> : <Icon name="sparkles" size={19} />}Vylepšit</button>
             <button className="composer-nastroj" onClick={() => setToolsOpen(true)}><Icon name="dots" size={19} />Více</button>
@@ -850,6 +880,8 @@ export default function Composer(p: Props) {
             <SheetActions
               onDone={() => setToolsOpen(false)}
               actions={[
+                { icon: 'card', label: 'Dárkový poukaz', hint: 'Vytvoří poukaz a přiloží ho jako PDF',
+                  onClick: () => setVoucherOpen(true) },
                 { icon: 'check', label: 'Opravit gramatiku', busy: busy === 'grammar',
                   onClick: () => improve('grammar') },
                 { icon: 'globe', label: 'Přeložit text', hint: 'Přepíše rozepsanou zprávu do jiného jazyka',
@@ -858,6 +890,50 @@ export default function Composer(p: Props) {
                   active: scheduleOpen, onClick: () => setScheduleOpen(v => !v) }
               ]}
             />
+          </Sheet>
+        )}
+
+        {odOpen && (
+          <Sheet title="Od koho a jak" onClose={() => setOdOpen(false)}>
+            <div className="field">
+              <label>Jazyk zprávy</label>
+              <div className="lang-switch cm-jazyk">
+                {MAIL_LANGS.map(l => (
+                  <button key={l.code} className={`lang-btn ${mailLang === l.code ? 'active' : ''}`}
+                    disabled={busy === 'langswitch'} onClick={() => switchLang(l.code)}>{l.label}</button>
+                ))}
+              </div>
+              <span className="desc">Řídí podpis, odkazy na produkty i jazyk odpovědí od AI.</span>
+            </div>
+            {p.accounts.length > 1 && (
+              <div className="field">
+                <label>Schránka</label>
+                <select value={accountId} onChange={e => setAccountId(Number(e.target.value))}>
+                  {p.accounts.map(a => <option key={a.id} value={a.id}>{a.name && a.name !== a.email ? `${a.name} — ${a.email}` : a.email}</option>)}
+                </select>
+              </div>
+            )}
+            {persons.length > 0 && (
+              <div className="field">
+                <label>Podepsán</label>
+                <div className="cm-osoby">
+                  {[...persons, null].map(x => (
+                    <button key={x?.id ?? 0} className={personId === (x?.id ?? 0) ? 'vybrana' : ''} onClick={() => setPersonId(x?.id ?? 0)}>
+                      <span><b>{x?.name ?? 'Bez osoby'}</b><small>{x ? x.positions[mailLang] || x.positions.cz : 'jen podpis značky'}</small></span>
+                      {personId === (x?.id ?? 0) && <Icon name="check" size={16} />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="field">
+              <label>Podpis v této zprávě</label>
+              {sigEdit
+                ? <textarea rows={6} value={sigHtml} onChange={e => setSigHtml(e.target.value)} />
+                : <div className="signature-preview" dangerouslySetInnerHTML={{ __html: sigPreview }} />}
+              <button className="btn ghost" onClick={() => setSigEdit(v => !v)}>{sigEdit ? 'Hotovo' : 'Upravit jen pro tuto zprávu'}</button>
+              {person && !person.photoPath && <span className="desc">{person.name} tu nemá fotku — přidává se na Macu v Nastavení → Osoby, sem se přenese sama.</span>}
+            </div>
           </Sheet>
         )}
 

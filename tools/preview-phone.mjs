@@ -70,7 +70,7 @@ for (const device of DEVICES) {
    * zkratky naskočí i bez něj.
    */
   await page.addInitScript(() => { window.__badgeDelay = 4000; const oznac = () => { if (!document.documentElement) return setTimeout(oznac, 0); document.documentElement.dataset.platform = 'ios'; }; oznac(); });
-  page.on('pageerror', e => problems.push(`${device.name}: chyba stránky: ${e.message}`));
+  page.on('pageerror', e => { problems.push(`${device.name}: chyba stránky: ${e.message}`); console.log('CHYBA STRÁNKY', e.message); });
   page.on('console', m => {
     // Chybějící favicona v náhledu nic neznamená
     if (m.type() === 'error' && !/favicon/.test(m.text() + m.location().url)) {
@@ -175,6 +175,14 @@ for (const device of DEVICES) {
        */
       const safeTop = parseFloat(getComputedStyle(document.documentElement)
         .getPropertyValue('--safe-top')) || 0;
+      /*
+       * Dvojité odsazení: okno už výřez započítalo a hlavička ho přidala
+       * ještě jednou (detail balení, 1. 1. 2027).
+       */
+      for (const el of document.querySelectorAll('.modal > *:first-child, .composer > *:first-child, .pk-head, .modal-head')) {
+        const r = el.getBoundingClientRect();
+        if (r.height && parseFloat(getComputedStyle(el).paddingTop) >= 40 && r.top >= safeTop - 2) spilling.push(`DVOJÍ ODSAZENÍ ${el.className}`);
+      }
       const underNotch = [];
       if (safeTop > 0) {
         for (const el of document.querySelectorAll('button, a, input, h1, h2, h3, .brand, [class*="head"]')) {
@@ -253,8 +261,10 @@ for (const device of DEVICES) {
   await check('odpověď — hlavička sbalená'); await snap('04b-odpoved');
   await click('.compose-summary');
   await check('odpověď — hlavička rozbalená'); await snap('04c-odpoved-hlavicka');
-  await click('.compose-collapse');
-  await click('.sig-row .linkish');
+  await click('.cm-od');
+  await check('odesílatel a podpis (panel)'); await snap('04e-od-koho');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await click('.composer-nastroj', { hasText: 'Formát' });
   // Až dolů: dřív tady podpis končil uprostřed a měl vlastní posuvník
   await page.evaluate(() => {
     const body = document.querySelector('.composer-body');
@@ -271,8 +281,7 @@ for (const device of DEVICES) {
   await check('nástroje (panel)'); await snap('06-nastroje');
 
   // Poukazy: hláška o dvojím vydání kódu je hodně textu na úzký displej
-  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await click('.composer-nastroj', { hasText: 'Poukaz' });
+  await click('.sheet-action', { hasText: 'poukaz' });
   await check('poukazy — výběr'); await snap('06b-poukazy-vyber');
   await click('.btn.ghost', { hasText: 'Spravovat šablony' });
   await check('poukazy — kolize'); await snap('06c-poukazy-kolize');
