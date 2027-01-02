@@ -446,7 +446,7 @@ enum Files {
 
         let name = (path as NSString).lastPathComponent
         guard !name.isEmpty else { return nil }
-        for folder in ["soubory", "posta", "ig-media", "ig-sdilena", "videa", "videozvuk", "pisma", "ig-thumbs", "osoby", "poukazy", "persons", "logos", "vouchers"] {
+        for folder in ["soubory", "posta", "ig-media", "ig-sdilena", "videa", "videozvuk", "videozvuk/nahled", "vidgalerie", "pisma", "ig-thumbs", "osoby", "poukazy", "persons", "logos", "vouchers"] {
             let candidate = support
                 .appendingPathComponent("Quentino/\(folder)", isDirectory: true)
                 .appendingPathComponent(name).path

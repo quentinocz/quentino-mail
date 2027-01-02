@@ -7,3 +7,6 @@ export const doJpeg = (soubor: string, cil: string): Promise<boolean> =>
 export const ulozObrazek = async (data: Buffer, cil: string, pomer?: number): Promise<void> => {
   await cekej('obrazUprav', { data: data.toString('base64'), cil, pomer: pomer ?? 0 });
 };
+
+/** Zmenšování samolepek umí Mac; telefon bere PNG, jak je (viz `ig:galeriePridej`). */
+export async function doPng(): Promise<boolean> { throw new Error('Jen na počítači.'); }

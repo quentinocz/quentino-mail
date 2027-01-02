@@ -296,6 +296,10 @@ final class Jadro {
         case "videoVykresli":
             try await VideoStrih.render(args.first as? [String: Any] ?? [:], to: text(args, 1)) { piece($0) }
             return true
+        case "videoZvuk":
+            return try await VideoStrih.mixdown(args.first as? [String: Any] ?? [:], to: text(args, 1))
+        case "pngVyber":
+            return await MediaPicker.pickCopy(types: [.png], into: "ig-media") ?? ""
         case "videoStop":
             VideoStrih.stop()
             return true

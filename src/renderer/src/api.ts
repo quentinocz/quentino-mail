@@ -49,7 +49,7 @@ import type {
   AdsProposals, AdsProposal, AdsChange
 } from '@shared/ads';
 import type { ToolWindowId } from '@shared/windows';
-import type { VidProjekt, VidZnelka } from '@shared/videoedit';
+import type { VidGalerie, VidProjekt, VidZnelka } from '@shared/videoedit';
 import type {
   ZkFrontaRadek, ZkKrokProOkno, ZkNahled, ZkNastaveni, ZkPrehled, ZkProduktRadek,
   ZkVrstvaProOkno, ZkVrstvaTyp, ZkZkouskaModelu, ZkKotvy, ZkVykresleniProOkno, ZkZivaVrstva, ZkOrezCara,
@@ -1630,6 +1630,12 @@ export const api = {
     fontUrl: (soubor: string) => call<string>('ig:fontUrl', soubor),
 
     /* Znělky — videa na začátek a na konec, nahraná jen jednou */
+    galerie: () => call<VidGalerie[]>('ig:galerie'),
+    galeriePridej: (druh: 'nalepka' | 'hudba') => call<{ galerie: VidGalerie[]; potiz: string }>('ig:galeriePridej', druh),
+    galerieUprav: (id: string, patch: { nazev?: string; smazano?: boolean }) => call<VidGalerie[]>('ig:galerieUprav', id, patch),
+    galerieObrazek: (id: string) => call<string>('ig:galerieObrazek', id),
+    /** Jen telefon: hotový zvuk k náhledu, prohlížeč v iOS neumí měnit hlasitost */
+    videoMix: (p: VidProjekt, lang: string) => call<string>('ig:videoMix', p, lang),
     stings: () => call<VidZnelka[]>('ig:stings'),
     stingAdd: (kam: 'zacatek' | 'konec' | 'kamkoli' = 'kamkoli') => call<VidZnelka[]>('ig:stingAdd', kam),
     stingSave: (id: string, patch: Partial<VidZnelka>) => call<VidZnelka[]>('ig:stingSave', id, patch),

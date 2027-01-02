@@ -34,6 +34,7 @@ extension Bridge {
             "ig:video", "ig:videoSave", "ig:videoPick", "ig:videoPickAudio", "ig:videoProbe", "ig:videoUrl", "ig:videoSnimky",
             "ig:hlasStart", "ig:hlasStop", "ig:videoTranslate", "ig:videoRender", "ig:videoStop", "ig:videoFeed",
             "ig:videoExport", "ig:videoExportAll", "ig:videoNew", "ig:fonts", "ig:fontAdd", "ig:fontUrl",
+            "ig:galerie", "ig:galeriePridej", "ig:galerieUprav", "ig:galerieObrazek", "ig:videoMix",
             "ig:stings", "ig:stingAdd", "ig:stingSave", "ig:stingRemove",
             "ads:telefon", "ads:decide",
             "invoices:setup", "invoices:saveSetup", "invoices:learn", "invoices:login", "invoices:since",

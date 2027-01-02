@@ -143,6 +143,9 @@ export const INSTAGRAM: HelpTopic = {
             + 'dole je vždycky jedno velké tlačítko s dalším krokem.', area: 'main' },
         { text: 'Video s titulky: pás dole posuň, kde má text naskočit, a klepni na **Titulek**. Hotový titulek '
             + 'na videu posuneš prstem; všechno ostatní je pod **Podrobně**.', area: 'main' },
+        { text: '**Samolepka** přidá emoji nebo vlastní PNG, **Hudba** skladbu do pozadí i hlasitost videa, '
+            + '**Záběry** další videa a video na konec. Kolečko v páse mezi záběry mění přechod. Obrázky, hudba a videa na konec '
+            + 'jsou v galerii společné s Macem.', area: 'main' },
         { text: 'Fotky, texty, schválení i hotová videa se srovnávají s Macem přes sdílenou složku. '
             + 'Rozdělaný střih zůstává v zařízení, kde vznikl.', area: 'main' },
         { text: 'Co v telefonu **naplánuješ**, vydá Mac — v tu dobu musí být zapnutý. '

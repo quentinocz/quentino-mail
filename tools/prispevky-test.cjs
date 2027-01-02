@@ -208,6 +208,27 @@ const chvili = () => new Promise(r => setTimeout(r, 30));
     ok('stará nepoužitá videa se z telefonu uklidí, ostatní zůstanou', ['stare.mov', 'pouzite.mov', 'logo.jpg', 'nove.mov'].map(j => fs.existsSync(path.join(d, j))).join() === 'false,true,true,true');
   }
 
+  {
+    const g = M('instagram/galerie'); const src = path.join(macDir, 'logo-leto.png'); fs.writeFileSync(src, 'PNGDATA');
+    const pisen = path.join(macDir, 'pisen.mp3'); fs.writeFileSync(pisen, 'MP3'); const staraZ = path.join(macDir, 'outro.mp4'); fs.writeFileSync(staraZ, 'VID');
+    M('db').setSetting('igVideoZnelky', JSON.stringify([{ id: 'z-1', nazev: 'Odkaz', soubor: staraZ, delka: 2.5, kam: 'konec' }, { id: 'z-2', nazev: 'Ztracená', soubor: '/neni.mp4', delka: 1 }]));
+    ok('znělky ze starší verze zůstanou', mig.znelky().length === 1 && mig.znelky()[0].nazev === 'Odkaz' && mig.znelky()[0].kam === 'konec', mig.znelky());
+    const logo = g.pridejDoGalerie('nalepka', src); g.pridejDoGalerie('hudba', pisen, { delka: 90 });
+    fs.unlinkSync(src);
+    g.srovnejGalerii(S); await V('jadro:sync');
+    const tg = await V('ig:galerie');
+    ok('galerie z Macu je v telefonu', tg.map(x => x.druh).sort().join() === 'hudba,nalepka,video' && tg.every(x => fs.readFileSync(x.soubor).length > 2), tg);
+    ok('obrázek se dá nakreslit', await V('ig:galerieObrazek', logo.id) === `data:image/png;base64,${Buffer.from('PNGDATA').toString('base64')}`);
+    ok('závěrečné video je i mezi znělkami telefonu', (await V('ig:stings'))[0]?.nazev === 'Odkaz');
+    await new Promise(r => setTimeout(r, 5));
+    await V('ig:galerieUprav', logo.id, { nazev: 'Léto' }); await V('jadro:sync'); g.srovnejGalerii(S);
+    ok('přejmenování z telefonu dojde na Mac', g.galerie('nalepka')[0].nazev === 'Léto');
+    await new Promise(r => setTimeout(r, 5));
+    g.upravGalerii(logo.id, { smazano: true }); g.srovnejGalerii(S); await V('jadro:sync'); g.srovnejGalerii(S);
+    ok('smazané zmizí všude a nevrátí se', !(await V('ig:galerie')).some(x => x.id === logo.id) && !g.galerie('nalepka').length && !fs.existsSync(path.join(S, 'igposts/galerie', `${logo.id}.png`)));
+    ok('ale rozdělané video ho pořád nakreslí', (await V('ig:galerieObrazek', logo.id)).length > 30);
+  }
+
   await M('instagram/obraz').ulozObrazek(Buffer.from('x'), path.join(macDir, 'o.jpg'), 1280 / 1024);
   ok('obrázek od modelu se na 4:5 ořízne ze středu', JSON.stringify(vyrez) === '{"x":0,"y":128,"width":1024,"height":1280}', vyrez);
 

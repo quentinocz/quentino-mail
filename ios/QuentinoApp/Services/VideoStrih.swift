@@ -180,7 +180,10 @@ enum VideoStrih {
                 throw BridgeError.message("Záběr \(index + 1) nemá obraz.")
             }
             let turn = try await track.load(.preferredTransform)
-            sounds.append(try await asset.loadTracks(withMediaType: .audio).first)
+            // Ztlumený záběr se chová, jako by zvuk neměl
+            let audible = (clip["zvuk"] as? NSNumber)?.boolValue ?? true
+            let sound = try await asset.loadTracks(withMediaType: .audio).first
+            sounds.append(audible ? sound : nil)
             let from = number(clip["od"])
             let start = number(clip["start"])
             let fade: [String: Any] = index < fades.count ? fades[index] : [:]
@@ -216,41 +219,97 @@ enum VideoStrih {
         let mix: AVAudioMix
     }
 
+    /// Až tři vrstvy: zvuk ze záběrů, vlastní (hlas) a hudba pod celým videem.
     private static func audio(of plan: [String: Any], pieces: [Piece], sources: [AVAssetTrack?], length: Double) async throws -> Sound? {
         let composition = AVMutableComposition()
         let wanted = plan["zvuk"] as? [String: Any] ?? [:]
-        let mix = AVMutableAudioMix()
+        let kind = wanted["druh"] as? String ?? "original"
+        var tracks: [AVAssetTrack] = []
+        var inputs: [AVAudioMixInputParameters] = []
 
-        switch wanted["druh"] as? String ?? "original" {
-        case "ticho":
-            return nil
-        case "soubor":
-            guard let file = wanted["soubor"] as? String, !file.isEmpty else { return nil }
-            let asset = AVURLAsset(url: try url(file))
-            guard let source = try await asset.loadTracks(withMediaType: .audio).first,
-                  let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
-            let from = max(0, number(wanted["od"]))
-            let end = number(wanted["do"])
-            let available = try await source.load(.timeRange)
-            let range = CMTimeRange(start: time(from), duration: time(min(length, end > from ? end - from : length)))
-            try track.insertTimeRange(range.intersection(available), of: source, at: .zero)
-            let level = Float((wanted["hlasitost"] as? NSNumber)?.doubleValue ?? 1)
-            let input = AVMutableAudioMixInputParameters(track: track)
-            input.setVolume(level, at: .zero)
-            // Hudba se na konci ztiší, ať neskončí useknutá
-            let last = max(0, length - 0.4)
-            input.setVolumeRamp(fromStartVolume: level, toEndVolume: 0,
-                                timeRange: CMTimeRange(start: time(last), end: time(length)))
-            mix.inputParameters = [input]
-            return Sound(asset: composition, tracks: [track], mix: mix)
-        default:
-            return try originalSound(into: composition, pieces: pieces, sources: sources, mix: mix)
+        let original = (plan["original"] as? NSNumber)?.floatValue ?? (kind == "original" ? 1 : 0)
+        if original > 0 {
+            for part in originalSound(into: composition, pieces: pieces, sources: sources, level: original) {
+                tracks.append(part.track)
+                inputs.append(part.input)
+            }
         }
+
+        if kind == "soubor", let file = wanted["soubor"] as? String, !file.isEmpty {
+            let asset = AVURLAsset(url: try url(file))
+            if let source = try await asset.loadTracks(withMediaType: .audio).first,
+               let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                let from = max(0, number(wanted["od"]))
+                let end = number(wanted["do"])
+                let available = try await source.load(.timeRange)
+                let range = CMTimeRange(start: time(from), duration: time(min(length, end > from ? end - from : length)))
+                try track.insertTimeRange(range.intersection(available), of: source, at: .zero)
+                let level = (wanted["hlasitost"] as? NSNumber)?.floatValue ?? 1
+                let input = AVMutableAudioMixInputParameters(track: track)
+                input.setVolume(level, at: .zero)
+                // Na konci se ztiší, ať neskončí useknutý
+                let last = max(0, length - 0.4)
+                input.setVolumeRamp(fromStartVolume: level, toEndVolume: 0,
+                                    timeRange: CMTimeRange(start: time(last), end: time(length)))
+                tracks.append(track)
+                inputs.append(input)
+            }
+        }
+
+        if let music = plan["hudba"] as? [String: Any], let file = music["soubor"] as? String, !file.isEmpty {
+            let asset = AVURLAsset(url: try url(file))
+            if let source = try await asset.loadTracks(withMediaType: .audio).first,
+               let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                let available = try await source.load(.timeRange)
+                let first = available.start.seconds
+                let whole = available.duration.seconds
+                // Kratší skladba se opakuje, dokud video neskončí
+                var from = max(0, number(music["od"]))
+                if from > whole - 0.5 { from = 0 }
+                var at = 0.0
+                while at < length - 0.01, whole > 0.2 {
+                    let take = min(whole - from, length - at)
+                    try track.insertTimeRange(CMTimeRange(start: time(first + from), duration: time(take)), of: source, at: time(at))
+                    at += take
+                    from = 0
+                }
+                let level = (music["hlasitost"] as? NSNumber)?.floatValue ?? 1
+                let rise = min(0.4, length / 3)
+                let fall = min(1.5, length / 3)
+                let input = AVMutableAudioMixInputParameters(track: track)
+                input.setVolumeRamp(fromStartVolume: 0, toEndVolume: level, timeRange: CMTimeRange(start: .zero, end: time(rise)))
+                input.setVolumeRamp(fromStartVolume: level, toEndVolume: 0, timeRange: CMTimeRange(start: time(length - fall), end: time(length)))
+                tracks.append(track)
+                inputs.append(input)
+            }
+        }
+
+        guard !tracks.isEmpty else { return nil }
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = inputs
+        return Sound(asset: composition, tracks: tracks, mix: mix)
+    }
+
+    /// Jen zvuk výsledku — náhled v okně neumí měnit hlasitost, tak si pustí hotový.
+    static func mixdown(_ plan: [String: Any], to rawTarget: String) async throws -> Bool {
+        let (pieces, sounds) = try await loadPieces(plan)
+        guard let sound = try await audio(of: plan, pieces: pieces, sources: sounds, length: number(plan["delka"])) else { return false }
+        guard let export = AVAssetExportSession(asset: sound.asset, presetName: AVAssetExportPresetAppleM4A) else {
+            throw BridgeError.message("Zvuk se nepodařilo připravit.")
+        }
+        let target = URL(fileURLWithPath: rawTarget)
+        try? FileManager.default.removeItem(at: target)
+        export.outputURL = target
+        export.outputFileType = .m4a
+        export.audioMix = sound.mix
+        await export.export()
+        guard export.status == .completed else { throw export.error ?? BridgeError.message("Zvuk se nepodařilo připravit.") }
+        return true
     }
 
     /// Zvuk ze záběrů; v přechodu se prolne stejně dlouho jako obraz.
     private static func originalSound(into composition: AVMutableComposition, pieces: [Piece], sources: [AVAssetTrack?],
-                                      mix: AVMutableAudioMix) throws -> Sound? {
+                                      level: Float) -> [(track: AVAssetTrack, input: AVAudioMixInputParameters)] {
         var tracks: [(track: AVMutableCompositionTrack, end: Double, input: AVMutableAudioMixInputParameters)] = []
         for (index, piece) in pieces.enumerated() {
             guard let sound = sources[index] else { continue }
@@ -268,19 +327,17 @@ enum VideoStrih {
 
             let input = tracks[slot].input
             if piece.fade > 0 {
-                input.setVolumeRamp(fromStartVolume: 0, toEndVolume: 1,
+                input.setVolumeRamp(fromStartVolume: 0, toEndVolume: level,
                                     timeRange: CMTimeRange(start: time(piece.start), duration: time(piece.fade)))
             } else {
-                input.setVolume(1, at: time(piece.start))
+                input.setVolume(level, at: time(piece.start))
             }
             guard index + 1 < pieces.count, pieces[index + 1].fade > 0 else { continue }
             let next = pieces[index + 1]
-            input.setVolumeRamp(fromStartVolume: 1, toEndVolume: 0,
+            input.setVolumeRamp(fromStartVolume: level, toEndVolume: 0,
                                 timeRange: CMTimeRange(start: time(next.start), end: time(min(piece.end, next.start + next.fade))))
         }
-        guard !tracks.isEmpty else { return nil }
-        mix.inputParameters = tracks.map { $0.input }
-        return Sound(asset: composition, tracks: tracks.map { $0.track }, mix: mix)
+        return tracks.map { ($0.track, $0.input) }
     }
 
     // MARK: Zápis

@@ -61,6 +61,10 @@ export interface VidKlip {
    * formátu zůstane.
    */
   zoom?: number;
+  /** Zvuk tohohle záběru se nepoužije. */
+  ticho?: boolean;
+  /** Závěrečné video z galerie; nové záběry se vkládají před něj. */
+  konec?: boolean;
   /** Posun výřezu, −1 až 1 (0 = na střed). */
   posunX?: number;
   posunY?: number;
@@ -221,6 +225,47 @@ export interface VidZvuk {
   zdrojDelka?: number;
   /** 0–1,5. Nad jedničku se zvuk zesiluje. */
   hlasitost?: number;
+  /** U `soubor`: jak hlasitě pod ním zní zvuk z videa. Nula = vůbec. */
+  podklad?: number;
+}
+
+/** Hudba pod celým videem, pro všechny trhy stejná. Kratší se opakuje, na konci dozní. */
+export interface VidHudba {
+  soubor: string;
+  nazev: string;
+  zdrojDelka: number;
+  /** Od které vteřiny skladby. */
+  od: number;
+  hlasitost: number;
+}
+
+/** Samolepka na obraze: emoji, nebo obrázek z galerie. Míry jsou v dílech obrazu. */
+export interface VidNalepka {
+  id: string;
+  od: number;
+  do: number;
+  emoji?: string;
+  /** Číslo obrázku v galerii. */
+  obrazek?: string;
+  /** Střed, 0–1. */
+  x: number;
+  y: number;
+  /** Šířka v dílech šířky obrazu. */
+  velikost: number;
+  /** Ve stupních. */
+  otoceni: number;
+}
+
+export type VidGalerieDruh = 'nalepka' | 'hudba' | 'video';
+export interface VidGalerie {
+  id: string;
+  druh: VidGalerieDruh;
+  nazev: string;
+  soubor: string;
+  delka: number;
+  kam?: 'zacatek' | 'konec' | 'kamkoli';
+  zmeneno: string;
+  smazano?: boolean;
 }
 
 /** Co má daný trh jinak než zdroj. Prázdné = všechno se bere ze zdroje. */
@@ -331,6 +376,10 @@ export interface VidProjekt {
   zdroj: string;
   klipy: VidKlip[];
   titulky: VidTitulek[];
+  nalepky?: VidNalepka[];
+  hudba?: VidHudba | null;
+  /** Hlasitost zvuku z videa, 0–1,5. */
+  hlasitostVidea?: number;
   trhy: Record<string, VidTrh>;
   /** Vykreslená videa podle trhu. */
   hotovo: Record<string, VidHotovo>;
@@ -451,6 +500,31 @@ export function klipyTrhu(p: VidProjekt, lang: string): VidKlip[] {
 
 export function zvukTrhu(p: VidProjekt, lang: string): VidZvuk {
   return p.trhy?.[lang]?.zvuk ?? { druh: 'original' };
+}
+
+/** Jak hlasitě zní zvuk z videa. Náhled i vykreslení se ptají tady. */
+export function hlasitostOriginalu(p: VidProjekt, lang: string): number {
+  const z = zvukTrhu(p, lang);
+  const h = z.druh === 'ticho' ? 0 : z.druh === 'soubor' ? z.podklad ?? 0 : p.hlasitostVidea ?? 1;
+  return Math.max(0, Math.min(1.5, h));
+}
+
+/** Závěrečné video, když tam nějaké je (znělka na konci ze starších verzí se počítá taky). */
+export function zaverecne(klipy: VidKlip[]): VidKlip | null {
+  const k = klipy[klipy.length - 1];
+  return klipy.length > 1 && (k.konec || k.znelka) ? k : null;
+}
+
+/** Přidá záběry na konec, ale před závěrečné video. */
+export function vlozKlipy(klipy: VidKlip[], nove: VidKlip[]): VidKlip[] {
+  const i = zaverecne(klipy) ? klipy.length - 1 : klipy.length;
+  return [...klipy.slice(0, i), ...nove, ...klipy.slice(i)];
+}
+
+/** Vymění závěrečné video; `null` ho odebere. */
+export function vymenKonec(klipy: VidKlip[], konec: VidKlip | null): VidKlip[] {
+  const bez = zaverecne(klipy) ? klipy.slice(0, -1) : klipy;
+  return konec ? [...bez, { ...konec, konec: true, znelka: true }] : bez;
 }
 
 /**

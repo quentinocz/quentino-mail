@@ -69,6 +69,16 @@ const E = require(path.join(DIST, 'instagram/videoedit.js'));
   ok('mimo obraz titulek nevyjede', Math.abs(0.86 - 0.05 + ven.posunY - 0.91) < 1e-9, JSON.stringify(ven));
 }
 
+{
+  const k = (id, navic = {}) => ({ id, ...navic });
+  const ids = l => l.map(x => x.id).join('');
+  const s = V.vymenKonec([k('a'), k('b')], k('z'));
+  ok('závěrečné video se vymění, nepřidá', ids(s) === 'abz' && ids(V.vymenKonec(s, k('y'))) === 'aby' && ids(V.vymenKonec(s, null)) === 'ab');
+  ok('nové záběry jdou před závěrečné video', ids(V.vlozKlipy(s, [k('c'), k('d')])) === 'abcdz' && ids(V.vlozKlipy([k('a')], [k('b')])) === 'ab');
+  const p = { trhy: { DE: { zvuk: { druh: 'soubor' } }, EN: { zvuk: { druh: 'ticho' } } }, hlasitostVidea: 0.4 };
+  ok('hlasitost videa podle trhu', V.hlasitostOriginalu(p, 'CS') === 0.4 && V.hlasitostOriginalu(p, 'DE') === 0 && V.hlasitostOriginalu(p, 'EN') === 0);
+}
+
 const klip = (od, dokdy, prechod = 'zadny', delkaP = 0.5) => ({
   id: `k${od}-${dokdy}`, soubor: `/x/${od}-${dokdy}.mp4`, zdrojDelka: 60,
   od, do: dokdy, prechod, prechodDelka: delkaP
@@ -504,6 +514,43 @@ if (!FF) {
     check('hotový soubor se uloží s vlastní příponou',
       [E.__test.priponaHotoveho('/x/y-cs-123.webm'), E.__test.priponaHotoveho('/x/bez-pripony')],
       ['webm', 'mp4']);
+  }
+
+  /*
+   * Hudba pod videem. Každá vrstva má svůj tón, takže jde z hotového
+   * souboru změřit, jak hlasitě která zní — a jestli krátká skladba
+   * vydrží do konce a na něm dozní.
+   */
+  {
+    const zdroj = path.join(dir, 'rec.mp4'); const skladba = path.join(dir, 'skladba.mp3'); const hlas = path.join(dir, 'hlas.m4a');
+    ff(['-f', 'lavfi', '-i', 'color=c=red:s=180x320:d=5', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=5', '-pix_fmt', 'yuv420p', '-c:a', 'aac', zdroj]);
+    ff(['-f', 'lavfi', '-i', 'sine=frequency=2000:duration=2', skladba]);
+    ff(['-f', 'lavfi', '-i', 'sine=frequency=800:duration=2', '-c:a', 'aac', hlas]);
+    const uroven = (soubor, f, od, kolik) => {
+      const v = spawnSync(FF, ['-hide_banner', '-ss', String(od), '-t', String(kolik), '-i', soubor, '-af', `bandpass=f=${f}:width_type=h:w=80,bandpass=f=${f}:width_type=h:w=80,volumedetect`, '-vn', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
+      return Number(/mean_volume: (-?[\d.]+)/.exec(v)?.[1] ?? -99);
+    };
+    const udelej = (jmeno, navic) => {
+      const cil = path.join(dir, jmeno);
+      execFileSync(FF, ['-v', 'error', ...E.__test.ffmpegArgy({
+        klipy: [{ soubor: zdroj, od: 0, do: 5, zvuk: true }], prechody: [{ xfade: '', delka: 0 }], overlays: [], sirka: 180, vyska: 320, delka: 5,
+        zvuk: { druh: 'original' }, zvukVstup: -1, ...navic
+      }, cil)], { stdio: 'pipe' });
+      return cil;
+    };
+    const hudba = { soubor: skladba, nazev: 'x', zdrojDelka: 2, od: 0.5, hlasitost: 1 };
+    const jen = udelej('bez.mp4', {}); const s1 = udelej('s1.mp4', { hudba }); const s2 = udelej('s2.mp4', { hudba: { ...hudba, hlasitost: 0.5 }, original: 0.5 });
+    const puvodni = uroven(jen, 300, 1, 2);
+    ok('hudba zvuk z videa neztiší', Math.abs(uroven(s1, 300, 1, 2) - puvodni) < 1, `${uroven(s1, 300, 1, 2)} / ${puvodni}`);
+    ok('poloviční hlasitost videa je o 6 dB míň', Math.abs(uroven(s2, 300, 1, 2) - puvodni + 6) < 1, uroven(s2, 300, 1, 2));
+    ok('poloviční hudba taky', Math.abs(uroven(s2, 2000, 1, 2) - uroven(s1, 2000, 1, 2) + 6) < 1);
+    ok('dvouvteřinová skladba hraje i ve třetí a čtvrté vteřině', Math.abs(uroven(s1, 2000, 2.6, 0.8) - uroven(s1, 2000, 1, 0.8)) < 2.5, `${uroven(s1, 2000, 2.6, 0.8)} / ${uroven(s1, 2000, 1, 0.8)}`);
+    ok('a na konci dozní', uroven(s1, 2000, 4.8, 0.2) < uroven(s1, 2000, 2.6, 0.8) - 10, uroven(s1, 2000, 4.8, 0.2));
+    const vse = udelej('vse.mp4', { hudba, original: 0.5, zvuk: { druh: 'soubor', soubor: hlas, od: 0, do: 2 }, zvukVstup: 1 });
+    ok('hlas, hudba i ztišené video znějí naráz', uroven(vse, 800, 0.5, 1) > -35 && uroven(vse, 2000, 0.5, 1) > -35 && Math.abs(uroven(vse, 300, 0.5, 1) - puvodni + 6) < 1.5,
+      [800, 2000, 300].map(f => uroven(vse, f, 0.5, 1)).join(' '));
+    const ticho = udelej('ticho.mp4', { hudba, original: 0, zvuk: { druh: 'ticho' } });
+    ok('ztlumené video má jen hudbu', uroven(ticho, 300, 1, 2) < -50 && uroven(ticho, 2000, 1, 2) > -35);
   }
 
   /*

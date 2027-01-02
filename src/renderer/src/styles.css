@@ -13356,3 +13356,51 @@ b.zk-prodej-radek { color: var(--text-1, inherit); font-size: 13px; }
 [data-theme="dark"] .tn-stitek.delivered, [data-theme="dark"] .tn-cislo .lepsi { color: #6fd39b; }
 [data-theme="dark"] .tn-stitek.delivered { background: #173326; }
 [data-theme="dark"] .tn-cislo .horsi { color: #ff9d97; }
+
+/* ---------- střih videa: samolepky, hudba, konec a přechody ---------- */
+.vg { display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.vg .desc { margin: 0; font-size: 12.5px; line-height: 1.35; }
+.vg-nadpis { font-weight: 600; }
+.vg-emoji { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); max-height: 180px; overflow-y: auto; }
+.vg-emoji button { height: 44px; border-radius: 10px; font-size: 27px; line-height: 1; }
+.vg-emoji button:hover { background: var(--bg); }
+.vg-vlastni { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 16px; }
+.vg-obrazky { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; max-height: 220px; overflow-y: auto; }
+/* Šachovnice: bílé logo by na bílé nebylo vidět */
+.vg-obrazky > button { position: relative; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; padding: 6px; border-radius: 12px; color: #fff; font-size: 11px; background: repeating-conic-gradient(#8b8b93 0 25%, #a3a3ab 0 50%) 0 0 / 16px 16px; }
+.vg-obrazky img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+.vg-obrazky > .vg-plus { align-content: center; gap: 3px; border: 1.5px dashed var(--border); background: none; color: var(--text-2); font-size: 12px; }
+.vg-obrazky i, .vg-konce i { position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--danger); color: #fff; }
+.vg-rada { display: flex; align-items: center; gap: 10px; }
+.vg-rada > .desc { flex: 1; }
+.vg-hraje { min-height: 48px; padding: 0 4px 0 12px; border-radius: 12px; background: var(--accent-soft); }
+.vg-hraje b, .vg-jmeno b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vg-hladina { display: flex; flex-direction: column; gap: 2px; }
+.vg-hladina span { display: flex; justify-content: space-between; }
+.vg-hladina input { width: 100%; height: 30px; accent-color: var(--accent); }
+.vg-skladba { display: flex; align-items: center; gap: 8px; }
+.vg-ukazka { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--text); }
+.vg-jmeno { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; color: var(--text); text-align: left; }
+.vg-jmeno b { flex: none; max-width: 100%; }
+.vg-jmeno small { color: var(--text-2); }
+.vg-konce { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; }
+.vg-konce button { flex: none; width: 66px; overflow: hidden; color: var(--text-2); font-size: 12px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.vg-konce span { position: relative; width: 66px; height: 88px; display: grid; place-items: center; overflow: hidden; margin-bottom: 4px; border: 2px solid var(--border); border-radius: 12px; background: var(--bg); color: var(--text-2); }
+.vg-konce img { width: 100%; height: 100%; object-fit: cover; }
+.vg-konce .on { color: var(--text); font-weight: 600; }
+.vg-konce .on span { border-color: var(--accent); }
+.vg-konce .vg-plus span { border-style: dashed; background: none; }
+.vg-prechody { display: flex; flex-wrap: wrap; gap: 8px; }
+.vg-prechody button { min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 20px; color: var(--text); }
+.vg-prechody .on { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+.vg .lang-switch { display: flex; }
+.vg .lang-btn { flex: 1; min-height: 38px; }
+.qv-vrstva-nalepky { height: 34px; }
+.qv-vrstva-nalepky .qv-tit { top: 0; bottom: auto; height: 30px; }
+.qv-vrstva-nalepky img, .vv-pruh img { height: 20px; vertical-align: middle; }
+.qv-nalepka { display: flex; flex-direction: column; gap: 8px; max-width: 460px; padding: 12px; border: 1px solid var(--accent); border-radius: 12px; }
+.qv-nalepka .btn { align-self: flex-start; }
+.qv-ticho { display: inline-flex; align-items: center; gap: 6px; }
+.qv .vg { max-width: 560px; }
+.qv-obal .vv-plocha { cursor: pointer; }
+.qv-play { pointer-events: none; }

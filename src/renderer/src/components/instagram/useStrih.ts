@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { IgOverview } from '@shared/types';
 import type {
-  VidProjekt, VidKlip, VidTitulek, VidZnelka, VidPrechod, VidPomer, VidZvuk, VidFormat
+  VidProjekt, VidGalerie, VidHudba, VidKlip, VidNalepka, VidTitulek, VidZnelka, VidPrechod, VidPomer, VidZvuk, VidFormat
 } from '@shared/videoedit';
 import {
-  osa, klipyTrhu, zvukTrhu, textTitulku, potize, cas, vyrezStyl, rozdel, doladeni, POMERY, MIN_KLIP
+  osa, klipyTrhu, zvukTrhu, textTitulku, potize, cas, vyrezStyl, rozdel, doladeni, hlasitostOriginalu, vlozKlipy, vymenKonec, zaverecne, POMERY, MIN_KLIP
 } from '@shared/videoedit';
 import { api } from '../../api';
 import { jeIos } from '../../mobile';
 import { useToast } from '../../toast';
-import { nakresliTitulek, titulekPng } from './videokresba';
+import { nakresliNalepku, nakresliTitulek, nalepkaPng, titulekPng } from './videokresba';
 
 /**
  * Střih videa s titulky — všechno kromě vzhledu.
@@ -477,6 +477,22 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
     try { await el?.play(); } catch { /* prohlížeč občas odmítne */ }
   }, [hraje, kde, delka, skoc, rezim]);
 
+  /* Obrázky samolepek pro plátno */
+  const [obrazky, setObrazky] = useState<Record<string, HTMLImageElement>>({});
+  const nactiObrazek = useCallback(async (id: string): Promise<HTMLImageElement | null> => {
+    const src = await api.ig.galerieObrazek(id);
+    if (!src) return null;
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    setObrazky(x => ({ ...x, [id]: img }));
+    return img;
+  }, []);
+  const chceObrazky = [...new Set((p?.nalepky ?? []).flatMap(n => (n.obrazek ? [n.obrazek] : [])))].join();
+  useEffect(() => {
+    for (const id of chceObrazky.split(',')) if (id && !obrazky[id]) void nactiObrazek(id).catch(() => { /* ohlásí se při vykreslení */ });
+  }, [chceObrazky]);
+
   /* Náhled mění velikost (klávesnice, zvětšení) — plátno se musí překreslit, jinak je text roztažený */
   const [velikostPlatna, setVelikostPlatna] = useState('');
   const maNahled = klipy.length > 0;
@@ -503,6 +519,9 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
     ctx.clearRect(0, 0, sirka, vyska);
     // Ve zkracování se titulky nekreslí — tam jde o obraz, ne o text
     if (rezim === 'zaber') return;
+    for (const n of p.nalepky ?? []) {
+      if (kde >= n.od - 0.001 && kde <= n.do) nakresliNalepku(ctx, sirka, vyska, n, n.obrazek ? obrazky[n.obrazek] : undefined);
+    }
     for (const t of p.titulky) {
       if (kde < t.od - 0.001 || kde > t.do) continue;
       const text = textTitulku(t, lang, p.zdroj);
@@ -510,7 +529,7 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
       nakresliTitulek(ctx, sirka, vyska,
         { text, styl: t.styl, pozice: t.pozice, ...doladeni(t), pismo: t.pismo || p.pismo || '' });
     }
-  }, [kde, p, lang, rezim, velikostNahledu, velikostPlatna]);
+  }, [kde, p, lang, rezim, velikostNahledu, velikostPlatna, obrazky]);
 
   /* ---------- práce se záběry ---------- */
 
@@ -536,7 +555,7 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
         prechod: 'zadny',
         prechodDelka: 0.5
       }));
-      zapisKlipy([...klipy, ...nove]);
+      zapisKlipy(vlozKlipy(klipy, nove));
       if (!vybrany) setVybrany(nove[0].id);
     } catch (e: any) {
       toast(e.message, 'error');
@@ -825,7 +844,7 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
    * v náhledu stál zdrojový soubor jednoho záběru a jak titulek vypadá,
    * se poznalo až po vykreslení.
    */
-  const naTitulek = useCallback((t: VidTitulek) => {
+  const naTitulek = useCallback((t: VidTitulek | VidNalepka) => {
     const uvnitr = rezimRef.current === 'osa' && kde >= t.od && kde <= t.do;
     if (uvnitr) return;
     setRezim('osa');
@@ -842,7 +861,7 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
   const osaRef = useRef<HTMLDivElement | null>(null);
   const tah = useRef<{ id: string; druh: 'celý' | 'od' | 'do'; x: number; od: number; do: number } | null>(null);
 
-  const zacniTah = (e: React.PointerEvent, t: VidTitulek, druh: 'celý' | 'od' | 'do') => {
+  const zacniTah = (e: React.PointerEvent, t: VidTitulek | VidNalepka, druh: 'celý' | 'od' | 'do') => {
     e.stopPropagation();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     tah.current = { id: t.id, druh, x: e.clientX, od: t.od, do: t.do };
@@ -854,20 +873,22 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
     if (!t || !box || !p) return;
     const naSekundu = box.clientWidth / Math.max(0.5, delka);
     const posun = (e.clientX - t.x) / naSekundu;
-    const titulek = p.titulky.find(x => x.id === t.id);
+    const nalepka = p.nalepky?.find(x => x.id === t.id);
+    const titulek = nalepka ?? p.titulky.find(x => x.id === t.id);
     if (!titulek) return;
+    const uprav = nalepka ? upravNalepku : upravTitulek;
     let kam = titulek.od;
     if (t.druh === 'celý') {
       const sirka = t.do - t.od;
       const od = Math.max(0, Math.min(delka - sirka, t.od + posun));
-      upravTitulek(t.id, { od, do: od + sirka });
+      uprav(t.id, { od, do: od + sirka });
       kam = od;
     } else if (t.druh === 'od') {
       kam = Math.max(0, Math.min(t.do - 0.3, t.od + posun));
-      upravTitulek(t.id, { od: kam });
+      uprav(t.id, { od: kam });
     } else {
       kam = Math.min(delka, Math.max(t.od + 0.3, t.do + posun));
-      upravTitulek(t.id, { do: kam });
+      uprav(t.id, { do: kam });
     }
     /*
      * Přehrávač jde s úchytem. Bez toho se titulek posouval podle čísel
@@ -998,12 +1019,19 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
     if (chyby.length) { toast(chyby[0], 'error'); return; }
     if (proTrhy.length === 0) { toast('Vyber aspoň jeden trh.', 'error'); return; }
 
+    const nalepky: { id: string; png: string }[] = [];
+    for (const n of p.nalepky ?? []) {
+      const obr = n.obrazek ? obrazky[n.obrazek] ?? await nactiObrazek(n.obrazek).catch(() => null) : undefined;
+      if (obr === null) { toast('Jedna samolepka v tomhle zařízení chybí. Smaž ji, nebo počkej, až se galerie srovná.', 'error'); return; }
+      nalepky.push({ id: n.id, png: nalepkaPng(rozmer.sirka, rozmer.vyska, n, obr) });
+    }
+
     setPrubeh({});
     try { await api.ig.videoSave(p); } catch (e: any) { toast(e.message, 'error'); return; }
     for (const trh of proTrhy) {
       setPracuje(`Vykresluji video pro ${trh}…`);
       try {
-        const obrazky = p.titulky
+        const titulky = p.titulky
           .map(t => {
             const text = textTitulku(t, trh, p.zdroj);
             if (!text) return null;
@@ -1014,7 +1042,7 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
             };
           })
           .filter((x): x is { id: string; png: string } => !!x);
-        const novy = await api.ig.videoRender(postId, trh, obrazky);
+        const novy = await api.ig.videoRender(postId, trh, [...nalepky, ...titulky]);
         setP(novy);
       } catch (e: any) {
         toast(`${trh}: ${e.message}`, 'error');
@@ -1024,7 +1052,7 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
     }
     setPracuje('');
     toast(`Hotovo — videa pro ${proTrhy.length} trh${proTrhy.length > 1 ? 'y' : ''} jsou přiložená k příspěvku.`);
-  }, [p, postId, proTrhy, rozmer, toast]);
+  }, [p, postId, proTrhy, rozmer, toast, obrazky, nactiObrazek]);
 
   /* ---------- uložení na disk ---------- */
 
@@ -1058,27 +1086,114 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
 
   /* ---------- zvuk k náhledu ---------- */
 
-  /** Vlastní hudba nebo namluvený text se pouští vedle obrazu — jinak by se poprvé ozvaly až v hotovém videu. */
-  const hudba = useRef<HTMLAudioElement | null>(null);
+  /*
+   * Na Macu se vrstvy pouští vedle sebe a hlasitost mění prohlížeč. V iOS
+   * ji měnit neumí, takže si telefon nechá od systému smíchat hotový zvuk
+   * a video je v náhledu potichu. Kde není co míchat, hraje přímo video.
+   */
   const kdeRef = useRef(0);
   kdeRef.current = kde;
-  const hudbaSoubor = zvuk.druh === 'soubor' ? zvuk.soubor ?? '' : '';
-  const hudbaOd = zvuk.od ?? 0;
-  const hudbaHlas = Math.min(1, zvuk.hlasitost ?? 1);
+  const original = p ? hlasitostOriginalu(p, lang) : 1;
+  const hudba = p?.hudba?.soubor ? p.hudba : null;
+  const zteleso = zvuk.druh === 'soubor' ? zvuk.soubor ?? '' : '';
+  const micha = jeIos() && !!p && klipy.length > 0
+    && (!!hudba || !!zteleso || (original > 0 && original !== 1) || klipy.some(k => k.ticho));
+  const klicMixu = micha ? JSON.stringify([klipy.map(k => [k.soubor, k.od, k.do, k.prechod, k.prechodDelka, k.ticho]), zvuk, hudba, original]) : '';
+  const [mix, setMix] = useState({ klic: '', url: '' });
   useEffect(() => {
-    if (!hraje || rezim !== 'osa' || !hudbaSoubor) { hudba.current?.pause(); return; }
+    if (!klicMixu || !p) return;
     let zive = true;
-    void (async () => {
-      const url = await adresa(hudbaSoubor);
-      if (!zive) return;
-      const el = hudba.current ?? (hudba.current = new Audio());
-      if (el.src !== url) el.src = url;
-      el.volume = hudbaHlas;
-      el.currentTime = hudbaOd + kdeRef.current;
-      try { await el.play(); } catch { /* bez zvuku jde náhled dál */ }
-    })();
-    return () => { zive = false; hudba.current?.pause(); };
-  }, [hraje, rezim, hudbaSoubor, hudbaOd, hudbaHlas, adresa]);
+    const c = window.setTimeout(() => {
+      api.ig.videoMix(p, lang).then(url => { if (zive) setMix({ klic: klicMixu, url }); }).catch((e: any) => toast(e.message, 'error'));
+    }, 400);
+    return () => { zive = false; window.clearTimeout(c); };
+    // Jen když se změní zvuk; `p` se mění s každým písmenem titulku
+  }, [klicMixu]);
+
+  /* Hlasitost obou obrazů. Po každém překreslení: který záběr v nich je, se mění i během přehrávání */
+  useEffect(() => {
+    for (const slot of ['a', 'b'] as const) {
+      const el = slot === 'a' ? vidA.current : vidB.current;
+      if (!el) continue;
+      const k = klipy.find(x => x.id === vElementu.current[slot]);
+      el.muted = slot !== hlavniRef.current || original <= 0 || !!k?.ticho || (micha && rezim === 'osa');
+      el.volume = Math.min(1, original);
+    }
+  });
+
+  const osaHraje = hraje && rezim === 'osa';
+  const spustStopu = useStopa(adresa, kdeRef);
+  spustStopu('mix', osaHraje && micha && mix.klic === klicMixu ? mix.url : '', { hotovaAdresa: true });
+  spustStopu('hlas', osaHraje && !jeIos() ? zteleso : '', { od: zvuk.od ?? 0, do: zvuk.do, hlasitost: zvuk.hlasitost ?? 1 });
+  spustStopu('hudba', osaHraje && !jeIos() ? hudba?.soubor ?? '' : '', { od: hudba?.od ?? 0, hlasitost: hudba?.hlasitost ?? 1, dokola: true });
+
+  /* ---------- hudba, hlasitost a galerie ---------- */
+
+  const [galerie, setGalerie] = useState<VidGalerie[]>([]);
+  useEffect(() => { api.ig.galerie().then(g => setGalerie(Array.isArray(g) ? g : [])).catch(() => { /* galerie je navíc */ }); }, []);
+
+  const pridejDoGalerie = useCallback(async (druh: 'nalepka' | 'hudba'): Promise<VidGalerie | null> => {
+    try {
+      const mel = new Set(galerie.map(z => z.id));
+      const v = await api.ig.galeriePridej(druh);
+      setGalerie(v.galerie);
+      if (v.potiz) toast(v.potiz, 'error');
+      return v.galerie.find(z => z.druh === druh && !mel.has(z.id)) ?? null;
+    } catch (e: any) { toast(e.message, 'error'); return null; }
+  }, [galerie, toast]);
+
+  const odeberZGalerie = useCallback((id: string) => {
+    api.ig.galerieUprav(id, { smazano: true }).then(g => { setGalerie(g); setZnelky(zs => zs.filter(z => z.id !== id)); }).catch((e: any) => toast(e.message, 'error'));
+  }, [toast]);
+
+  const nastavHudbu = useCallback((z: VidGalerie | null) => {
+    if (!p) return;
+    // Pod řečí tiše, sama pod němým videem naplno
+    uloz({ ...p, hudba: z && { soubor: z.soubor, nazev: z.nazev, zdrojDelka: z.delka, od: 0, hlasitost: p.hudba?.hlasitost ?? (original > 0 || zteleso ? 0.3 : 0.8) } });
+  }, [p, uloz, original, zteleso]);
+  const upravHudbu = useCallback((patch: Partial<VidHudba>) => { if (p?.hudba) uloz({ ...p, hudba: { ...p.hudba, ...patch } }); }, [p, uloz]);
+
+  const nastavOriginal = useCallback((h: number) => {
+    if (!p) return;
+    const trh = p.trhy[lang] ?? {};
+    if (zvuk.druh === 'soubor') uloz({ ...p, trhy: { ...p.trhy, [lang]: { ...trh, zvuk: { ...zvuk, podklad: h } } } });
+    else uloz({ ...p, hlasitostVidea: h, trhy: zvuk.druh === 'ticho' ? { ...p.trhy, [lang]: { ...trh, zvuk: { ...zvuk, druh: 'original' } } } : p.trhy });
+  }, [p, lang, zvuk, uloz]);
+
+  /** Úvodní snímky videí v galerii, ať se vybírá očima, ne podle jména. */
+  const [nahledyVidei, setNahledyVidei] = useState<Record<string, string>>({});
+  const nactiNahledyVidei = useCallback(async () => {
+    for (const z of znelky) {
+      if (nahledyVidei[z.id] !== undefined) continue;
+      const [obr] = await vytahni(z.soubor, [Math.min(1, z.delka / 2)]).catch(() => ['']);
+      setNahledyVidei(x => ({ ...x, [z.id]: obr || '' }));
+    }
+  }, [znelky, nahledyVidei, vytahni]);
+
+  const nastavKonec = useCallback((z: VidZnelka | null) => {
+    zapisKlipy(vymenKonec(klipy, z && {
+      id: crypto.randomUUID(), soubor: z.soubor, zdrojDelka: z.delka, od: 0, do: z.delka > 0 ? z.delka : 3, prechod: 'prolinacka', prechodDelka: 0.4
+    }));
+  }, [klipy, zapisKlipy]);
+  const konec = zaverecne(klipy);
+
+  const prechodVsude = useCallback((prechod: VidPrechod, prechodDelka: number) => {
+    zapisKlipy(klipy.map((k, i) => (i ? { ...k, prechod, prechodDelka } : k)));
+  }, [klipy, zapisKlipy]);
+
+  /* ---------- samolepky ---------- */
+
+  const pridejNalepku = useCallback((co: { emoji?: string; obrazek?: string }) => {
+    if (!p) return null;
+    const od = Math.max(0, Math.min(kde, Math.max(0, delka - 1)));
+    const n: VidNalepka = { id: crypto.randomUUID(), od, do: Math.min(delka, od + 3), x: 0.5, y: 0.3, velikost: co.emoji ? 0.22 : 0.4, otoceni: 0, ...co };
+    uloz({ ...p, nalepky: [...(p.nalepky ?? []), n] });
+    return n;
+  }, [p, kde, delka, uloz]);
+  const upravNalepku = useCallback((id: string, patch: Partial<VidNalepka>) => {
+    if (p) uloz({ ...p, nalepky: p.nalepky?.map(n => (n.id === id ? { ...n, ...patch } : n)) });
+  }, [p, uloz]);
+  const smazNalepku = useCallback((id: string) => { if (p) uloz({ ...p, nalepky: p.nalepky?.filter(n => n.id !== id) }); }, [p, uloz]);
 
   /* ---------- řezy podle náhledu ---------- */
 
@@ -1167,12 +1282,46 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
     p, uloz, trhy, lang, setLang, klipy, vlastniKlipy, rozvrzeni, delka, rozmer, zvuk,
     vybrany, setVybrany, vybranyKlip, rezim, setRezim, doZaberu, kde, kdeZdroj, skoc, skocVeZdroji, hraje, prehraj, prehrajVystrizek,
     vidA, vidB, zavoj, platno, obal, hlavni, velikostNahledu, setVelikostNahledu,
+    galerie, pridejDoGalerie, odeberZGalerie, nastavHudbu, upravHudbu, original, nastavOriginal, nahledyVidei, nactiNahledyVidei, nastavKonec, konec, prechodVsude,
+    obrazky, nactiObrazek, pridejNalepku, upravNalepku, smazNalepku,
     pridejKlipy, smazKlip, upravKlip, presunKlip, rez, spolecneKlipy, vlastniKlipyTrhu, tahany, nad, setNad, pust,
     strihRef, strih, zacniStrih, behemStrihu, konecStrihu, snimky, zdrojSnimky, koncovky, snimekV, najeto, setNajeto,
     znelky, setZnelky, znelkyOtevrene, setZnelkyOtevrene, pridejZnelku, prechodMenu, setPrechodMenu,
     pridejTitulek, upravTitulek, textTitulku2, naTitulek, smazTitulek, podrobne, setPodrobne, osaRef, zacniTah, behemTahu, konecTahu,
     pisma, nactiPismo, nahrajPismo, zapisZvuk, vyberZvuk, nahrava, zacniNahravat, dokonciNahravani,
     ffmpeg, prubeh, pracuje, proTrhy, setProTrhy, neprelozene, prelozit, vykreslit, ulozNaDisk, ulozVse, nastavFormat, nastavMrizku
+  };
+}
+
+/**
+ * Zvuk vedle obrazu. Přehrává se od místa, kde video zrovna je; změna
+ * hlasitosti ho nepřeruší.
+ */
+function useStopa(adresa: (soubor: string) => Promise<string>, kdeRef: React.MutableRefObject<number>) {
+  const prehravace = useRef<Record<string, HTMLAudioElement>>({});
+  useEffect(() => () => { for (const el of Object.values(prehravace.current)) el.pause(); }, []);
+  return (jmeno: 'mix' | 'hlas' | 'hudba', soubor: string, v: { od?: number; do?: number; hlasitost?: number; dokola?: boolean; hotovaAdresa?: boolean }) => {
+    useEffect(() => {
+      if (!soubor) return;
+      let zive = true;
+      const el = prehravace.current[jmeno] ??= new Audio();
+      void (async () => {
+        const url = v.hotovaAdresa ? soubor : await adresa(soubor);
+        if (!zive) return;
+        if (el.src !== url) {
+          el.src = url;
+          await new Promise(ok => { el.onloadedmetadata = ok; window.setTimeout(() => ok(null), 3000); });
+          if (!zive) return;
+        }
+        el.loop = !!v.dokola;
+        const misto = (v.od ?? 0) + kdeRef.current;
+        if (!v.dokola && v.do && misto >= v.do) return;
+        el.currentTime = v.dokola && el.duration > 0 ? misto % el.duration : misto;
+        try { await el.play(); } catch { /* bez zvuku jde náhled dál */ }
+      })();
+      return () => { zive = false; el.pause(); };
+    }, [soubor, v.od, v.do]);
+    useEffect(() => { const el = prehravace.current[jmeno]; if (el) el.volume = Math.max(0, Math.min(1, v.hlasitost ?? 1)); });
   };
 }
 

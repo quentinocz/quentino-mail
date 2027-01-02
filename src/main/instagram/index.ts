@@ -618,8 +618,9 @@ export {
   stopRender as stopVideoRender, znelky, addZnelka, saveZnelka, removeZnelka,
   setDoMrizky, povolProjekt, povol as povolSoubor, nahledVidea,
   ulozVideo, ulozVidea, ukazVideo, novyVideoPrispevek,
-  pisma, addPismo, pismoSoubor
+  pisma, addPismo, pismoSoubor, addDoGalerie, zvukNahledu
 } from './videoedit';
+export { galerie, pridejDoGalerie, upravGalerii, obrazekGalerie } from './galerie';
 
 /** Přesun příspěvku v plánu na jiný den — plán se v praxi mění pořád. */
 export function movePlan(id: number, at: string): void {

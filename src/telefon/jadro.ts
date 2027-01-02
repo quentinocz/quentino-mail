@@ -48,6 +48,7 @@ import * as igStore from '../main/instagram/store';
 import { plannedPosts } from '../main/instagram/planner';
 import * as produkty from '../main/instagram/produkty';
 import { naplanuj, odpovediMacu } from '../main/instagram/vydani';
+import { srovnejGalerii } from '../main/instagram/galerie';
 import { srovnejMedia } from '../main/instagram/mediaSdileni';
 import { nastavMotor, vlastniPisma, pridejPismo, pridejZnelku, nazevSouboru, type VidPopis } from '../main/instagram/videoedit';
 import { formatDef } from '../shared/videoedit';
@@ -72,6 +73,7 @@ function syncIgPosts(dir: string): number {
     fs.writeFileSync(soubor, JSON.stringify({ posts: moje }));
   }
   let media = 0;
+  try { srovnejGalerii(dir); } catch (e) { console.error('galerie ke střihu', e); }
   try { media = srovnejMedia(dir); } catch (e) { console.error('fotky příspěvků', e); }
   return zmen + media;
 }
@@ -142,6 +144,7 @@ function keSchvaleni() {
 nastavMotor({
   popis: soubor => cekej<VidPopis>('videoPopis', soubor),
   vykresli: (plan, cil, postup) => cekejPrubezne('videoVykresli', v => postup(Number(v) || 0), plan, cil),
+  smichej: (plan, cil) => cekej<boolean>('videoZvuk', plan, cil),
   stop: () => { void cekej('videoStop').catch(() => {}); }
 });
 
@@ -173,7 +176,7 @@ function uklidVidea(): void {
   const potreba = [
     ...getDb().prepare(`SELECT json AS t FROM ig_video WHERE post_id IN (${zive})`).all(hranice),
     ...getDb().prepare(`SELECT path AS t FROM ig_post_media WHERE post_id IN (${zive})`).all(hranice)
-  ].map((r: any) => String(r.t)).join('\n') + JSON.stringify(ig.znelky());
+  ].map((r: any) => String(r.t)).join('\n') + JSON.stringify(ig.galerie());
   const projdi = (dir: string, hloubka: number): void => {
     let jmena: string[] = [];
     try { jmena = fs.readdirSync(dir); } catch { return; }
@@ -182,12 +185,12 @@ function uklidVidea(): void {
       try {
         const s = fs.statSync(cesta);
         if (s.isDirectory()) { if (hloubka) projdi(cesta, hloubka - 1); continue; }
-        if (/\.(mp4|mov|m4v|m4a)$/i.test(j) && Date.now() - s.mtimeMs > 45 * 86_400_000 && !potreba.includes(j)) fs.unlinkSync(cesta);
+        if (/\.(mp4|mov|m4v|m4a|mp3|wav|aac)$/i.test(j) && Date.now() - s.mtimeMs > 45 * 86_400_000 && !potreba.includes(j)) fs.unlinkSync(cesta);
       } catch { /* příště */ }
     }
   };
   const data = JSON.parse(h.zarizeni()).data as string;
-  for (const d of ['ig-media', 'ig-sdilena', 'videa', 'videozvuk']) projdi(path.join(data, d), 1);
+  for (const d of ['ig-media', 'ig-sdilena', 'videa', 'videozvuk', 'vidgalerie']) projdi(path.join(data, d), 1);
 }
 
 /* ---------- na co upozornit ---------- */
@@ -450,6 +453,28 @@ const kanaly: Record<string, Kanal> = {
     return pismaTelefonu();
   },
   'ig:fontUrl': (soubor: string) => adresaSouboru(String(soubor ?? '')),
+  'ig:videoMix': async (p: any, lang: string) => {
+    const soubor = await ig.zvukNahledu(p, String(lang ?? ''));
+    return soubor ? adresaSouboru(soubor) : '';
+  },
+  'ig:galerie': () => ig.galerie(),
+  'ig:galeriePridej': async (druh: string) => {
+    let potiz = '';
+    if (druh === 'hudba') {
+      const v = await cekej<VidPopis | null>('zvukVyber');
+      if (v) { ig.pridejDoGalerie('hudba', v.soubor, { delka: v.delka }); fs.unlinkSync(v.soubor); }
+    } else {
+      const soubor = await cekej<string>('pngVyber');
+      if (soubor) {
+        if (fs.statSync(soubor).size > 6 * 1024 * 1024) potiz = 'Obrázek je moc velký. Přidej ho na Macu, tam se zmenší sám.';
+        else ig.pridejDoGalerie('nalepka', soubor);
+        fs.unlinkSync(soubor);
+      }
+    }
+    return { galerie: ig.galerie(), potiz };
+  },
+  'ig:galerieUprav': (id: string, patch: any) => { ig.upravGalerii(String(id ?? ''), patch ?? {}); return ig.galerie(); },
+  'ig:galerieObrazek': (id: string) => ig.obrazekGalerie(String(id ?? '')),
   'ig:stings': () => ig.znelky(),
   'ig:stingAdd': async (kam: any) => {
     const [v] = await cekej<VidPopis[]>('videoVyber', 'knihovna', 1);

@@ -583,7 +583,7 @@ function checkChannels() {
     [...mainSrc.matchAll(/(?:handle|register)\(\s*'([a-zA-Z]+:[a-zA-Z-]+)'/g)].map((m) => m[1])
   );
   // Obsluhuje je jen telefon, na Macu je nikdo nevolá
-  const JEN_TELEFON = ['reviews:pridejFotku', 'fotky:telefon', 'fotky:telefonStav', 'ig:keSchvaleni', 'ig:vyfot', 'ig:naplanuj', 'ig:videoSnimky', 'ig:hlasStart', 'ig:hlasStop', 'ads:telefon', 'tisk:vyberTiskarnu', 'tisk:zapomenTiskarnu'];
+  const JEN_TELEFON = ['reviews:pridejFotku', 'fotky:telefon', 'fotky:telefonStav', 'ig:keSchvaleni', 'ig:vyfot', 'ig:naplanuj', 'ig:videoSnimky', 'ig:hlasStart', 'ig:hlasStop', 'ig:videoMix', 'ads:telefon', 'tisk:vyberTiskarnu', 'tisk:zapomenTiskarnu'];
   const orphans = used.filter((channel) => !handled.has(channel) && !JEN_TELEFON.includes(channel));
   if (orphans.length) {
     warn(`Bez obsluhy v hlavním procesu: ${orphans.join(', ')}`);

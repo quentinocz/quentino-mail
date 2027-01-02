@@ -55,6 +55,7 @@ const ALLOWED_INVOKE = [
   'ig:videoRecord', 'ig:videoTranslate', 'ig:videoRender', 'ig:videoStop', 'ig:videoFeed',
   'ig:videoExport', 'ig:videoExportAll', 'ig:videoReveal', 'ig:videoNew',
   'ig:fonts', 'ig:fontAdd', 'ig:fontUrl',
+  'ig:galerie', 'ig:galeriePridej', 'ig:galerieUprav', 'ig:galerieObrazek', 'ig:videoMix',
   'ig:stings', 'ig:stingAdd', 'ig:stingSave', 'ig:stingRemove',
   // Chat
   'chat:overview', 'chat:saveConfig', 'chat:test',

@@ -278,8 +278,17 @@ for (const device of DEVICES) {
     await click('.vv-tlacitka button', { hasText: 'Titulek' }); await krokem('titulek se nepřidal', await titulku() === pred + 0 || await page.locator('.vv-psani').count() === 1);
     await page.locator('.vv-psani textarea').fill('Nový titulek'); await click('.vv-psani .vv-play'); await krokem('nový titulek není v pásu', await titulku() === pred + 1); await snap('07w-5-novy');
     await click('.vv-tlacitka button', { hasText: 'Smazat' }); await krokem('titulek se nesmazal', await titulku() === pred); await snap('07w-6-vratit');
-    await click('.vv-tlacitka button', { hasText: 'Jazyk' }); await check('video — jazyk'); await snap('07w-7-jazyk'); await click('.vv-tlacitka button', { hasText: 'Jazyk' });
-    await click('.vv-tlacitka button', { hasText: 'Záběry' }); await page.waitForTimeout(400);
+    await click('.vv-tlacitka button', { hasText: 'Jazyk' }); await check('video — jazyk'); await snap('07w-7-jazyk'); await click('.vv-tlacitka button', { hasText: 'Hotovo' });
+    await click('.vv-tlacitka button', { hasText: 'Samolepka' }); await check('video — samolepky'); await snap('07x-1-emoji');
+    await click('.vg-emoji button'); await page.waitForTimeout(300); await krokem('samolepka není vybraná', await page.locator('.vv-pruh.nalepka.on').count() === 1); await snap('07x-2-emoji-na-videu');
+    { const r = await ram(); if (r) { const x = r.x + r.width / 2; const y = r.y + r.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 20, y + 20, { steps: 4 }); await page.mouse.move(x + 50, y + 70, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(300); const q = await ram(); await krokem(`samolepka nejde za prstem ${JSON.stringify([r, q])}`, !!q && Math.abs(q.x - r.x - 50) < 4 && Math.abs(q.y - r.y - 70) < 4); } else await krokem('samolepka nemá rámeček', false); }
+    await click('.vv-tlacitka button', { hasText: 'Hotovo' }); await click('.vv-tlacitka button', { hasText: 'Samolepka' }); await click('.vg .lang-btn', { hasText: 'Moje' }); await page.waitForTimeout(300); await snap('07x-3-obrazky');
+    await click('.vg-obrazky button'); await page.waitForTimeout(300); await click('.vv-tlacitka button', { hasText: 'Velikost' }); await page.locator('.vg-hladina input').nth(1).fill('20'); await check('video — samolepka'); await snap('07x-4-png');
+    await click('.vv-tlacitka button', { hasText: 'Hotovo' }); await click('.vv-tlacitka button', { hasText: 'Hudba' }); await check('video — hudba'); await snap('07x-5-hudba');
+    await click('.vg-skladba .btn'); await krokem('hudba se nevybrala', await page.locator('.vg-hraje').count() === 1); await check('video — vybraná hudba'); await snap('07x-6-hlasitost'); await click('.vv-tlacitka button', { hasText: 'Hotovo' });
+    await click('.vv-spoj'); await click('.vg-prechody button', { hasText: 'Kruh' }); await krokem('přechod se nezměnil', await page.locator('.vg-prechody .on', { hasText: 'Kruh' }).count() === 1); await check('video — přechod'); await snap('07x-7-prechod'); await click('.vv-tlacitka button', { hasText: 'Hotovo' });
+    await click('.vv-tlacitka button', { hasText: 'Záběry' }); await page.waitForTimeout(400); await check('video — konec'); const spoju = await page.locator('.vg-konce .on').innerText(); await click('.vg-konce button', { hasText: 'Logo' }); await krokem('závěrečné video se nevyměnilo', /Odkaz/.test(spoju) && /Logo/.test(await page.locator('.vg-konce .on').innerText())); await snap('07x-8-konec');
+    await click('.vv-panel .btn', { hasText: 'Zkrátit' }); await page.waitForTimeout(400);
     await check('video — záběry'); await snap('07v-1-zabery');
     await click('.vt-zaber-hlava'); await page.waitForTimeout(500); await dolu(260); await check('video — střih'); await snap('07v-1-strih');
     await dolu(0); await click('.vt-zaber-hlava'); await click('.vt-prechod > button'); await dolu(300); await snap('07v-1-prechod');
@@ -288,7 +297,7 @@ for (const device of DEVICES) {
     await click('.vt-titulek textarea'); await page.evaluate(() => window.__emit('telefon:klavesnice', { vyska: 336 })); await page.waitForTimeout(500);
     await snap('07v-2-klavesnice');
     await page.evaluate(() => { document.activeElement?.blur(); window.__emit('telefon:klavesnice', { vyska: 0 }); }); await page.waitForTimeout(300);
-    await dolu(0); await click('.vt-kroky button:nth-child(3)'); await click('.pt-volba', { hasText: 'Hudba' }); await check('video — zvuk'); await snap('07v-3-zvuk');
+    await dolu(0); await click('.vt-kroky button:nth-child(3)'); await dolu(140); await click('.pt-volba', { hasText: 'Namluvený' }); await check('video — zvuk'); await snap('07v-3-zvuk');
     await dolu(0); await click('.vt-kroky button:nth-child(4)'); await check('video — hotovo'); await snap('07v-4-hotovo');
     await click('.pd-hlava .btn'); await click('.vv-kulate'); await click('.pd-hlava .btn');
     await click('.pt-hlava .btn', { hasText: 'Přidat' }); await click('.pt-volba', { hasText: 'Začít od textu' }); await check('příspěvek — nový'); await snap('07p-novy'); await click('.pd-hlava .btn');

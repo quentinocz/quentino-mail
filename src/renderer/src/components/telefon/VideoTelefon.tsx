@@ -6,6 +6,7 @@ import {
 } from '@shared/videoedit';
 import { api } from '../../api';
 import Icon from '../Icon';
+import { HudbaPanel, KonecPanel } from '../instagram/VidDoplnky';
 import { useStrih, type Strih } from '../instagram/useStrih';
 import { Nacitam } from './Obrazovka';
 import { NaObraze, Spodek, Tlacitka, useVelke, vzhledVsem } from './VideoVelke';
@@ -57,7 +58,7 @@ export default function VideoTelefon({ overview, postId, onBack }: { overview: I
   const celkem = zaber ? vybranyKlip.zdrojDelka : delka;
   const ted = zaber ? s.kdeZdroj : s.kde;
   const hotovych = Object.keys(p.hotovo ?? {}).length;
-  const splneno = [klipy.length > 0, p.titulky.length > 0 && p.titulky.every(t => textTitulku(t, p.zdroj, p.zdroj)), zvuk.druh !== 'original', hotovych > 0];
+  const splneno = [klipy.length > 0, p.titulky.length > 0 && p.titulky.every(t => textTitulku(t, p.zdroj, p.zdroj)), zvuk.druh !== 'original' || !!p.hudba, hotovych > 0];
 
   return (
     <div className={`vt ${velke ? 'vv' : ''}`}>
@@ -79,14 +80,14 @@ export default function VideoTelefon({ overview, postId, onBack }: { overview: I
       {klipy.length > 0 && (
         <div key="nahled" className="vt-nahled">
           <div className={`qv-obal pomer-${p.pomer.replace(':', '-')}`} ref={s.obal} onClick={velke ? undefined : () => void s.prehraj()}>
-            <video ref={s.vidA} playsInline preload="auto" muted={s.hlavni !== 'a' || zvuk.druh !== 'original'} />
-            <video ref={s.vidB} playsInline preload="auto" muted={s.hlavni !== 'b' || zvuk.druh !== 'original'} style={{ opacity: 0 }} />
+            <video ref={s.vidA} playsInline preload="auto" />
+            <video ref={s.vidB} playsInline preload="auto" style={{ opacity: 0 }} />
             <div ref={s.zavoj} className="qv-zavoj" style={{ opacity: 0 }} />
             <canvas ref={s.platno} className="qv-titulky" />
             {zaber && <div className="qv-stitek">Záběr {klipy.indexOf(vybranyKlip) + 1}</div>}
             {velke && <NaObraze s={s} v={v} />}
           </div>
-          {velke ? <Tlacitka s={s} v={v} onRozbal={rozbal} /> : (
+          {velke ? <Tlacitka s={s} v={v} /> : (
             <div className="vt-ovladani">
               <button className="vt-play" onClick={() => void s.prehraj()} aria-label={hraje ? 'Zastavit' : 'Přehrát'}><Icon name={hraje ? 'pause' : 'play'} size={20} /></button>
               <input type="range" min={0} max={Math.max(0.1, celkem)} step={0.05} value={Math.min(ted, celkem)} aria-label="Posun videa"
@@ -159,6 +160,7 @@ function KrokVideo({ s }: { s: Strih }) {
         </div>
       ))}
       {pracuje ? <Nacitam text={pracuje} /> : pridat}
+      <KonecPanel s={s} />
 
       <details className="vt-vic">
         <summary>Víc možností</summary>
@@ -198,7 +200,7 @@ function Zaber({ k, i, s }: { k: VidKlip; i: number; s: Strih }) {
     <div className={`vt-zaber ${on ? 'on' : ''}`}>
       <button className="vt-zaber-hlava" aria-expanded={on} onClick={() => { if (on) return zavri(); s.setVybrany(k.id); s.setPrechodMenu(null); void s.doZaberu(k); }}>
         {snimek ? <img src={snimek} alt="" /> : <span className="tn-bez"><Icon name="play" size={16} /></span>}
-        <span><b>{k.znelka ? 'Znělka' : `Záběr ${i + 1}`}</b><small>{cas(k.do - k.od)}{k.zdrojDelka - (k.do - k.od) > 0.3 ? ` z ${cas(k.zdrojDelka)}` : ''}</small></span>
+        <span><b>{k.konec ? 'Video na konec' : k.znelka ? 'Znělka' : `Záběr ${i + 1}`}</b><small>{cas(k.do - k.od)}{k.zdrojDelka - (k.do - k.od) > 0.3 ? ` z ${cas(k.zdrojDelka)}` : ''}</small></span>
         <Icon name={on ? 'chevUp' : 'chevDown'} size={18} />
       </button>
       {on && (
@@ -220,6 +222,8 @@ function Zaber({ k, i, s }: { k: VidKlip; i: number; s: Strih }) {
             <button className="btn" onClick={() => s.rez('do')}>Skončit tady</button>
             <button className="btn" onClick={() => s.rez('rozdelit')}>Rozdělit tady</button>
           </div>
+          <label className="vt-prepinac"><input type="checkbox" checked={!!k.ticho} onChange={e => s.upravKlip(k.id, { ticho: e.target.checked })} />
+            <span><b>Ztlumit tenhle záběr</b></span></label>
           <details className="vt-vic">
             <summary>Přiblížit obraz</summary>
             <Posuvnik nazev="Přiblížení" hodnota={`${v.zoom.toFixed(1)}×`} min={1} max={3} step={0.05} value={v.zoom} onZmena={x => s.upravKlip(k.id, { zoom: x })} />
@@ -361,7 +365,7 @@ function KrokZvuk({ s }: { s: Strih }) {
     <>
       {s.trhy.length > 1 && <><Jazyky s={s} /><p className="desc">Zvuk se nastavuje pro každý jazyk zvlášť. Teď nastavuješ {lang}.</p></>}
       <div className="pt-volby">
-        {([['original', 'play', 'Zvuk z videa', 'Jak to bylo natočené'], ['soubor', 'megaphone', 'Hudba nebo namluvený text', 'Nahraješ teď, nebo vybereš soubor'], ['ticho', 'ban', 'Bez zvuku', 'Video bude němé']] as const).map(([d, ikona, nazev, popis]) => (
+        {([['original', 'play', 'Zvuk z videa', 'Jak to bylo natočené'], ['soubor', 'megaphone', 'Namluvený text místo něj', 'Nahraješ teď, nebo vybereš soubor'], ['ticho', 'ban', 'Ztlumit video', 'Zůstane jen hudba, když ji přidáš']] as const).map(([d, ikona, nazev, popis]) => (
           <button key={d} className={`pt-volba ${zvuk.druh === d ? 'on' : ''}`} aria-pressed={zvuk.druh === d} onClick={() => s.zapisZvuk({ druh: d })}>
             <span className="pt-volba-ikona"><Icon name={ikona} size={19} /></span><span><b>{nazev}</b><small>{popis}</small></span>{zvuk.druh === d && <Icon name="check" size={18} />}
           </button>
@@ -388,6 +392,7 @@ function KrokZvuk({ s }: { s: Strih }) {
           <p className="desc">Přehraj si video nahoře — uslyšíš ho i s tímhle zvukem.</p>
         </>
       )}
+      <HudbaPanel s={s} />
     </>
   );
 }

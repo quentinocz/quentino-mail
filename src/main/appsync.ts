@@ -15,6 +15,7 @@ import { eventsExport, eventsImport } from './events';
 import * as live from './live';
 import * as igStore from './instagram/store';
 import { srovnejMedia } from './instagram/mediaSdileni';
+import { srovnejGalerii } from './instagram/galerie';
 import { srovnejVydani } from './instagram/vydani';
 import { syncVault } from './vault';
 import { srovnejObrazky } from './obrazkySdileni';
@@ -757,6 +758,7 @@ function syncIgPosts(dir: string): boolean {
   try { nahledyPrispevku(dir); } catch { /* náhled není důležitější než plán */ }
   let media = 0;
   try { media = srovnejMedia(dir); } catch { /* fotky dorazí příště */ }
+  try { srovnejGalerii(dir); } catch { /* příště */ }
   try { srovnejVydani(dir); } catch { /* příště */ }
   return zmen > 0 || media > 0;
 }

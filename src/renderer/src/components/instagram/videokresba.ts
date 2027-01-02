@@ -24,7 +24,7 @@
  * rozměr se proto násobí `vyska / 1920` — náhled i výsledek pak vypadají
  * stejně v jakékoli velikosti.
  */
-import type { VidStyl, VidPozice, VidBarva, VidZarovnani } from '@shared/videoedit';
+import type { VidNalepka, VidStyl, VidPozice, VidBarva, VidZarovnani } from '@shared/videoedit';
 import { BARVY } from '@shared/videoedit';
 
 export interface KresbaVstup {
@@ -267,6 +267,31 @@ export function mistoTitulku(sirka: number, vyska: number, vstup: KresbaVstup): 
   return m && { x: m.x / sirka, y: m.y / vyska, w: m.w / sirka, h: m.h / vyska, stred: m.stred / vyska, blok: m.blok / vyska };
 }
 
+/** Šířka a výška samolepky v bodech obrazu. */
+export function rozmerNalepky(n: VidNalepka, sirka: number, obr?: HTMLImageElement): { w: number; h: number } {
+  const w = n.velikost * sirka;
+  return { w, h: obr?.naturalWidth ? w * obr.naturalHeight / obr.naturalWidth : w };
+}
+
+/** Samolepka na plátno; obrázek musí být načtený, jinak se nekreslí nic. */
+export function nakresliNalepku(ctx: CanvasRenderingContext2D, sirka: number, vyska: number, n: VidNalepka, obr?: HTMLImageElement): void {
+  const { w, h } = rozmerNalepky(n, sirka, obr);
+  ctx.save();
+  ctx.translate(n.x * sirka, n.y * vyska);
+  ctx.rotate((n.otoceni * Math.PI) / 180);
+  if (n.emoji) {
+    ctx.font = `${w * 0.84}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(n.emoji, 0, w * 0.04);
+  } else if (obr?.naturalWidth) ctx.drawImage(obr, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+export function nalepkaPng(sirka: number, vyska: number, n: VidNalepka, obr?: HTMLImageElement): string {
+  return naPng(sirka, vyska, ctx => nakresliNalepku(ctx, sirka, vyska, n, obr));
+}
+
 /**
  * Průhledný PNG s titulkem na celý formát — to, co dostane ffmpeg.
  *
@@ -275,11 +300,15 @@ export function mistoTitulku(sirka: number, vyska: number, vstup: KresbaVstup): 
  * a výsledek nemohou rozejít, je dobrá cena.
  */
 export function titulekPng(sirka: number, vyska: number, vstup: KresbaVstup): string {
+  return naPng(sirka, vyska, ctx => { nakresliTitulek(ctx, sirka, vyska, vstup); });
+}
+
+function naPng(sirka: number, vyska: number, kresli: (ctx: CanvasRenderingContext2D) => void): string {
   const plátno = document.createElement('canvas');
   plátno.width = sirka;
   plátno.height = vyska;
   const ctx = plátno.getContext('2d');
   if (!ctx) throw new Error('Plátno pro titulky se nepodařilo otevřít.');
-  nakresliTitulek(ctx, sirka, vyska, vstup);
+  kresli(ctx);
   return plátno.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
 }

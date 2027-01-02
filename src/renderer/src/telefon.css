@@ -758,3 +758,15 @@ html[data-kb="on"] .vt-ovladani, html[data-kb="on"] .vt-kroky, html[data-kb="on"
 .vv-psani > div:last-child { display: flex; align-items: center; gap: 10px; }
 .vv-psani textarea { flex: 1; resize: none; }
 .vv-psani .vv-play { background: var(--accent); }
+.vv-tlacitka { gap: 6px; }
+.vv-smajlik { font-size: 27px !important; font-weight: 400 !important; }
+.vv-pruh.nalepka:not(.on) { background: #c2507f; }
+.vv-spoj, .vv-dalsi { position: absolute; z-index: 2; top: 0; bottom: 0; width: 40px; margin-left: -20px; display: grid; place-items: center; }
+.vv-spoj i { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: #fff; color: #111; font-size: 14px; font-style: normal; box-shadow: 0 0 0 2px #0b0b0c; }
+.vv-spoj.ma i { background: #ffd84d; }
+.vv-spoj.on i { background: var(--accent); color: #fff; }
+.vv-dalsi { left: 100%; width: 48px; margin-left: 8px; border-radius: 10px; background: #2a2a2e; color: #fff; }
+/* Panel smí být vysoký, ale video zůstane vidět */
+.vv-panel { max-height: 46vh; overflow-y: auto; }
+.vv .vg-emoji { max-height: 24vh; }
+.vv .btn.ghost:not(.danger) { background: #2a2a2e; color: #fff; }

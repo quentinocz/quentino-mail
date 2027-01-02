@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { IgOverview } from '@shared/types';
 import type { VidPrechod, VidStyl, VidPozice, VidPomer, VidBarva, VidZarovnani } from '@shared/videoedit';
 import {
@@ -7,13 +8,15 @@ import {
 import { api } from '../../api';
 import Icon from '../Icon';
 import { useStrih } from './useStrih';
+import { HudbaPanel, KonecPanel, UpravaNalepky, VyberNalepky } from './VidDoplnky';
+import { NaObraze, useVelke } from '../telefon/VideoVelke';
 
 /**
  * Střih krátkého videa s titulky pro každý trh.
  *
  * ## Jak je obrazovka poskládaná a proč
  *
- * Čtyři kroky pod sebou, každý s číslem: **záběry → titulky → trhy a zvuk
+ * Pět kroků pod sebou, každý s číslem: **záběry → titulky → zvuk trhu → hudba
  * → vykreslení**. Nic není schované v druhé záložce. Dřívější okno bannerů
  * mělo nahrávání fotek až za druhým proklikem a nikdo ho nenašel; tady je
  * navíc každý krok závislý na předchozím, takže pořadí shora dolů je
@@ -42,6 +45,9 @@ interface Props {
 }
 
 export default function IgVideo({ overview, postId, onBack }: Props) {
+  const s = useStrih({ overview, postId });
+  const v = useVelke(s, true);
+  const [nalepky, setNalepky] = useState(false);
   const {
     p, uloz, trhy, lang, setLang, klipy, vlastniKlipy, rozvrzeni, delka, zvuk, vybrany, setVybrany,
     vybranyKlip, rezim, setRezim, doZaberu, kde, kdeZdroj, skoc, skocVeZdroji, hraje, prehraj,
@@ -53,7 +59,7 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
     osaRef, zacniTah, behemTahu, konecTahu, pisma, nactiPismo, nahrajPismo, zapisZvuk, vyberZvuk, nahrava,
     zacniNahravat, dokonciNahravani, ffmpeg, prubeh, pracuje, proTrhy, setProTrhy, neprelozene, prelozit,
     vykreslit, ulozNaDisk, ulozVse, nastavFormat, nastavMrizku
-  } = useStrih({ overview, postId });
+  } = s;
 
 
   if (!postId) {
@@ -119,12 +125,13 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
             * proto se dřív v náhledu žádný přechod neobjevil.
             */}
           <div className={`qv-obal pomer-${p.pomer.replace(':', '-')} vel-${velikostNahledu}`} ref={obal}
-            onClick={() => void prehraj()}>
-            <video ref={vidA} playsInline preload="auto" muted={hlavni !== 'a' || zvuk.druh !== 'original'} />
-            <video ref={vidB} playsInline preload="auto" muted={hlavni !== 'b' || zvuk.druh !== 'original'} style={{ opacity: 0 }} />
+            onClick={rezim === 'zaber' ? () => void prehraj() : undefined}>
+            <video ref={vidA} playsInline preload="auto" />
+            <video ref={vidB} playsInline preload="auto" style={{ opacity: 0 }} />
             {/* Závoj pro přechod přes černou nebo bílou */}
             <div ref={zavoj} className="qv-zavoj" style={{ opacity: 0 }} />
             <canvas ref={platno} className="qv-titulky" />
+            {rezim === 'osa' && klipy.length > 0 && <NaObraze s={s} v={v} />}
             {!hraje && (
               <div className="qv-play"><Icon name="play" size={26} /></div>
             )}
@@ -193,12 +200,13 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
           </div>
           <div className="qv-akce">
             <button className="btn ghost" onClick={() => void pridejKlipy()}><Icon name="plus" size={14} /> Video</button>
-            <button className="btn ghost" onClick={() => setZnelkyOtevrene(v => !v)}>Znělky</button>
+            <button className="btn ghost" onClick={() => setZnelkyOtevrene(v => !v)}>Začátek a konec</button>
           </div>
         </header>
 
         {znelkyOtevrene && (
           <div className="qv-znelky">
+            <KonecPanel s={s} />
             <p className="desc">
               Videa, která se opakují u každého příspěvku — logo na začátek, odkaz na
               e-shop na konec. Nahrají se jednou a pak se jen vkládají.
@@ -340,6 +348,7 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
                 <b>{cas(vybranyKlip.do - vybranyKlip.od)}</b>
                 {' '}({cas(vybranyKlip.od)} – {cas(vybranyKlip.do)})
               </span>
+              <label className="qv-ticho"><input type="checkbox" checked={!!vybranyKlip.ticho} onChange={e => upravKlip(vybranyKlip.id, { ticho: e.target.checked })} /> Ztlumit záběr</label>
               <button className="btn ghost" onClick={() => void prehrajVystrizek(vybranyKlip)}>
                 <Icon name="play" size={13} /> Přehrát výstřižek
               </button>
@@ -456,7 +465,7 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
         <header>
           <span className="qv-cislo">2</span>
           <div>
-            <h3>Titulky</h3>
+            <h3>Titulky a samolepky</h3>
             <p className="desc">
               Časy jsou pro všechny trhy stejné, text jiný. Nastav je jednou
               v {jazykNazev(trhy, p.zdroj)} a zbytek nech přeložit.
@@ -471,8 +480,12 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
             <button className="btn ghost" onClick={() => pridejTitulek()} disabled={klipy.length === 0}>
               <Icon name="plus" size={14} /> Titulek tady
             </button>
+            <button className="btn ghost" onClick={() => setNalepky(!nalepky)} disabled={klipy.length === 0}>
+              <Icon name="plus" size={14} /> Samolepka
+            </button>
           </div>
 
+          {nalepky && <div className="qv-znelky"><VyberNalepky s={s} onVybrano={n => { setNalepky(false); setPodrobne(n.id); naTitulek(n); }} /></div>}
           {/*
             * Měřítko nad osou. Bez něj byla osa jen dva pruhy beze jmen
             * a bez čísel — nedalo se z ní odhadnout, v které sekundě co
@@ -482,6 +495,7 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
             <div className="qv-osa-jmena">
               <span>Záběry</span>
               <span>Titulky</span>
+              {!!p.nalepky?.length && <span>Samolepky</span>}
             </div>
 
             <div className="qv-osa-plocha">
@@ -555,6 +569,18 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
                     <span className="qv-osa-prazdno">Zatím žádný titulek — klepni do osy a přidej ho tlačítkem výš.</span>
                   )}
                 </div>
+                {!!p.nalepky?.length && (
+                  <div className="qv-vrstva qv-vrstva-nalepky">
+                    {p.nalepky.map(n => (
+                      <div key={n.id} className={`qv-tit ${podrobne === n.id ? 'on' : ''}`} style={{ left: naSekundu(n.od), width: naSekundu(Math.max(0.3, n.do - n.od)) }}
+                        onPointerDown={e => zacniTah(e, n, 'celý')} onClick={e => { e.stopPropagation(); setPodrobne(n.id); naTitulek(n); }} title={`${cas(n.od)}–${cas(n.do)}`}>
+                        <i className="qv-uchop od" onPointerDown={e => zacniTah(e, n, 'od')} />
+                        <span>{n.emoji ?? (n.obrazek && s.obrazky[n.obrazek] ? <img src={s.obrazky[n.obrazek].src} alt="" /> : '▣')}</span>
+                        <i className="qv-uchop do" onPointerDown={e => zacniTah(e, n, 'do')} />
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {/*
                   * Snímek pod kurzorem. Hledat místo klikáním znamená
                   * pokaždé přeskočit přehrávač a ztratit, kde se zrovna
@@ -578,6 +604,13 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
           </div>
         </div>
 
+        {v.nalepka && (
+          <div className="qv-nalepka">
+            <b>Samolepka {v.nalepka.emoji ?? ''}</b><span className="desc">Myší ji na videu posuneš, tahem za kraje v ose změníš čas.</span>
+            <UpravaNalepky s={s} n={v.nalepka} />
+            <button className="btn ghost danger" onClick={() => v.smaz(v.nalepka!)}><Icon name="trash" size={14} /> Smazat samolepku</button>
+          </div>
+        )}
         {/*
           * Jazyk se přepíná velkým, ne záložkou mezi ostatními. Je to
           * nejčastější úkon celé obrazovky a zároveň jediné místo, kde
@@ -816,7 +849,7 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
 
         <div className="qv-zvuk">
           <div className="qv-volby">
-            {([['original', 'Zvuk z videa'], ['soubor', 'Vlastní zvuk'], ['ticho', 'Bez zvuku']] as const).map(([druh, label]) => (
+            {([['original', 'Zvuk z videa'], ['soubor', 'Namluvený nebo vlastní'], ['ticho', 'Ztlumit video']] as const).map(([druh, label]) => (
               <button key={druh} className={`qv-volba ${zvuk.druh === druh ? 'on' : ''}`}
                 onClick={() => zapisZvuk({ druh })}>{label}</button>
             ))}
@@ -863,10 +896,16 @@ export default function IgVideo({ overview, postId, onBack }: Props) {
         </div>
       </section>
 
-      {/* ---------- 4 VYKRESLENÍ ---------- */}
+      {/* ---------- 4 HUDBA ---------- */}
+      <section className="qv-krok">
+        <header><span className="qv-cislo">4</span><div><h3>Hudba a hlasitost</h3><p className="desc">Hudba hraje pod celým videem ve všech trzích. Poměr si poslechneš v náhledu.</p></div></header>
+        <HudbaPanel s={s} />
+      </section>
+
+      {/* ---------- 5 VYKRESLENÍ ---------- */}
       <section className="qv-krok">
         <header>
-          <span className="qv-cislo">4</span>
+          <span className="qv-cislo">5</span>
           <div>
             <h3>Vykreslení a publikace</h3>
             <p className="desc">

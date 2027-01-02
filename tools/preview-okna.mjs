@@ -1405,8 +1405,8 @@ for (const okno of OKNA) {
     };
   });
 
-  say('střih videa má čtyři kroky pod sebou, nic v druhé záložce',
-    strih.cisla.join('') === '1234', `${strih.cisla.join('')} — ${strih.nazvy.join(' · ')}`);
+  say('střih videa má pět kroky pod sebou, nic v druhé záložce',
+    strih.cisla.join('') === '12345', `${strih.cisla.join('')} — ${strih.nazvy.join(' · ')}`);
   say('  záběry jsou v pásu za sebou a jde je přetáhnout',
     strih.klipy.length === 3 && strih.klipy.every(k => k.tazitelny),
     strih.klipy.map(k => `${k.nazev} ${k.delka}`).join(' | '));
@@ -1818,6 +1818,31 @@ for (const okno of OKNA) {
     stazeni.hromadne.some(t => /Uložit .* do počítače/.test(t)), stazeni.hromadne.join(' | '));
   say('  u každého jde i ukázat ve složce', stazeni.slozka === 3, `${stazeni.slozka}×`);
   await page.screenshot({ path: path.join(SHOTS, 'okno-social-video-hotovo.png') });
+
+  /* Samolepka, hudba a závěrečné video na počítači */
+  await page.locator('.qv-osa-hlava .btn', { hasText: 'Samolepka' }).click();
+  await page.locator('.vg-emoji button').nth(3).click();
+  await page.waitForTimeout(300);
+  say('samolepka je v ose i na obraze', await page.locator('.qv-vrstva-nalepky .qv-tit.on').count() === 1 && await page.locator('.vv-ramecek').count() === 1);
+  {
+    const r = await page.locator('.vv-ramecek').boundingBox();
+    if (r) {
+      const x = r.x + r.width / 2; const y = r.y + r.height / 2;
+      await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 15, y + 30, { steps: 4 }); await page.mouse.move(x + 40, y + 60, { steps: 5 }); await page.mouse.up();
+      await page.waitForTimeout(200);
+      const q = await page.locator('.vv-ramecek').boundingBox();
+      say('  a myší se posune', !!q && Math.abs(q.x - r.x - 40) < 4 && Math.abs(q.y - r.y - 60) < 4, JSON.stringify([r, q]));
+    }
+  }
+  await page.screenshot({ path: path.join(SHOTS, 'okno-social-video-samolepka.png') });
+  await page.locator('.vg-skladba .btn').first().click();
+  say('hudba jde vybrat a ztišit', await page.locator('.vg-hraje').count() === 1 && await page.locator('.vg-hladina').count() >= 2);
+  await page.locator('.vg-hraje').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(SHOTS, 'okno-social-video-hudba.png') });
+  await page.locator('.qv-akce .btn', { hasText: 'konec' }).scrollIntoViewIfNeeded();
+  if (!await page.locator('.vg-konce').count()) await page.locator('.qv-akce .btn', { hasText: 'konec' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(SHOTS, 'okno-social-video-konec.png') });
 
   /*
    * A do střihu se musí dát vejít z nabídky, ne jen přes příspěvek —

@@ -43,12 +43,14 @@ import { findFfmpeg } from '../media';
 import { ask } from '../ai';
 import { getSettings } from '../settings';
 import * as store from './store';
+import { galerie, pridejDoGalerie, upravGalerii } from './galerie';
+import { doPng } from './obraz';
 import {
-  osa, delkaVidea, klipyTrhu, zvukTrhu, textTitulku, potize, vyrez,
+  osa, delkaVidea, hlasitostOriginalu, klipyTrhu, zvukTrhu, textTitulku, potize, vyrez,
   POMERY, PRECHODY, prazdnyProjekt, MIN_KLIP, formatDef, VSTUPNI_PRIPONY
 } from '../../shared/videoedit';
 import type {
-  VidProjekt, VidKlip, VidTitulek, VidZvuk, VidZnelka, VidPomer, VidFormat
+  VidProjekt, VidKlip, VidTitulek, VidZvuk, VidZnelka, VidPomer, VidFormat, VidGalerie, VidHudba
 } from '../../shared/videoedit';
 
 /* ---------- uložení projektu ---------- */
@@ -91,60 +93,59 @@ function zdrojovyJazyk(): string {
 
 /* ---------- znělky ---------- */
 
-const ZNELKY = 'igVideoZnelky';
-
 /**
- * Znělky jsou videa, která se opakují u každého příspěvku — logo na
- * začátek, odkaz na e-shop na konec. Nahrávat je pokaždé znovu a znovu
- * hledat v Průzkumníku je práce, kterou stačí udělat jednou.
+ * Videa, která se opakují u každého příspěvku — logo na začátek, odkaz na
+ * e-shop na konec. Jsou součást galerie, takže je má i telefon.
  */
 export function znelky(): VidZnelka[] {
-  try {
-    const list = JSON.parse(getSetting(ZNELKY, '[]') ?? '[]');
-    return Array.isArray(list) ? list.filter(z => z && z.soubor) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveZnelky(list: VidZnelka[]): VidZnelka[] {
-  setSetting(ZNELKY, JSON.stringify(list));
-  return list;
+  return galerie('video').map(z => ({ id: z.id, nazev: z.nazev, soubor: z.soubor, delka: z.delka, kam: z.kam ?? 'kamkoli' }));
 }
 
 export async function addZnelka(kam: VidZnelka['kam'] = 'kamkoli'): Promise<VidZnelka[]> {
   const okno = BrowserWindow.getFocusedWindow();
   const pick = await dialog.showOpenDialog(okno ?? undefined as any, {
     title: 'Video na začátek nebo na konec',
-    properties: ['openFile'],
+    properties: ['openFile', 'multiSelections'],
     filters: [{ name: 'Videa', extensions: VSTUPNI_PRIPONY }]
   });
-  if (pick.canceled || pick.filePaths.length === 0) return znelky();
-
-  return pridejZnelku(await popis(pick.filePaths[0]), kam);
+  for (const soubor of pick.canceled ? [] : pick.filePaths) pridejZnelku(await popis(soubor), kam);
+  return znelky();
 }
 
 /** Vybrané video uloží mezi znělky. */
 export function pridejZnelku(info: VidPopis, kam: VidZnelka['kam'] = 'kamkoli'): VidZnelka[] {
-  const soubor = info.soubor;
-  const list = znelky();
-  list.push({
-    id: crypto.randomUUID(),
-    nazev: path.basename(soubor, path.extname(soubor)),
-    soubor,
-    delka: info.delka,
-    kam
-  });
-  povol(soubor);
-  return saveZnelky(list);
+  povol(pridejDoGalerie('video', info.soubor, { delka: info.delka, kam }).soubor);
+  return znelky();
 }
 
 export function saveZnelka(id: string, patch: Partial<VidZnelka>): VidZnelka[] {
-  return saveZnelky(znelky().map(z => (z.id === id ? { ...z, ...patch, id: z.id } : z)));
+  upravGalerii(id, patch);
+  return znelky();
 }
 
 export function removeZnelka(id: string): VidZnelka[] {
-  return saveZnelky(znelky().filter(z => z.id !== id));
+  upravGalerii(id, { smazano: true });
+  return znelky();
+}
+
+/** Přidá do galerie samolepky (PNG) nebo hudbu z počítače. Vrací celou galerii. */
+export async function addDoGalerie(druh: 'nalepka' | 'hudba'): Promise<{ galerie: VidGalerie[]; potiz: string }> {
+  const okno = BrowserWindow.getFocusedWindow();
+  const pick = await dialog.showOpenDialog(okno ?? undefined as any, {
+    title: druh === 'nalepka' ? 'Obrázky PNG s průhledným pozadím' : 'Hudba pod video',
+    properties: ['openFile', 'multiSelections'],
+    filters: druh === 'nalepka' ? [{ name: 'PNG', extensions: ['png'] }]
+      : [{ name: 'Zvuk', extensions: ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg'] }]
+  });
+  const neprusvitne: string[] = [];
+  for (const soubor of pick.canceled ? [] : pick.filePaths) {
+    if (druh === 'hudba') { povol(pridejDoGalerie('hudba', soubor, { delka: (await popis(soubor)).delka }).soubor); continue; }
+    const cil = path.join(app.getPath('temp'), path.basename(soubor));
+    if (!await doPng(soubor, cil)) neprusvitne.push(path.basename(soubor));
+    pridejDoGalerie('nalepka', cil);
+    if (cil !== soubor) fs.rmSync(cil, { force: true });
+  }
+  return { galerie: galerie(), potiz: neprusvitne.length ? `${neprusvitne.join(', ')}: obrázek nemá průhledné pozadí, na videu bude vidět celý obdélník.` : '' };
 }
 
 /* ---------- výběr souborů a jejich vlastnosti ---------- */
@@ -176,7 +177,8 @@ export function povolProjekt(p: VidProjekt): void {
     if (t.zvuk?.soubor) povol(t.zvuk.soubor);
   }
   for (const h of Object.values(p.hotovo ?? {})) povol(h.soubor);
-  for (const z of znelky()) povol(z.soubor);
+  if (p.hudba?.soubor) povol(p.hudba.soubor);
+  for (const z of galerie()) povol(z.soubor);
 }
 
 export interface VidPopis {
@@ -273,6 +275,8 @@ export interface VidMotor {
   popis(soubor: string): Promise<VidPopis>;
   vykresli(plan: VidPlan, cil: string, hlasPostup: (percent: number) => void): Promise<void>;
   stop(): void;
+  /** Jen zvuk výsledku do souboru. Potřebuje ho náhled v iPhonu, kde okno neumí měnit hlasitost. */
+  smichej?(plan: VidPlan, cil: string): Promise<boolean>;
 }
 let motor: VidMotor = { popis: popisFfmpeg, vykresli: vykresliFfmpeg, stop: stopFfmpeg };
 export function nastavMotor(m: VidMotor): void { motor = m; }
@@ -495,6 +499,9 @@ export interface VidPlan {
   zvuk: VidZvuk;
   /** Má nahrazující zvuk vlastní vstup? Pak je to index v `-i`. */
   zvukVstup: number;
+  /** Hlasitost zvuku ze záběrů; bez ní platí `zvuk.druh`. */
+  original?: number;
+  hudba?: VidHudba;
   /** V čem se vykresluje — rozhoduje o kodeku i o schránce. */
   format?: VidFormat;
 }
@@ -603,24 +610,10 @@ export function stavbaFiltru(plan: VidPlan): { filtr: string; video: string; aud
     video = out;
   });
 
-  /* Zvuk */
-  let audio = '';
-  if (plan.zvuk.druh === 'soubor' && plan.zvukVstup >= 0) {
-    const od = Math.max(0, plan.zvuk.od ?? 0);
-    const do_ = plan.zvuk.do && plan.zvuk.do > od ? plan.zvuk.do : od + plan.delka;
-    const hlas = plan.zvuk.hlasitost ?? 1;
-    /*
-     * `apad` je tu kvůli krátké hudbě: bez něj by se video zkrátilo na
-     * délku zvuku (`-shortest` platí pro celý výstup) a z osmnácti sekund
-     * by zůstalo pět. Doplněné ticho je menší zlo než uříznutý obraz.
-     */
-    casti.push(
-      `[${plan.zvukVstup}:a]atrim=start=${od.toFixed(3)}:end=${do_.toFixed(3)},asetpts=PTS-STARTPTS,`
-      + `volume=${hlas.toFixed(2)},apad,atrim=duration=${plan.delka.toFixed(3)},`
-      + `afade=t=out:st=${Math.max(0, plan.delka - 0.4).toFixed(3)}:d=0.4[a]`
-    );
-    audio = 'a';
-  } else if (plan.zvuk.druh === 'original') {
+  /* Zvuk: až tři vrstvy — ze záběrů, vlastní (hlas) a hudba pod tím */
+  const vrstvy: string[] = [];
+  const original = plan.original ?? (plan.zvuk.druh === 'original' ? 1 : 0);
+  if (original > 0) {
     /*
      * Zvuk ze záběrů. Kde má obraz přechod, musí se zvuk prolnout stejně
      * dlouho (`acrossfade`) — jinak je výsledný zvuk o součet všech
@@ -646,13 +639,55 @@ export function stavbaFiltru(plan: VidPlan): { filtr: string; video: string; aud
       casti.push(`${g.map(i => `[a${i}]`).join('')}concat=n=${g.length}:v=0:a=1[ag${gi}]`);
       aLabely.push(`ag${gi}`);
     });
-    audio = aLabely[0];
+    let audio = aLabely[0];
     for (let gi = 1; gi < grp.length; gi++) {
       const d = plan.prechody[grp[gi][0]].delka;
       const out = `ax${gi}`;
       casti.push(`[${audio}][${aLabely[gi]}]acrossfade=d=${d.toFixed(3)}:c1=tri:c2=tri[${out}]`);
       audio = out;
     }
+    if (original !== 1) { casti.push(`[${audio}]volume=${original.toFixed(2)}[avol]`); audio = 'avol'; }
+    vrstvy.push(audio);
+  }
+  if (plan.zvuk.druh === 'soubor' && plan.zvukVstup >= 0) {
+    const od = Math.max(0, plan.zvuk.od ?? 0);
+    const do_ = plan.zvuk.do && plan.zvuk.do > od ? plan.zvuk.do : od + plan.delka;
+    const hlas = plan.zvuk.hlasitost ?? 1;
+    /*
+     * `apad` je tu kvůli krátké hudbě: bez něj by se video zkrátilo na
+     * délku zvuku (`-shortest` platí pro celý výstup) a z osmnácti sekund
+     * by zůstalo pět. Doplněné ticho je menší zlo než uříznutý obraz.
+     */
+    casti.push(
+      `[${plan.zvukVstup}:a]atrim=start=${od.toFixed(3)}:end=${do_.toFixed(3)},asetpts=PTS-STARTPTS,`
+      + `volume=${hlas.toFixed(2)},apad,atrim=duration=${plan.delka.toFixed(3)},`
+      + `afade=t=out:st=${Math.max(0, plan.delka - 0.4).toFixed(3)}:d=0.4[a]`
+    );
+    vrstvy.push('a');
+  }
+  if (plan.hudba) {
+    /* Vstup se opakuje dokola (`-stream_loop`), takže krátká skladba vystačí na celé video */
+    const vstup = plan.klipy.length + plan.overlays.length + (plan.zvukVstup >= 0 ? 1 : 0);
+    const konec = Math.min(1.5, plan.delka / 3);
+    casti.push(
+      `[${vstup}:a]atrim=start=${Math.max(0, plan.hudba.od).toFixed(3)},asetpts=PTS-STARTPTS,atrim=duration=${plan.delka.toFixed(3)},`
+      + `aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=${plan.hudba.hlasitost.toFixed(2)},`
+      + `afade=t=in:d=${Math.min(0.4, plan.delka / 3).toFixed(3)},afade=t=out:st=${(plan.delka - konec).toFixed(3)}:d=${konec.toFixed(3)}[ah]`
+    );
+    vrstvy.push('ah');
+  }
+
+  let audio = vrstvy[0] ?? '';
+  if (vrstvy.length > 1) {
+    /*
+     * `amix` každou vrstvu ztiší podle jejich počtu a po skončení jedné
+     * zbytek zesílí. Všechny se proto doplní na stejnou délku a výsledek
+     * se vrátí na původní hlasitost; přebuzení zachytí omezovač.
+     */
+    vrstvy.forEach((v, i) => casti.push(`[${v}]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=${plan.delka.toFixed(3)}[m${i}]`));
+    casti.push(`${vrstvy.map((_v, i) => `[m${i}]`).join('')}amix=inputs=${vrstvy.length}:duration=longest:dropout_transition=0,`
+      + `volume=${vrstvy.length},alimiter=limit=0.95:level=disabled[amix]`);
+    audio = 'amix';
   }
 
   return { filtr: casti.join(';'), video, audio };
@@ -720,6 +755,7 @@ export function ffmpegArgy(plan: VidPlan, cil: string): string[] {
   if (plan.zvuk.druh === 'soubor' && plan.zvukVstup >= 0 && plan.zvuk.soubor) {
     args.push('-i', plan.zvuk.soubor);
   }
+  if (plan.hudba) args.push('-stream_loop', '-1', '-i', plan.hudba.soubor);
 
   const { filtr, video, audio } = stavbaFiltru(plan);
   args.push('-filter_complex', filtr, '-map', `[${video}]`);
@@ -822,8 +858,8 @@ export async function vykresli(
     /* Obrázky s titulky na disk — ffmpeg je bere jako vstupy */
     const overlays: VidOverlay[] = [];
     for (const [i, obr] of obrazky.entries()) {
-      const t = p.titulky.find(x => x.id === obr.id);
-      if (!t) continue;
+      const t = p.titulky.find(x => x.id === obr.id) ?? p.nalepky?.find(x => x.id === obr.id);
+      if (!t || t.od >= delka) continue;
       const soubor = path.join(dir, `titulek-${i}.png`);
       fs.writeFileSync(soubor, Buffer.from(obr.png, 'base64'));
       overlays.push({ soubor, od: Math.max(0, t.od), do: Math.min(delka, t.do) });
@@ -844,7 +880,7 @@ export async function vykresli(
           soubor: k.soubor,
           od: Math.max(0, k.od),
           do: Math.max(k.od + MIN_KLIP, k.do),
-          zvuk: !!popisy.get(k.soubor)?.zvuk,
+          zvuk: !k.ticho && !!popisy.get(k.soubor)?.zvuk,
           zoom: v.zoom, x: v.x, y: v.y
         };
       }),
@@ -858,6 +894,8 @@ export async function vykresli(
       delka,
       zvuk,
       zvukVstup: zvuk.druh === 'soubor' && zvuk.soubor ? klipy.length + overlays.length : -1,
+      original: hlasitostOriginalu(p, lang),
+      hudba: p.hudba?.soubor ? p.hudba : undefined,
       format: p.format
     };
 
@@ -880,6 +918,31 @@ export async function vykresli(
   } finally {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* úklid není kritický */ }
   }
+}
+
+/**
+ * Zvuk hotového videa bez obrazu, pro náhled v iPhonu. Skládá ho tatáž
+ * mašina, takže poměr hudby a řeči je slyšet přesně tak, jak vyjde.
+ * Projekt se bere z okna — poslední tah posuvníkem ještě nemusí být uložený.
+ */
+export async function zvukNahledu(p: VidProjekt, lang: string): Promise<string> {
+  if (!motor.smichej) return '';
+  const klipy = klipyTrhu(p, lang);
+  const { místa, delka } = osa(klipy);
+  const zvuk = zvukTrhu(p, lang);
+  const plan: VidPlan = {
+    klipy: klipy.map((k, i) => ({ start: místa[i].start, soubor: k.soubor, od: Math.max(0, k.od), do: Math.max(k.od + MIN_KLIP, k.do), zvuk: !k.ticho })),
+    prechody: klipy.map((k, i) => ({ xfade: PRECHODY[k.prechod]?.xfade ?? '', delka: místa[i].prechod })),
+    overlays: [], sirka: 2, vyska: 2, delka, zvuk, zvukVstup: zvuk.druh === 'soubor' && zvuk.soubor ? 0 : -1,
+    original: hlasitostOriginalu(p, lang), hudba: p.hudba?.soubor ? p.hudba : undefined
+  };
+  const otisk = crypto.createHash('sha1').update(JSON.stringify(plan)).digest('hex').slice(0, 16);
+  const dir = path.join(nahravkyDir(), 'nahled');
+  fs.mkdirSync(dir, { recursive: true });
+  const cil = path.join(dir, `${otisk}.m4a`);
+  if (fs.existsSync(cil)) return cil;
+  for (const j of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, j)); } catch { /* příště */ } }
+  return await motor.smichej(plan, cil) ? cil : '';
 }
 
 function vystup(postId: number, lang: string, format?: string): string {

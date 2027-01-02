@@ -185,6 +185,10 @@ export function registerIgIpc() {
   /* Střih bez zakládání příspěvku — ten se založí sám */
   handle('ig:videoNew', () => ig.novyVideoPrispevek());
 
+  handle('ig:galerie', () => ig.galerie());
+  handle('ig:galeriePridej', (druh: string) => ig.addDoGalerie(druh === 'hudba' ? 'hudba' : 'nalepka'));
+  handle('ig:galerieUprav', (id: string, patch: any) => { ig.upravGalerii(String(id ?? ''), patch ?? {}); return ig.galerie(); });
+  handle('ig:galerieObrazek', (id: string) => ig.obrazekGalerie(String(id ?? '')));
   handle('ig:stings', () => ig.znelky());
   handle('ig:stingAdd', (kam: any) => ig.addZnelka(kam === 'zacatek' || kam === 'konec' ? kam : 'kamkoli'));
   handle('ig:stingSave', (id: string, patch: any) => ig.saveZnelka(String(id ?? ''), patch ?? {}));
