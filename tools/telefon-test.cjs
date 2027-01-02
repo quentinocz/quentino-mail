@@ -237,7 +237,7 @@ const TAJNE = ['anthropicApiKey', 'upgatesKey', 'igAppSecret', 'igStorageKey', '
   console.log('\nkomu zavolat');
   const { potrebujeZavolat, casStavu } = require(path.join(DIST, '../shared/zasilky.js'));
   const den = o => new Date(Date.now() + o * 86_400_000);
-  const cz = d => `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()} 09:30`;
+  const cz = d => `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()} 00:05`;
   ok('české datum dopravce', casStavu('29. 12. 2026 14:05') === new Date(2026, 11, 29, 14, 5).getTime());
   ok('leží na výdejně 6 dní', potrebujeZavolat({ faze: 'ready', stavKdy: cz(den(-6)), vytvoreno: '' }) === 'leží na výdejně 6 dní', potrebujeZavolat({ faze: 'ready', stavKdy: cz(den(-6)), vytvoreno: '' }));
   ok('dva dny na výdejně se neřeší', potrebujeZavolat({ faze: 'ready', stavKdy: cz(den(-2)), vytvoreno: '' }) === '');

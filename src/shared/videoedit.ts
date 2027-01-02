@@ -196,6 +196,18 @@ export function doladeni(t: VidTitulek): {
   };
 }
 
+/**
+ * Titulek přetažený prstem na obraze: z místa, kam se pustil, udělá pozici
+ * a posun. Vybere se nejbližší ze tří pozic, takže posun zůstane v mezích
+ * a titulek dojede kamkoli. `stred` a `blok` jsou v dílech výšky obrazu.
+ */
+export function pozicePodleMista(stred: number, blok: number): { pozice: VidPozice; posunY: number } {
+  const zaklady: [VidPozice, number][] = [['stred', 0.5], ['nahore', 0.16 + blok / 2], ['dole', 0.86 - blok / 2]];
+  const cil = Math.max(0.04 + blok / 2, Math.min(0.96 - blok / 2, stred));
+  const [pozice, zaklad] = zaklady.reduce((a, b) => (Math.abs(cil - b[1]) < Math.abs(cil - a[1]) ? b : a));
+  return { pozice, posunY: Math.max(-0.25, Math.min(0.25, cil - zaklad)) };
+}
+
 export type VidZvukDruh = 'original' | 'soubor' | 'ticho';
 
 export interface VidZvuk {

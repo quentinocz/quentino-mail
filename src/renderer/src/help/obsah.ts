@@ -141,6 +141,8 @@ export const INSTAGRAM: HelpTopic = {
       steps: [
         { text: 'Funkce → Sociální sítě → **Plán**. U každého příspěvku je napsané, co mu chybí; '
             + 'dole je vždycky jedno velké tlačítko s dalším krokem.', area: 'main' },
+        { text: 'Video s titulky: pás dole posuň, kde má text naskočit, a klepni na **Titulek**. Hotový titulek '
+            + 'na videu posuneš prstem; všechno ostatní je pod **Podrobně**.', area: 'main' },
         { text: 'Fotky, texty, schválení i hotová videa se srovnávají s Macem přes sdílenou složku. '
             + 'Rozdělaný střih zůstává v zařízení, kde vznikl.', area: 'main' },
         { text: 'Co v telefonu **naplánuješ**, vydá Mac — v tu dobu musí být zapnutý. '

@@ -46,8 +46,10 @@ function dorovnej(): void {
   const ram = s.getBoundingClientRect();
   const r = mistoPsani(el);
   const okraj = 14;
+  // Přilepená hlavička a náhled videa pole zakryjí stejně jako okraj okna
+  const shora = Math.max(ram.top, ...[...s.querySelectorAll('.pd-hlava, .vt-nahled')].map(x => x.getBoundingClientRect().bottom));
   if (r.bottom > ram.bottom - okraj) s.scrollTop += r.bottom - ram.bottom + okraj;
-  else if (r.top < ram.top + okraj) s.scrollTop -= ram.top + okraj - r.top;
+  else if (r.top < shora + okraj) s.scrollTop -= shora + okraj - r.top;
 }
 
 export function nastavKlavesnici(px: number): void {

@@ -143,6 +143,9 @@ function zakulacenyObdelnik(
   ctx.fill();
 }
 
+/** Kam se titulek nakreslil, v bodech plátna. `stred` a `blok` jsou bez okrajů pozadí. */
+export interface KresbaMisto { x: number; y: number; w: number; h: number; stred: number; blok: number }
+
 /**
  * Nakreslí titulek na plátno o rozměrech `sirka × vyska`.
  *
@@ -154,9 +157,9 @@ export function nakresliTitulek(
   sirka: number,
   vyska: number,
   vstup: KresbaVstup
-): void {
+): KresbaMisto | null {
   const text = (vstup.text ?? '').trim();
-  if (!text) return;
+  if (!text) return null;
 
   const p = POPISY[vstup.styl] ?? POPISY.klasik;
   const k = vyska / 1920;              // všechno se počítá z výšky, viz hlavička
@@ -245,7 +248,23 @@ export function nakresliTitulek(
     ctx.fillText(radek, osaX, y);
   });
 
+  const vx = velikost * p.vycpavka;
+  const w = Math.max(...rady.map(r => ctx.measureText(r).width)) + vx * 2;
+  const h = blok + vx * 1.2;
+  const x = zarovnani === 'vlevo' ? osaX - vx : zarovnani === 'vpravo' ? osaX - w + vx : osaX - w / 2;
   ctx.restore();
+  return { x, y: stred - h / 2, w, h, stred, blok };
+}
+
+/**
+ * Kde titulek v obraze leží, v dílech šířky a výšky (0–1). Měří ho tatáž
+ * kresba, takže rámeček pod prstem sedí přesně na to, co je vidět.
+ */
+let mericka: CanvasRenderingContext2D | null = null;
+export function mistoTitulku(sirka: number, vyska: number, vstup: KresbaVstup): KresbaMisto | null {
+  mericka ??= document.createElement('canvas').getContext('2d');
+  const m = mericka && nakresliTitulek(mericka, sirka, vyska, vstup);
+  return m && { x: m.x / sirka, y: m.y / vyska, w: m.w / sirka, h: m.h / vyska, stred: m.stred / vyska, blok: m.blok / vyska };
 }
 
 /**

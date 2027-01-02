@@ -53,6 +53,22 @@ for (const [jmeno, exports] of [
 }
 const E = require(path.join(DIST, 'instagram/videoedit.js'));
 
+/* Titulek puštěný prstem musí zůstat tam, kde se pustil, a posun v mezích */
+{
+  const zaklad = { stred: () => 0.5, nahore: b => 0.16 + b / 2, dole: b => 0.86 - b / 2 };
+  let nejhur = 0; let mez = 0;
+  for (const blok of [0.03, 0.12, 0.3]) {
+    for (let y = 0.04 + blok / 2; y <= 0.96 - blok / 2; y += 0.01) {
+      const m = V.pozicePodleMista(y, blok);
+      nejhur = Math.max(nejhur, Math.abs(zaklad[m.pozice](blok) + m.posunY - y));
+      mez = Math.max(mez, Math.abs(m.posunY));
+    }
+  }
+  ok('titulek zůstane tam, kam ho prst dotáhl', nejhur < 1e-9 && mez <= 0.25, `${nejhur} / ${mez}`);
+  const ven = V.pozicePodleMista(1.4, 0.1);
+  ok('mimo obraz titulek nevyjede', Math.abs(0.86 - 0.05 + ven.posunY - 0.91) < 1e-9, JSON.stringify(ven));
+}
+
 const klip = (od, dokdy, prechod = 'zadny', delkaP = 0.5) => ({
   id: `k${od}-${dokdy}`, soubor: `/x/${od}-${dokdy}.mp4`, zdrojDelka: 60,
   od, do: dokdy, prechod, prechodDelka: delkaP

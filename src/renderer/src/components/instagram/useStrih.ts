@@ -477,6 +477,17 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
     try { await el?.play(); } catch { /* prohlížeč občas odmítne */ }
   }, [hraje, kde, delka, skoc, rezim]);
 
+  /* Náhled mění velikost (klávesnice, zvětšení) — plátno se musí překreslit, jinak je text roztažený */
+  const [velikostPlatna, setVelikostPlatna] = useState('');
+  const maNahled = klipy.length > 0;
+  useEffect(() => {
+    const box = obal.current;
+    if (!box) return;
+    const hlidac = new ResizeObserver(() => setVelikostPlatna(`${box.clientWidth}×${box.clientHeight}`));
+    hlidac.observe(box);
+    return () => hlidac.disconnect();
+  }, [maNahled]);
+
   /* Titulky nad videem — kreslí je tentýž kód, který je pak vypaluje */
   useEffect(() => {
     const c = platno.current;
@@ -499,7 +510,7 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
       nakresliTitulek(ctx, sirka, vyska,
         { text, styl: t.styl, pozice: t.pozice, ...doladeni(t), pismo: t.pismo || p.pismo || '' });
     }
-  }, [kde, p, lang, rezim, velikostNahledu]);
+  }, [kde, p, lang, rezim, velikostNahledu, velikostPlatna]);
 
   /* ---------- práce se záběry ---------- */
 
@@ -779,8 +790,8 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
 
   /* ---------- titulky ---------- */
 
-  const pridejTitulek = useCallback((od?: number) => {
-    if (!p) return;
+  const pridejTitulek = useCallback((od?: number, navic: Partial<VidTitulek> = {}) => {
+    if (!p) return null;
     const start = Math.max(0, Math.min(od ?? kde, Math.max(0, delka - 1)));
     const konec = Math.min(delka, start + 2.5);
     const novy: VidTitulek = {
@@ -789,9 +800,11 @@ export function useStrih({ overview, postId }: { overview: IgOverview; postId: n
       do: konec,
       styl: p.titulky[p.titulky.length - 1]?.styl ?? 'klasik',
       pozice: p.titulky[p.titulky.length - 1]?.pozice ?? 'dole',
-      texty: { [p.zdroj]: '' }
+      texty: { [p.zdroj]: '' },
+      ...navic
     };
     uloz({ ...p, titulky: [...p.titulky, novy].sort((a, b) => a.od - b.od) });
+    return novy;
   }, [p, kde, delka, uloz]);
 
   const upravTitulek = useCallback((id: string, patch: Partial<VidTitulek>) => {

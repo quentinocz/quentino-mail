@@ -7070,7 +7070,7 @@ html[data-form-factor="phone"] .pt-detail { display: none; }
 html[data-form-factor="phone"] .ig-app.ig-phone {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  height: var(--vyska, 100dvh);
 }
 .ig-topbar {
   display: flex;

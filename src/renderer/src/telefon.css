@@ -681,3 +681,80 @@ html[data-kb="on"] .vt-nahled .qv-obal { --vys: 17vh; }
 html[data-kb="on"] .vt-ovladani, html[data-kb="on"] .vt-kroky, html[data-kb="on"] :is(.pd, .vt) .pd-paticka { display: none; }
 .vt-casy > div { min-width: 0; padding-left: 8px; }
 .vt-casy button { flex: none; width: 34px; }
+
+/* Velké video: obraz hraje hlavní roli, ovládání leží na něm. Vždycky tmavé,
+   ať barvy aplikace neruší — proto si přepisuje proměnné, ne jednotlivé prvky. */
+.vt-zvetsit { flex: none; }
+.vt.vv {
+  --panel: #1a1a1d; --bg: #2a2a2e; --border: #3c3c42; --text: #fff; --text-2: #c9c9cf; --text-3: #a2a2aa; --accent-soft: #33333a;
+  position: relative; height: 100%; min-height: 0; overflow: hidden; background: #0b0b0c; color: #fff; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.vv-hlava { position: absolute; z-index: 7; top: calc(var(--safe-top) + 8px); left: 10px; right: 10px; display: flex; justify-content: space-between; pointer-events: none; }
+.vv-hlava button { pointer-events: auto; }
+.vv-kulate { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: rgba(0, 0, 0, 0.5); color: #fff; }
+.vv-hotovo { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px 0 17px; border-radius: 22px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; }
+.vv .vt-nahled { position: relative; top: 0; flex: 1; min-height: 0; display: grid; place-items: center; padding: 0; margin-top: var(--safe-top); background: none; container-type: size; }
+.vv .vt-nahled .qv-obal { max-width: none; max-height: none; border-radius: 14px; cursor: default; }
+.vv .qv-obal.pomer-9-16 { width: min(100cqw, calc(100cqh * 9 / 16)); }
+.vv .qv-obal.pomer-4-5 { width: min(100cqw, calc(100cqh * 4 / 5)); }
+.vv .vt-nahled .qv-obal.pomer-1-1 { width: min(100cqw, 100cqh); }
+.vv .qv-obal.pomer-16-9 { width: min(100cqw, calc(100cqh * 16 / 9)); }
+.vv-plocha { position: absolute; inset: 0; touch-action: none; }
+.vv-ramecek { position: absolute; margin: -5px; padding: 5px; box-sizing: content-box; border-radius: 8px; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.vv-stred { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #ffd84d; }
+.vv-pustit { position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; display: grid; place-items: center; border-radius: 50%; background: rgba(0, 0, 0, 0.42); color: #fff; pointer-events: none; }
+.vv-tlacitka { position: absolute; z-index: 3; right: 8px; bottom: 12px; display: flex; flex-direction: column; gap: 10px; transition: opacity 0.25s; }
+.vv-tlacitka.hraje { opacity: 0.35; }
+.vv-tlacitka button { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 62px; color: #fff; font-size: 12px; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+.vv-tlacitka i { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: rgba(0, 0, 0, 0.55); font-size: 18px; font-style: normal; font-weight: 700; text-shadow: none; }
+.vv-tlacitka.uzke { gap: 8px; }
+.vv-tlacitka.uzke button { font-size: 0; gap: 0; }
+.vv .lang-switch { background: #2a2a2e; }
+.vv .lang-btn { color: #c9c9cf; }
+.vv .lang-btn.active { background: #fff; color: #111; }
+.vv-tlacitka .hlavni i { background: var(--accent); }
+.vv-tlacitka .on i { background: #fff; color: #111; }
+.vv-tlacitka .vv-jazyk { font-size: 15px; }
+.vv-spodek { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 0 calc(var(--safe-bottom) + 8px); }
+.vv-rada { display: flex; align-items: center; gap: 12px; padding: 0 12px; }
+.vv-play { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #2a2a2e; color: #fff; }
+.vv-cas { flex: 1; color: var(--text-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.vv-cas b { color: #fff; }
+.vv-podrobne { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 15px 0 12px; border-radius: 22px; background: #2a2a2e; color: #fff; font-size: 14.5px; font-weight: 600; }
+.vv-rada-text { margin: 0; padding: 0 14px; color: var(--text-3); font-size: 12.5px; line-height: 1.35; text-align: center; }
+.vv-pas-obal { position: relative; }
+.vv-pas { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; }
+.vv-pas::-webkit-scrollbar { display: none; }
+.vv-pas > div { box-sizing: content-box; }
+.vv-draha { position: relative; }
+/* Pás je širší o půl obrazovky na každé straně; okraj vpravo by se jinak do rolování nepočítal */
+.vv-pas { display: flex; }
+.vv-draha { flex: none; }
+.vv-titulky { position: relative; margin-bottom: 5px; }
+.vv-pruh { position: absolute; height: 30px; min-width: 20px; display: flex; align-items: center; border-radius: 8px; background: var(--accent); font-size: 12.5px; }
+.vv-pruh span { overflow: hidden; padding: 0 9px; text-overflow: ellipsis; white-space: nowrap; }
+.vv-pruh.on { z-index: 2; background: #fff; color: #111; touch-action: none; }
+.vv-pruh.on span { padding: 0 16px; }
+.vv-pruh i { position: absolute; left: -14px; top: -4px; bottom: -4px; width: 30px; touch-action: none; }
+.vv-pruh i.do { left: auto; right: -14px; }
+.vv-pruh i::after { content: ''; position: absolute; left: 18px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: #888; }
+.vv-pruh i.do::after { left: 9px; }
+.vv-film { position: relative; height: 52px; }
+.vv-film > div { position: absolute; top: 0; bottom: 0; display: flex; overflow: hidden; border-radius: 8px; background: #2a2a2e; box-shadow: inset 0 0 0 1px #0b0b0c; }
+.vv-film img { flex: 1 1 0; min-width: 0; height: 100%; object-fit: cover; pointer-events: none; }
+.vv-ryska { position: absolute; z-index: 3; left: 50%; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); pointer-events: none; }
+.vv-panel { display: flex; flex-direction: column; gap: 10px; padding: 4px 12px; }
+.vv-panel .btn, .vv-panel select { min-height: 44px; justify-content: center; }
+.vv-cipy { display: flex; gap: 8px; margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
+.vv-cipy::-webkit-scrollbar { display: none; }
+.vv-cipy button { flex: none; display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 20px; background: #2a2a2e; color: #fff; font-size: 14px; }
+.vv-cipy button.on { background: #fff; color: #111; font-weight: 600; }
+.vv-cipy i { width: 15px; height: 15px; border: 1px solid #777; border-radius: 50%; }
+.vv-preklad { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
+.vv-preklad span:first-child { flex: 1; }
+.vv-vratit { display: flex; align-items: center; justify-content: space-between; margin: 0 12px; padding-left: 14px; border-radius: 12px; background: #2a2a2e; font-size: 14px; }
+.vv-vratit button { min-height: 44px; padding: 0 16px; color: #ffd84d; font-weight: 600; }
+.vv-psani { padding: 8px 12px calc(var(--safe-bottom) + 8px); user-select: text; -webkit-user-select: text; }
+.vv-psani > div:last-child { display: flex; align-items: center; gap: 10px; }
+.vv-psani textarea { flex: 1; resize: none; }
+.vv-psani .vv-play { background: var(--accent); }

@@ -8,13 +8,14 @@ import { api } from '../../api';
 import Icon from '../Icon';
 import { useStrih, type Strih } from '../instagram/useStrih';
 import { Nacitam } from './Obrazovka';
+import { NaObraze, Spodek, Tlacitka, useVelke, vzhledVsem } from './VideoVelke';
 
 /**
  * Video s titulky na telefonu.
  *
- * Náhled drží nahoře a pod ním je vždycky jen jeden ze čtyř kroků:
- * video → titulky → zvuk → hotovo. Umí totéž co počítač (pracuje nad tímtéž
- * `useStrih`); co většina videí nepotřebuje, je schované pod „Víc možností“.
+ * Hlavní je velké video s ovládáním na obraze (`VideoVelke`). Všechno ostatní
+ * je o klepnutí dál v krocích video → titulky → zvuk → hotovo. Umí totéž co
+ * počítač, pracuje nad tímtéž `useStrih`.
  */
 
 const KROKY = ['Video', 'Titulky', 'Zvuk', 'Hotovo'] as const;
@@ -23,7 +24,11 @@ const TVARY: Record<VidPomer, string> = { '9:16': 'Na výšku (reel)', '4:5': 'P
 export default function VideoTelefon({ overview, postId, onBack }: { overview: IgOverview; postId: number | null; onBack: () => void }) {
   const s = useStrih({ overview, postId });
   const [krok, setKrok] = useState(0);
+  /** Velké video s ovládáním na obraze, nebo rozepsané kroky se vším všudy. */
+  const [podrobne, setPodrobne] = useState(false);
   const { p, klipy, delka, zvuk, rezim, vybranyKlip, hraje } = s;
+  const velke = klipy.length > 0 && !podrobne;
+  const v = useVelke(s);
 
   /* Mimo první krok se ukazuje celé video, ne zdroj jednoho záběru */
   const naKrok = (i: number) => {
@@ -35,6 +40,17 @@ export default function VideoTelefon({ overview, postId, onBack }: { overview: I
     const prvni = [...(p?.titulky ?? [])].sort((a, b) => a.od - b.od)[0];
     if (i === 1 && prvni) void s.skoc(prvni.od + 0.1); else if (s.rezim === 'zaber') void s.skoc(0);
   };
+  const rozbal = (i: number) => { if (hraje) void s.prehraj(); v.zavri(); setPodrobne(true); naKrok(i); };
+  const naVelke = () => {
+    window.setTimeout(() => document.querySelector('.ig-main')?.scrollTo(0, 0), 0);
+    setPodrobne(false);
+    s.setPodrobne(null);
+    if (s.rezim === 'zaber') {
+      const i = klipy.findIndex(k => k.id === s.vybrany);
+      if (hraje) void s.prehraj();
+      s.setVybrany(null); s.setRezim('osa'); void s.skoc(s.rozvrzeni.místa[i]?.start ?? 0);
+    }
+  };
   if (!p) return <div className="vt"><Nacitam text="Otevírám video…" /></div>;
 
   const zaber = rezim === 'zaber' && vybranyKlip;
@@ -44,51 +60,68 @@ export default function VideoTelefon({ overview, postId, onBack }: { overview: I
   const splneno = [klipy.length > 0, p.titulky.length > 0 && p.titulky.every(t => textTitulku(t, p.zdroj, p.zdroj)), zvuk.druh !== 'original', hotovych > 0];
 
   return (
-    <div className="vt">
-      <div className="pd-hlava">
-        <button className="btn ghost" onClick={onBack}><Icon name="chevLeft" size={16} /> Zpět</button>
-        <b>Video s titulky</b>
-      </div>
+    <div className={`vt ${velke ? 'vv' : ''}`}>
+      {velke ? (
+        <div key="hlava" className="vv-hlava">
+          <button className="vv-kulate" aria-label="Zpět k příspěvku" onClick={onBack}><Icon name="chevLeft" size={22} /></button>
+          {/* Při psaní se potvrzuje fajfkou u textu, dvě „hotovo“ by se pletla */}
+          {!v.pise && <button className="vv-hotovo" onClick={() => rozbal(3)}>Dokončit <Icon name="chevRight" size={16} /></button>}
+        </div>
+      ) : (
+        <div key="hlava" className="pd-hlava">
+          <button className="btn ghost" onClick={klipy.length ? naVelke : onBack}><Icon name="chevLeft" size={16} /> Zpět</button>
+          <b>{klipy.length ? 'Podrobně' : 'Video s titulky'}</b>
+          {klipy.length > 0 && <button className="btn ghost vt-zvetsit" onClick={naVelke}><Icon name="expand" size={16} /> Velké video</button>}
+        </div>
+      )}
 
+      {/* Přehrávač je v obou podobách tentýž prvek — přepnutí ho nesmí zahodit, video by se načítalo znovu */}
       {klipy.length > 0 && (
-        <div className="vt-nahled">
-          <div className={`qv-obal pomer-${p.pomer.replace(':', '-')}`} ref={s.obal} onClick={() => void s.prehraj()}>
+        <div key="nahled" className="vt-nahled">
+          <div className={`qv-obal pomer-${p.pomer.replace(':', '-')}`} ref={s.obal} onClick={velke ? undefined : () => void s.prehraj()}>
             <video ref={s.vidA} playsInline preload="auto" muted={s.hlavni !== 'a' || zvuk.druh !== 'original'} />
             <video ref={s.vidB} playsInline preload="auto" muted={s.hlavni !== 'b' || zvuk.druh !== 'original'} style={{ opacity: 0 }} />
             <div ref={s.zavoj} className="qv-zavoj" style={{ opacity: 0 }} />
             <canvas ref={s.platno} className="qv-titulky" />
             {zaber && <div className="qv-stitek">Záběr {klipy.indexOf(vybranyKlip) + 1}</div>}
+            {velke && <NaObraze s={s} v={v} />}
           </div>
-          <div className="vt-ovladani">
-            <button className="vt-play" onClick={() => void s.prehraj()} aria-label={hraje ? 'Zastavit' : 'Přehrát'}><Icon name={hraje ? 'pause' : 'play'} size={20} /></button>
-            <input type="range" min={0} max={Math.max(0.1, celkem)} step={0.05} value={Math.min(ted, celkem)} aria-label="Posun videa"
-              onChange={e => (zaber ? s.skocVeZdroji(Number(e.target.value)) : void s.skoc(Number(e.target.value)))} />
-            <span>{cas(ted)}<small> / {cas(celkem)}</small></span>
-          </div>
+          {velke ? <Tlacitka s={s} v={v} onRozbal={rozbal} /> : (
+            <div className="vt-ovladani">
+              <button className="vt-play" onClick={() => void s.prehraj()} aria-label={hraje ? 'Zastavit' : 'Přehrát'}><Icon name={hraje ? 'pause' : 'play'} size={20} /></button>
+              <input type="range" min={0} max={Math.max(0.1, celkem)} step={0.05} value={Math.min(ted, celkem)} aria-label="Posun videa"
+                onChange={e => (zaber ? s.skocVeZdroji(Number(e.target.value)) : void s.skoc(Number(e.target.value)))} />
+              <span>{cas(ted)}<small> / {cas(celkem)}</small></span>
+            </div>
+          )}
         </div>
       )}
 
-      <nav className="vt-kroky">
-        {KROKY.map((n, i) => (
-          <button key={n} className={`${krok === i ? 'on' : ''} ${splneno[i] ? 'ok' : ''}`} disabled={i > 0 && !klipy.length} onClick={() => naKrok(i)}>
-            <span>{splneno[i] && krok !== i ? <Icon name="check" size={12} /> : i + 1}</span>{n}
-          </button>
-        ))}
-      </nav>
+      {velke ? <Spodek s={s} v={v} onRozbal={rozbal} /> : (
+        <>
+          <nav className="vt-kroky">
+            {KROKY.map((n, i) => (
+              <button key={n} className={`${krok === i ? 'on' : ''} ${splneno[i] ? 'ok' : ''}`} disabled={i > 0 && !klipy.length} onClick={() => naKrok(i)}>
+                <span>{splneno[i] && krok !== i ? <Icon name="check" size={12} /> : i + 1}</span>{n}
+              </button>
+            ))}
+          </nav>
 
-      <div className="vt-telo">
-        {krok === 0 && <KrokVideo s={s} />}
-        {krok === 1 && <KrokTitulky s={s} />}
-        {krok === 2 && <KrokZvuk s={s} />}
-        {krok === 3 && <KrokHotovo s={s} onBack={onBack} />}
-      </div>
+          <div className="vt-telo">
+            {krok === 0 && <KrokVideo s={s} />}
+            {krok === 1 && <KrokTitulky s={s} />}
+            {krok === 2 && <KrokZvuk s={s} />}
+            {krok === 3 && <KrokHotovo s={s} onBack={onBack} />}
+          </div>
 
-      {klipy.length > 0 && krok < 3 && (
-        <div className="pd-paticka">
-          <button className="btn primary tn-velke" onClick={() => naKrok(krok + 1)}>
-            {['Dál: přidat titulky', 'Dál: zvuk', 'Dál: dokončit'][krok]} <Icon name="chevRight" size={16} />
-          </button>
-        </div>
+          {klipy.length > 0 && krok < 3 && (
+            <div className="pd-paticka">
+              <button className="btn primary tn-velke" onClick={() => naKrok(krok + 1)}>
+                {['Dál: přidat titulky', 'Dál: zvuk', 'Dál: dokončit'][krok]} <Icon name="chevRight" size={16} />
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -283,7 +316,7 @@ function Titulek({ t, i, s }: { t: VidTitulek; i: number; s: Strih }) {
     const x = co === 'od' ? { od: Math.max(0, Math.min(t.do - 0.3, t.od + o)) } : { do: Math.min(s.delka, Math.max(t.od + 0.3, t.do + o)) };
     s.upravTitulek(t.id, x); void s.skoc(co === 'od' ? x.od! : x.do!);
   };
-  const vsem = () => s.uloz({ ...p, titulky: p.titulky.map(x => ({ ...x, styl: t.styl, pozice: t.pozice, velikost: t.velikost, barva: t.barva, posunX: t.posunX, posunY: t.posunY, zarovnani: t.zarovnani, pismo: t.pismo })) });
+  const vsem = () => vzhledVsem(s, t);
   return (
     <div className={`vt-titulek ${nyni ? 'nyni' : ''}`}>
       <div className="vt-titulek-hlava"><b>Titulek {i + 1}</b>
@@ -418,15 +451,15 @@ function KrokHotovo({ s, onBack }: { s: Strih; onBack: () => void }) {
 
 /* ---------- drobnosti ---------- */
 
-function Jazyky({ s }: { s: Strih }) {
+export function Jazyky({ s }: { s: Strih }) {
   return <div className="lang-switch">{s.trhy.map(t => <button key={t.lang} className={`lang-btn ${s.lang === t.lang ? 'active' : ''}`} onClick={() => s.setLang(t.lang)}>{t.lang}</button>)}</div>;
 }
 
-function Posuvnik({ nazev, hodnota, onZmena, ...x }: { nazev: string; hodnota?: string; min: number; max: number; step: number; value: number; onZmena: (v: number) => void }) {
+export function Posuvnik({ nazev, hodnota, onZmena, ...x }: { nazev: string; hodnota?: string; min: number; max: number; step: number; value: number; onZmena: (v: number) => void }) {
   return <label className="vt-posuvnik"><span>{nazev}{hodnota && <b>{hodnota}</b>}</span><input type="range" {...x} onChange={e => onZmena(Number(e.target.value))} /></label>;
 }
 
-function Pisma({ s, hodnota, prazdne, onZmena }: { s: Strih; hodnota: string; prazdne: string; onZmena: (v: string) => void }) {
+export function Pisma({ s, hodnota, prazdne, onZmena }: { s: Strih; hodnota: string; prazdne: string; onZmena: (v: string) => void }) {
   return (
     <select value={hodnota} aria-label="Písmo" onChange={e => onZmena(e.target.value)}>
       <option value="">{prazdne}</option>
